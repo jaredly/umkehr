@@ -774,6 +774,40 @@ describe('jigsaw placement logic', () => {
         expect(layout.positions.get(0)).toEqual({x: 810, y: 90});
     });
 
+    it('flips connected component offsets after crossing a mobius seam', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'8': {x: 90, y: 450}},
+            connections: {
+                [connectionKey(8, 3)]: 1,
+                [connectionKey(3, 2)]: 1,
+            },
+        };
+        const layout = buildPuzzleLayout(board, state);
+        const size = surfaceSizeForBoard(board);
+
+        expect(layout.positions.get(8)).toEqual({x: 90, y: 450});
+        expect(layout.positions.get(3)).toEqual({x: 90, y: 630});
+        expect(layout.positions.get(2)).toEqual({x: 270, y: 630});
+        expect(mobiusDisplayPoint(layout.positions.get(3)!, size)).toMatchObject({x: 630, y: 90});
+        expect(mobiusDisplayPoint(layout.positions.get(2)!, size)).toMatchObject({x: 450, y: 90});
+    });
+
+    it('derives mobius component orientation from a back-side anchor position', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'3': {x: 90, y: 630}},
+            connections: {
+                [connectionKey(8, 3)]: 1,
+                [connectionKey(3, 2)]: 1,
+            },
+        };
+        const layout = buildPuzzleLayout(board, state);
+
+        expect(layout.positions.get(8)).toEqual({x: 90, y: 450});
+        expect(layout.positions.get(2)).toEqual({x: 270, y: 630});
+    });
+
     it('does not use unconnected physical torus neighbors when laying out a component', () => {
         const board = generateJigsawBoard(12, {surface: 'torus'});
         const state: JigsawState = {
@@ -858,6 +892,36 @@ describe('jigsaw placement logic', () => {
                 distanceBetween: (a, b) => mobiusDistance(a, b, size),
             }),
         ).toEqual([{from: 8, to: 3, key: connectionKey(8, 3), strength: 1}]);
+    });
+
+    it('flips mobius snap offsets for pieces already on the back side', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const size = surfaceSizeForBoard(board);
+        const state: JigsawState = {
+            positions: {
+                '3': {x: 90, y: 630},
+                '2': {x: 270, y: 630},
+            },
+            connections: {},
+        };
+        const layout = buildPuzzleLayout(board, state);
+        const draggedPositions = new Map([[3, {x: 90, y: 630}]]);
+        const allPositions = new Map([
+            [3, {x: 90, y: 630}],
+            [2, {x: 270, y: 630}],
+        ]);
+
+        expect(
+            snapCandidates({
+                board,
+                layout,
+                draggedPieces: new Set([3]),
+                draggedPositions,
+                allPositions,
+                snapThreshold: 2,
+                distanceBetween: (a, b) => mobiusDistance(a, b, size),
+            }),
+        ).toEqual([{from: 3, to: 2, key: connectionKey(3, 2), strength: 1}]);
     });
 
     it('computes filtered torus render copies around edges and corners', () => {

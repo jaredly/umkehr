@@ -33,3 +33,7 @@
 - Added a Playwright regression assertion that a newly placed Mobius piece has exactly one visible surface copy before crossing a boundary.
 - Verification after render-copy fix: React jigsaw unit tests, root jigsaw unit tests, React example typecheck, and focused Mobius Playwright smoke test passed.
 - Final verification: full `pnpm --dir examples/react-crdt exec playwright test tests/smoke/jigsaw-solo.spec.ts` passed after fixing the document-manager helper race.
+- Bug: connected Mobius components that crossed the top/bottom seam flipped visually, but subsequent neighbor offsets were still applied in the unflipped basis. This made multi-piece connected components render disconnected or connected in the wrong direction after crossing the seam.
+- Fix: component layout now propagates an orientation flag through connected pieces. Mobius anchor orientation is derived from the anchor's y-period parity, seam neighbors XOR in their `flip`, and offsets are flipped before being applied when the current piece is on the back side. Snap candidate expectation uses the same orientation-aware offset transform.
+- Added regressions for a Mobius component crossing the seam and extending sideways, for a back-side anchor, and for snapping back-side horizontal neighbors.
+- Verification after orientation fix: React jigsaw unit tests, root jigsaw unit tests, React example typecheck, and focused Mobius Playwright smoke test passed.

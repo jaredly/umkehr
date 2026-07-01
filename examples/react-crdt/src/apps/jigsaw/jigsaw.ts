@@ -64,6 +64,11 @@ type BorderCandidate = {
     rank: number;
 };
 
+type AxisFlip = {
+    x: boolean;
+    y: boolean;
+};
+
 export function connectionKey(from: number, to: number) {
     return `${from}:${to}`;
 }
@@ -236,14 +241,17 @@ export function positionsForComponent(
 ) {
     const neighborsByPiece = connectedNeighborsForComponent(board, component, connections);
     const positions = new Map<number, Coord>([[anchor, anchorPosition]]);
+    const orientations = new Map<number, AxisFlip>([[anchor, orientationForPosition(board, anchorPosition)]]);
     const queue = [anchor];
     while (queue.length) {
         const current = queue.shift()!;
         const currentPosition = positions.get(current)!;
+        const currentOrientation = orientations.get(current) ?? noFlip();
         const neighbors = neighborsByPiece.get(current) ?? [];
         for (const neighbor of neighbors) {
             if (positions.has(neighbor.piece)) continue;
-            positions.set(neighbor.piece, add(currentPosition, neighbor.offset));
+            positions.set(neighbor.piece, add(currentPosition, applyFlipToOffset(neighbor.offset, currentOrientation)));
+            orientations.set(neighbor.piece, xorFlip(currentOrientation, neighbor.flip));
             queue.push(neighbor.piece);
         }
     }
@@ -815,7 +823,10 @@ export function snapCandidates({
             if (existing.has(key)) continue;
             const neighborPosition = allPositions.get(neighbor.piece);
             if (!neighborPosition) continue;
-            const expected = add(fromPosition, neighbor.offset);
+            const expected = add(
+                fromPosition,
+                applyFlipToOffset(neighbor.offset, orientationForPosition(board, fromPosition)),
+            );
             if (distanceBetween(expected, neighborPosition) > snapThreshold) continue;
             const strength = snapStrength({
                 draggedMaxDepth,
@@ -941,6 +952,30 @@ export function positiveModulo(value: number, size: number) {
 
 function clamp(value: number, min: number, max: number) {
     return Math.max(min, Math.min(max, value));
+}
+
+function orientationForPosition(board: JigsawBoardArtifact, position: Coord): AxisFlip {
+    if (board.surface !== 'mobius') return noFlip();
+    return {x: mobiusPointParity(position, surfaceSizeForBoard(board)) === 1, y: false};
+}
+
+function applyFlipToOffset(offset: Coord, flip: AxisFlip): Coord {
+    return {
+        x: flip.x ? -offset.x : offset.x,
+        y: flip.y ? -offset.y : offset.y,
+    };
+}
+
+function xorFlip(a: AxisFlip, b: AxisFlip): AxisFlip {
+    return {x: a.x !== b.x, y: a.y !== b.y};
+}
+
+function normalizedAxisFlip(flip: AxisFlip | undefined): AxisFlip {
+    return flip ? {x: flip.x === true, y: flip.y === true} : noFlip();
+}
+
+function noFlip(): AxisFlip {
+    return {x: false, y: false};
 }
 
 export function canonicalTorusPoint(
@@ -1199,23 +1234,28 @@ function connectedNeighborsForComponent(
     connections: ValidConnection[],
 ) {
     const componentSet = new Set(component);
-    const neighbors = new Map<number, Array<{piece: number; offset: Coord}>>();
+    const neighbors = new Map<number, Array<{piece: number; offset: Coord; flip: AxisFlip}>>();
     for (const piece of component) neighbors.set(piece, []);
 
     for (const connection of connections) {
         if (!componentSet.has(connection.from) || !componentSet.has(connection.to)) continue;
-        const offset = neighborOffset(board, connection.from, connection.to);
-        if (!offset) continue;
-        neighbors.get(connection.from)?.push({piece: connection.to, offset});
+        const relation = neighborRelation(board, connection.from, connection.to);
+        if (!relation) continue;
+        const flip = normalizedAxisFlip(relation.flip);
+        neighbors.get(connection.from)?.push({piece: connection.to, offset: relation.offset, flip});
         neighbors
             .get(connection.to)
-            ?.push({piece: connection.from, offset: {x: -offset.x, y: -offset.y}});
+            ?.push({piece: connection.from, offset: {x: -relation.offset.x, y: -relation.offset.y}, flip});
     }
     return neighbors;
 }
 
 function neighborOffset(board: JigsawBoardArtifact, from: number, to: number) {
-    return board.pieces[from]?.neighbors.find((neighbor) => neighbor.piece === to)?.offset ?? null;
+    return neighborRelation(board, from, to)?.offset ?? null;
+}
+
+function neighborRelation(board: JigsawBoardArtifact, from: number, to: number) {
+    return board.pieces[from]?.neighbors.find((neighbor) => neighbor.piece === to) ?? null;
 }
 
 function maxDepth(pieces: Set<number>, depths: Map<number, number>) {
