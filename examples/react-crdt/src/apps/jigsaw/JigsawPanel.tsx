@@ -18,19 +18,27 @@ import {
     add,
     arrangeUnplacedPieces,
     buildPuzzleLayout,
+    canonicalMobiusPoint,
     canonicalTorusPoint,
     connectionPatch,
     distance,
     estimatedPieceSize,
     isInsideTorusViewport,
+    mobiusDisplayPoint,
+    mobiusDistance,
+    mobiusLogicalDropPosition,
     outerPosition,
     nearestEquivalentPoint,
+    nearestEquivalentMobiusPoint,
     positionPatch,
     positiveModulo,
+    rectForPiece,
+    rectsOverlap,
     snapCandidates,
     snapThreshold,
     subtract,
     surfacePosition,
+    surfaceSizeForBoard,
     torusPieceCopies,
     unplacedPieces,
     validConnections,
@@ -54,7 +62,7 @@ type DragSpace = 'outer' | 'surface';
 
 type PanState = {
     pointerId: number;
-    mode: 'outer' | 'torus';
+    mode: 'outer' | 'surface';
     startX: number;
     startY: number;
     panX: number;
@@ -100,10 +108,13 @@ export function JigsawPanel({
     const connections = useValue(editor.$.connections);
     const sourceImage = useJigsawSourceCanvas(board);
     const isTorusBoard = board.surface === 'torus';
+    const isMobiusBoard = board.surface === 'mobius';
+    const isSurfaceBoard = isTorusBoard || isMobiusBoard;
+    const surfaceSize = useMemo(() => surfaceSizeForBoard(board), [board]);
     const state = useMemo(() => ({positions, connections}), [connections, positions]);
     const layout = useMemo(() => buildPuzzleLayout(board, state), [board, state]);
     const pieceSize = useMemo(() => estimatedPieceSize(board), [board]);
-    const boardGeometry = useMemo(() => boardSpaceFor(board.imageSize, pieceSize), [board.imageSize, pieceSize]);
+    const boardGeometry = useMemo(() => boardSpaceFor(surfaceSize, pieceSize), [pieceSize, surfaceSize]);
     const threshold = useMemo(() => snapThreshold(board), [board]);
     const viewportRef = useRef<HTMLDivElement | null>(null);
     const pieceRefs = useRef(new Map<number, HTMLElement>());
@@ -134,7 +145,7 @@ export function JigsawPanel({
 
     useEffect(() => {
         setTorusViewport({panX: 0, panY: 0});
-    }, [board.imageSize.height, board.imageSize.width, isTorusBoard]);
+    }, [isSurfaceBoard, surfaceSize.height, surfaceSize.width]);
 
     useEffect(() => {
         const element = viewportRef.current;
@@ -195,7 +206,7 @@ export function JigsawPanel({
         };
         element.addEventListener('wheel', onWheel, {passive: false});
         return () => element.removeEventListener('wheel', onWheel);
-    }, [board.imageSize.height, board.imageSize.width, isTorusBoard, viewport]);
+    }, [isSurfaceBoard, surfaceSize.height, surfaceSize.width, viewport]);
 
     useEffect(() => {
         setLocalLayout((current) => {
@@ -214,6 +225,7 @@ export function JigsawPanel({
                 const generated = arrangeLocalUnplacedPieces(
                     board,
                     unplaced,
+                    surfaceSize,
                     current.seed,
                 );
                 for (const piece of missing) {
@@ -229,7 +241,7 @@ export function JigsawPanel({
 
             return changed ? {...current, positions: nextPositions} : current;
         });
-    }, [board, unplaced]);
+    }, [board, surfaceSize, unplaced]);
 
     useEffect(() => {
         if (!snapPulse) return;
@@ -254,7 +266,7 @@ export function JigsawPanel({
         const result = new Map<number, Coord>();
         for (const [piece, position] of layout.positions) {
             if (activeComponent.has(piece)) continue;
-            if (!isTorusBoard || layout.pieceSpaces.get(piece) === 'outer') result.set(piece, position);
+            if (!isSurfaceBoard || layout.pieceSpaces.get(piece) === 'outer') result.set(piece, position);
         }
         if (drag?.previewSpace === 'outer' && dragPositions) {
             for (const [piece, position] of dragPositions) {
@@ -262,7 +274,7 @@ export function JigsawPanel({
             }
         }
         return result;
-    }, [activeComponent, drag, dragPositions, isTorusBoard, layout.pieceSpaces, layout.positions]);
+    }, [activeComponent, drag, dragPositions, isSurfaceBoard, layout.pieceSpaces, layout.positions]);
     const renderedUnplacedPositions = useMemo(() => {
         const result = new Map<number, Coord>();
         for (const [piece, position] of localPositions) {
@@ -286,25 +298,29 @@ export function JigsawPanel({
         return result;
     }, [dragPositions, layout.positions, localPositions]);
     const minimapPositions = useMemo(() => {
-        if (!isTorusBoard) return renderedPositions;
+        if (!isSurfaceBoard) return renderedPositions;
         const result = new Map<number, Coord>(renderedUnplacedPositions);
         for (const [piece, position] of renderedOuterPlacedPositions) {
             result.set(piece, position);
         }
         for (const [piece, position] of renderedSurfacePlacedPositions) {
-            result.set(piece, canonicalTorusPoint(position, board.imageSize));
+            result.set(
+                piece,
+                isMobiusBoard ? mobiusDisplayPoint(position, surfaceSize) : canonicalTorusPoint(position, surfaceSize),
+            );
         }
         return result;
     }, [
-        board.imageSize,
-        isTorusBoard,
+        isMobiusBoard,
+        isSurfaceBoard,
         renderedOuterPlacedPositions,
         renderedPositions,
         renderedSurfacePlacedPositions,
         renderedUnplacedPositions,
+        surfaceSize,
     ]);
     usePieceMoveAnimation(renderedPositions, pieceRefs, {
-        disabled: Boolean(drag) || isTorusBoard,
+        disabled: Boolean(drag) || isSurfaceBoard,
         durationMs: remoteMoveAnimationMs,
         localMoveAnimationNonce,
     });
@@ -318,7 +334,7 @@ export function JigsawPanel({
         event.stopPropagation();
         const placed = layout.positions.has(piece);
         const originSpace: DragSpace =
-            isTorusBoard && placed && layout.pieceSpaces.get(piece) === 'surface' ? 'surface' : 'outer';
+            isSurfaceBoard && placed && layout.pieceSpaces.get(piece) === 'surface' ? 'surface' : 'outer';
         const componentIndex = layout.pieceToComponent.get(piece);
         const component = componentIndex === undefined ? [piece] : layout.components[componentIndex] ?? [piece];
         const anchor = componentIndex === undefined ? piece : layout.anchors.get(componentIndex) ?? piece;
@@ -363,24 +379,29 @@ export function JigsawPanel({
         if (event.button !== 0 || !event.isPrimary || drag) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        const mode = isTorusBoard && eventTargetIsInTorusViewport(event.target) ? 'torus' : 'outer';
+        const mode = isSurfaceBoard && eventTargetIsInTorusViewport(event.target) ? 'surface' : 'outer';
         setPan({
             pointerId: event.pointerId,
             mode,
             startX: event.clientX,
             startY: event.clientY,
-            panX: mode === 'torus' ? torusViewport.panX : viewport.panX,
-            panY: mode === 'torus' ? torusViewport.panY : viewport.panY,
+            panX: mode === 'surface' ? torusViewport.panX : viewport.panX,
+            panY: mode === 'surface' ? torusViewport.panY : viewport.panY,
         });
     };
 
     const updateDrag = (event: PointerEvent<HTMLDivElement>) => {
         if (pan && event.pointerId === pan.pointerId) {
             event.preventDefault();
-            if (pan.mode === 'torus') {
+            if (pan.mode === 'surface') {
                 setTorusViewport({
-                    panX: positiveModulo(pan.panX + (event.clientX - pan.startX) / viewport.zoom, board.imageSize.width),
-                    panY: positiveModulo(pan.panY + (event.clientY - pan.startY) / viewport.zoom, board.imageSize.height),
+                    panX: isMobiusBoard
+                        ? 0
+                        : positiveModulo(pan.panX + (event.clientX - pan.startX) / viewport.zoom, surfaceSize.width),
+                    panY: positiveModulo(
+                        pan.panY + (event.clientY - pan.startY) / viewport.zoom,
+                        isMobiusBoard ? surfaceSize.height * 2 : surfaceSize.height,
+                    ),
                 });
                 return;
             }
@@ -426,7 +447,7 @@ export function JigsawPanel({
             return;
         }
 
-        const snapSpace: ComponentPlacementSpace = !isTorusBoard
+        const snapSpace: ComponentPlacementSpace = !isSurfaceBoard
             ? 'plane'
             : dropSpace === 'surface'
                 ? 'surface'
@@ -441,16 +462,22 @@ export function JigsawPanel({
             allPositions,
             snapThreshold: threshold,
             distanceBetween:
-                isTorusBoard && dropSpace === 'surface'
-                    ? (a, b) => wrappedDistance(a, b, board.imageSize)
+                isMobiusBoard && dropSpace === 'surface'
+                    ? (a, b) => mobiusDistance(a, b, surfaceSize)
+                    : isTorusBoard && dropSpace === 'surface'
+                    ? (a, b) => wrappedDistance(a, b, surfaceSize)
                     : distance,
         });
         const newConnections = candidates.filter(
             (candidate) => latest.connections[candidate.key] === undefined,
         );
-        const storedAnchorPosition = isTorusBoard
+        const storedAnchorPosition = isSurfaceBoard
             ? dropSpace === 'surface'
-                ? surfacePosition(canonicalTorusPoint(anchorPosition, board.imageSize))
+                ? surfacePosition(
+                      isMobiusBoard
+                          ? canonicalMobiusPoint(anchorPosition, surfaceSize)
+                          : canonicalTorusPoint(anchorPosition, surfaceSize),
+                  )
                 : outerPosition(anchorPosition)
             : anchorPosition;
         const patches = [
@@ -491,6 +518,8 @@ export function JigsawPanel({
         copyKey,
         copyPrimary = true,
         elementRef = pieceElementRefs[index],
+        mirrorX = false,
+        sourceBand,
     }: {
         index: number;
         position: Coord;
@@ -500,6 +529,8 @@ export function JigsawPanel({
         copyKey?: string;
         copyPrimary?: boolean;
         elementRef?: (element: HTMLButtonElement | null) => void;
+        mirrorX?: boolean;
+        sourceBand?: SourceBand;
     }) => {
         const piece = board.pieces[index];
         if (!piece) return null;
@@ -541,6 +572,8 @@ export function JigsawPanel({
                 pieceCenterY={piece.center.y}
                 bounds={piece.bounds}
                 mask={piece.mask}
+                mirrorX={mirrorX}
+                sourceBand={sourceBand}
                 onPointerDown={handlePiecePointerDown}
             />
         );
@@ -572,7 +605,7 @@ export function JigsawPanel({
                     <button
                         type="button"
                         onClick={() => {
-                            suppressLocalMoveAnimation();
+                                    suppressLocalMoveAnimation();
                             setLocalLayout((current) => {
                                 const seed = current.seed + 1;
                                 return {
@@ -580,6 +613,7 @@ export function JigsawPanel({
                                     positions: arrangeLocalUnplacedPieces(
                                         board,
                                         unplaced,
+                                        surfaceSize,
                                         seed,
                                     ),
                                 };
@@ -629,38 +663,72 @@ export function JigsawPanel({
                         transform: `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})`,
                     }}
                 >
-                    {isTorusBoard ? (
+                    {isSurfaceBoard ? (
                         <>
                             <div
-                                className="jigsawTorusViewport"
-                                data-testid="jigsaw-torus-viewport"
+                                className={`jigsawTorusViewport ${isMobiusBoard ? 'jigsawMobiusViewport' : ''}`}
+                                data-testid={isMobiusBoard ? 'jigsaw-mobius-viewport' : 'jigsaw-torus-viewport'}
                                 style={{
                                     left: boardGeometry.imageOffset.x,
                                     top: boardGeometry.imageOffset.y,
-                                    width: board.imageSize.width,
-                                    height: board.imageSize.height,
+                                    width: surfaceSize.width,
+                                    height: surfaceSize.height,
                                 }}
                             >
                                 <div
-                                    className="jigsawTorusCanvas"
-                                    data-testid="jigsaw-torus-canvas"
+                                    className={`jigsawTorusCanvas ${isMobiusBoard ? 'jigsawMobiusCanvas' : ''}`}
+                                    data-testid={isMobiusBoard ? 'jigsaw-mobius-canvas' : 'jigsaw-torus-canvas'}
                                     style={{
-                                        width: board.imageSize.width,
-                                        height: board.imageSize.height,
+                                        width: surfaceSize.width,
+                                        height: surfaceSize.height,
                                     }}
                                 >
-                                    {showPreviewImage
-                                        ? torusImageTiles(torusViewport, board.imageSize).map((offset) => (
-                                              <SolvedImageCanvas
-                                                  key={`${offset.x}:${offset.y}`}
-                                                  source={sourceImage}
-                                                  offset={offset}
-                                              />
-                                          ))
+                                    {showPreviewImage && isTorusBoard
+                                        ? torusImageTiles(torusViewport, surfaceSize).map((offset) => (
+                                            <SolvedImageCanvas
+                                                key={`${offset.x}:${offset.y}`}
+                                                source={sourceImage}
+                                                offset={offset}
+                                            />
+                                        ))
+                                        : null}
+                                    {showPreviewImage && isMobiusBoard
+                                        ? mobiusImageTiles(torusViewport, surfaceSize).map((tile) => (
+                                            <SolvedImageCanvas
+                                                key={tile.key}
+                                                source={sourceImage}
+                                                offset={tile.position}
+                                                size={surfaceSize}
+                                                sourceBand={mobiusSourceBand(surfaceSize, tile.back)}
+                                                mirrorX={tile.back}
+                                            />
+                                        ))
                                         : null}
                                     {board.pieces.flatMap((_piece, index) => {
                                         const position = renderedSurfacePlacedPositions.get(index);
                                         if (!position) return [];
+                                        if (isMobiusBoard) {
+                                            return mobiusPieceCopiesForRender({
+                                                board,
+                                                piece: index,
+                                                position,
+                                                panY: torusViewport.panY,
+                                                surfaceSize,
+                                            }).map((copy) =>
+                                                renderPiece({
+                                                    index,
+                                                    position: copy.position,
+                                                    placed: layout.positions.has(index),
+                                                    layer: 'torus',
+                                                    keyPrefix: 'mobius',
+                                                    copyKey: copy.key,
+                                                    copyPrimary: copy.primary,
+                                                    elementRef: copy.primary ? pieceElementRefs[index] : undefined,
+                                                    mirrorX: copy.back,
+                                                    sourceBand: mobiusSourceBand(surfaceSize, copy.back),
+                                                }),
+                                            );
+                                        }
                                         return torusPieceCopies({
                                             board,
                                             piece: index,
@@ -727,17 +795,18 @@ export function JigsawPanel({
                     board={board}
                     boardSpace={boardGeometry.boardSpace}
                     imageOffset={boardGeometry.imageOffset}
-                    imageSize={board.imageSize}
+                    imageSize={surfaceSize}
                     renderedPositions={minimapPositions}
                     placedPieces={placedPieces}
                     viewport={viewport}
                     viewportSize={viewportSize}
                     torus={
-                        isTorusBoard
+                        isSurfaceBoard
                             ? {
                                   panX: torusViewport.panX,
                                   panY: torusViewport.panY,
-                                  imageSize: board.imageSize,
+                                  imageSize: surfaceSize,
+                                  mobius: isMobiusBoard,
                               }
                             : undefined
                     }
@@ -777,15 +846,19 @@ export function JigsawPanel({
     ): Coord | null {
         const local = pointerToTorusLocal(event);
         if (!local) return null;
+        if (isMobiusBoard) {
+            const canonical = mobiusLogicalDropPosition(local, torusPanCoord(torusViewport), surfaceSize);
+            return reference ? nearestEquivalentMobiusPoint(canonical, reference, surfaceSize) : canonical;
+        }
         const raw = subtract(local, torusPanCoord(torusViewport));
-        const canonical = canonicalTorusPoint(raw, board.imageSize);
-        return reference ? nearestEquivalentPoint(canonical, reference, board.imageSize) : canonical;
+        const canonical = canonicalTorusPoint(raw, surfaceSize);
+        return reference ? nearestEquivalentPoint(canonical, reference, surfaceSize) : canonical;
     }
 
     function torusPointerIsInside(event: PointerEvent<HTMLElement>) {
-        if (!isTorusBoard) return false;
+        if (!isSurfaceBoard) return false;
         const local = pointerToTorusLocal(event);
-        return local ? isInsideTorusViewport(local, board.imageSize) : false;
+        return local ? isInsideTorusViewport(local, surfaceSize) : false;
     }
 
     function pointerForDragSpace(
@@ -894,10 +967,12 @@ type JigsawPieceViewProps = {
     snapPulseId?: number;
     readOnly: boolean;
     source: HTMLCanvasElement;
+    sourceBand?: SourceBand;
     pieceCenterX: number;
     pieceCenterY: number;
     bounds: PieceBounds;
     mask: PathSegment[];
+    mirrorX?: boolean;
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
 };
 
@@ -917,10 +992,12 @@ const JigsawPieceView = memo(function JigsawPieceView({
     snapPulseId,
     readOnly,
     source,
+    sourceBand,
     pieceCenterX,
     pieceCenterY,
     bounds,
     mask,
+    mirrorX = false,
     onPointerDown,
 }: JigsawPieceViewProps) {
     return (
@@ -953,6 +1030,8 @@ const JigsawPieceView = memo(function JigsawPieceView({
                 pieceCenter={{x: pieceCenterX, y: pieceCenterY}}
                 bounds={bounds}
                 mask={mask}
+                mirrorX={mirrorX}
+                sourceBand={sourceBand}
             />
         </button>
     );
@@ -975,19 +1054,38 @@ function areJigsawPieceViewPropsEqual(previous: JigsawPieceViewProps, next: Jigs
         previous.snapPulseId === next.snapPulseId &&
         previous.readOnly === next.readOnly &&
         previous.source === next.source &&
+        previous.sourceBand === next.sourceBand &&
         previous.pieceCenterX === next.pieceCenterX &&
         previous.pieceCenterY === next.pieceCenterY &&
         previous.bounds === next.bounds &&
         previous.mask === next.mask &&
+        previous.mirrorX === next.mirrorX &&
         previous.onPointerDown === next.onPointerDown
     );
 }
 
-function SolvedImageCanvas({source, offset}: {source: HTMLCanvasElement; offset: Coord}) {
+type SourceBand = {
+    y: number;
+    height: number;
+};
+
+function SolvedImageCanvas({
+    source,
+    offset,
+    size = {width: source.width, height: source.height},
+    sourceBand,
+    mirrorX = false,
+}: {
+    source: HTMLCanvasElement;
+    offset: Coord;
+    size?: {width: number; height: number};
+    sourceBand?: SourceBand;
+    mirrorX?: boolean;
+}) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const backingScale = canvasBackingScale();
-    const backingWidth = Math.max(1, Math.round(source.width * backingScale));
-    const backingHeight = Math.max(1, Math.round(source.height * backingScale));
+    const backingWidth = Math.max(1, Math.round(size.width * backingScale));
+    const backingHeight = Math.max(1, Math.round(size.height * backingScale));
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -997,17 +1095,24 @@ function SolvedImageCanvas({source, offset}: {source: HTMLCanvasElement; offset:
         const context = canvas.getContext('2d');
         if (!context) return;
         context.clearRect(0, 0, canvas.width, canvas.height);
+        context.scale(backingScale, backingScale);
         context.imageSmoothingEnabled = true;
         context.imageSmoothingQuality = 'high';
-        context.drawImage(source, 0, 0, source.width, source.height, 0, 0, canvas.width, canvas.height);
-    }, [backingHeight, backingWidth, source]);
+        context.save();
+        if (mirrorX) {
+            context.translate(size.width, 0);
+            context.scale(-1, 1);
+        }
+        drawWrappedImageRegion(context, source, 0, 0, size.width, size.height, sourceBand);
+        context.restore();
+    }, [backingHeight, backingScale, backingWidth, mirrorX, size.height, size.width, source, sourceBand]);
     return (
         <canvas
             ref={canvasRef}
             className="jigsawSolvedImage"
             width={backingWidth}
             height={backingHeight}
-            style={{left: offset.x, top: offset.y, width: source.width, height: source.height}}
+            style={{left: offset.x, top: offset.y, width: size.width, height: size.height}}
             aria-hidden="true"
         />
     );
@@ -1018,12 +1123,16 @@ function PieceCanvas({
     pieceCenter,
     bounds,
     mask,
+    mirrorX = false,
+    sourceBand,
     className = 'jigsawPieceCanvas',
 }: {
     source: HTMLCanvasElement;
     pieceCenter: Coord;
     bounds: PieceBounds;
     mask: PathSegment[];
+    mirrorX?: boolean;
+    sourceBand?: SourceBand;
     className?: string;
 }) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1045,14 +1154,18 @@ function PieceCanvas({
         context.imageSmoothingEnabled = true;
         context.imageSmoothingQuality = 'high';
         context.save();
+        if (mirrorX) {
+            context.translate(bounds.width, 0);
+            context.scale(-1, 1);
+        }
         drawMaskPath(context, mask, bounds);
         context.clip();
         const sourceX = pieceCenter.x + bounds.left;
         const sourceY = pieceCenter.y + bounds.top;
-        drawWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height);
+        drawWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height, sourceBand);
         context.restore();
 
-    }, [backingHeight, backingScale, backingWidth, bounds, mask, pieceCenter.x, pieceCenter.y, source]);
+    }, [backingHeight, backingScale, backingWidth, bounds, mask, mirrorX, pieceCenter.x, pieceCenter.y, source, sourceBand]);
 
     return (
         <canvas
@@ -1078,8 +1191,11 @@ function drawWrappedImageRegion(
     sourceY: number,
     width: number,
     height: number,
+    sourceBand?: SourceBand,
 ) {
     if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0) return;
+    const bandY = sourceBand?.y ?? 0;
+    const bandHeight = sourceBand?.height ?? source.height;
 
     let drawnX = 0;
     while (drawnX < width - 1e-6) {
@@ -1087,12 +1203,12 @@ function drawWrappedImageRegion(
         const chunkWidth = Math.min(width - drawnX, source.width - tileX);
         let drawnY = 0;
         while (drawnY < height - 1e-6) {
-            const tileY = positiveModulo(sourceY + drawnY, source.height);
-            const chunkHeight = Math.min(height - drawnY, source.height - tileY);
+            const tileY = positiveModulo(sourceY + drawnY, bandHeight);
+            const chunkHeight = Math.min(height - drawnY, bandHeight - tileY);
             context.drawImage(
                 source,
                 tileX,
-                tileY,
+                bandY + tileY,
                 chunkWidth,
                 chunkHeight,
                 drawnX,
@@ -1310,6 +1426,70 @@ function torusImageTiles(
     ];
 }
 
+function mobiusSourceBand(surfaceSize: {height: number}, back: boolean): SourceBand {
+    return {y: back ? surfaceSize.height : 0, height: surfaceSize.height};
+}
+
+function mobiusImageTiles(
+    pan: TorusViewport,
+    surfaceSize: {width: number; height: number},
+): Array<{key: string; position: Coord; back: boolean}> {
+    const basePeriod = Math.floor(pan.panY / surfaceSize.height);
+    const localY = pan.panY - basePeriod * surfaceSize.height;
+    return [-1, 0, 1].map((tile) => {
+        const period = basePeriod + tile;
+        const back = Math.abs(period) % 2 === 1;
+        return {
+            key: String(tile),
+            position: {x: 0, y: localY + tile * surfaceSize.height},
+            back,
+        };
+    });
+}
+
+function mobiusPieceCopiesForRender({
+    board,
+    piece,
+    position,
+    panY,
+    surfaceSize,
+}: {
+    board: JigsawBoardArtifact;
+    piece: number;
+    position: Coord;
+    panY: number;
+    surfaceSize: {width: number; height: number};
+}): Array<{key: string; position: Coord; rect: {left: number; top: number; right: number; bottom: number}; back: boolean; primary: boolean}> {
+    const bounds = {
+        left: 0,
+        top: 0,
+        right: surfaceSize.width,
+        bottom: surfaceSize.height,
+    };
+    const rawY = position.y + panY;
+    const basePeriod = Math.floor(rawY / surfaceSize.height);
+    const localY = rawY - basePeriod * surfaceSize.height;
+    return [-1, 0, 1].flatMap((tile) => {
+        const period = basePeriod + tile;
+        const back = Math.abs(period) % 2 === 1;
+        const display = {
+            x: back ? surfaceSize.width - position.x : position.x,
+            y: localY + tile * surfaceSize.height,
+        };
+        const rect = rectForPiece(board, piece, display);
+        if (!rectsOverlap(rect, bounds)) return [];
+        return [
+            {
+                key: String(tile),
+                position: display,
+                rect,
+                back,
+                primary: tile === 0,
+            },
+        ];
+    });
+}
+
 function boardSpaceFor(
     imageSize: {width: number; height: number},
     pieceSize: {width: number; height: number},
@@ -1326,9 +1506,10 @@ function boardSpaceFor(
 function arrangeLocalUnplacedPieces(
     board: JigsawBoardArtifact,
     pieces: number[],
+    surfaceSize: {width: number; height: number},
     seed: number,
 ) {
-    const arranged = arrangeUnplacedPieces(board, pieces, board.imageSize, seed);
+    const arranged = arrangeUnplacedPieces(board, pieces, surfaceSize, seed);
     const result = new Map<number, Coord>();
     for (const [piece, position] of arranged) {
         result.set(piece, position);

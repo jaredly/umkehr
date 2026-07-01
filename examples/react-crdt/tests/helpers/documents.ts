@@ -1,17 +1,22 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 
 export async function openDocumentManager(page: Page) {
-    const existing = page.getByTestId('document-manager-modal');
-    if ((await existing.count()) > 0) {
-        await expect(existing).toBeVisible();
-        return existing;
+    const modal = page.getByTestId('document-manager-modal');
+    if ((await modal.count()) > 0) {
+        await expect(modal).toBeVisible();
+        return modal;
+    }
+    try {
+        await expect(modal).toBeVisible({timeout: 500});
+        return modal;
+    } catch {
+        // The modal is not already open or opening; use the trigger below.
     }
 
     const trigger = page.getByTestId('document-manager-trigger');
     if ((await trigger.getAttribute('aria-expanded')) !== 'true') {
         await trigger.click();
     }
-    const modal = page.getByTestId('document-manager-modal');
     await expect(modal).toBeVisible();
     return modal;
 }
@@ -27,7 +32,7 @@ export async function createDocument(
     options: {
         pieceCount?: '12' | '30' | '60' | '120' | '600' | '1000';
         boardType?: 'rectangular' | 'voronoi';
-        surface?: 'plane' | 'torus';
+        surface?: 'plane' | 'torus' | 'mobius';
     } = {},
 ) {
     const modal = await openDocumentManager(page);

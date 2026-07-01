@@ -857,7 +857,7 @@ export function placementSpaceForPosition(
     board: JigsawBoardArtifact,
     position: Coord,
 ): ComponentPlacementSpace {
-    if (board.surface !== 'torus') return 'plane';
+    if (board.surface !== 'torus' && board.surface !== 'mobius') return 'plane';
     return position.outer === true ? 'outer' : 'surface';
 }
 
@@ -939,6 +939,10 @@ export function positiveModulo(value: number, size: number) {
     return ((value % size) + size) % size;
 }
 
+function clamp(value: number, min: number, max: number) {
+    return Math.max(min, Math.min(max, value));
+}
+
 export function canonicalTorusPoint(
     point: Coord,
     size: {width: number; height: number},
@@ -947,6 +951,87 @@ export function canonicalTorusPoint(
         x: positiveModulo(point.x, size.width),
         y: positiveModulo(point.y, size.height),
     };
+}
+
+export function surfaceSizeForBoard(board: JigsawBoardArtifact): {width: number; height: number} {
+    return board.surfaceSize ?? board.imageSize;
+}
+
+export function canonicalMobiusPoint(
+    point: Coord,
+    surfaceSize: {width: number; height: number},
+): Coord {
+    return {
+        x: clamp(point.x, 0, surfaceSize.width),
+        y: positiveModulo(point.y, surfaceSize.height * 2),
+    };
+}
+
+export function mobiusPointParity(point: Coord, surfaceSize: {height: number}) {
+    return Math.abs(Math.floor(point.y / surfaceSize.height)) % 2;
+}
+
+export function mobiusDisplayPoint(
+    point: Coord,
+    surfaceSize: {width: number; height: number},
+): Coord & {back: boolean} {
+    const canonical = canonicalMobiusPoint(point, surfaceSize);
+    const back = mobiusPointParity(canonical, surfaceSize) === 1;
+    const localY = positiveModulo(canonical.y, surfaceSize.height);
+    return {
+        x: back ? surfaceSize.width - canonical.x : canonical.x,
+        y: localY,
+        back,
+    };
+}
+
+export function nearestEquivalentMobiusPoint(
+    point: Coord,
+    reference: Coord,
+    surfaceSize: {width: number; height: number},
+): Coord {
+    const canonical = canonicalMobiusPoint(point, surfaceSize);
+    let best = canonical;
+    let bestDistance = distance(best, reference);
+    for (let period = -3; period <= 3; period++) {
+        const candidate = mobiusEquivalentPoint(canonical, period, surfaceSize);
+        const candidateDistance = distance(candidate, reference);
+        if (candidateDistance < bestDistance) {
+            best = candidate;
+            bestDistance = candidateDistance;
+        }
+    }
+    return best;
+}
+
+export function mobiusDistance(
+    a: Coord,
+    b: Coord,
+    surfaceSize: {width: number; height: number},
+) {
+    let best = Infinity;
+    const canonical = canonicalMobiusPoint(b, surfaceSize);
+    for (let period = -3; period <= 3; period++) {
+        best = Math.min(best, distance(a, mobiusEquivalentPoint(canonical, period, surfaceSize)));
+    }
+    return best;
+}
+
+export function mobiusLogicalDropPosition(
+    visualPosition: Coord,
+    pan: Coord,
+    surfaceSize: {width: number; height: number},
+): Coord {
+    const rawY = visualPosition.y - pan.y;
+    const period = Math.floor(rawY / surfaceSize.height);
+    const back = Math.abs(period) % 2 === 1;
+    return canonicalMobiusPoint(
+        {
+            x: back ? surfaceSize.width - visualPosition.x : visualPosition.x,
+            y: rawY,
+        },
+        surfaceSize,
+    );
 }
 
 export function torusLogicalDropPosition(
@@ -985,6 +1070,17 @@ export function nearestEquivalentPoint(
     return {
         x: nearestEquivalentAxis(point.x, reference.x, size.width),
         y: nearestEquivalentAxis(point.y, reference.y, size.height),
+    };
+}
+
+function mobiusEquivalentPoint(
+    point: Coord,
+    period: number,
+    surfaceSize: {width: number; height: number},
+): Coord {
+    return {
+        x: Math.abs(period) % 2 === 1 ? surfaceSize.width - point.x : point.x,
+        y: point.y + period * surfaceSize.height,
     };
 }
 

@@ -73,7 +73,7 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                     return;
                 }
                 onChange({...value, image: undefined, imageStatus: 'loading', imageError: undefined});
-                void processJigsawImageFile(file).then(
+                void processJigsawImageFile(file, value.surface).then(
                     (image) => onChange({...value, image, imageStatus: 'ready', imageError: undefined}),
                     (error) =>
                         onChange({
@@ -136,6 +136,7 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                         >
                             <option value="plane">Plane</option>
                             <option value="torus">Torus</option>
+                            <option value="mobius">Mobius strip</option>
                         </select>
                     </label>
                     <label className="documentCreateField">
@@ -252,10 +253,17 @@ function isJigsawGenerationType(input: unknown): input is JigsawGenerationType {
     return input === 'rectangular' || input === 'voronoi';
 }
 
-async function processJigsawImageFile(file: File): Promise<JigsawImageArtifact> {
+async function processJigsawImageFile(
+    file: File,
+    surface: JigsawSurface | undefined,
+): Promise<JigsawImageArtifact> {
     const dataUrl = await readFileAsDataUrl(file);
     const image = await loadImage(dataUrl);
-    const size = fitImageSize(image.naturalWidth || image.width, image.naturalHeight || image.height);
+    const size = processedImageSize(
+        image.naturalWidth || image.width,
+        image.naturalHeight || image.height,
+        surface,
+    );
     const canvas = document.createElement('canvas');
     canvas.width = size.width;
     canvas.height = size.height;
@@ -299,14 +307,19 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
     });
 }
 
-function fitImageSize(width: number, height: number) {
+function processedImageSize(width: number, height: number, surface: JigsawSurface | undefined) {
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
         throw new Error('Could not decode that image.');
     }
     const scale = Math.min(1, maxProcessedImageEdge / Math.max(width, height));
-    return {
+    const scaled = {
         width: Math.max(1, Math.round(width * scale)),
         height: Math.max(1, Math.round(height * scale)),
+    };
+    if (surface !== 'mobius') return scaled;
+    return {
+        width: scaled.width,
+        height: Math.max(2, scaled.height - (scaled.height % 2)),
     };
 }
 

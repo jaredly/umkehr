@@ -183,6 +183,60 @@ test('renders torus pieces through wrapped sub-canvas interactions', async ({pag
     await expect(viewport).toHaveCSS('overflow', 'hidden');
 });
 
+test('renders mobius pieces through reflected vertical surface panning', async ({page}, testInfo) => {
+    const title = `Jigsaw mobius ${Date.now()}`;
+    await openApp(page, {
+        mode: 'solo',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-mobius'),
+    });
+    await createDocument(page, title, {pieceCount: '12', surface: 'mobius'});
+    await openDocument(page, title);
+
+    await expect(page.getByText('12 piece mobius hue puzzle')).toBeVisible();
+    const mobius = page.getByTestId('jigsaw-mobius-viewport');
+    const mobiusCanvas = page.getByTestId('jigsaw-mobius-canvas');
+    await expect(mobius).toBeVisible();
+    await expect(mobiusCanvas).toBeVisible();
+
+    const mobiusBox = await mobius.boundingBox();
+    expect(mobiusBox).toBeTruthy();
+    const pieceInfo = await firstHitTestableUnplacedPiece(page);
+    expect(pieceInfo).toBeTruthy();
+    await page.mouse.move(pieceInfo!.center.x, pieceInfo!.center.y);
+    await page.mouse.down();
+    await page.mouse.move(mobiusBox!.x + mobiusBox!.width / 2, mobiusBox!.y + mobiusBox!.height / 2, {steps: 8});
+    await page.mouse.up();
+
+    const mobiusPiece = mobius.locator(`.jigsawPiece[data-piece="${pieceInfo!.piece}"]`).first();
+    const mobiusPieceCopies = mobius.locator(`.jigsawPiece[data-piece="${pieceInfo!.piece}"]`);
+    await expect(mobiusPiece).toBeVisible();
+    await expect(mobiusPieceCopies).toHaveCount(1);
+    const before = await mobiusPiece.boundingBox();
+    expect(before).toBeTruthy();
+
+    await page.mouse.move(mobiusBox!.x + 12, mobiusBox!.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(mobiusBox!.x + 96, mobiusBox!.y + 12, {steps: 6});
+    await page.mouse.up();
+    const afterXPan = await mobiusPiece.boundingBox();
+    expect(afterXPan).toBeTruthy();
+    expect(Math.abs(afterXPan!.x - before!.x)).toBeLessThan(1);
+    expect(Math.abs(afterXPan!.y - before!.y)).toBeLessThan(1);
+
+    await page.mouse.move(mobiusBox!.x + 12, mobiusBox!.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(mobiusBox!.x + 12, mobiusBox!.y + 112, {steps: 6});
+    await page.mouse.up();
+    await expect
+        .poll(async () => {
+            const afterYPan = await mobiusPiece.boundingBox();
+            if (!afterYPan) return false;
+            return Math.abs(afterYPan.y - before!.y) > 1;
+        })
+        .toBe(true);
+});
+
 test('creates and opens a Voronoi jigsaw document', async ({page}, testInfo) => {
     const title = `Jigsaw Voronoi ${Date.now()}`;
     await openApp(page, {

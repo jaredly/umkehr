@@ -55,6 +55,7 @@ describe('jigsaw board generation', () => {
         const board = generateJigsawBoard(12);
         expect(isJigsawSurface('plane')).toBe(true);
         expect(isJigsawSurface('torus')).toBe(true);
+        expect(isJigsawSurface('mobius')).toBe(true);
         expect(isJigsawSurface('sphere')).toBe(false);
         expect(board.surface).toBeUndefined();
     });
@@ -73,6 +74,39 @@ describe('jigsaw board generation', () => {
         const topToBottom = board.pieces[0].neighbors.find((neighbor) => neighbor.piece === 8);
         expect(bottomToTop?.offset).toEqual({x: 0, y: 180});
         expect(topToBottom?.offset).toEqual({x: -0, y: -180});
+    });
+
+    it('generates rectangular mobius boards with reflected y seam neighbors only', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        expect(board.surface).toBe('mobius');
+        expect(board.surfaceSize).toEqual({width: 720, height: 540});
+        expect(board.imageSize).toEqual({width: 720, height: 1080});
+
+        expect(board.pieces[3].neighbors.some((neighbor) => neighbor.piece === 0)).toBe(false);
+        expect(board.pieces[0].neighbors.some((neighbor) => neighbor.piece === 3)).toBe(false);
+
+        const bottomLeftToTopRight = board.pieces[8].neighbors.find((neighbor) => neighbor.piece === 3);
+        const topRightToBottomLeft = board.pieces[3].neighbors.find((neighbor) => neighbor.piece === 8);
+        expect(bottomLeftToTopRight?.offset).toEqual({x: 0, y: 180});
+        expect(bottomLeftToTopRight?.flip).toEqual({x: true, y: false});
+        expect(topRightToBottomLeft?.offset).toEqual({x: -0, y: -180});
+        expect(topRightToBottomLeft?.flip).toEqual({x: true, y: false});
+
+        const bottomRightToTopLeft = board.pieces[11].neighbors.find((neighbor) => neighbor.piece === 0);
+        expect(bottomRightToTopLeft?.offset).toEqual({x: 0, y: 180});
+        expect(bottomRightToTopLeft?.flip).toEqual({x: true, y: false});
+    });
+
+    it('generates tabbed rectangular mobius seam geometry from reflected copies', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius', tabs: true, seed: 'mobius-tabs'});
+        const seam = board.pieces[8].neighbors.find((neighbor) => neighbor.piece === 3);
+        expect(seam?.flip).toEqual({x: true, y: false});
+        expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expectReciprocalNeighbors(board, index);
+        });
     });
 
     it('generates tabbed rectangular board geometry', () => {
@@ -111,6 +145,26 @@ describe('jigsaw board generation', () => {
             expectFinitePieceGeometry(piece);
             expect(maskFitsBounds(piece)).toBe(true);
             expect(piece.neighbors.length).toBeGreaterThanOrEqual(3);
+            expectReciprocalNeighbors(board, index);
+        });
+    });
+
+    it('generates reflected-periodic Voronoi mobius board geometry', () => {
+        const board = generateJigsawBoard(30, {
+            type: 'voronoi',
+            surface: 'mobius',
+            seed: 'mobius-voronoi',
+        });
+        expect(board.surface).toBe('mobius');
+        expect(board.imageSize).toEqual({width: board.surfaceSize.width, height: board.surfaceSize.height * 2});
+        expect(totalMaskArea(board)).toBeCloseTo(board.surfaceSize.width * board.surfaceSize.height, -4);
+        expect(board.pieces.some((piece) => piece.neighbors.some((neighbor) => neighbor.flip?.x === true))).toBe(
+            true,
+        );
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expect(piece.neighbors.length).toBeGreaterThanOrEqual(2);
             expectReciprocalNeighbors(board, index);
         });
     });
@@ -161,7 +215,12 @@ function expectReciprocalNeighbors(board: ReturnType<typeof generateJigsawBoard>
         expect(reverse).toBeTruthy();
         expect(reverse?.offset.x).toBeCloseTo(-neighbor.offset.x);
         expect(reverse?.offset.y).toBeCloseTo(-neighbor.offset.y);
+        expect(normalizedFlip(reverse?.flip)).toEqual(normalizedFlip(neighbor.flip));
     });
+}
+
+function normalizedFlip(flip: {x: boolean; y: boolean} | undefined) {
+    return flip ?? {x: false, y: false};
 }
 
 function expectFinitePieceGeometry(piece: JigsawPiece) {

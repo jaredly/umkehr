@@ -36,7 +36,11 @@ import {
     isInsideTorusViewport,
     isOuterPosition,
     isPlacedPieceOutsideStage,
+    mobiusDisplayPoint,
+    mobiusDistance,
+    mobiusLogicalDropPosition,
     outerPosition,
+    nearestEquivalentMobiusPoint,
     nearestEquivalentPoint,
     packingMetricsForPositions,
     packingPolygonArea,
@@ -54,6 +58,7 @@ import {
     snapCandidates,
     snapStrength,
     surfacePosition,
+    surfaceSizeForBoard,
     torusLogicalDropPosition,
     torusPieceCopies,
     validConnections,
@@ -508,6 +513,10 @@ describe('jigsaw board artifacts', () => {
             success: true,
             data: {pieceCount: 30, type: 'voronoi', surface: 'torus', tabs: false, imageStatus: 'idle'},
         });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi', surface: 'mobius'})).toEqual({
+            success: true,
+            data: {pieceCount: 30, type: 'voronoi', surface: 'mobius', tabs: false, imageStatus: 'idle'},
+        });
         expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi', image: testImageArtifact()})).toEqual({
             success: true,
             data: {pieceCount: 30, type: 'voronoi', surface: 'plane', tabs: false, image: testImageArtifact(), imageStatus: 'idle'},
@@ -522,6 +531,23 @@ describe('jigsaw board artifacts', () => {
         expect(initialJigsawArtifacts(60, {surface: 'torus'})[0].data).toMatchObject({
             pieceCount: 60,
             surface: 'torus',
+        });
+        expect(initialJigsawArtifacts(60, {surface: 'mobius'})[0].data).toMatchObject({
+            pieceCount: 60,
+            surface: 'mobius',
+            surfaceSize: {width: 720, height: 540},
+            imageSize: {width: 720, height: 1080},
+        });
+        expect(
+            initialJigsawArtifacts(30, {
+                surface: 'mobius',
+                imageArtifact: testImageArtifact({width: 200, height: 400}),
+            })[0].data,
+        ).toMatchObject({
+            image: JIGSAW_ARTIFACT_IMAGE_REF,
+            surface: 'mobius',
+            surfaceSize: {width: 200, height: 200},
+            imageSize: {width: 200, height: 400},
         });
         expect(initialJigsawArtifacts(60, {type: 'voronoi'})[0].data).toMatchObject({
             pieceCount: 60,
@@ -541,13 +567,13 @@ describe('jigsaw board artifacts', () => {
     });
 });
 
-function testImageArtifact(): JigsawImageArtifact {
+function testImageArtifact(size: {width: number; height: number} = {width: 640, height: 360}): JigsawImageArtifact {
     return {
         id: JIGSAW_IMAGE_ARTIFACT_ID,
         mimeType: 'image/jpeg',
         dataUrl: 'data:image/jpeg;base64,aaaa',
-        width: 640,
-        height: 360,
+        width: size.width,
+        height: size.height,
         originalName: 'sample.jpg',
     };
 }
@@ -775,6 +801,63 @@ describe('jigsaw placement logic', () => {
             y: -2,
         });
         expect(wrappedDistance({x: 719, y: 2}, {x: 1, y: 538}, size)).toBeCloseTo(Math.hypot(2, 4));
+    });
+
+    it('canonicalizes mobius positions and reflects odd y periods', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const size = surfaceSizeForBoard(board);
+
+        expect(size).toEqual({width: 720, height: 540});
+        expect(mobiusDisplayPoint({x: 120, y: 120}, size)).toEqual({x: 120, y: 120, back: false});
+        expect(mobiusDisplayPoint({x: 120, y: 660}, size)).toEqual({x: 600, y: 120, back: true});
+        expect(nearestEquivalentMobiusPoint({x: 630, y: 90}, {x: 90, y: 630}, size)).toEqual({
+            x: 90,
+            y: 630,
+        });
+        expect(mobiusDistance({x: 90, y: 630}, {x: 630, y: 90}, size)).toBe(0);
+    });
+
+    it('converts visual mobius drop positions through y pan and odd-period reflection', () => {
+        const size = {width: 720, height: 540};
+
+        expect(mobiusLogicalDropPosition({x: 200, y: 160}, {x: 0, y: 40}, size)).toEqual({
+            x: 200,
+            y: 120,
+        });
+        expect(mobiusLogicalDropPosition({x: 200, y: 700}, {x: 0, y: 40}, size)).toEqual({
+            x: 520,
+            y: 660,
+        });
+    });
+
+    it('can compare mobius snap candidates across the reflected y seam', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const size = surfaceSizeForBoard(board);
+        const state: JigsawState = {
+            positions: {
+                '8': {x: 90, y: 450},
+                '3': {x: 630, y: 90},
+            },
+            connections: {},
+        };
+        const layout = buildPuzzleLayout(board, state);
+        const draggedPositions = new Map([[8, {x: 90, y: 450}]]);
+        const allPositions = new Map([
+            [8, {x: 90, y: 450}],
+            [3, {x: 630, y: 90}],
+        ]);
+
+        expect(
+            snapCandidates({
+                board,
+                layout,
+                draggedPieces: new Set([8]),
+                draggedPositions,
+                allPositions,
+                snapThreshold: 2,
+                distanceBetween: (a, b) => mobiusDistance(a, b, size),
+            }),
+        ).toEqual([{from: 8, to: 3, key: connectionKey(8, 3), strength: 1}]);
     });
 
     it('computes filtered torus render copies around edges and corners', () => {

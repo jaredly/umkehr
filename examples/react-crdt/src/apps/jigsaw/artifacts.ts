@@ -157,7 +157,7 @@ export function initialJigsawArtifacts(
         ? {
               ...options,
               image: JIGSAW_ARTIFACT_IMAGE_REF,
-              imageSize: {width: options.imageArtifact.width, height: options.imageArtifact.height},
+              imageSize: boardImageSizeForArtifact(options.imageArtifact, options.surface),
               imageName: options.imageArtifact.originalName,
           }
         : options;
@@ -167,6 +167,15 @@ export function initialJigsawArtifacts(
     return loadedImage
         ? [serializeBoard(board), serializeImage(loadedImage)]
         : [serializeBoard(board)];
+}
+
+function boardImageSizeForArtifact(
+    image: JigsawImageArtifact,
+    surface: JigsawSurface | undefined,
+): {width: number; height: number} {
+    return surface === 'mobius'
+        ? {width: image.width, height: Math.max(1, image.height / 2)}
+        : {width: image.width, height: image.height};
 }
 
 function boardArtifactFromCore(
@@ -217,7 +226,8 @@ function manifestForImage(image: JigsawImageArtifact): ArtifactManifestEntry {
 
 function jigsawBoardTitle(pieceCount: number, options: JigsawBoardOptions) {
     const tabs = options.tabs ? 'tabbed ' : '';
-    const surface = options.surface === 'torus' ? 'torus ' : '';
+    const surface =
+        options.surface === 'torus' ? 'torus ' : options.surface === 'mobius' ? 'mobius ' : '';
     const shape = options.type === 'voronoi' ? 'Voronoi ' : '';
     if (options.image === JIGSAW_ARTIFACT_IMAGE_REF && options.imageName) {
         return `${pieceCount} piece ${tabs}${surface}${shape}${options.imageName} puzzle`;
@@ -236,6 +246,7 @@ function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | nul
         typeof input.title === 'string' &&
         isJigsawImageRef(input.image) &&
         isImageSize(input.imageSize) &&
+        (input.surfaceSize === undefined || isImageSize(input.surfaceSize)) &&
         isJigsawPieceCount(input.pieceCount) &&
         (input.surface === undefined || isJigsawSurface(input.surface)) &&
         Array.isArray(pieces) &&
@@ -248,8 +259,9 @@ function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | nul
             title: input.title,
             image: input.image,
             imageSize: input.imageSize,
+            surfaceSize: input.surfaceSize ?? legacySurfaceSize(input.imageSize, input.surface),
             pieceCount,
-            ...(input.surface === 'torus' ? {surface: input.surface} : {}),
+            ...(input.surface === 'torus' || input.surface === 'mobius' ? {surface: input.surface} : {}),
             pieces: pieces.map((piece, index) => normalizeJigsawPiece(piece, pieceCount, index)),
         };
     }
@@ -315,8 +327,15 @@ function normalizeJigsawPiece(
         center: piece.center,
         bounds: piece.bounds ?? legacyRectangularBounds(pieceCount, index),
         mask: piece.mask,
-        neighbors: piece.neighbors,
+        neighbors: piece.neighbors.map(normalizeJigsawNeighbor),
     };
+}
+
+function normalizeJigsawNeighbor(neighbor: JigsawPiece['neighbors'][number]): JigsawPiece['neighbors'][number] {
+    const flip = neighbor.flip;
+    return flip?.x || flip?.y
+        ? {piece: neighbor.piece, offset: neighbor.offset, flip: {x: flip.x, y: flip.y}}
+        : {piece: neighbor.piece, offset: neighbor.offset};
 }
 
 function legacyRectangularBounds(pieceCount: JigsawPieceCount, index: number) {
@@ -335,6 +354,15 @@ function legacyRectangularBounds(pieceCount: JigsawPieceCount, index: number) {
         width,
         height,
     };
+}
+
+function legacySurfaceSize(
+    imageSize: {width: number; height: number},
+    surface: unknown,
+): {width: number; height: number} {
+    return surface === 'mobius'
+        ? {width: imageSize.width, height: Math.max(1, imageSize.height / 2)}
+        : imageSize;
 }
 
 function isBounds(input: unknown): input is PieceBounds {
@@ -361,7 +389,16 @@ function isNeighbor(input: unknown, pieceCount: number, index: number) {
         input.piece >= 0 &&
         input.piece < pieceCount &&
         input.piece !== index &&
-        isCoord(input.offset)
+        isCoord(input.offset) &&
+        (input.flip === undefined || isFlip(input.flip))
+    );
+}
+
+function isFlip(input: unknown): input is {x: boolean; y: boolean} {
+    return (
+        isRecord(input) &&
+        typeof input.x === 'boolean' &&
+        typeof input.y === 'boolean'
     );
 }
 

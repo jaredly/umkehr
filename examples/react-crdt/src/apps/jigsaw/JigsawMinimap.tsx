@@ -43,6 +43,7 @@ export function JigsawMinimap({
         imageSize: {width: number; height: number};
         panX: number;
         panY: number;
+        mobius?: boolean;
     };
     dragging: boolean;
     setDragging(value: boolean): void;
@@ -134,15 +135,17 @@ export function JigsawMinimap({
                     />
                     {torusCut ? (
                         <g opacity={0.82}>
-                            <line
-                                x1={torusCut.x}
-                                y1={imageOffset.y}
-                                x2={torusCut.x}
-                                y2={imageOffset.y + imageSize.height}
-                                stroke="#0f766e"
-                                strokeWidth={8}
-                                strokeDasharray="18 14"
-                            />
+                            {torus?.mobius ? null : (
+                                <line
+                                    x1={torusCut.x}
+                                    y1={imageOffset.y}
+                                    x2={torusCut.x}
+                                    y2={imageOffset.y + imageSize.height}
+                                    stroke="#0f766e"
+                                    strokeWidth={8}
+                                    strokeDasharray="18 14"
+                                />
+                            )}
                             <line
                                 x1={imageOffset.x}
                                 y1={torusCut.y}
@@ -261,7 +264,8 @@ function svgPathForMask(mask: PathSegment[]) {
 
 function pieceFill(board: JigsawBoardArtifact, piece: number) {
     const center = board.pieces[piece]?.center ?? {x: 0, y: 0};
-    const hue = (center.x / Math.max(1, board.imageSize.width)) * 360;
-    const lightness = 30 + (center.y / Math.max(1, board.imageSize.height)) * 40;
+    const size = board.surfaceSize ?? board.imageSize;
+    const hue = (center.x / Math.max(1, size.width)) * 360;
+    const lightness = 30 + (center.y / Math.max(1, size.height)) * 40;
     return `hsl(${hue} 78% ${lightness}%)`;
 }

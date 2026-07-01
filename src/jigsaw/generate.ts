@@ -22,6 +22,7 @@ type SharedEdge = {
     bStart?: Coord;
     bEnd?: Coord;
     wrap?: Coord;
+    flip?: {x: boolean; y: boolean};
 };
 
 type TabSpec = {
@@ -54,11 +55,12 @@ function generateRectangularJigsawBoard(
     grid: JigsawGrid,
     options: JigsawBoardOptions = {},
 ): JigsawBoard {
-    const imageSize = normalizedGenerationImageSize(options.imageSize);
     const surface = surfaceForOptions(options);
+    const surfaceSize = normalizedGenerationImageSize(options.imageSize);
+    const imageSize = sourceImageSizeForSurface(surfaceSize, surface);
     const random = randomSource(options.seed);
-    const pieceWidth = imageSize.width / grid.cols;
-    const pieceHeight = imageSize.height / grid.rows;
+    const pieceWidth = surfaceSize.width / grid.cols;
+    const pieceHeight = surfaceSize.height / grid.rows;
     const polygons: Coord[][] = [];
     const centers: Coord[] = [];
     const sharedEdges: SharedEdge[] = [];
@@ -103,11 +105,11 @@ function generateRectangularJigsawBoard(
             sharedEdges.push({
                 a: right,
                 b: left,
-                start: {x: imageSize.width, y: row * pieceHeight},
-                end: {x: imageSize.width, y: (row + 1) * pieceHeight},
+                start: {x: surfaceSize.width, y: row * pieceHeight},
+                end: {x: surfaceSize.width, y: (row + 1) * pieceHeight},
                 bStart: {x: 0, y: row * pieceHeight},
                 bEnd: {x: 0, y: (row + 1) * pieceHeight},
-                wrap: {x: imageSize.width, y: 0},
+                wrap: {x: surfaceSize.width, y: 0},
             });
         }
         for (let col = 0; col < grid.cols; col++) {
@@ -116,23 +118,40 @@ function generateRectangularJigsawBoard(
             sharedEdges.push({
                 a: bottom,
                 b: top,
-                start: {x: (col + 1) * pieceWidth, y: imageSize.height},
-                end: {x: col * pieceWidth, y: imageSize.height},
+                start: {x: (col + 1) * pieceWidth, y: surfaceSize.height},
+                end: {x: col * pieceWidth, y: surfaceSize.height},
                 bStart: {x: (col + 1) * pieceWidth, y: 0},
                 bEnd: {x: col * pieceWidth, y: 0},
-                wrap: {x: 0, y: imageSize.height},
+                wrap: {x: 0, y: surfaceSize.height},
+            });
+        }
+    }
+    if (surface === 'mobius') {
+        for (let col = 0; col < grid.cols; col++) {
+            const topCol = grid.cols - 1 - col;
+            const top = topCol;
+            const bottom = (grid.rows - 1) * grid.cols + col;
+            sharedEdges.push({
+                a: bottom,
+                b: top,
+                start: {x: (col + 1) * pieceWidth, y: surfaceSize.height},
+                end: {x: col * pieceWidth, y: surfaceSize.height},
+                bStart: {x: topCol * pieceWidth, y: 0},
+                bEnd: {x: (topCol + 1) * pieceWidth, y: 0},
+                wrap: {x: 0, y: surfaceSize.height},
+                flip: {x: true, y: false},
             });
         }
     }
 
-    const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, surface);
+    const neighbors = neighborsFromSharedEdges(sharedEdges, centers, surfaceSize, surface);
     const pieces = piecesFromPolygons({
         polygons,
         centers,
         neighbors,
         sharedEdges,
         grid,
-        imageSize,
+        imageSize: surfaceSize,
         tabs: options.tabs === true,
         random,
     }).map((piece) =>
@@ -147,9 +166,10 @@ function generateRectangularJigsawBoard(
 
     return {
         imageSize,
+        surfaceSize,
         pieceCount,
         grid,
-        ...(surface === 'torus' ? {surface} : {}),
+        ...(surface !== 'plane' ? {surface} : {}),
         pieces,
     };
 }
@@ -159,11 +179,12 @@ function generateVoronoiJigsawBoard(
     grid: JigsawGrid,
     options: JigsawBoardOptions = {},
 ): JigsawBoard {
-    const imageSize = normalizedGenerationImageSize(options.imageSize);
     const surface = surfaceForOptions(options);
+    const surfaceSize = normalizedGenerationImageSize(options.imageSize);
+    const imageSize = sourceImageSizeForSurface(surfaceSize, surface);
     const random = randomSource(options.seed);
-    const cellWidth = imageSize.width / grid.cols;
-    const cellHeight = imageSize.height / grid.rows;
+    const cellWidth = surfaceSize.width / grid.cols;
+    const cellHeight = surfaceSize.height / grid.rows;
     const sites: Coord[] = [];
 
     for (let row = 0; row < grid.rows; row++) {
@@ -175,41 +196,46 @@ function generateVoronoiJigsawBoard(
             const dx = signedPerturbation(cellWidth, random);
             const dy = signedPerturbation(cellHeight, random);
             sites.push({
-                x: clamp(center.x + dx, 0.001, imageSize.width - 0.001),
-                y: clamp(center.y + dy, 0.001, imageSize.height - 0.001),
+                x: clamp(center.x + dx, 0.001, surfaceSize.width - 0.001),
+                y: clamp(center.y + dy, 0.001, surfaceSize.height - 0.001),
             });
         }
     }
 
     const polygons =
         surface === 'torus'
-            ? sites.map((site, index) => periodicVoronoiCell(site, index, sites, imageSize, grid))
-            : sites.map((site, index) => voronoiCell(site, index, sites, imageSize, grid));
+            ? sites.map((site, index) => periodicVoronoiCell(site, index, sites, surfaceSize, grid))
+            : surface === 'mobius'
+              ? sites.map((site, index) => voronoiCell(site, index, sites, surfaceSize, grid))
+              : sites.map((site, index) => voronoiCell(site, index, sites, surfaceSize, grid));
     const centers =
-        surface === 'torus'
+        surface === 'torus' || surface === 'mobius'
             ? sites
             : polygons.map((polygon) => centerOfBounds(boundsForPolygon(polygon)));
     const sharedEdges =
         surface === 'torus'
-            ? sharedEdgesForPeriodicPolygons(polygons, imageSize, grid)
-            : sharedEdgesForPolygons(polygons, grid);
-    const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, surface);
+            ? sharedEdgesForPeriodicPolygons(polygons, surfaceSize, grid)
+            : surface === 'mobius'
+              ? sharedEdgesForMobiusPolygons(polygons, surfaceSize, grid)
+              : sharedEdgesForPolygons(polygons, grid);
+    const neighbors = neighborsFromSharedEdges(sharedEdges, centers, surfaceSize, surface);
     const pieces = piecesFromPolygons({
         polygons,
         centers,
         neighbors,
         sharedEdges,
         grid,
-        imageSize,
+        imageSize: surfaceSize,
         tabs: options.tabs === true,
         random,
     });
 
     return {
         imageSize,
+        surfaceSize,
         pieceCount,
         grid,
-        ...(surface === 'torus' ? {surface} : {}),
+        ...(surface !== 'plane' ? {surface} : {}),
         pieces,
     };
 }
@@ -256,11 +282,20 @@ function normalizedGenerationImageSize(input: unknown): JigsawBoard['imageSize']
 }
 
 function surfaceForOptions(options: JigsawBoardOptions): JigsawSurface {
-    return options.surface === 'torus' ? 'torus' : 'plane';
+    return options.surface === 'torus' || options.surface === 'mobius' ? options.surface : 'plane';
 }
 
 export function surfaceForBoard(board: Pick<JigsawBoard, 'surface'>): JigsawSurface {
-    return board.surface === 'torus' ? 'torus' : 'plane';
+    return board.surface === 'torus' || board.surface === 'mobius' ? board.surface : 'plane';
+}
+
+function sourceImageSizeForSurface(
+    surfaceSize: {width: number; height: number},
+    surface: JigsawSurface,
+): {width: number; height: number} {
+    return surface === 'mobius'
+        ? {width: surfaceSize.width, height: surfaceSize.height * 2}
+        : {...surfaceSize};
 }
 
 function rectangleMask(width: number, height: number): PathSegment[] {
@@ -445,21 +480,43 @@ function neighborsFromSharedEdges(
     imageSize: {width: number; height: number},
     surface: JigsawSurface,
 ) {
-    const neighbors = new Map<number, Array<{piece: number; offset: Coord}>>();
+    const neighbors = new Map<number, Array<{piece: number; offset: Coord; flip?: {x: boolean; y: boolean}}>>();
     for (let index = 0; index < centers.length; index++) neighbors.set(index, []);
     for (const edge of sharedEdges) {
+        const flip = normalizedFlip(edge.flip);
         const offset =
             surface === 'torus'
                 ? shortestWrappedDelta(centers[edge.a], centers[edge.b], imageSize)
-                : subtract(centers[edge.b], centers[edge.a]);
-        neighbors
-            .get(edge.a)
-            ?.push({piece: edge.b, offset});
-        neighbors
-            .get(edge.b)
-            ?.push({piece: edge.a, offset: multiply(offset, -1)});
+                : flip.x || flip.y || edge.wrap
+                  ? subtract(transformedEdgePoint(centers[edge.b], edge, imageSize), centers[edge.a])
+                  : subtract(centers[edge.b], centers[edge.a]);
+        neighbors.get(edge.a)?.push(neighborEntry(edge.b, offset, flip));
+        neighbors.get(edge.b)?.push(neighborEntry(edge.a, multiply(offset, -1), flip));
     }
     return neighbors;
+}
+
+function transformedEdgePoint(point: Coord, edge: SharedEdge, imageSize: {width: number; height: number}) {
+    const flip = normalizedFlip(edge.flip);
+    return add(
+        {
+            x: flip.x ? imageSize.width - point.x : point.x,
+            y: flip.y ? imageSize.height - point.y : point.y,
+        },
+        edge.wrap ?? {x: 0, y: 0},
+    );
+}
+
+function neighborEntry(
+    piece: number,
+    offset: Coord,
+    flip: {x: boolean; y: boolean},
+): {piece: number; offset: Coord; flip?: {x: boolean; y: boolean}} {
+    return flip.x || flip.y ? {piece, offset, flip} : {piece, offset};
+}
+
+function normalizedFlip(input: SharedEdge['flip']): {x: boolean; y: boolean} {
+    return input ? {x: input.x === true, y: input.y === true} : {x: false, y: false};
 }
 
 function sharedEdgesForPolygons(polygons: Coord[][], grid: {cols: number; rows: number}) {
@@ -503,11 +560,46 @@ function sharedEdgesForPeriodicPolygons(
     return edges;
 }
 
+function sharedEdgesForMobiusPolygons(
+    polygons: Coord[][],
+    imageSize: {width: number; height: number},
+    grid: {cols: number; rows: number},
+) {
+    const edges: SharedEdge[] = [];
+    const seen = new Set<string>();
+    for (let a = 0; a < polygons.length; a++) {
+        for (const copy of nearbyMobiusSiteCopies(a, grid, imageSize, 3)) {
+            const b = copy.index;
+            if (a === b && copy.period === 0) continue;
+            const key = mobiusEdgeKey(a, b, copy.period);
+            if (seen.has(key)) continue;
+            const bPolygon = transformPolygonForMobiusPeriod(polygons[b], copy.period, imageSize);
+            const edge = sharedEdgeForPolygons(a, polygons[a], b, bPolygon);
+            if (!edge) continue;
+            seen.add(key);
+            const flip = copy.period % 2 === 0 ? undefined : {x: true, y: false};
+            edges.push({
+                ...edge,
+                bStart: inverseMobiusTransformPoint(edge.start, copy.period, imageSize),
+                bEnd: inverseMobiusTransformPoint(edge.end, copy.period, imageSize),
+                wrap: copy.period === 0 ? undefined : {x: 0, y: copy.period * imageSize.height},
+                ...(flip ? {flip} : {}),
+            });
+        }
+    }
+    return edges;
+}
+
 function periodicEdgeKey(a: number, b: number, shift: Coord, imageSize: {width: number; height: number}) {
     const shiftX = Math.round(shift.x / imageSize.width);
     const shiftY = Math.round(shift.y / imageSize.height);
     if (a < b) return `${a}:${b}:${shiftX}:${shiftY}`;
     return `${b}:${a}:${-shiftX}:${-shiftY}`;
+}
+
+function mobiusEdgeKey(a: number, b: number, period: number) {
+    if (a < b) return `${a}:${b}:${period}`;
+    return `${b}:${a}:${-period}`;
 }
 
 function sharedEdgeForPolygons(
@@ -581,6 +673,56 @@ function nearbyPeriodicSiteCopies(
     }
 
     return result;
+}
+
+function nearbyMobiusSiteCopies(
+    index: number,
+    grid: {cols: number; rows: number},
+    _imageSize: {width: number; height: number},
+    radius: number,
+) {
+    const row = Math.floor(index / grid.cols);
+    const result: Array<{index: number; period: number}> = [];
+    const seen = new Set<string>();
+
+    for (let period = -1; period <= 1; period++) {
+        const reflected = Math.abs(period) % 2 === 1;
+        for (let nextRow = 0; nextRow < grid.rows; nextRow++) {
+            for (let nextCol = 0; nextCol < grid.cols; nextCol++) {
+                const sourceCol = reflected ? grid.cols - 1 - nextCol : nextCol;
+                const next = nextRow * grid.cols + sourceCol;
+                const key = `${next}:${period}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                result.push({index: next, period});
+            }
+        }
+    }
+
+    return result.sort((a, b) => Math.abs(a.period) - Math.abs(b.period) || a.index - b.index);
+}
+
+function mobiusTransformPoint(point: Coord, period: number, imageSize: {width: number; height: number}) {
+    return {
+        x: Math.abs(period) % 2 === 1 ? imageSize.width - point.x : point.x,
+        y: point.y + period * imageSize.height,
+    };
+}
+
+function inverseMobiusTransformPoint(point: Coord, period: number, imageSize: {width: number; height: number}) {
+    return {
+        x: Math.abs(period) % 2 === 1 ? imageSize.width - point.x : point.x,
+        y: point.y - period * imageSize.height,
+    };
+}
+
+function transformPolygonForMobiusPeriod(
+    polygon: Coord[],
+    period: number,
+    imageSize: {width: number; height: number},
+) {
+    if (period === 0) return polygon;
+    return polygon.map((point) => mobiusTransformPoint(point, period, imageSize));
 }
 
 function polygonsShareEdge(a: Coord[], b: Coord[]) {
@@ -967,7 +1109,7 @@ function modulo(value: number, size: number) {
 }
 
 export function isJigsawSurface(input: unknown): input is JigsawSurface {
-    return input === 'plane' || input === 'torus';
+    return input === 'plane' || input === 'torus' || input === 'mobius';
 }
 
 function isImageSize(input: unknown): input is JigsawBoard['imageSize'] {

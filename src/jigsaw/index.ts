@@ -14,6 +14,8 @@ export type {
     JigsawBoardOptions,
     JigsawGenerationType,
     JigsawGrid,
+    JigsawNeighbor,
+    JigsawNeighborFlip,
     JigsawPiece,
     JigsawPieceCount,
     JigsawSurface,

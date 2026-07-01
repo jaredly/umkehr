@@ -10,7 +10,7 @@ export type PathSegment =
 
 export type JigsawPieceCount = 12 | 30 | 60 | 120 | 600 | 1000;
 export type JigsawGenerationType = 'rectangular' | 'voronoi';
-export type JigsawSurface = 'plane' | 'torus';
+export type JigsawSurface = 'plane' | 'torus' | 'mobius';
 
 export type JigsawGrid = {
     cols: number;
@@ -24,15 +24,27 @@ export type PieceBounds = {
     height: number;
 };
 
+export type JigsawNeighborFlip = {
+    x: boolean;
+    y: boolean;
+};
+
+export type JigsawNeighbor = {
+    piece: number;
+    offset: Coord;
+    flip?: JigsawNeighborFlip;
+};
+
 export type JigsawPiece = {
     center: Coord;
     bounds: PieceBounds;
     mask: PathSegment[];
-    neighbors: {piece: number; offset: Coord}[];
+    neighbors: JigsawNeighbor[];
 };
 
 export type JigsawBoard = {
     imageSize: {width: number; height: number};
+    surfaceSize: {width: number; height: number};
     pieceCount: number;
     grid: JigsawGrid;
     surface?: JigsawSurface;
