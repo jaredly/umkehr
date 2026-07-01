@@ -660,6 +660,7 @@ export function rectForPiece(
     piece: number,
     position: Coord,
     padding = 0,
+    flip: AxisFlip = noFlip(),
 ): PieceRect {
     const bounds = board.pieces[piece]?.bounds;
     if (!bounds) {
@@ -670,11 +671,13 @@ export function rectForPiece(
             bottom: position.y + padding,
         };
     }
+    const left = flip.x ? position.x - bounds.left - bounds.width : position.x + bounds.left;
+    const top = flip.y ? position.y - bounds.top - bounds.height : position.y + bounds.top;
     return {
-        left: position.x + bounds.left - padding,
-        top: position.y + bounds.top - padding,
-        right: position.x + bounds.left + bounds.width + padding,
-        bottom: position.y + bounds.top + bounds.height + padding,
+        left: left - padding,
+        top: top - padding,
+        right: left + bounds.width + padding,
+        bottom: top + bounds.height + padding,
     };
 }
 

@@ -37,3 +37,7 @@
 - Fix: component layout now propagates an orientation flag through connected pieces. Mobius anchor orientation is derived from the anchor's y-period parity, seam neighbors XOR in their `flip`, and offsets are flipped before being applied when the current piece is on the back side. Snap candidate expectation uses the same orientation-aware offset transform.
 - Added regressions for a Mobius component crossing the seam and extending sideways, for a back-side anchor, and for snapping back-side horizontal neighbors.
 - Verification after orientation fix: React jigsaw unit tests, root jigsaw unit tests, React example typecheck, and focused Mobius Playwright smoke test passed.
+- Bug: tabbed pieces still misaligned after wrapping because mirrored copies used the unmirrored piece bounds for button/canvas positioning. That works for symmetric rectangular pieces, but tabbed masks often have asymmetric local bounds from protruding tabs.
+- Fix: `rectForPiece()` now accepts optional axis flips and reflects local bounds when computing render/collision rectangles. Mobius mirrored render copies use the flipped rect for both positioning and viewport filtering.
+- Added a regression that uses a tabbed Mobius board with asymmetric bounds and verifies the mirrored rect swaps the protruding side around the same logical center.
+- Verification after mirrored-bounds fix: React jigsaw unit tests, root jigsaw unit tests, React example typecheck, and focused Mobius Playwright smoke test passed.

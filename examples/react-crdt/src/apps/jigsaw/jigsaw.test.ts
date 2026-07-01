@@ -54,6 +54,7 @@ import {
     positionPatch,
     positionPoint,
     pieceDepths,
+    rectForPiece,
     rectsOverlap,
     snapCandidates,
     snapStrength,
@@ -1088,6 +1089,21 @@ describe('jigsaw placement logic', () => {
                 {left: 10, top: 0, right: 20, bottom: 10},
             ),
         ).toBe(false);
+    });
+
+    it('reflects asymmetric piece bounds when rendering mirrored mobius copies', () => {
+        const board = generateJigsawBoard(30, {surface: 'mobius', tabs: true, seed: 'mirrored-bounds'});
+        const piece = board.pieces.findIndex(({bounds}) => Math.abs(bounds.left * 2 + bounds.width) > 1);
+        expect(piece).toBeGreaterThanOrEqual(0);
+        const position = {x: 300, y: 180};
+        const normal = rectForPiece(board, piece, position);
+        const mirrored = rectForPiece(board, piece, position, 0, {x: true, y: false});
+
+        expect(normal.left - position.x).toBeCloseTo(board.pieces[piece].bounds.left);
+        expect(mirrored.right - position.x).toBeCloseTo(-board.pieces[piece].bounds.left);
+        expect(normal.right - position.x).toBeCloseTo(-mirrored.left + position.x);
+        expect(mirrored.top).toBeCloseTo(normal.top);
+        expect(mirrored.bottom).toBeCloseTo(normal.bottom);
     });
 
     it('measures polygon overlap area and treats edge touching as zero overlap', () => {

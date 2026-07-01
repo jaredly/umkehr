@@ -544,6 +544,7 @@ export function JigsawPanel({
             componentIndex === undefined ? undefined : layout.anchors.get(componentIndex);
         const active = activeComponent.has(index);
         const snapped = snapPulse?.pieces.has(index) ?? false;
+        const renderRect = rectForPiece(board, index, canvasPosition, 0, {x: mirrorX, y: false});
         return (
             <JigsawPieceView
                 key={`${keyPrefix}-${index}${copyKey ? `-${copyKey}` : ''}`}
@@ -551,8 +552,8 @@ export function JigsawPanel({
                 piece={index}
                 copyKey={copyKey}
                 copyPrimary={copyPrimary}
-                left={canvasPosition.x + piece.bounds.left}
-                top={canvasPosition.y + piece.bounds.top}
+                left={renderRect.left}
+                top={renderRect.top}
                 width={piece.bounds.width}
                 height={piece.bounds.height}
                 zIndex={pieceZIndex({
@@ -1476,7 +1477,7 @@ function mobiusPieceCopiesForRender({
             x: back ? surfaceSize.width - position.x : position.x,
             y: localY + tile * surfaceSize.height,
         };
-        const rect = rectForPiece(board, piece, display);
+        const rect = rectForPiece(board, piece, display, 0, {x: back, y: false});
         if (!rectsOverlap(rect, bounds)) return [];
         return [
             {
