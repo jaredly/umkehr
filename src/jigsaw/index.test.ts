@@ -89,7 +89,8 @@ describe('jigsaw board generation', () => {
         const topRightToBottomLeft = board.pieces[3].neighbors.find((neighbor) => neighbor.piece === 8);
         expect(bottomLeftToTopRight?.offset).toEqual({x: 0, y: 180});
         expect(bottomLeftToTopRight?.flip).toEqual({x: true, y: false});
-        expect(topRightToBottomLeft?.offset).toEqual({x: -0, y: -180});
+        expect(topRightToBottomLeft?.offset.x).toBeCloseTo(0);
+        expect(topRightToBottomLeft?.offset.y).toBeCloseTo(-180);
         expect(topRightToBottomLeft?.flip).toEqual({x: true, y: false});
 
         const bottomRightToTopLeft = board.pieces[11].neighbors.find((neighbor) => neighbor.piece === 0);
@@ -213,10 +214,18 @@ function expectReciprocalNeighbors(board: ReturnType<typeof generateJigsawBoard>
     board.pieces[index].neighbors.forEach((neighbor) => {
         const reverse = board.pieces[neighbor.piece].neighbors.find((entry) => entry.piece === index);
         expect(reverse).toBeTruthy();
-        expect(reverse?.offset.x).toBeCloseTo(-neighbor.offset.x);
-        expect(reverse?.offset.y).toBeCloseTo(-neighbor.offset.y);
+        const expectedReverse = reverseOffsetForFlip(neighbor.offset, neighbor.flip);
+        expect(reverse?.offset.x).toBeCloseTo(expectedReverse.x);
+        expect(reverse?.offset.y).toBeCloseTo(expectedReverse.y);
         expect(normalizedFlip(reverse?.flip)).toEqual(normalizedFlip(neighbor.flip));
     });
+}
+
+function reverseOffsetForFlip(offset: {x: number; y: number}, flip: {x: boolean; y: boolean} | undefined) {
+    return {
+        x: flip?.x ? offset.x : -offset.x,
+        y: flip?.y ? offset.y : -offset.y,
+    };
 }
 
 function normalizedFlip(flip: {x: boolean; y: boolean} | undefined) {

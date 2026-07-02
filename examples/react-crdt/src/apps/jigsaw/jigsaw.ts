@@ -202,7 +202,7 @@ export function buildPuzzleLayout(board: JigsawBoardArtifact, state: JigsawState
             board,
             component,
             anchor,
-            positionPoint(anchorPosition),
+            anchorPosition,
             connections,
         )) {
             positions.set(piece, position);
@@ -240,7 +240,10 @@ export function positionsForComponent(
     connections: ValidConnection[] = [],
 ) {
     const neighborsByPiece = connectedNeighborsForComponent(board, component, connections);
-    const positions = new Map<number, Coord>([[anchor, anchorPosition]]);
+    const keepFlip = anchorPosition.outer === true;
+    const positions = new Map<number, Coord>([
+        [anchor, layoutPositionFor(positionPoint(anchorPosition), orientationForPosition(board, anchorPosition), keepFlip)],
+    ]);
     const orientations = new Map<number, AxisFlip>([[anchor, orientationForPosition(board, anchorPosition)]]);
     const queue = [anchor];
     while (queue.length) {
@@ -250,8 +253,12 @@ export function positionsForComponent(
         const neighbors = neighborsByPiece.get(current) ?? [];
         for (const neighbor of neighbors) {
             if (positions.has(neighbor.piece)) continue;
-            positions.set(neighbor.piece, add(currentPosition, applyFlipToOffset(neighbor.offset, currentOrientation)));
-            orientations.set(neighbor.piece, xorFlip(currentOrientation, neighbor.flip));
+            const nextOrientation = xorFlip(currentOrientation, neighbor.flip);
+            positions.set(
+                neighbor.piece,
+                layoutPositionFor(add(currentPosition, applyFlipToOffset(neighbor.offset, currentOrientation)), nextOrientation, keepFlip),
+            );
+            orientations.set(neighbor.piece, nextOrientation);
             queue.push(neighbor.piece);
         }
     }
@@ -887,8 +894,10 @@ export function surfacePosition(point: Coord): Coord {
     return {x: point.x, y: point.y};
 }
 
-export function outerPosition(point: Coord): Coord {
-    return {x: point.x, y: point.y, outer: true};
+export function outerPosition(point: Coord, flip: AxisFlip = noFlip()): Coord {
+    return flip.x || flip.y
+        ? {x: point.x, y: point.y, outer: true, flip}
+        : {x: point.x, y: point.y, outer: true};
 }
 
 export function connectionPatch(candidate: SnapCandidate): DraftPatch<JigsawState> {
@@ -959,7 +968,12 @@ function clamp(value: number, min: number, max: number) {
 
 function orientationForPosition(board: JigsawBoardArtifact, position: Coord): AxisFlip {
     if (board.surface !== 'mobius') return noFlip();
+    if (position.outer === true) return normalizedAxisFlip(position.flip);
     return {x: mobiusPointParity(position, surfaceSizeForBoard(board)) === 1, y: false};
+}
+
+function layoutPositionFor(point: Coord, flip: AxisFlip, keepFlip: boolean): Coord {
+    return keepFlip && (flip.x || flip.y) ? {...positionPoint(point), flip} : positionPoint(point);
 }
 
 function applyFlipToOffset(offset: Coord, flip: AxisFlip): Coord {
@@ -1248,9 +1262,16 @@ function connectedNeighborsForComponent(
         neighbors.get(connection.from)?.push({piece: connection.to, offset: relation.offset, flip});
         neighbors
             .get(connection.to)
-            ?.push({piece: connection.from, offset: {x: -relation.offset.x, y: -relation.offset.y}, flip});
+            ?.push({piece: connection.from, offset: reverseOffsetForFlip(relation.offset, flip), flip});
     }
     return neighbors;
+}
+
+function reverseOffsetForFlip(offset: Coord, flip: AxisFlip): Coord {
+    return {
+        x: flip.x ? offset.x : -offset.x,
+        y: flip.y ? offset.y : -offset.y,
+    };
 }
 
 function neighborOffset(board: JigsawBoardArtifact, from: number, to: number) {

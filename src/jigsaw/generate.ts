@@ -491,9 +491,19 @@ function neighborsFromSharedEdges(
                   ? subtract(transformedEdgePoint(centers[edge.b], edge, imageSize), centers[edge.a])
                   : subtract(centers[edge.b], centers[edge.a]);
         neighbors.get(edge.a)?.push(neighborEntry(edge.b, offset, flip));
-        neighbors.get(edge.b)?.push(neighborEntry(edge.a, multiply(offset, -1), flip));
+        neighbors.get(edge.b)?.push(neighborEntry(edge.a, reverseOffsetForFlip(offset, flip), flip));
     }
     return neighbors;
+}
+
+function reverseOffsetForFlip(offset: Coord, flip: {x: boolean; y: boolean}) {
+    return multiply(
+        {
+            x: flip.x ? -offset.x : offset.x,
+            y: flip.y ? -offset.y : offset.y,
+        },
+        -1,
+    );
 }
 
 function transformedEdgePoint(point: Coord, edge: SharedEdge, imageSize: {width: number; height: number}) {

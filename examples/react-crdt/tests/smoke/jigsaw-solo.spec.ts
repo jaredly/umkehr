@@ -206,6 +206,8 @@ test('renders mobius pieces through reflected vertical surface panning', async (
     await page.mouse.move(pieceInfo!.center.x, pieceInfo!.center.y);
     await page.mouse.down();
     await page.mouse.move(mobiusBox!.x + mobiusBox!.width / 2, mobiusBox!.y + mobiusBox!.height / 2, {steps: 8});
+    await expect(mobius.locator(`.jigsawPiece[data-piece="${pieceInfo!.piece}"]`)).toHaveCount(0);
+    await expect(page.locator(`.jigsawCanvas > .jigsawPiece.unplaced[data-piece="${pieceInfo!.piece}"]`)).toHaveCount(1);
     await page.mouse.up();
 
     const mobiusPiece = mobius.locator(`.jigsawPiece[data-piece="${pieceInfo!.piece}"]`).first();
@@ -235,6 +237,39 @@ test('renders mobius pieces through reflected vertical surface panning', async (
             return Math.abs(afterYPan.y - before!.y) > 1;
         })
         .toBe(true);
+});
+
+test('keeps rectangular mobius seam flip on the correct boundary piece after snapping', async ({page}, testInfo) => {
+    const title = `Jigsaw mobius seam ${Date.now()}`;
+    await openApp(page, {
+        mode: 'solo',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-mobius-seam'),
+    });
+    await createDocument(page, title, {pieceCount: '12', surface: 'mobius'});
+    await openDocument(page, title);
+
+    const mobius = page.getByTestId('jigsaw-mobius-viewport');
+    await expect(mobius).toBeVisible();
+    const mobiusBox = await mobius.boundingBox();
+    expect(mobiusBox).toBeTruthy();
+
+    await dragPieceToPoint(page, 8, {
+        x: mobiusBox!.x + mobiusBox!.width * 0.125,
+        y: mobiusBox!.y + mobiusBox!.height * (5 / 6),
+    });
+    await expect(mobius.locator('.jigsawPiece[data-piece="8"]')).not.toHaveCount(0);
+    await expect(primaryPieceCopy(mobius, 8)).not.toHaveAttribute('data-piece-flip-x', 'true');
+
+    await dragPieceToPoint(page, 3, {
+        x: mobiusBox!.x + mobiusBox!.width * 0.875,
+        y: mobiusBox!.y + mobiusBox!.height * (1 / 6),
+    });
+
+    await expect(mobius.locator('.jigsawPiece[data-piece="8"]')).not.toHaveCount(0);
+    await expect(mobius.locator('.jigsawPiece[data-piece="3"]')).not.toHaveCount(0);
+    await expect(primaryPieceCopy(mobius, 8)).not.toHaveAttribute('data-piece-flip-x', 'true');
+    await expect(primaryPieceCopy(mobius, 3)).toHaveAttribute('data-piece-flip-x', 'true');
 });
 
 test('creates and opens a Voronoi jigsaw document', async ({page}, testInfo) => {
@@ -284,6 +319,24 @@ async function expectNoPieceHitOutsideViewport(page: import('@playwright/test').
             }),
         )
         .toBe(true);
+}
+
+async function dragPieceToPoint(
+    page: import('@playwright/test').Page,
+    pieceId: number,
+    point: {x: number; y: number},
+) {
+    const piece = page.locator(`.jigsawCanvas > .jigsawPiece[data-piece="${pieceId}"]`).first();
+    const box = await piece.boundingBox();
+    expect(box).toBeTruthy();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(point.x, point.y, {steps: 10});
+    await page.mouse.up();
+}
+
+function primaryPieceCopy(locator: import('@playwright/test').Locator, pieceId: number) {
+    return locator.locator(`.jigsawPiece[data-piece="${pieceId}"]:not([aria-hidden="true"])`);
 }
 
 async function minimapPieceTransforms(minimap: import('@playwright/test').Locator) {
