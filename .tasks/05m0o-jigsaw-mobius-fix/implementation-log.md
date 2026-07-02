@@ -1,0 +1,85 @@
+# Implementation Log: Jigsaw Mobius Interaction Fixes
+
+## 2026-07-02
+
+- Started implementation from `plan.md`.
+- Reviewed current worktree. Relevant jigsaw files already had local changes for Mobius flip preservation:
+  - `JigsawPanel.tsx` tracks `visualFlip` during drag and writes flipped outer positions.
+  - `jigsaw.ts` propagates Mobius orientation through `positionsForComponent`.
+  - `jigsaw.test.ts` has initial tests for flipped outer component layout.
+- Phase 1:
+  - Added regression coverage for all rectangular and tabbed rectangular Mobius top/bottom seam pairs.
+  - Added Voronoi Mobius flipped seam snap coverage using a fixed seed.
+  - Added outside back-side assembly coverage for a flipped Mobius seam piece.
+  - Ran `npm exec vitest -- run src/apps/jigsaw/jigsaw.test.ts` from `examples/react-crdt`; all 81 tests passed.
+  - Issue encountered: the first Voronoi seam test used canonical piece centers as snap positions. For Voronoi seams, the snapped visual equivalent should be derived from the generated neighbor offset, so the helper now uses the relation offset directly.
+  - Issue encountered: `positionsForComponent` preserves `flip` for outer layout but strips `outer` on returned positions. The test was adjusted to assert the actual layout contract.
+- Phase 2:
+  - Split live drag rendering from drop target selection in `JigsawPanel`.
+  - `previewSpace` still tracks the drop target, but outer-origin drags now render in outer space until pointer-up.
+  - Pointer coordinates are now stored in the render space during move events, so outer-origin drags stay visually aligned while hovering over the Mobius viewport.
+- Phase 3:
+  - Added local shelf cleanup for successful outer-to-surface drops.
+  - The dragged component pieces are removed from `localLayout.positions` before clearing drag state, preventing a transient render from the old shelf location.
+- Phase 4:
+  - Flipped outer Mobius pieces now pass the back-side `sourceBand` as well as `mirrorX`.
+  - This applies to outer placed pieces and local/unplaced pieces; plane and torus rendering remain unchanged.
+- Phase 5:
+  - Ran `npm exec vitest -- run src/apps/jigsaw/jigsaw.test.ts` from `examples/react-crdt`; all 81 tests passed.
+  - Ran `npm run build` from `examples/react-crdt`; typecheck and Vite build passed. Non-fatal issue: command printed `Error connecting to agent: Operation not permitted` before continuing successfully.
+  - Initial Playwright smoke run failed because the sandbox blocked binding `127.0.0.1:5173` (`listen EPERM`). Reran with approved local-server permissions.
+  - Added a browser smoke assertion that an outer-origin Mobius drag hovering over the viewport has no Mobius surface DOM copy before drop.
+  - Ran `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` from `examples/react-crdt`; all 6 tests passed.
+- Follow-up Mobius boundary flip issue:
+  - Reproduced the likely root at the model level: rectangular seam offsets hide the problem because their seam `x` offset is zero, but Voronoi Mobius seams can have nonzero `x` offsets.
+  - Fixed generated reverse offsets for flipped Mobius edges. Reverse offsets now use the inverse flipped offset instead of plain negation.
+  - Fixed runtime component traversal to use the same flipped reverse-offset rule when walking a connection backward.
+  - Added a Voronoi Mobius regression where a seam component is laid out from the reverse seam anchor. This catches the flipped/unflipped swap.
+  - Updated core generator tests to assert semantic reverse offsets for flipped neighbors instead of plain negation.
+  - Ran `npm exec vitest -- run src/apps/jigsaw/jigsaw.test.ts` from `examples/react-crdt`; all 82 tests passed.
+  - Ran `npm exec vitest -- run src/jigsaw/index.test.ts` from repo root; all 19 tests passed.
+  - Ran `npm run build` from `examples/react-crdt`; typecheck and Vite build passed. Non-fatal SSH agent warning still appears before the build.
+  - Ran `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` from `examples/react-crdt`; all 6 tests passed.
+- Rectangular-board clarification:
+  - User clarified the flip swap was seen on a rectangular board, not Voronoi.
+  - This changed the analysis: the nonzero Voronoi reverse-offset bug was real, but it did not fully explain the reported rectangular symptom.
+  - Added a rectangular Mobius browser regression that places piece 8, snaps piece 3 across the top/bottom boundary, and asserts the primary rendered copy has the flip flag on piece 3 but not piece 8.
+  - Initial version of this regression assumed one DOM copy per piece and failed because boundary-adjacent Mobius pieces can legitimately render multiple copies. Adjusted the test to assert the primary copy (`:not([aria-hidden="true"])`) instead.
+  - Ran `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` from `examples/react-crdt`; all 7 tests passed.
+- Exact rectangular repro:
+  - User clarified the expected flow: on a 12-piece rectangular Mobius board, place bottom-left piece 8 in the bottom-left corner, then place top-right piece 3 in the top-right corner so it snaps to the bottom of piece 8. Piece 3 should remain front-facing in the top-right corner.
+  - Corrected the prior browser regression expectation. The primary visible copies for both piece 8 and piece 3 should be unflipped in this repro.
+  - Fixed surface Mobius component layout to return display-band/front-facing equivalents for surface positions. The copy renderer is still responsible for producing reflected back-side copies when the Mobius viewport is panned.
+  - Kept outer-space layout behavior unchanged, so dragging a back-side copy outside the board can still preserve flipped outer orientation.
+  - Ran `npm exec vitest -- run src/apps/jigsaw/jigsaw.test.ts` from `examples/react-crdt`; all 82 tests passed.
+  - Ran `npm exec vitest -- run src/jigsaw/index.test.ts` from repo root; all 19 tests passed.
+  - Ran `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` from `examples/react-crdt`; all 7 tests passed.
+- Mobius reflected-period source coordinate issue:
+  - User simplified the expected behavior with a labeled grid: a top-left front tile copied into the period above the board should sample the opposite back-side corner, e.g. `1A` should appear as an upside-down `8D`, not a reversed `1A`.
+  - Root cause: the renderer collapsed Mobius copies to a front/back boolean. That selected the back image band, but it lost which vertical period was being rendered. The period matters because the odd period above the board should traverse the back-side source rows from bottom to top.
+  - Fixed Mobius preview tiles and piece copies to carry the exact render period into the canvas draw path.
+  - Updated Mobius image sampling so odd periods sample reflected source columns, and negative odd periods sample back-side rows in reverse order with a vertical draw flip.
+  - Kept outer flipped pieces on period `1`, since outer-space positions currently only preserve front/back orientation rather than the source period they came from.
+  - Ran `npm run build` from `examples/react-crdt`; typecheck and Vite build passed. Non-fatal SSH agent warning still appears before the build.
+  - Ran `npm exec vitest -- run src/apps/jigsaw/jigsaw.test.ts` from `examples/react-crdt`; all 82 tests passed.
+  - Ran `npm exec vitest -- run src/jigsaw/index.test.ts` from repo root; all 19 tests passed.
+  - Ran `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` from `examples/react-crdt`; all 7 tests passed.
+  - Ran `npm run build` from `examples/react-crdt`; typecheck and Vite build passed. Non-fatal SSH agent warning still appears before the build.
+- Tabbed seam source sampling issue:
+  - User reported that on a rectangular tabbed Mobius board, the part of a piece crossing the seam sampled from the original/front image instead of the back-side image.
+  - Root cause: `PieceCanvas` chose one fixed source band for the whole rendered surface copy. That is wrong for tabbed geometry crossing the Mobius seam because different rows of the same piece canvas can belong to different Mobius periods.
+  - Added a Mobius-aware piece image drawing path. It computes the source band row-by-row across period boundaries and applies an extra mirror only for chunks whose source-side parity differs from the rendered copy parity.
+  - Kept fixed-band drawing for non-Mobius pieces, solved preview images, and outer flipped pieces.
+  - Ran `npm exec vitest -- run src/apps/jigsaw/jigsaw.test.ts` from `examples/react-crdt`; all 82 tests passed.
+  - Ran `npm exec vitest -- run src/jigsaw/index.test.ts` from repo root; all 19 tests passed.
+  - Ran `npm run build` from `examples/react-crdt`; typecheck and Vite build passed. Non-fatal SSH agent warning still appears before the build.
+  - Ran `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` from `examples/react-crdt`; all 7 tests passed.
+- Outer seam-bridging source sampling issue:
+  - User reported that tabbed Mobius pieces bridging the border rendered differently on the board versus outside it. The outside copy sampled the seam-crossing portion from the front image, while the board copy sampled it from the back-side image.
+  - Root cause: the board copy path had moved to Mobius-period-aware source sampling, but outer pieces still selected one fixed source band based only on the piece's display orientation. For tabbed masks crossing the seam, different rows of the same canvas can belong to different Mobius periods.
+  - Plumbed the Mobius surface descriptor through outer pieces too and made `PieceCanvas` split Mobius draws by vertical period for both board and outer copies.
+  - Added a destination-aware wrapped draw helper so each seam chunk can draw at its original canvas row while selecting the correct source band.
+  - Ran `npm run build` from `examples/react-crdt`; typecheck and Vite build passed. Non-fatal SSH agent warning still appears before the build.
+  - Ran `npm exec vitest -- run src/apps/jigsaw/jigsaw.test.ts` from `examples/react-crdt`; all 82 tests passed.
+  - Ran `npm exec vitest -- run src/jigsaw/index.test.ts` from repo root; all 19 tests passed.
+  - Ran `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` from `examples/react-crdt`; all 7 tests passed.

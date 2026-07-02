@@ -540,6 +540,7 @@ export function JigsawPanel({
         elementRef = pieceElementRefs[index],
         mirrorX = false,
         sourceBand,
+        mobiusSurface,
     }: {
         index: number;
         position: Coord;
@@ -551,6 +552,7 @@ export function JigsawPanel({
         elementRef?: (element: HTMLButtonElement | null) => void;
         mirrorX?: boolean;
         sourceBand?: SourceBand;
+        mobiusSurface?: MobiusSurfaceSource;
     }) => {
         const piece = board.pieces[index];
         if (!piece) return null;
@@ -595,6 +597,7 @@ export function JigsawPanel({
                 mask={piece.mask}
                 mirrorX={mirrorX}
                 sourceBand={sourceBand}
+                mobiusSurface={mobiusSurface}
                 onPointerDown={handlePiecePointerDown}
             />
         );
@@ -720,7 +723,7 @@ export function JigsawPanel({
                                                 source={sourceImage}
                                                 offset={tile.position}
                                                 size={surfaceSize}
-                                                sourceBand={mobiusSourceBand(surfaceSize, tile.back)}
+                                                mobiusSurface={{surfaceSize, period: tile.period}}
                                                 mirrorX={tile.back}
                                             />
                                         ))
@@ -746,7 +749,7 @@ export function JigsawPanel({
                                                     copyPrimary: copy.primary,
                                                     elementRef: copy.primary ? pieceElementRefs[index] : undefined,
                                                     mirrorX: copy.back,
-                                                    sourceBand: mobiusSourceBand(surfaceSize, copy.back),
+                                                    mobiusSurface: {surfaceSize, period: copy.period},
                                                 }),
                                             );
                                         }
@@ -780,7 +783,7 @@ export function JigsawPanel({
                                     layer: 'outer',
                                     keyPrefix: 'outer-placed',
                                     mirrorX: position.flip?.x === true,
-                                    sourceBand: sourceBandForOuterPosition(isMobiusBoard, surfaceSize, position),
+                                    mobiusSurface: mobiusSurfaceForOuterPosition(isMobiusBoard, surfaceSize, position),
                                 });
                             })}
                             {board.pieces.map((_piece, index) => {
@@ -793,7 +796,7 @@ export function JigsawPanel({
                                     layer: 'outer',
                                     keyPrefix: 'outer',
                                     mirrorX: position.flip?.x === true,
-                                    sourceBand: sourceBandForOuterPosition(isMobiusBoard, surfaceSize, position),
+                                    mobiusSurface: mobiusSurfaceForOuterPosition(isMobiusBoard, surfaceSize, position),
                                 });
                             })}
                         </>
@@ -1003,6 +1006,7 @@ type JigsawPieceViewProps = {
     readOnly: boolean;
     source: HTMLCanvasElement;
     sourceBand?: SourceBand;
+    mobiusSurface?: MobiusSurfaceSource;
     pieceCenterX: number;
     pieceCenterY: number;
     bounds: PieceBounds;
@@ -1028,6 +1032,7 @@ const JigsawPieceView = memo(function JigsawPieceView({
     readOnly,
     source,
     sourceBand,
+    mobiusSurface,
     pieceCenterX,
     pieceCenterY,
     bounds,
@@ -1068,6 +1073,7 @@ const JigsawPieceView = memo(function JigsawPieceView({
                 mask={mask}
                 mirrorX={mirrorX}
                 sourceBand={sourceBand}
+                mobiusSurface={mobiusSurface}
             />
         </button>
     );
@@ -1091,6 +1097,7 @@ function areJigsawPieceViewPropsEqual(previous: JigsawPieceViewProps, next: Jigs
         previous.readOnly === next.readOnly &&
         previous.source === next.source &&
         previous.sourceBand === next.sourceBand &&
+        previous.mobiusSurface === next.mobiusSurface &&
         previous.pieceCenterX === next.pieceCenterX &&
         previous.pieceCenterY === next.pieceCenterY &&
         previous.bounds === next.bounds &&
@@ -1105,17 +1112,24 @@ type SourceBand = {
     height: number;
 };
 
+type MobiusSurfaceSource = {
+    surfaceSize: {width: number; height: number};
+    period: number;
+};
+
 function SolvedImageCanvas({
     source,
     offset,
     size = {width: source.width, height: source.height},
     sourceBand,
+    mobiusSurface,
     mirrorX = false,
 }: {
     source: HTMLCanvasElement;
     offset: Coord;
     size?: {width: number; height: number};
     sourceBand?: SourceBand;
+    mobiusSurface?: MobiusSurfaceSource;
     mirrorX?: boolean;
 }) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1139,9 +1153,13 @@ function SolvedImageCanvas({
             context.translate(size.width, 0);
             context.scale(-1, 1);
         }
-        drawWrappedImageRegion(context, source, 0, 0, size.width, size.height, sourceBand);
+        if (mobiusSurface) {
+            drawMobiusWrappedImageRegion(context, source, 0, 0, size.width, size.height, mobiusSurface);
+        } else {
+            drawWrappedImageRegion(context, source, 0, 0, size.width, size.height, sourceBand);
+        }
         context.restore();
-    }, [backingHeight, backingScale, backingWidth, mirrorX, size.height, size.width, source, sourceBand]);
+    }, [backingHeight, backingScale, backingWidth, mirrorX, mobiusSurface, size.height, size.width, source, sourceBand]);
     return (
         <canvas
             ref={canvasRef}
@@ -1161,6 +1179,7 @@ function PieceCanvas({
     mask,
     mirrorX = false,
     sourceBand,
+    mobiusSurface,
     className = 'jigsawPieceCanvas',
 }: {
     source: HTMLCanvasElement;
@@ -1169,6 +1188,7 @@ function PieceCanvas({
     mask: PathSegment[];
     mirrorX?: boolean;
     sourceBand?: SourceBand;
+    mobiusSurface?: MobiusSurfaceSource;
     className?: string;
 }) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1198,10 +1218,26 @@ function PieceCanvas({
         context.clip();
         const sourceX = pieceCenter.x + bounds.left;
         const sourceY = pieceCenter.y + bounds.top;
-        drawWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height, sourceBand);
+        if (mobiusSurface) {
+            drawMobiusWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height, mobiusSurface);
+        } else {
+            drawWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height, sourceBand);
+        }
         context.restore();
 
-    }, [backingHeight, backingScale, backingWidth, bounds, mask, mirrorX, pieceCenter.x, pieceCenter.y, source, sourceBand]);
+    }, [
+        backingHeight,
+        backingScale,
+        backingWidth,
+        bounds,
+        mask,
+        mirrorX,
+        mobiusSurface,
+        pieceCenter.x,
+        pieceCenter.y,
+        source,
+        sourceBand,
+    ]);
 
     return (
         <canvas
@@ -1229,6 +1265,20 @@ function drawWrappedImageRegion(
     height: number,
     sourceBand?: SourceBand,
 ) {
+    drawWrappedImageRegionAt(context, source, sourceX, sourceY, 0, 0, width, height, sourceBand);
+}
+
+function drawWrappedImageRegionAt(
+    context: CanvasRenderingContext2D,
+    source: HTMLCanvasElement,
+    sourceX: number,
+    sourceY: number,
+    destX: number,
+    destY: number,
+    width: number,
+    height: number,
+    sourceBand?: SourceBand,
+) {
     if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0) return;
     const bandY = sourceBand?.y ?? 0;
     const bandHeight = sourceBand?.height ?? source.height;
@@ -1247,13 +1297,93 @@ function drawWrappedImageRegion(
                 bandY + tileY,
                 chunkWidth,
                 chunkHeight,
-                drawnX,
-                drawnY,
+                destX + drawnX,
+                destY + drawnY,
                 chunkWidth,
                 chunkHeight,
             );
             drawnY += chunkHeight;
         }
+        drawnX += chunkWidth;
+    }
+}
+
+function drawMobiusWrappedImageRegion(
+    context: CanvasRenderingContext2D,
+    source: HTMLCanvasElement,
+    sourceX: number,
+    sourceY: number,
+    width: number,
+    height: number,
+    mobius: MobiusSurfaceSource,
+) {
+    if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0) return;
+    const {surfaceSize, period: displayPeriod} = mobius;
+    const displayBack = mobiusPeriodBack(displayPeriod);
+
+    let drawnY = 0;
+    while (drawnY < height - 1e-6) {
+        const logicalY = sourceY + drawnY + displayPeriod * surfaceSize.height;
+        const period = Math.floor(logicalY / surfaceSize.height);
+        const bandBack = mobiusPeriodBack(period);
+        const tileY = positiveModulo(logicalY, surfaceSize.height);
+        const chunkHeight = Math.min(height - drawnY, surfaceSize.height - tileY);
+        const sourceTileY = period < 0 && bandBack
+            ? surfaceSize.height - tileY - chunkHeight
+            : tileY;
+
+        context.save();
+        if (bandBack !== displayBack) {
+            context.translate(width, 0);
+            context.scale(-1, 1);
+        }
+        if (period < 0 && bandBack) {
+            context.translate(0, 2 * drawnY + chunkHeight);
+            context.scale(1, -1);
+        }
+        drawMobiusWrappedImageRegionX(context, source, sourceX, sourceTileY, 0, drawnY, width, chunkHeight, {
+            y: bandBack ? surfaceSize.height : 0,
+            height: surfaceSize.height,
+        }, bandBack);
+        context.restore();
+        drawnY += chunkHeight;
+    }
+}
+
+function drawMobiusWrappedImageRegionX(
+    context: CanvasRenderingContext2D,
+    source: HTMLCanvasElement,
+    sourceX: number,
+    sourceY: number,
+    destX: number,
+    destY: number,
+    width: number,
+    height: number,
+    sourceBand: SourceBand,
+    reflectSourceX: boolean,
+) {
+    if (!reflectSourceX) {
+        drawWrappedImageRegionAt(context, source, sourceX, sourceY, destX, destY, width, height, sourceBand);
+        return;
+    }
+
+    let drawnX = 0;
+    while (drawnX < width - 1e-6) {
+        const logicalX = sourceX + drawnX;
+        const localX = positiveModulo(logicalX, source.width);
+        const chunkWidth = Math.min(width - drawnX, localX === 0 ? source.width : localX);
+        const tileX = positiveModulo(source.width - localX - chunkWidth, source.width);
+        drawWrappedImageRegionAt(
+            context,
+            source,
+            tileX,
+            sourceY,
+            destX + drawnX,
+            destY,
+            chunkWidth,
+            height,
+            sourceBand,
+        );
         drawnX += chunkWidth;
     }
 }
@@ -1482,28 +1612,33 @@ function mobiusSourceBand(surfaceSize: {height: number}, back: boolean): SourceB
     return {y: back ? surfaceSize.height : 0, height: surfaceSize.height};
 }
 
-function sourceBandForOuterPosition(
+function mobiusSurfaceForOuterPosition(
     isMobiusBoard: boolean,
-    surfaceSize: {height: number},
+    surfaceSize: {width: number; height: number},
     position: Coord,
-): SourceBand | undefined {
-    return isMobiusBoard && position.flip?.x === true
-        ? mobiusSourceBand(surfaceSize, true)
+): MobiusSurfaceSource | undefined {
+    return isMobiusBoard
+        ? {surfaceSize, period: position.flip?.x === true ? 1 : 0}
         : undefined;
+}
+
+function mobiusPeriodBack(period: number) {
+    return Math.abs(period) % 2 === 1;
 }
 
 function mobiusImageTiles(
     pan: TorusViewport,
     surfaceSize: {width: number; height: number},
-): Array<{key: string; position: Coord; back: boolean}> {
+): Array<{key: string; position: Coord; period: number; back: boolean}> {
     const basePeriod = Math.floor(pan.panY / surfaceSize.height);
     const localY = pan.panY - basePeriod * surfaceSize.height;
     return [-1, 0, 1].map((tile) => {
         const period = basePeriod + tile;
-        const back = Math.abs(period) % 2 === 1;
+        const back = mobiusPeriodBack(period);
         return {
             key: String(tile),
             position: {x: 0, y: localY + tile * surfaceSize.height},
+            period,
             back,
         };
     });
@@ -1521,7 +1656,7 @@ function mobiusPieceCopiesForRender({
     position: Coord;
     panY: number;
     surfaceSize: {width: number; height: number};
-}): Array<{key: string; position: Coord; rect: {left: number; top: number; right: number; bottom: number}; back: boolean; primary: boolean}> {
+}): Array<{key: string; position: Coord; rect: {left: number; top: number; right: number; bottom: number}; period: number; back: boolean; primary: boolean}> {
     const bounds = {
         left: 0,
         top: 0,
@@ -1533,7 +1668,7 @@ function mobiusPieceCopiesForRender({
     const localY = rawY - basePeriod * surfaceSize.height;
     return [-1, 0, 1].flatMap((tile) => {
         const period = basePeriod + tile;
-        const back = Math.abs(period) % 2 === 1;
+        const back = mobiusPeriodBack(period);
         const display = {
             x: back ? surfaceSize.width - position.x : position.x,
             y: localY + tile * surfaceSize.height,
@@ -1545,6 +1680,7 @@ function mobiusPieceCopiesForRender({
                 key: String(tile),
                 position: display,
                 rect,
+                period,
                 back,
                 primary: tile === 0,
             },
