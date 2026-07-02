@@ -796,8 +796,8 @@ describe('jigsaw placement logic', () => {
         const size = surfaceSizeForBoard(board);
 
         expect(layout.positions.get(8)).toEqual({x: 90, y: 450});
-        expect(layout.positions.get(3)).toEqual({x: 90, y: 630});
-        expect(layout.positions.get(2)).toEqual({x: 270, y: 630});
+        expect(layout.positions.get(3)).toEqual({x: 630, y: 90});
+        expect(layout.positions.get(2)).toEqual({x: 450, y: 90});
         expect(mobiusDisplayPoint(layout.positions.get(3)!, size)).toMatchObject({x: 630, y: 90});
         expect(mobiusDisplayPoint(layout.positions.get(2)!, size)).toMatchObject({x: 450, y: 90});
     });
@@ -814,7 +814,7 @@ describe('jigsaw placement logic', () => {
         const layout = buildPuzzleLayout(board, state);
 
         expect(layout.positions.get(8)).toEqual({x: 90, y: 450});
-        expect(layout.positions.get(2)).toEqual({x: 270, y: 630});
+        expect(layout.positions.get(2)).toEqual({x: 450, y: 90});
     });
 
     it('derives the same mobius component positions for drag preview and post-drop surface layout', () => {
@@ -1050,8 +1050,15 @@ describe('jigsaw placement logic', () => {
         );
 
         expect(positions.get(seam.to)).toEqual(anchorPosition);
-        expect(positions.get(seam.from)?.x).toBeCloseTo(anchorPosition.x + reverse.offset.x);
-        expect(positions.get(seam.from)?.y).toBeCloseTo(anchorPosition.y + reverse.offset.y);
+        const expectedDisplay = mobiusDisplayPoint(
+            {
+                x: anchorPosition.x + reverse.offset.x,
+                y: anchorPosition.y + reverse.offset.y,
+            },
+            surfaceSizeForBoard(board),
+        );
+        expect(positions.get(seam.from)?.x).toBeCloseTo(expectedDisplay.x);
+        expect(positions.get(seam.from)?.y).toBeCloseTo(expectedDisplay.y);
     });
 
     it('snaps back-side mobius pieces assembled outside the board', () => {

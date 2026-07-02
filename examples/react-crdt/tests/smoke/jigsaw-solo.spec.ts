@@ -239,7 +239,7 @@ test('renders mobius pieces through reflected vertical surface panning', async (
         .toBe(true);
 });
 
-test('keeps rectangular mobius seam flip on the correct boundary piece after snapping', async ({page}, testInfo) => {
+test('keeps rectangular mobius seam pieces front-facing in their visible corners after snapping', async ({page}, testInfo) => {
     const title = `Jigsaw mobius seam ${Date.now()}`;
     await openApp(page, {
         mode: 'solo',
@@ -269,7 +269,7 @@ test('keeps rectangular mobius seam flip on the correct boundary piece after sna
     await expect(mobius.locator('.jigsawPiece[data-piece="8"]')).not.toHaveCount(0);
     await expect(mobius.locator('.jigsawPiece[data-piece="3"]')).not.toHaveCount(0);
     await expect(primaryPieceCopy(mobius, 8)).not.toHaveAttribute('data-piece-flip-x', 'true');
-    await expect(primaryPieceCopy(mobius, 3)).toHaveAttribute('data-piece-flip-x', 'true');
+    await expect(primaryPieceCopy(mobius, 3)).not.toHaveAttribute('data-piece-flip-x', 'true');
 });
 
 test('creates and opens a Voronoi jigsaw document', async ({page}, testInfo) => {

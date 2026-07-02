@@ -262,7 +262,22 @@ export function positionsForComponent(
             queue.push(neighbor.piece);
         }
     }
+    if (board.surface === 'mobius' && !keepFlip) {
+        return mobiusDisplayPositions(positions, surfaceSizeForBoard(board));
+    }
     return positions;
+}
+
+function mobiusDisplayPositions(
+    positions: Map<number, Coord>,
+    surfaceSize: {width: number; height: number},
+) {
+    const result = new Map<number, Coord>();
+    for (const [piece, position] of positions) {
+        const display = mobiusDisplayPoint(position, surfaceSize);
+        result.set(piece, {x: display.x, y: display.y});
+    }
+    return result;
 }
 
 export function unplacedPieces(board: JigsawBoardArtifact, layout: PuzzleLayout) {
