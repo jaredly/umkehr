@@ -12,6 +12,7 @@ import {
 } from 'react';
 import {useValue} from 'umkehr/react';
 import type {AppEditorContext, GridSlot} from '../../lib/crdtApp';
+import type {CrdtMeta} from 'umkehr/crdt';
 import {currentJigsawBoard, currentJigsawImage, type JigsawBoardArtifact, type PieceBounds} from './artifacts';
 import type {Coord, JigsawEphemeralData, JigsawState, PathSegment} from './model';
 import {
@@ -23,11 +24,14 @@ import {
     connectionPatch,
     distance,
     estimatedPieceSize,
+    isPairedMobiusBoard,
     isInsideTorusViewport,
     mobiusDisplayPoint,
     mobiusDistance,
     mobiusLogicalDropPosition,
+    mobiusPairPosition,
     outerPosition,
+    pairedPiece,
     nearestEquivalentPoint,
     nearestEquivalentMobiusPoint,
     positionPatch,
@@ -35,6 +39,7 @@ import {
     positiveModulo,
     rectForPiece,
     rectsOverlap,
+    shouldRenderLayoutPiece,
     snapCandidates,
     snapThreshold,
     subtract,
@@ -95,6 +100,70 @@ const wheelZoomOutFactor = 0.92;
 const remoteMoveAnimationMs = 240;
 const maxCanvasBackingScale = 4;
 
+type EditorWithCrdtMeta = AppEditorContext<JigsawState, 'type', JigsawEphemeralData> & {
+    useCrdtMeta(node: unknown): CrdtMeta | undefined;
+};
+
+function useJigsawPositionVersions(
+    editor: AppEditorContext<JigsawState, 'type', JigsawEphemeralData>,
+) {
+    if (!hasCrdtMeta(editor)) return undefined;
+    const meta = editor.useCrdtMeta(editor.$.positions);
+    return useMemo(() => positionVersionsFromMeta(meta), [meta]);
+}
+
+function hasCrdtMeta(
+    editor: AppEditorContext<JigsawState, 'type', JigsawEphemeralData>,
+): editor is EditorWithCrdtMeta {
+    return 'useCrdtMeta' in editor && typeof (editor as {useCrdtMeta?: unknown}).useCrdtMeta === 'function';
+}
+
+function positionVersionsFromMeta(meta: CrdtMeta | undefined) {
+    if (!meta || meta.kind !== 'record') return undefined;
+    const versions = new Map<number, string>();
+    for (const [key, entry] of Object.entries(meta.entries)) {
+        const piece = Number(key);
+        const version = latestMetaTimestamp(entry);
+        if (Number.isInteger(piece) && version) versions.set(piece, version);
+    }
+    return versions;
+}
+
+function latestMetaTimestamp(meta: CrdtMeta | undefined): string | undefined {
+    if (!meta) return undefined;
+    switch (meta.kind) {
+        case 'primitive':
+            return meta.ts;
+        case 'object':
+            return maxTimestamp([meta.created, ...Object.values(meta.fields).map(latestMetaTimestamp)]);
+        case 'record':
+            return maxTimestamp([meta.created, ...Object.values(meta.entries).map(latestMetaTimestamp)]);
+        case 'array':
+            return maxTimestamp([
+                meta.created,
+                ...Object.values(meta.items).map((item) =>
+                    item.kind === 'live'
+                        ? maxTimestamp([item.order.ts, latestMetaTimestamp(item.value)])
+                        : item.deleted,
+                ),
+            ]);
+        case 'tagged':
+            return maxTimestamp([
+                meta.created,
+                meta.tagTs,
+                ...Object.values(meta.fields).map(latestMetaTimestamp),
+            ]);
+        case 'tombstone':
+            return meta.deleted;
+        case 'leaf':
+            return meta.created;
+    }
+}
+
+function maxTimestamp(values: Array<string | undefined>) {
+    return values.filter((value): value is string => value !== undefined).sort().at(-1);
+}
+
 export function JigsawPanel({
     editor,
     title,
@@ -113,10 +182,15 @@ export function JigsawPanel({
     const sourceImage = useJigsawSourceCanvas(board);
     const isTorusBoard = board.surface === 'torus';
     const isMobiusBoard = board.surface === 'mobius';
+    const isPairedMobius = isPairedMobiusBoard(board);
     const isSurfaceBoard = isTorusBoard || isMobiusBoard;
     const surfaceSize = useMemo(() => surfaceSizeForBoard(board), [board]);
     const state = useMemo(() => ({positions, connections}), [connections, positions]);
-    const layout = useMemo(() => buildPuzzleLayout(board, state), [board, state]);
+    const positionVersions = useJigsawPositionVersions(editor);
+    const layout = useMemo(
+        () => buildPuzzleLayout(board, state, {positionVersions}),
+        [board, positionVersions, state],
+    );
     const pieceSize = useMemo(() => estimatedPieceSize(board), [board]);
     const boardGeometry = useMemo(() => boardSpaceFor(surfaceSize, pieceSize), [pieceSize, surfaceSize]);
     const threshold = useMemo(() => snapThreshold(board), [board]);
@@ -263,17 +337,28 @@ export function JigsawPanel({
         const result = new Map<number, Coord>();
         for (const [piece, position] of layout.positions) {
             if (activeComponent.has(piece)) continue;
+            if (!shouldRenderLayoutPiece(board, piece, positions, positionVersions)) continue;
             if (layout.pieceSpaces.get(piece) === 'surface') result.set(piece, position);
         }
         if (dragRenderSpace === 'surface' && dragPositions) {
             for (const [piece, position] of dragPositions) result.set(piece, position);
         }
         return result;
-    }, [activeComponent, dragPositions, dragRenderSpace, layout.pieceSpaces, layout.positions]);
+    }, [
+        activeComponent,
+        board,
+        dragPositions,
+        dragRenderSpace,
+        layout.pieceSpaces,
+        layout.positions,
+        positionVersions,
+        positions,
+    ]);
     const renderedOuterPlacedPositions = useMemo(() => {
         const result = new Map<number, Coord>();
         for (const [piece, position] of layout.positions) {
             if (activeComponent.has(piece)) continue;
+            if (!shouldRenderLayoutPiece(board, piece, positions, positionVersions)) continue;
             if (!isSurfaceBoard || layout.pieceSpaces.get(piece) === 'outer') result.set(piece, position);
         }
         if (dragRenderSpace === 'outer' && dragPositions) {
@@ -282,11 +367,22 @@ export function JigsawPanel({
             }
         }
         return result;
-    }, [activeComponent, dragPositions, dragRenderSpace, isSurfaceBoard, layout.pieceSpaces, layout.positions]);
+    }, [
+        activeComponent,
+        board,
+        dragPositions,
+        dragRenderSpace,
+        isSurfaceBoard,
+        layout.pieceSpaces,
+        layout.positions,
+        positionVersions,
+        positions,
+    ]);
     const renderedUnplacedPositions = useMemo(() => {
         const result = new Map<number, Coord>();
+        const unplacedSet = new Set(unplaced);
         for (const [piece, position] of localPositions) {
-            if (!activeComponent.has(piece)) result.set(piece, position);
+            if (unplacedSet.has(piece) && !activeComponent.has(piece)) result.set(piece, position);
         }
         if (dragRenderSpace === 'outer' && dragPositions) {
             for (const [piece, position] of dragPositions) {
@@ -294,17 +390,19 @@ export function JigsawPanel({
             }
         }
         return result;
-    }, [activeComponent, dragPositions, dragRenderSpace, layout.positions, localPositions]);
+    }, [activeComponent, dragPositions, dragRenderSpace, layout.positions, localPositions, unplaced]);
     const renderedPositions = useMemo(() => {
         const result = new Map<number, Coord>(localPositions);
-        for (const [piece, position] of layout.positions) result.set(piece, position);
+        for (const [piece, position] of layout.positions) {
+            if (shouldRenderLayoutPiece(board, piece, positions, positionVersions)) result.set(piece, position);
+        }
         if (dragPositions) {
             for (const [piece, position] of dragPositions) {
                 result.set(piece, position);
             }
         }
         return result;
-    }, [dragPositions, layout.positions, localPositions]);
+    }, [board, dragPositions, layout.positions, localPositions, positionVersions, positions]);
     const minimapPositions = useMemo(() => {
         if (!isSurfaceBoard) return renderedPositions;
         const result = new Map<number, Coord>(renderedUnplacedPositions);
@@ -314,12 +412,17 @@ export function JigsawPanel({
         for (const [piece, position] of renderedSurfacePlacedPositions) {
             result.set(
                 piece,
-                isMobiusBoard ? mobiusDisplayPoint(position, surfaceSize) : canonicalTorusPoint(position, surfaceSize),
+                isPairedMobius
+                    ? {x: position.x, y: positiveModulo(position.y, surfaceSize.height)}
+                    : isMobiusBoard
+                      ? mobiusDisplayPoint(position, surfaceSize)
+                      : canonicalTorusPoint(position, surfaceSize),
             );
         }
         return result;
     }, [
         isMobiusBoard,
+        isPairedMobius,
         isSurfaceBoard,
         renderedOuterPlacedPositions,
         renderedPositions,
@@ -332,7 +435,15 @@ export function JigsawPanel({
         durationMs: remoteMoveAnimationMs,
         localMoveAnimationNonce,
     });
-    const placedPieces = useMemo(() => new Set(layout.positions.keys()), [layout.positions]);
+    const placedPieces = useMemo(
+        () =>
+            new Set(
+                Array.from(layout.positions.keys()).filter((piece) =>
+                    shouldRenderLayoutPiece(board, piece, positions, positionVersions),
+                ),
+            ),
+        [board, layout.positions, positionVersions, positions],
+    );
     const totalConnections = board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
     const solvedConnections = validConnections(board, connections).length;
 
@@ -451,15 +562,14 @@ export function JigsawPanel({
         releasePointerCapture(event);
         const latest = editor.latest();
         const latestLayout = buildPuzzleLayout(board, latest);
-        const draggedPieces = new Set(drag.component);
         const torusDropInside = torusPointerIsInside(event);
         const dropSpace: DragSpace = torusDropInside ? 'surface' : 'outer';
         const dropPointer = pointerForDragSpace(event, dropSpace, drag.currentPointer);
         const draggedPositions = dropPointer
             ? positionsForDrag(drag, dropPointer, dropSpace)
             : positionsForDrag(drag, undefined, dropSpace);
-        const anchorPosition = draggedPositions.get(drag.anchor);
-        if (!anchorPosition) {
+        const draggedPieces = draggedPiecesForDrop(drag, draggedPositions, dropSpace);
+        if (!draggedPositions.has(drag.anchor)) {
             setDrag(null);
             return;
         }
@@ -488,17 +598,23 @@ export function JigsawPanel({
         const newConnections = candidates.filter(
             (candidate) => latest.connections[candidate.key] === undefined,
         );
+        const authorityPiece = dropAuthorityPiece(drag, draggedPositions, newConnections);
+        const authorityPosition = draggedPositions.get(authorityPiece);
+        if (!authorityPosition) {
+            setDrag(null);
+            return;
+        }
         const storedAnchorPosition = isSurfaceBoard
             ? dropSpace === 'surface'
                 ? surfacePosition(
                       isMobiusBoard
-                          ? canonicalMobiusPoint(anchorPosition, surfaceSize)
-                          : canonicalTorusPoint(anchorPosition, surfaceSize),
+                          ? canonicalMobiusPoint(authorityPosition, surfaceSize)
+                          : canonicalTorusPoint(authorityPosition, surfaceSize),
                   )
-                : outerPosition(anchorPosition, drag.visualFlip)
-            : anchorPosition;
+                : outerPosition(authorityPosition, drag.visualFlip)
+            : authorityPosition;
         const patches = [
-            positionPatch(latest, drag.anchor, storedAnchorPosition),
+            positionPatch(latest, authorityPiece, storedAnchorPosition),
             ...newConnections.map(connectionPatch),
         ];
         suppressLocalMoveAnimation();
@@ -732,13 +848,22 @@ export function JigsawPanel({
                                         const position = renderedSurfacePlacedPositions.get(index);
                                         if (!position) return [];
                                         if (isMobiusBoard) {
-                                            return mobiusPieceCopiesForRender({
-                                                board,
-                                                piece: index,
-                                                position,
-                                                panY: torusViewport.panY,
-                                                surfaceSize,
-                                            }).map((copy) =>
+                                            const copies = isPairedMobius
+                                                ? pairedMobiusPieceCopiesForRender({
+                                                      board,
+                                                      piece: index,
+                                                      position,
+                                                      panY: torusViewport.panY,
+                                                      surfaceSize,
+                                                  })
+                                                : mobiusPieceCopiesForRender({
+                                                      board,
+                                                      piece: index,
+                                                      position,
+                                                      panY: torusViewport.panY,
+                                                      surfaceSize,
+                                                  });
+                                            return copies.map((copy) =>
                                                 renderPiece({
                                                     index,
                                                     position: copy.position,
@@ -748,8 +873,10 @@ export function JigsawPanel({
                                                     copyKey: copy.key,
                                                     copyPrimary: copy.primary,
                                                     elementRef: copy.primary ? pieceElementRefs[index] : undefined,
-                                                    mirrorX: copy.back,
-                                                    mobiusSurface: {surfaceSize, period: copy.period},
+                                                    mirrorX: !isPairedMobius && copy.back,
+                                                    mobiusSurface: isPairedMobius
+                                                        ? undefined
+                                                        : {surfaceSize, period: copy.period},
                                                 }),
                                             );
                                         }
@@ -783,7 +910,7 @@ export function JigsawPanel({
                                     layer: 'outer',
                                     keyPrefix: 'outer-placed',
                                     mirrorX: position.flip?.x === true,
-                                    mobiusSurface: mobiusSurfaceForOuterPosition(isMobiusBoard, surfaceSize, position),
+                                    mobiusSurface: mobiusSurfaceForOuterPosition(isMobiusBoard && !isPairedMobius, surfaceSize, position),
                                 });
                             })}
                             {board.pieces.map((_piece, index) => {
@@ -796,7 +923,7 @@ export function JigsawPanel({
                                     layer: 'outer',
                                     keyPrefix: 'outer',
                                     mirrorX: position.flip?.x === true,
-                                    mobiusSurface: mobiusSurfaceForOuterPosition(isMobiusBoard, surfaceSize, position),
+                                    mobiusSurface: mobiusSurfaceForOuterPosition(isMobiusBoard && !isPairedMobius, surfaceSize, position),
                                 });
                             })}
                         </>
@@ -876,6 +1003,10 @@ export function JigsawPanel({
         const local = pointerToTorusLocal(event);
         if (!local) return null;
         if (isMobiusBoard) {
+            if (isPairedMobius) {
+                const canonical = pairedMobiusLogicalDropPosition(local, torusPanCoord(torusViewport), surfaceSize);
+                return reference ? nearestEquivalentPairedMobiusPoint(canonical, reference, surfaceSize) : canonical;
+            }
             const canonical = mobiusLogicalDropPosition(local, torusPanCoord(torusViewport), surfaceSize);
             return reference ? nearestEquivalentMobiusPoint(canonical, reference, surfaceSize) : canonical;
         }
@@ -1542,6 +1673,29 @@ function torusPanCoord(pan: TorusViewport): Coord {
     return {x: pan.panX, y: pan.panY};
 }
 
+function pairedMobiusLogicalDropPosition(
+    visualPosition: Coord,
+    pan: Coord,
+    surfaceSize: {width: number; height: number},
+): Coord {
+    return {
+        x: clamp(visualPosition.x, 0, surfaceSize.width),
+        y: positiveModulo(visualPosition.y - pan.y, surfaceSize.height * 2),
+    };
+}
+
+function nearestEquivalentPairedMobiusPoint(
+    point: Coord,
+    reference: Coord,
+    surfaceSize: {height: number},
+): Coord {
+    const period = surfaceSize.height * 2;
+    return {
+        x: point.x,
+        y: point.y + Math.round((reference.y - point.y) / period) * period,
+    };
+}
+
 function dragRenderSpaceFor(drag: DragState): DragSpace {
     return drag.originSpace === 'outer' ? 'outer' : drag.previewSpace;
 }
@@ -1553,18 +1707,61 @@ function positionsForDrag(drag: DragState, pointer = drag.currentPointer, space 
         for (const [piece, offset] of drag.pieceOffsets) {
             result.set(piece, add(anchorPosition, offset));
         }
-        return result;
+        return withPairedDragPositions(drag.board, result, space);
     }
     const anchorForLayout = outerPosition(anchorPosition, drag.visualFlip);
     if (drag.component.length > 1) {
-        return positionsForComponent(drag.board, drag.component, drag.anchor, anchorForLayout, drag.connections);
+        return withPairedDragPositions(
+            drag.board,
+            positionsForComponent(drag.board, drag.component, drag.anchor, anchorForLayout, drag.connections),
+            space,
+        );
     }
     const result = new Map<number, Coord>();
     for (const [piece, offset] of drag.pieceOffsets) {
         const position = add(anchorPosition, offset);
         result.set(piece, space === 'outer' ? outerPosition(position, drag.visualFlip) : position);
     }
-    return result;
+    return withPairedDragPositions(drag.board, result, space);
+}
+
+function withPairedDragPositions(
+    board: JigsawBoardArtifact,
+    positions: Map<number, Coord>,
+    space: DragSpace,
+) {
+    if (space !== 'surface' || !isPairedMobiusBoard(board)) return positions;
+    const next = new Map(positions);
+    for (const [piece, position] of positions) {
+        if (position.outer === true) continue;
+        const paired = pairedPiece(board, piece);
+        if (paired === null || next.has(paired)) continue;
+        next.set(paired, mobiusPairPosition(board, piece, position));
+    }
+    return next;
+}
+
+function draggedPiecesForDrop(
+    drag: DragState,
+    draggedPositions: Map<number, Coord>,
+    space: DragSpace,
+) {
+    if (space === 'surface' && isPairedMobiusBoard(drag.board)) {
+        return new Set(draggedPositions.keys());
+    }
+    return new Set(drag.component);
+}
+
+function dropAuthorityPiece(
+    drag: DragState,
+    draggedPositions: Map<number, Coord>,
+    connections: Array<{from: number}>,
+) {
+    if (isPairedMobiusBoard(drag.board)) {
+        const snapped = connections.find((connection) => draggedPositions.has(connection.from));
+        if (snapped) return snapped.from;
+    }
+    return drag.anchor;
 }
 
 function positionsForSnap(
@@ -1682,6 +1879,50 @@ function mobiusPieceCopiesForRender({
                 rect,
                 period,
                 back,
+                primary: tile === 0,
+            },
+        ];
+    });
+}
+
+function pairedMobiusPieceCopiesForRender({
+    board,
+    piece,
+    position,
+    panY,
+    surfaceSize,
+}: {
+    board: JigsawBoardArtifact;
+    piece: number;
+    position: Coord;
+    panY: number;
+    surfaceSize: {width: number; height: number};
+}): Array<{key: string; position: Coord; rect: {left: number; top: number; right: number; bottom: number}; period: number; back: boolean; primary: boolean}> {
+    const bounds = {
+        left: 0,
+        top: 0,
+        right: surfaceSize.width,
+        bottom: surfaceSize.height,
+    };
+    const fullHeight = surfaceSize.height * 2;
+    const rawY = position.y + panY;
+    const basePeriod = Math.floor(rawY / fullHeight);
+    const localY = rawY - basePeriod * fullHeight;
+    return [-1, 0, 1].flatMap((tile) => {
+        const period = basePeriod + tile;
+        const copyPosition = {
+            x: position.x,
+            y: localY + tile * fullHeight,
+        };
+        const rect = rectForPiece(board, piece, copyPosition);
+        if (!rectsOverlap(rect, bounds)) return [];
+        return [
+            {
+                key: String(tile),
+                position: copyPosition,
+                rect,
+                period,
+                back: position.y >= surfaceSize.height,
                 primary: tile === 0,
             },
         ];

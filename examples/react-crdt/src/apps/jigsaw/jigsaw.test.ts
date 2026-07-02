@@ -30,8 +30,10 @@ import {
     arrangeUnplacedPiecesPerimeterShelves,
     buildPuzzleLayout,
     canonicalTorusPoint,
+    canonicalMobiusConnectionKey,
     connectionKey,
     connectionPatch,
+    effectiveConnections,
     endpointPolygonForPiece,
     estimatedPieceSize,
     isInsideTorusViewport,
@@ -40,7 +42,9 @@ import {
     mobiusDisplayPoint,
     mobiusDistance,
     mobiusLogicalDropPosition,
+    mobiusPairPosition,
     outerPosition,
+    pairedPiece,
     nearestEquivalentMobiusPoint,
     nearestEquivalentPoint,
     packingMetricsForPositions,
@@ -58,12 +62,14 @@ import {
     pieceDepths,
     rectForPiece,
     rectsOverlap,
+    shouldRenderLayoutPiece,
     snapCandidates,
     snapStrength,
     surfacePosition,
     surfaceSizeForBoard,
     torusLogicalDropPosition,
     torusPieceCopies,
+    unplacedPieces,
     validConnections,
     wrappedDistance,
 } from './jigsaw';
@@ -386,7 +392,7 @@ describe('jigsaw board artifacts', () => {
             expect.objectContaining({
                 id: JIGSAW_BOARD_ARTIFACT_ID,
                 kind: 'jigsaw-board',
-                version: 1,
+                version: JIGSAW_BOARD_VERSION,
             }),
         ]);
         const serialized = jigsawArtifactStore.serialize(JIGSAW_BOARD_ARTIFACT_ID);
@@ -536,7 +542,7 @@ describe('jigsaw board artifacts', () => {
             surface: 'torus',
         });
         expect(initialJigsawArtifacts(60, {surface: 'mobius'})[0].data).toMatchObject({
-            pieceCount: 60,
+            pieceCount: 120,
             surface: 'mobius',
             surfaceSize: {width: 720, height: 540},
             imageSize: {width: 720, height: 1080},
@@ -783,98 +789,176 @@ describe('jigsaw placement logic', () => {
         expect(layout.positions.get(0)).toEqual({x: 810, y: 90});
     });
 
-    it('flips connected component offsets after crossing a mobius seam', () => {
+    it('derives mobius paired positions from a concrete authority', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
         const state: JigsawState = {
-            positions: {'8': {x: 90, y: 450}},
-            connections: {
-                [connectionKey(8, 3)]: 1,
-                [connectionKey(3, 2)]: 1,
-            },
-        };
-        const layout = buildPuzzleLayout(board, state);
-        const size = surfaceSizeForBoard(board);
-
-        expect(layout.positions.get(8)).toEqual({x: 90, y: 450});
-        expect(layout.positions.get(3)).toEqual({x: 630, y: 90});
-        expect(layout.positions.get(2)).toEqual({x: 450, y: 90});
-        expect(mobiusDisplayPoint(layout.positions.get(3)!, size)).toMatchObject({x: 630, y: 90});
-        expect(mobiusDisplayPoint(layout.positions.get(2)!, size)).toMatchObject({x: 450, y: 90});
-    });
-
-    it('derives mobius component orientation from a back-side anchor position', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
-        const state: JigsawState = {
-            positions: {'3': {x: 90, y: 630}},
-            connections: {
-                [connectionKey(8, 3)]: 1,
-                [connectionKey(3, 2)]: 1,
-            },
+            positions: {'0': {x: 90, y: 90}},
+            connections: {},
         };
         const layout = buildPuzzleLayout(board, state);
 
-        expect(layout.positions.get(8)).toEqual({x: 90, y: 450});
-        expect(layout.positions.get(2)).toEqual({x: 450, y: 90});
+        expect(pairedPiece(board, 0)).toBe(15);
+        expect(mobiusPairPosition(board, 0, {x: 90, y: 90})).toEqual({x: 630, y: 630});
+        expect(layout.positions.get(0)).toEqual({x: 90, y: 90});
+        expect(layout.positions.get(15)).toEqual({x: 630, y: 630});
+        expect(layout.pieceSpaces.get(15)).toBe('surface');
     });
 
-    it('derives the same mobius component positions for drag preview and post-drop surface layout', () => {
+    it('derives paired mobius positions from the paired side as authority', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
-        const connections = validConnections(board, {
-            [connectionKey(8, 3)]: 1,
-            [connectionKey(3, 2)]: 1,
-        });
-        const preview = positionsForComponent(board, [2, 3, 8], 8, {x: 90, y: 450}, connections);
-        const layout = buildPuzzleLayout(board, {
-            positions: {'8': {x: 90, y: 450}},
-            connections: {
-                [connectionKey(8, 3)]: 1,
-                [connectionKey(3, 2)]: 1,
-            },
-        });
+        const state: JigsawState = {
+            positions: {'15': {x: 630, y: 630}},
+            connections: {},
+        };
+        const layout = buildPuzzleLayout(board, state);
 
-        expect(preview).toEqual(layout.positions);
+        expect(layout.positions.get(15)).toEqual({x: 630, y: 630});
+        expect(layout.positions.get(0)).toEqual({x: 90, y: 90});
     });
 
-    it('derives the same mobius component positions for drag preview and post-drop outer layout', () => {
+    it('derives virtual mobius paired connections without reversing direction', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
-        const connections = validConnections(board, {
-            [connectionKey(8, 3)]: 1,
-            [connectionKey(3, 2)]: 1,
-        });
-        const anchor = {x: 200, y: -80, outer: true};
-        const preview = positionsForComponent(board, [2, 3, 8], 8, anchor, connections);
-        const layout = buildPuzzleLayout(board, {
-            positions: {'8': anchor},
-            connections: {
-                [connectionKey(8, 3)]: 1,
-                [connectionKey(3, 2)]: 1,
-            },
-        });
+        const explicit = validConnections(board, {[connectionKey(0, 1)]: 1});
+        const effective = effectiveConnections(board, explicit);
 
-        expect(preview).toEqual(layout.positions);
-        expect(layout.positions.get(3)).toEqual({x: 200, y: 100, flip: {x: true, y: false}});
-        expect(layout.positions.get(2)).toEqual({x: 380, y: 100, flip: {x: true, y: false}});
+        expect(effective).toEqual([
+            {from: 0, to: 1, key: connectionKey(0, 1), strength: 1},
+            {from: 15, to: 14, key: connectionKey(15, 14), strength: 1},
+        ]);
     });
 
-    it('preserves flipped mobius orientation when a component is dragged to outer space', () => {
+    it('lays out mobius paired components from canonical connections', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
-        const connections = validConnections(board, {
-            [connectionKey(8, 3)]: 1,
-            [connectionKey(3, 2)]: 1,
-        });
-        const anchor = outerPosition({x: 200, y: -80}, {x: true, y: false});
         const layout = buildPuzzleLayout(board, {
-            positions: {'8': anchor},
-            connections: {
-                [connectionKey(8, 3)]: 1,
-                [connectionKey(3, 2)]: 1,
-            },
+            positions: {'0': {x: 90, y: 90}},
+            connections: {[connectionKey(0, 1)]: 1},
         });
 
-        expect(positionsForComponent(board, [2, 3, 8], 8, anchor, connections)).toEqual(layout.positions);
-        expect(layout.positions.get(8)).toEqual({x: 200, y: -80, flip: {x: true, y: false}});
-        expect(layout.positions.get(3)).toEqual({x: 200, y: 100});
-        expect(layout.positions.get(2)).toEqual({x: 20, y: 100});
+        expect(layout.positions.get(0)).toEqual({x: 90, y: 90});
+        expect(layout.positions.get(1)).toEqual({x: 270, y: 90});
+        expect(layout.positions.get(15)).toEqual({x: 630, y: 630});
+        expect(layout.positions.get(14)).toEqual({x: 450, y: 630});
+    });
+
+    it('canonicalizes mobius paired connection keys', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+
+        expect(canonicalMobiusConnectionKey(board, 0, 1)).toBe(connectionKey(0, 1));
+        expect(canonicalMobiusConnectionKey(board, 15, 14)).toBe(connectionKey(0, 1));
+    });
+
+    it('suppresses mobius paired render positions when the authority is outer', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const layout = buildPuzzleLayout(board, {
+            positions: {'0': outerPosition({x: 200, y: -80})},
+            connections: {},
+        });
+
+        expect(layout.positions.get(0)).toEqual({x: 200, y: -80});
+        expect(layout.pieceSpaces.get(0)).toBe('outer');
+        expect(layout.positions.has(15)).toBe(false);
+    });
+
+    it('only stages one unplaced mobius representative per pair', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
+        const unplaced = unplacedPieces(board, layout);
+
+        expect(unplaced).toHaveLength(12);
+        expect(unplaced).toContain(0);
+        expect(unplaced).not.toContain(15);
+    });
+
+    it('does not stage a paired mobius mate when either side is placed outer', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const layout = buildPuzzleLayout(board, {
+            positions: {'0': outerPosition({x: 200, y: -80})},
+            connections: {},
+        });
+        const unplaced = unplacedPieces(board, layout);
+
+        expect(unplaced).not.toContain(0);
+        expect(unplaced).not.toContain(15);
+    });
+
+    it('uses position versions to choose mobius pair authority', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const layout = buildPuzzleLayout(
+            board,
+            {
+                positions: {
+                    '0': {x: 90, y: 90},
+                    '15': {x: 500, y: 620},
+                },
+                connections: {},
+            },
+            {
+                positionVersions: new Map([
+                    [0, '001'],
+                    [15, '002'],
+                ]),
+            },
+        );
+
+        expect(layout.positions.get(15)).toEqual({x: 500, y: 620});
+        expect(layout.positions.get(0)).toEqual({x: 220, y: 80});
+    });
+
+    it('renders a surface mobius authority and its derived pair at rest', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'0': {x: 90, y: 90}},
+            connections: {},
+        };
+        const layout = buildPuzzleLayout(board, state);
+
+        expect(layout.positions.get(0)).toEqual({x: 90, y: 90});
+        expect(layout.positions.get(15)).toEqual({x: 630, y: 630});
+        expect(shouldRenderLayoutPiece(board, 0, state.positions, undefined)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, 15, state.positions, undefined)).toBe(true);
+    });
+
+    it('renders the older mobius paired side from the newer surface authority', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {
+                '0': {x: 90, y: 90},
+                '15': {x: 500, y: 620},
+            },
+            connections: {},
+        };
+        const positionVersions = new Map([
+            [0, '001'],
+            [15, '002'],
+        ]);
+        const layout = buildPuzzleLayout(board, state, {positionVersions});
+
+        expect(layout.positions.get(15)).toEqual({x: 500, y: 620});
+        expect(layout.positions.get(0)).toEqual({x: 220, y: 80});
+        expect(shouldRenderLayoutPiece(board, 0, state.positions, positionVersions)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, 15, state.positions, positionVersions)).toBe(true);
+    });
+
+    it('uses newer outer mobius pair authority to suppress the paired piece', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {
+                '0': {x: 90, y: 90},
+                '15': outerPosition({x: 500, y: -80}),
+            },
+            connections: {},
+        };
+        const positionVersions = new Map([
+            [0, '001'],
+            [15, '002'],
+        ]);
+        const layout = buildPuzzleLayout(board, state, {positionVersions});
+
+        expect(layout.positions.has(0)).toBe(false);
+        expect(layout.positions.get(15)).toEqual({x: 500, y: -80});
+        expect(layout.pieceSpaces.get(15)).toBe('outer');
+        expect(shouldRenderLayoutPiece(board, 0, state.positions, positionVersions)).toBe(false);
+        expect(shouldRenderLayoutPiece(board, 15, state.positions, positionVersions)).toBe(true);
     });
 
     it('does not use unconnected physical torus neighbors when laying out a component', () => {
@@ -933,157 +1017,183 @@ describe('jigsaw placement logic', () => {
         });
     });
 
-    it('can compare mobius snap candidates across the reflected y seam', () => {
+    it('canonicalizes mobius paired snap candidates from the paired side', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
-        const size = surfaceSizeForBoard(board);
         const state: JigsawState = {
             positions: {
-                '8': {x: 90, y: 450},
-                '3': {x: 630, y: 90},
+                '15': {x: 630, y: 630},
+                '14': {x: 450, y: 630},
             },
             connections: {},
         };
         const layout = buildPuzzleLayout(board, state);
-        const draggedPositions = new Map([[8, {x: 90, y: 450}]]);
+        const draggedPositions = new Map([[15, {x: 630, y: 630}]]);
         const allPositions = new Map([
-            [8, {x: 90, y: 450}],
-            [3, {x: 630, y: 90}],
+            [15, {x: 630, y: 630}],
+            [14, {x: 450, y: 630}],
         ]);
 
         expect(
             snapCandidates({
                 board,
                 layout,
-                draggedPieces: new Set([8]),
+                draggedPieces: new Set([15]),
                 draggedPositions,
                 allPositions,
                 snapThreshold: 2,
-                distanceBetween: (a, b) => mobiusDistance(a, b, size),
             }),
-        ).toEqual([{from: 8, to: 3, key: connectionKey(8, 3), strength: 1}]);
+        ).toEqual([{from: 15, to: 14, key: connectionKey(0, 1), strength: 1}]);
     });
 
-    it('flips mobius snap offsets for pieces already on the back side', () => {
+    it('deduplicates mobius snap candidates with the same canonical paired key', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
-        const size = surfaceSizeForBoard(board);
-        const state: JigsawState = {
-            positions: {
-                '3': {x: 90, y: 630},
-                '2': {x: 270, y: 630},
-            },
-            connections: {},
-        };
-        const layout = buildPuzzleLayout(board, state);
-        const draggedPositions = new Map([[3, {x: 90, y: 630}]]);
+        const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
+        const draggedPositions = new Map([
+            [0, {x: 90, y: 90}],
+            [15, {x: 630, y: 630}],
+        ]);
         const allPositions = new Map([
-            [3, {x: 90, y: 630}],
-            [2, {x: 270, y: 630}],
+            [0, {x: 90, y: 90}],
+            [1, {x: 270, y: 90}],
+            [15, {x: 630, y: 630}],
+            [14, {x: 450, y: 630}],
         ]);
 
         expect(
             snapCandidates({
                 board,
                 layout,
-                draggedPieces: new Set([3]),
+                draggedPieces: new Set([0, 15]),
                 draggedPositions,
                 allPositions,
                 snapThreshold: 2,
-                distanceBetween: (a, b) => mobiusDistance(a, b, size),
             }),
-        ).toEqual([{from: 3, to: 2, key: connectionKey(3, 2), strength: 1}]);
+        ).toEqual([{from: 0, to: 1, key: connectionKey(0, 1), strength: 1}]);
+    });
+
+    it('checks mirrored drag positions for mobius snap candidates', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
+        const draggedPositions = new Map([
+            [0, {x: 90, y: 90}],
+            [15, {x: 630, y: 630}],
+        ]);
+        const allPositions = new Map([
+            [0, {x: 90, y: 90}],
+            [15, {x: 630, y: 630}],
+            [14, {x: 450, y: 630}],
+        ]);
+
+        expect(
+            snapCandidates({
+                board,
+                layout,
+                draggedPieces: new Set([0, 15]),
+                draggedPositions,
+                allPositions,
+                snapThreshold: 2,
+            }),
+        ).toEqual([{from: 15, to: 14, key: connectionKey(0, 1), strength: 1}]);
+    });
+
+    it('uses ordinary offsets for paired mobius snap candidates', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {
+                '0': {x: 90, y: 90},
+                '1': {x: 270, y: 90},
+            },
+            connections: {},
+        };
+        const layout = buildPuzzleLayout(board, state);
+        const draggedPositions = new Map([[0, {x: 90, y: 90}]]);
+        const allPositions = new Map([
+            [0, {x: 90, y: 90}],
+            [1, {x: 270, y: 90}],
+        ]);
+
+        expect(
+            snapCandidates({
+                board,
+                layout,
+                draggedPieces: new Set([0]),
+                draggedPositions,
+                allPositions,
+                snapThreshold: 2,
+            }),
+        ).toEqual([{from: 0, to: 1, key: connectionKey(0, 1), strength: 1}]);
     });
 
     it.each([
         ['rectangular', generateJigsawBoard(12, {surface: 'mobius'})],
         ['tabbed rectangular', generateJigsawBoard(12, {surface: 'mobius', tabs: true, seed: 'mobius-seams'})],
-    ])('connects all top/bottom %s mobius seam pairs in both directions', (_name, board) => {
-        const grid = gridForPieceCount(12);
-        const row = grid.rows - 1;
+    ])('connects all top/bottom %s mobius loop pairs in both directions', (_name, board) => {
+        const visible = gridForPieceCount(12);
+        const bottomRow = visible.rows * 2 - 1;
 
-        for (let col = 0; col < grid.cols; col++) {
-            const bottom = row * grid.cols + col;
-            const top = grid.cols - 1 - col;
-            expectMobiusSeamRelation(board, bottom, top);
+        for (let col = 0; col < visible.cols; col++) {
+            const top = col;
+            const bottom = bottomRow * visible.cols + col;
+            expectMobiusLoopRelation(board, bottom, top);
             expectMobiusSeamSnap(board, bottom, top);
             expectMobiusSeamSnap(board, top, bottom);
         }
     });
 
-    it('connects flipped Voronoi mobius seam pieces in both directions', () => {
+    it('generates paired Voronoi mobius metadata without flipped seam dependencies', () => {
         const board = generateJigsawBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
             seed: 'mobius-seam-voronoi',
         });
-        const seam = findMobiusFlipNeighbor(board);
-        expect(seam).toBeTruthy();
-        if (!seam) return;
-
-        expectMobiusSeamRelation(board, seam.from, seam.to);
-        expectMobiusSeamSnap(board, seam.from, seam.to);
-        expectMobiusSeamSnap(board, seam.to, seam.from);
+        expect(board.mobiusPairs?.['0']).toBe(35);
+        expect(board.mobiusPairs?.['35']).toBe(0);
+        expect(findMobiusFlipNeighbor(board)).toBe(null);
+        board.pieces.forEach((piece, index) => {
+            piece.neighbors.forEach((neighbor) => {
+                const reverse = board.pieces[neighbor.piece].neighbors.find((entry) => entry.piece === index);
+                expect(reverse).toBeTruthy();
+            });
+        });
     });
 
-    it('lays out Voronoi mobius seam components correctly from the reverse seam anchor', () => {
+    it('lays out Voronoi mobius paired positions from either side', () => {
         const board = generateJigsawBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
             seed: 'mobius-seam-voronoi',
         });
-        const seam = findMobiusFlipNeighbor(board);
-        expect(seam).toBeTruthy();
-        if (!seam) return;
-        const relation = board.pieces[seam.from].neighbors.find((neighbor) => neighbor.piece === seam.to);
-        const reverse = board.pieces[seam.to].neighbors.find((neighbor) => neighbor.piece === seam.from);
-        expect(relation).toBeTruthy();
-        expect(reverse).toBeTruthy();
-        if (!relation || !reverse) return;
-        expect(Math.abs(relation.offset.x)).toBeGreaterThan(1);
+        const paired = pairedPiece(board, 0);
+        expect(paired).toBe(35);
+        if (paired === null) return;
+        const position = board.pieces[0].center;
+        const layout = buildPuzzleLayout(board, {
+            positions: {'0': position},
+            connections: {},
+        });
 
-        const anchorPosition = board.pieces[seam.to].center;
-        const positions = positionsForComponent(
-            board,
-            [seam.from, seam.to],
-            seam.to,
-            anchorPosition,
-            validConnections(board, {[connectionKey(seam.from, seam.to)]: 1}),
-        );
-
-        expect(positions.get(seam.to)).toEqual(anchorPosition);
-        const expectedDisplay = mobiusDisplayPoint(
-            {
-                x: anchorPosition.x + reverse.offset.x,
-                y: anchorPosition.y + reverse.offset.y,
-            },
-            surfaceSizeForBoard(board),
-        );
-        expect(positions.get(seam.from)?.x).toBeCloseTo(expectedDisplay.x);
-        expect(positions.get(seam.from)?.y).toBeCloseTo(expectedDisplay.y);
+        expect(layout.positions.get(0)).toEqual(position);
+        expect(layout.positions.get(paired)).toEqual(mobiusPairPosition(board, 0, position));
     });
 
-    it('snaps back-side mobius pieces assembled outside the board', () => {
+    it('snaps paired-side mobius pieces to the canonical front-side connection', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
-        const connections = validConnections(board, {
-            [connectionKey(8, 3)]: 1,
-        });
-        const anchor = outerPosition({x: 200, y: -80}, {x: true, y: false});
-        const positions = positionsForComponent(board, [3, 8], 8, anchor, connections);
-        const draggedPositions = new Map([[8, positions.get(8)!]]);
-        const allPositions = new Map(positions);
-
-        expect(positions.get(8)).toEqual({x: 200, y: -80, flip: {x: true, y: false}});
-        expect(positions.get(3)).toEqual({x: 200, y: 100});
+        const draggedPositions = new Map([[15, {x: 630, y: 630}]]);
+        const allPositions = new Map([
+            [15, {x: 630, y: 630}],
+            [14, {x: 450, y: 630}],
+        ]);
 
         expect(
             snapCandidates({
                 board,
                 layout: buildPuzzleLayout(board, {positions: {}, connections: {}}),
-                draggedPieces: new Set([8]),
+                draggedPieces: new Set([15]),
                 draggedPositions,
                 allPositions,
                 snapThreshold: 2,
             }),
-        ).toEqual([{from: 8, to: 3, key: connectionKey(8, 3), strength: 1}]);
+        ).toEqual([{from: 15, to: 14, key: connectionKey(0, 1), strength: 1}]);
     });
 
     it('computes filtered torus render copies around edges and corners', () => {
@@ -1456,6 +1566,22 @@ function expectMobiusSeamRelation(
     expect(reverse?.offset.y).toBeCloseTo(expectedReverse.y);
 }
 
+function expectMobiusLoopRelation(
+    board: ReturnType<typeof generateJigsawBoard>,
+    from: number,
+    to: number,
+) {
+    const relation = board.pieces[from]?.neighbors.find((neighbor) => neighbor.piece === to);
+    const reverse = board.pieces[to]?.neighbors.find((neighbor) => neighbor.piece === from);
+
+    expect(relation).toBeTruthy();
+    expect(relation?.flip).toBeUndefined();
+    expect(reverse).toBeTruthy();
+    expect(reverse?.flip).toBeUndefined();
+    expect(reverse?.offset.x).toBeCloseTo(-(relation?.offset.x ?? 0));
+    expect(reverse?.offset.y).toBeCloseTo(-(relation?.offset.y ?? 0));
+}
+
 function expectMobiusSeamSnap(
     board: ReturnType<typeof generateJigsawBoard>,
     from: number,
@@ -1491,7 +1617,7 @@ function expectMobiusSeamSnap(
             snapThreshold: 2,
             distanceBetween: (a, b) => mobiusDistance(a, b, size),
         }),
-    ).toEqual([{from, to, key: connectionKey(from, to), strength: 1}]);
+    ).toEqual([{from, to, key: canonicalMobiusConnectionKey(board, from, to), strength: 1}]);
 }
 
 function findMobiusFlipNeighbor(board: ReturnType<typeof generateJigsawBoard>) {

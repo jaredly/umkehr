@@ -76,32 +76,60 @@ describe('jigsaw board generation', () => {
         expect(topToBottom?.offset).toEqual({x: -0, y: -180});
     });
 
-    it('generates rectangular mobius boards with reflected y seam neighbors only', () => {
+    it('generates rectangular mobius boards with full-image paired pieces', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
         expect(board.surface).toBe('mobius');
         expect(board.surfaceSize).toEqual({width: 720, height: 540});
         expect(board.imageSize).toEqual({width: 720, height: 1080});
+        expect(board.pieceCount).toBe(24);
+        expect(board.pieces).toHaveLength(24);
+        expect(board.grid).toEqual({cols: 4, rows: 6});
+        expect(board.mobiusPairs?.['0']).toBe(15);
+        expect(board.mobiusPairs?.['15']).toBe(0);
+        expect(board.mobiusPairs?.['1']).toBe(14);
+        expect(board.mobiusPairs?.['14']).toBe(1);
 
-        expect(board.pieces[3].neighbors.some((neighbor) => neighbor.piece === 0)).toBe(false);
-        expect(board.pieces[0].neighbors.some((neighbor) => neighbor.piece === 3)).toBe(false);
+        const topLoop = board.pieces[0].neighbors.find((neighbor) => neighbor.piece === 20);
+        const bottomLoop = board.pieces[20].neighbors.find((neighbor) => neighbor.piece === 0);
+        expect(topLoop?.offset.x).toBeCloseTo(0);
+        expect(topLoop?.offset.y).toBeCloseTo(-180);
+        expect(topLoop?.flip).toBeUndefined();
+        expect(bottomLoop?.offset.x).toBeCloseTo(0);
+        expect(bottomLoop?.offset.y).toBeCloseTo(180);
+        expect(bottomLoop?.flip).toBeUndefined();
 
-        const bottomLeftToTopRight = board.pieces[8].neighbors.find((neighbor) => neighbor.piece === 3);
-        const topRightToBottomLeft = board.pieces[3].neighbors.find((neighbor) => neighbor.piece === 8);
-        expect(bottomLeftToTopRight?.offset).toEqual({x: 0, y: 180});
-        expect(bottomLeftToTopRight?.flip).toEqual({x: true, y: false});
-        expect(topRightToBottomLeft?.offset.x).toBeCloseTo(0);
-        expect(topRightToBottomLeft?.offset.y).toBeCloseTo(-180);
-        expect(topRightToBottomLeft?.flip).toEqual({x: true, y: false});
-
-        const bottomRightToTopLeft = board.pieces[11].neighbors.find((neighbor) => neighbor.piece === 0);
-        expect(bottomRightToTopLeft?.offset).toEqual({x: 0, y: 180});
-        expect(bottomRightToTopLeft?.flip).toEqual({x: true, y: false});
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expectReciprocalNeighbors(board, index);
+        });
     });
 
-    it('generates tabbed rectangular mobius seam geometry from reflected copies', () => {
+    it('maps task-example mobius pairs and loop neighbors', () => {
+        const board = generateJigsawBoard({
+            surface: 'mobius',
+            grid: {cols: 2, rows: 2},
+            imageSize: {width: 200, height: 200},
+        });
+        expect(board.pieces).toHaveLength(8);
+        expect(board.grid).toEqual({cols: 2, rows: 4});
+        expect(board.mobiusPairs).toMatchObject({
+            '0': 5,
+            '1': 4,
+            '2': 7,
+            '3': 6,
+            '4': 1,
+            '5': 0,
+            '6': 3,
+            '7': 2,
+        });
+        expect(board.pieces[0].neighbors.some((neighbor) => neighbor.piece === 6)).toBe(true);
+        expect(board.pieces[1].neighbors.some((neighbor) => neighbor.piece === 7)).toBe(true);
+    });
+
+    it('generates tabbed rectangular mobius geometry with paired pieces', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius', tabs: true, seed: 'mobius-tabs'});
-        const seam = board.pieces[8].neighbors.find((neighbor) => neighbor.piece === 3);
-        expect(seam?.flip).toEqual({x: true, y: false});
+        expect(board.mobiusPairs?.['0']).toBe(15);
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
@@ -150,7 +178,7 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('generates reflected-periodic Voronoi mobius board geometry', () => {
+    it('generates paired Voronoi mobius board geometry', () => {
         const board = generateJigsawBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
@@ -158,10 +186,11 @@ describe('jigsaw board generation', () => {
         });
         expect(board.surface).toBe('mobius');
         expect(board.imageSize).toEqual({width: board.surfaceSize.width, height: board.surfaceSize.height * 2});
-        expect(totalMaskArea(board)).toBeCloseTo(board.surfaceSize.width * board.surfaceSize.height, -4);
-        expect(board.pieces.some((piece) => piece.neighbors.some((neighbor) => neighbor.flip?.x === true))).toBe(
-            true,
-        );
+        expect(board.pieceCount).toBe(60);
+        expect(board.pieces).toHaveLength(60);
+        expect(totalMaskArea(board)).toBeCloseTo(board.imageSize.width * board.imageSize.height, -4);
+        expect(board.mobiusPairs?.['0']).toBe(35);
+        expect(board.mobiusPairs?.['35']).toBe(0);
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
             expect(maskFitsBounds(piece)).toBe(true);

@@ -34,7 +34,7 @@ export type JigsawBoardArtifact = Omit<JigsawBoard, 'grid'> & {
     id: typeof JIGSAW_BOARD_ARTIFACT_ID;
     title: string;
     image: JigsawImageRef;
-    pieceCount: JigsawPieceCount;
+    pieceCount: number;
 };
 
 export type JigsawImageArtifact = {
@@ -66,7 +66,7 @@ export {
 
 export const JIGSAW_BOARD_ARTIFACT_ID = 'board';
 export const JIGSAW_BOARD_KIND = 'jigsaw-board';
-export const JIGSAW_BOARD_VERSION = 1;
+export const JIGSAW_BOARD_VERSION = 2;
 export const JIGSAW_IMAGE_ARTIFACT_ID = 'image';
 export const JIGSAW_IMAGE_KIND = 'jigsaw-image';
 export const JIGSAW_IMAGE_VERSION = 1;
@@ -185,11 +185,15 @@ function boardArtifactFromCore(
     const {grid: _grid, ...artifactBoard} = board;
     return {
         id: JIGSAW_BOARD_ARTIFACT_ID,
-        title: jigsawBoardTitle(board.pieceCount, options),
+        title: jigsawBoardTitle(titlePieceCount(board), options),
         image: options.image ?? 'stock:hue',
         ...artifactBoard,
-        pieceCount: board.pieceCount as JigsawPieceCount,
+        pieceCount: board.pieceCount,
     };
+}
+
+function titlePieceCount(board: JigsawBoard) {
+    return board.surface === 'mobius' && board.mobiusPairs ? board.pieceCount / 2 : board.pieceCount;
 }
 
 function serializeBoard(board: JigsawBoardArtifact): SerializedArtifact {
@@ -247,11 +251,13 @@ function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | nul
         isJigsawImageRef(input.image) &&
         isImageSize(input.imageSize) &&
         (input.surfaceSize === undefined || isImageSize(input.surfaceSize)) &&
-        isJigsawPieceCount(input.pieceCount) &&
+        isPositiveInteger(input.pieceCount) &&
         (input.surface === undefined || isJigsawSurface(input.surface)) &&
         Array.isArray(pieces) &&
+        (input.mobiusPairs === undefined || isMobiusPairs(input.mobiusPairs, pieces.length)) &&
         pieces.length === input.pieceCount &&
-        pieces.every((piece, index) => isJigsawPieceLike(piece, pieces.length, index))
+        pieces.every((piece, index) => isJigsawPieceLike(piece, pieces.length, index)) &&
+        (input.surface !== 'mobius' || isMobiusPairs(input.mobiusPairs, pieces.length))
     ) {
         const pieceCount = input.pieceCount;
         return {
@@ -262,6 +268,9 @@ function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | nul
             surfaceSize: input.surfaceSize ?? legacySurfaceSize(input.imageSize, input.surface),
             pieceCount,
             ...(input.surface === 'torus' || input.surface === 'mobius' ? {surface: input.surface} : {}),
+            ...(input.surface === 'mobius' && isMobiusPairs(input.mobiusPairs, pieces.length)
+                ? {mobiusPairs: normalizeMobiusPairs(input.mobiusPairs)}
+                : {}),
             pieces: pieces.map((piece, index) => normalizeJigsawPiece(piece, pieceCount, index)),
         };
     }
@@ -319,7 +328,7 @@ function isJigsawPieceLike(input: unknown, pieceCount: number, index: number) {
 
 function normalizeJigsawPiece(
     input: unknown,
-    pieceCount: JigsawPieceCount,
+    pieceCount: number,
     index: number,
 ): JigsawPiece {
     const piece = input as Omit<JigsawPiece, 'bounds'> & {bounds?: PieceBounds};
@@ -331,6 +340,31 @@ function normalizeJigsawPiece(
     };
 }
 
+function isMobiusPairs(input: unknown, pieceCount: number): input is Record<string, number> {
+    if (!isRecord(input)) return false;
+    const keys = Object.keys(input);
+    if (keys.length !== pieceCount) return false;
+    const seen = new Set<number>();
+    for (const key of keys) {
+        if (!/^\d+$/.test(key)) return false;
+        const piece = Number(key);
+        const paired = input[key];
+        if (!isPieceIndex(piece, pieceCount) || !isPieceIndex(paired, pieceCount)) return false;
+        if (piece === paired) return false;
+        if (input[String(paired)] !== piece) return false;
+        seen.add(piece);
+    }
+    return seen.size === pieceCount;
+}
+
+function normalizeMobiusPairs(input: Record<string, number>) {
+    return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, value]));
+}
+
+function isPieceIndex(input: unknown, pieceCount: number): input is number {
+    return typeof input === 'number' && Number.isInteger(input) && input >= 0 && input < pieceCount;
+}
+
 function normalizeJigsawNeighbor(neighbor: JigsawPiece['neighbors'][number]): JigsawPiece['neighbors'][number] {
     const flip = neighbor.flip;
     return flip?.x || flip?.y
@@ -338,8 +372,8 @@ function normalizeJigsawNeighbor(neighbor: JigsawPiece['neighbors'][number]): Ji
         : {piece: neighbor.piece, offset: neighbor.offset};
 }
 
-function legacyRectangularBounds(pieceCount: JigsawPieceCount, index: number) {
-    const grid = gridForPieceCount(pieceCount);
+function legacyRectangularBounds(pieceCount: number, index: number) {
+    const grid = isJigsawPieceCount(pieceCount) ? gridForPieceCount(pieceCount) : gridForPieceCount(DEFAULT_JIGSAW_PIECE_COUNT);
     const width = JIGSAW_IMAGE_SIZE.width / grid.cols;
     const height = JIGSAW_IMAGE_SIZE.height / grid.rows;
     const row = Math.floor(index / grid.cols);
@@ -392,6 +426,10 @@ function isNeighbor(input: unknown, pieceCount: number, index: number) {
         isCoord(input.offset) &&
         (input.flip === undefined || isFlip(input.flip))
     );
+}
+
+function isPositiveInteger(input: unknown): input is number {
+    return typeof input === 'number' && Number.isInteger(input) && input > 0;
 }
 
 function isFlip(input: unknown): input is {x: boolean; y: boolean} {

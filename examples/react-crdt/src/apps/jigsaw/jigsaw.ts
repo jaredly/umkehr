@@ -22,6 +22,10 @@ export type PuzzleLayout = {
     pieceSpaces: Map<number, ComponentPlacementSpace>;
 };
 
+export type PuzzleLayoutOptions = {
+    positionVersions?: Map<number, string>;
+};
+
 export type SnapCandidate = {
     from: number;
     to: number;
@@ -177,8 +181,13 @@ export function pieceDepths(board: JigsawBoardArtifact, connections: ValidConnec
     return depths;
 }
 
-export function buildPuzzleLayout(board: JigsawBoardArtifact, state: JigsawState): PuzzleLayout {
-    const connections = validConnections(board, state.connections);
+export function buildPuzzleLayout(
+    board: JigsawBoardArtifact,
+    state: JigsawState,
+    options: PuzzleLayoutOptions = {},
+): PuzzleLayout {
+    const explicitConnections = validConnections(board, state.connections);
+    const connections = effectiveConnections(board, explicitConnections);
     const components = connectedComponents(board, connections);
     const pieceToComponent = new Map<number, number>();
     components.forEach((component, index) => {
@@ -210,7 +219,32 @@ export function buildPuzzleLayout(board: JigsawBoardArtifact, state: JigsawState
         }
     });
 
+    addDerivedMobiusPairPositions(board, positions, pieceSpaces, options.positionVersions);
+
     return {connections, components, pieceToComponent, depths, anchors, positions, componentSpaces, pieceSpaces};
+}
+
+export function effectiveConnections(
+    board: JigsawBoardArtifact,
+    explicitConnections: ValidConnection[],
+): ValidConnection[] {
+    if (!isPairedMobiusBoard(board)) return explicitConnections;
+    const byKey = new Map(explicitConnections.map((connection) => [connection.key, connection]));
+    for (const connection of explicitConnections) {
+        const pairedFrom = pairedPiece(board, connection.from);
+        const pairedTo = pairedPiece(board, connection.to);
+        if (pairedFrom === null || pairedTo === null) continue;
+        const key = connectionKey(pairedFrom, pairedTo);
+        if (byKey.has(key)) continue;
+        if (!neighborOffset(board, pairedFrom, pairedTo)) continue;
+        byKey.set(key, {
+            key,
+            from: pairedFrom,
+            to: pairedTo,
+            strength: connection.strength,
+        });
+    }
+    return Array.from(byKey.values());
 }
 
 export function anchorPieceForComponent(
@@ -262,10 +296,82 @@ export function positionsForComponent(
             queue.push(neighbor.piece);
         }
     }
-    if (board.surface === 'mobius' && !keepFlip) {
+    if (board.surface === 'mobius' && !isPairedMobiusBoard(board) && !keepFlip) {
         return mobiusDisplayPositions(positions, surfaceSizeForBoard(board));
     }
     return positions;
+}
+
+function addDerivedMobiusPairPositions(
+    board: JigsawBoardArtifact,
+    positions: Map<number, Coord>,
+    pieceSpaces: Map<number, ComponentPlacementSpace>,
+    positionVersions: Map<number, string> | undefined,
+) {
+    if (!isPairedMobiusBoard(board)) return;
+    const additions: Array<{piece: number; position: Coord; space: ComponentPlacementSpace}> = [];
+    const visited = new Set<number>();
+
+    for (const [piece, paired] of mobiusPairEntries(board)) {
+        if (visited.has(piece) || visited.has(paired)) continue;
+        visited.add(piece);
+        visited.add(paired);
+
+        const position = positions.get(piece);
+        const pairedPosition = positions.get(paired);
+        const authority = authoritativeMobiusPairPiece(piece, paired, positionVersions);
+        if (position && pairedPosition && authority !== null) {
+            const other = authority === piece ? paired : piece;
+            const authorityPosition = positions.get(authority);
+            const authoritySpace = pieceSpaces.get(authority) ?? 'surface';
+            if (!authorityPosition) continue;
+            if (authorityPosition.outer === true || authoritySpace === 'outer') {
+                positions.delete(other);
+                pieceSpaces.delete(other);
+            } else {
+                positions.set(other, mobiusPairPosition(board, authority, authorityPosition));
+                pieceSpaces.set(other, authoritySpace);
+            }
+        } else if (
+            position &&
+            !pairedPosition &&
+            position.outer !== true &&
+            pieceSpaces.get(piece) !== 'outer'
+        ) {
+            additions.push({
+                piece: paired,
+                position: mobiusPairPosition(board, piece, position),
+                space: pieceSpaces.get(piece) ?? 'surface',
+            });
+        } else if (
+            pairedPosition &&
+            !position &&
+            pairedPosition.outer !== true &&
+            pieceSpaces.get(paired) !== 'outer'
+        ) {
+            additions.push({
+                piece,
+                position: mobiusPairPosition(board, paired, pairedPosition),
+                space: pieceSpaces.get(paired) ?? 'surface',
+            });
+        }
+    }
+
+    for (const addition of additions) {
+        positions.set(addition.piece, addition.position);
+        pieceSpaces.set(addition.piece, addition.space);
+    }
+}
+
+function authoritativeMobiusPairPiece(
+    piece: number,
+    paired: number,
+    positionVersions: Map<number, string> | undefined,
+) {
+    const version = positionVersions?.get(piece);
+    const pairedVersion = positionVersions?.get(paired);
+    if (!version || !pairedVersion) return null;
+    return version > pairedVersion ? piece : version < pairedVersion ? paired : Math.max(piece, paired);
 }
 
 function mobiusDisplayPositions(
@@ -281,11 +387,39 @@ function mobiusDisplayPositions(
 }
 
 export function unplacedPieces(board: JigsawBoardArtifact, layout: PuzzleLayout) {
+    if (isPairedMobiusBoard(board)) return unplacedMobiusPairRepresentatives(board, layout);
     const result: number[] = [];
     for (let index = 0; index < board.pieces.length; index++) {
         if (!layout.positions.has(index)) result.push(index);
     }
     return result;
+}
+
+function unplacedMobiusPairRepresentatives(
+    board: JigsawBoardArtifact & {mobiusPairs: Record<string, number>},
+    layout: PuzzleLayout,
+) {
+    const result: number[] = [];
+    const visited = new Set<number>();
+    for (const [piece, paired] of mobiusPairEntries(board)) {
+        if (visited.has(piece) || visited.has(paired)) continue;
+        visited.add(piece);
+        visited.add(paired);
+        if (layout.positions.has(piece) || layout.positions.has(paired)) continue;
+        result.push(mobiusPairRepresentative(board, piece, paired));
+    }
+    return result.sort((a, b) => a - b);
+}
+
+function mobiusPairRepresentative(
+    board: JigsawBoardArtifact,
+    a: number,
+    b: number,
+) {
+    const aCenter = board.pieces[a]?.center;
+    const bCenter = board.pieces[b]?.center;
+    if (aCenter && bCenter && aCenter.y !== bCenter.y) return aCenter.y < bCenter.y ? a : b;
+    return Math.min(a, b);
 }
 
 export function arrangeUnplacedPieces(
@@ -835,7 +969,7 @@ export function snapCandidates({
     snapThreshold: number;
     distanceBetween?: (a: Coord, b: Coord) => number;
 }): SnapCandidate[] {
-    const candidates: SnapCandidate[] = [];
+    const candidates = new Map<string, {candidate: SnapCandidate; distance: number}>();
     const existing = new Set(layout.connections.map((connection) => connection.key));
     const draggedMaxDepth = maxDepth(draggedPieces, layout.depths);
 
@@ -844,7 +978,7 @@ export function snapCandidates({
         if (!fromPosition) continue;
         for (const neighbor of board.pieces[from]?.neighbors ?? []) {
             if (draggedPieces.has(neighbor.piece)) continue;
-            const key = connectionKey(from, neighbor.piece);
+            const key = canonicalMobiusConnectionKey(board, from, neighbor.piece);
             if (existing.has(key)) continue;
             const neighborPosition = allPositions.get(neighbor.piece);
             if (!neighborPosition) continue;
@@ -852,16 +986,25 @@ export function snapCandidates({
                 fromPosition,
                 applyFlipToOffset(neighbor.offset, orientationForPosition(board, fromPosition)),
             );
-            if (distanceBetween(expected, neighborPosition) > snapThreshold) continue;
+            const snapDistance = distanceBetween(expected, neighborPosition);
+            if (snapDistance > snapThreshold) continue;
             const strength = snapStrength({
                 draggedMaxDepth,
                 draggedEndpointDepth: layout.depths.get(from) ?? 0,
             });
-            candidates.push({from, to: neighbor.piece, key, strength});
+            const candidate = {from, to: neighbor.piece, key, strength};
+            const previous = candidates.get(key);
+            if (
+                !previous ||
+                candidate.strength > previous.candidate.strength ||
+                (candidate.strength === previous.candidate.strength && snapDistance < previous.distance)
+            ) {
+                candidates.set(key, {candidate, distance: snapDistance});
+            }
         }
     }
 
-    return candidates;
+    return Array.from(candidates.values()).map((entry) => entry.candidate);
 }
 
 export function snapStrength({
@@ -913,6 +1056,79 @@ export function outerPosition(point: Coord, flip: AxisFlip = noFlip()): Coord {
     return flip.x || flip.y
         ? {x: point.x, y: point.y, outer: true, flip}
         : {x: point.x, y: point.y, outer: true};
+}
+
+export function isPairedMobiusBoard(
+    board: JigsawBoardArtifact,
+): board is JigsawBoardArtifact & {mobiusPairs: Record<string, number>} {
+    return board.surface === 'mobius' && board.mobiusPairs !== undefined;
+}
+
+export function pairedPiece(board: JigsawBoardArtifact, piece: number): number | null {
+    if (!isPairedMobiusBoard(board)) return null;
+    const paired = board.mobiusPairs[pieceKey(piece)];
+    return Number.isInteger(paired) ? paired : null;
+}
+
+export function shouldRenderLayoutPiece(
+    board: JigsawBoardArtifact,
+    piece: number,
+    persistedPositions: JigsawState['positions'],
+    positionVersions: Map<number, string> | undefined,
+) {
+    if (!isPairedMobiusBoard(board)) return true;
+    const paired = pairedPiece(board, piece);
+    if (paired === null) return true;
+    const position = persistedPositions[pieceKey(piece)];
+    const pairedPosition = persistedPositions[pieceKey(paired)];
+    if (position === undefined && pairedPosition === undefined) return false;
+    if (position !== undefined && pairedPosition !== undefined) {
+        const authority = authoritativeMobiusPairPiece(piece, paired, positionVersions);
+        const authorityPosition = authority === null ? undefined : persistedPositions[pieceKey(authority)];
+        return authorityPosition?.outer === true ? piece === authority : true;
+    }
+    const source = position ?? pairedPosition;
+    if (source?.outer === true) return position !== undefined;
+    return true;
+}
+
+export function canonicalMobiusConnectionKey(board: JigsawBoardArtifact, from: number, to: number) {
+    const key = connectionKey(from, to);
+    const pairedFrom = pairedPiece(board, from);
+    const pairedTo = pairedPiece(board, to);
+    if (pairedFrom === null || pairedTo === null) return key;
+    const pairedKey = connectionKey(pairedFrom, pairedTo);
+    return compareConnectionKeys(key, pairedKey) <= 0 ? key : pairedKey;
+}
+
+export function mobiusPairPosition(
+    board: JigsawBoardArtifact,
+    sourcePiece: number,
+    sourcePosition: Coord,
+): Coord {
+    const paired = pairedPiece(board, sourcePiece);
+    if (paired === null) return positionPoint(sourcePosition);
+    const sourceCenter = board.pieces[sourcePiece]?.center;
+    const pairedCenter = board.pieces[paired]?.center;
+    if (!sourceCenter || !pairedCenter) return positionPoint(sourcePosition);
+    return {
+        x: board.imageSize.width - sourcePosition.x,
+        y: sourcePosition.y + (pairedCenter.y - sourceCenter.y),
+    };
+}
+
+function mobiusPairEntries(board: JigsawBoardArtifact & {mobiusPairs: Record<string, number>}) {
+    return Object.entries(board.mobiusPairs).flatMap(([piece, paired]): Array<[number, number]> => {
+        const parsed = Number(piece);
+        return Number.isInteger(parsed) ? [[parsed, paired]] : [];
+    });
+}
+
+function compareConnectionKeys(a: string, b: string) {
+    const parsedA = parseConnectionKey(a);
+    const parsedB = parseConnectionKey(b);
+    if (!parsedA || !parsedB) return a.localeCompare(b);
+    return parsedA.from - parsedB.from || parsedA.to - parsedB.to;
 }
 
 export function connectionPatch(candidate: SnapCandidate): DraftPatch<JigsawState> {
@@ -983,6 +1199,7 @@ function clamp(value: number, min: number, max: number) {
 
 function orientationForPosition(board: JigsawBoardArtifact, position: Coord): AxisFlip {
     if (board.surface !== 'mobius') return noFlip();
+    if (isPairedMobiusBoard(board)) return noFlip();
     if (position.outer === true) return normalizedAxisFlip(position.flip);
     return {x: mobiusPointParity(position, surfaceSizeForBoard(board)) === 1, y: false};
 }

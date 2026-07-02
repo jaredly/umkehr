@@ -239,8 +239,8 @@ test('renders mobius pieces through reflected vertical surface panning', async (
         .toBe(true);
 });
 
-test('keeps rectangular mobius seam pieces front-facing in their visible corners after snapping', async ({page}, testInfo) => {
-    const title = `Jigsaw mobius seam ${Date.now()}`;
+test('renders one staged rectangular mobius representative and its paired mate after placement', async ({page}, testInfo) => {
+    const title = `Jigsaw mobius pairs ${Date.now()}`;
     await openApp(page, {
         mode: 'solo',
         appId: 'jigsaw',
@@ -254,22 +254,15 @@ test('keeps rectangular mobius seam pieces front-facing in their visible corners
     const mobiusBox = await mobius.boundingBox();
     expect(mobiusBox).toBeTruthy();
 
+    await expect(page.locator('.jigsawPiece[data-piece="23"]')).toHaveCount(0);
+
     await dragPieceToPoint(page, 8, {
         x: mobiusBox!.x + mobiusBox!.width * 0.125,
         y: mobiusBox!.y + mobiusBox!.height * (5 / 6),
     });
     await expect(mobius.locator('.jigsawPiece[data-piece="8"]')).not.toHaveCount(0);
+    await expect(mobius.locator('.jigsawPiece[data-piece="23"]')).not.toHaveCount(0);
     await expect(primaryPieceCopy(mobius, 8)).not.toHaveAttribute('data-piece-flip-x', 'true');
-
-    await dragPieceToPoint(page, 3, {
-        x: mobiusBox!.x + mobiusBox!.width * 0.875,
-        y: mobiusBox!.y + mobiusBox!.height * (1 / 6),
-    });
-
-    await expect(mobius.locator('.jigsawPiece[data-piece="8"]')).not.toHaveCount(0);
-    await expect(mobius.locator('.jigsawPiece[data-piece="3"]')).not.toHaveCount(0);
-    await expect(primaryPieceCopy(mobius, 8)).not.toHaveAttribute('data-piece-flip-x', 'true');
-    await expect(primaryPieceCopy(mobius, 3)).not.toHaveAttribute('data-piece-flip-x', 'true');
 });
 
 test('creates and opens a Voronoi jigsaw document', async ({page}, testInfo) => {

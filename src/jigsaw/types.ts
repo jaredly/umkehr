@@ -48,6 +48,7 @@ export type JigsawBoard = {
     pieceCount: number;
     grid: JigsawGrid;
     surface?: JigsawSurface;
+    mobiusPairs?: Record<string, number>;
     pieces: JigsawPiece[];
 };
 
