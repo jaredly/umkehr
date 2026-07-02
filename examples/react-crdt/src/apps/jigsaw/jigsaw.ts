@@ -394,8 +394,9 @@ function addDerivedMobiusPairPositions(
             const other = authority === piece ? paired : piece;
             const authorityPosition = positions.get(authority);
             const authoritySpace = pieceSpaces.get(authority) ?? 'surface';
+            const sameComponent = pairedMobiusPiecesShareComponent(piece, paired, pieceToComponent);
             if (!authorityPosition) continue;
-            if (authorityPosition.outer === true || authoritySpace === 'outer') {
+            if ((authorityPosition.outer === true || authoritySpace === 'outer') && !sameComponent) {
                 positions.delete(other);
                 pieceSpaces.delete(other);
             } else {
@@ -1198,13 +1199,25 @@ export function shouldRenderLayoutPiece(
         if (authority !== null) {
             const authorityPosition = layout.positions.get(authority);
             const authoritySpace = layout.pieceSpaces.get(authority);
-            return authorityPosition?.outer === true || authoritySpace === 'outer' ? piece === authority : true;
+            const sameComponent = pairedMobiusPiecesShareComponent(piece, paired, layout.pieceToComponent);
+            return authorityPosition?.outer === true || authoritySpace === 'outer'
+                ? sameComponent || piece === authority
+                : true;
         }
     }
 
     const source = position ?? pairedPosition;
     if (source?.outer === true) return position !== undefined;
     return true;
+}
+
+function pairedMobiusPiecesShareComponent(
+    piece: number,
+    paired: number,
+    pieceToComponent: Map<number, number>,
+) {
+    const component = pieceToComponent.get(piece);
+    return component !== undefined && component === pieceToComponent.get(paired);
 }
 
 export function canonicalMobiusConnectionKey(board: JigsawBoardArtifact, from: number, to: number) {
