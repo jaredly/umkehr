@@ -85,6 +85,7 @@ type TorusViewport = {
 };
 
 type LocalLayoutState = {
+    board: JigsawBoardArtifact;
     seed: number;
     positions: Map<number, Coord>;
 };
@@ -100,6 +101,7 @@ const wheelZoomInFactor = 1.08;
 const wheelZoomOutFactor = 0.92;
 const remoteMoveAnimationMs = 240;
 const maxCanvasBackingScale = 4;
+const initialLocalLayoutSeed = 1;
 
 type EditorWithCrdtMeta = AppEditorContext<JigsawState, 'type', JigsawEphemeralData> & {
     useCrdtMeta(node: unknown): CrdtMeta | undefined;
@@ -209,9 +211,11 @@ export function JigsawPanel({
     const [viewport, setViewport] = useState<JigsawViewport>({panX: 0, panY: 0, zoom: 1});
     const [torusViewport, setTorusViewport] = useState<TorusViewport>({panX: 0, panY: 0});
     const [viewportInitialized, setViewportInitialized] = useState(false);
+    const unplaced = useMemo(() => unplacedPieces(board, layout), [board, layout]);
     const [localLayout, setLocalLayout] = useState<LocalLayoutState>(() => ({
-        seed: 1,
-        positions: new Map(),
+        board,
+        seed: initialLocalLayoutSeed,
+        positions: arrangeLocalUnplacedPieces(board, unplaced, surfaceSize, initialLocalLayoutSeed),
     }));
     const [drag, setDrag] = useState<DragState | null>(null);
     const [pan, setPan] = useState<PanState | null>(null);
@@ -219,7 +223,6 @@ export function JigsawPanel({
     const [snapPulse, setSnapPulse] = useState<SnapPulse | null>(null);
     const [localMoveAnimationNonce, setLocalMoveAnimationNonce] = useState(0);
     const [showPreviewImage, setShowPreviewImage] = useState(false);
-    const unplaced = useMemo(() => unplacedPieces(board, layout), [board, layout]);
     const localPositions = localLayout.positions;
 
     useEffect(() => {
@@ -289,6 +292,14 @@ export function JigsawPanel({
 
     useEffect(() => {
         setLocalLayout((current) => {
+            if (current.board !== board) {
+                return {
+                    board,
+                    seed: current.seed,
+                    positions: arrangeLocalUnplacedPieces(board, unplaced, surfaceSize, current.seed),
+                };
+            }
+
             const unplacedSet = new Set(unplaced);
             const nextPositions = new Map<number, Coord>();
             let changed = false;
@@ -318,7 +329,7 @@ export function JigsawPanel({
                 if (!unplacedSet.has(piece)) changed = true;
             }
 
-            return changed ? {...current, positions: nextPositions} : current;
+            return changed ? {...current, board, positions: nextPositions} : current;
         });
     }, [board, surfaceSize, unplaced]);
 
@@ -750,6 +761,7 @@ export function JigsawPanel({
                             setLocalLayout((current) => {
                                 const seed = current.seed + 1;
                                 return {
+                                    board,
                                     seed,
                                     positions: arrangeLocalUnplacedPieces(
                                         board,

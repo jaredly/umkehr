@@ -272,6 +272,8 @@ function generateVoronoiJigsawBoard(
 
 export function gridForPieceCount(pieceCount: JigsawPieceCount) {
     switch (pieceCount) {
+        case 9:
+            return {cols: 3, rows: 3};
         case 12:
             return {cols: 4, rows: 3};
         case 30:
@@ -1154,6 +1156,7 @@ function isGrid(input: unknown): input is JigsawGrid {
 
 function isPieceCount(input: unknown): input is JigsawPieceCount {
     return (
+        input === 9 ||
         input === 12 ||
         input === 30 ||
         input === 60 ||

@@ -98,6 +98,7 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                                 })
                             }
                         >
+                            <option value={9}>9</option>
                             <option value={12}>12</option>
                             <option value={30}>30</option>
                             <option value={60}>60</option>

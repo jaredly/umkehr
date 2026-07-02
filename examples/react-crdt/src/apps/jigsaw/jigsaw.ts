@@ -238,6 +238,7 @@ export function effectiveConnections(
 ): ValidConnection[] {
     if (!isPairedMobiusBoard(board)) return explicitConnections;
     const byKey = new Map(explicitConnections.map((connection) => [connection.key, connection]));
+    const connectivity = connectionConnectivity(board.pieces.length, explicitConnections);
     for (const connection of explicitConnections) {
         const pairedFrom = pairedPiece(board, connection.from);
         const pairedTo = pairedPiece(board, connection.to);
@@ -245,14 +246,37 @@ export function effectiveConnections(
         const key = connectionKey(pairedFrom, pairedTo);
         if (byKey.has(key)) continue;
         if (!neighborOffset(board, pairedFrom, pairedTo)) continue;
+        if (connectivity.connected(pairedFrom, pairedTo)) continue;
         byKey.set(key, {
             key,
             from: pairedFrom,
             to: pairedTo,
             strength: connection.strength,
         });
+        connectivity.union(pairedFrom, pairedTo);
     }
     return Array.from(byKey.values());
+}
+
+function connectionConnectivity(pieceCount: number, connections: ValidConnection[]) {
+    const parent = Array.from({length: pieceCount}, (_value, index) => index);
+    const find = (piece: number): number => {
+        const next = parent[piece];
+        if (next === piece) return piece;
+        const root = find(next);
+        parent[piece] = root;
+        return root;
+    };
+    const union = (a: number, b: number) => {
+        const rootA = find(a);
+        const rootB = find(b);
+        if (rootA !== rootB) parent[rootB] = rootA;
+    };
+    for (const connection of connections) union(connection.from, connection.to);
+    return {
+        connected: (a: number, b: number) => find(a) === find(b),
+        union,
+    };
 }
 
 export function anchorPieceForComponent(
@@ -396,6 +420,9 @@ function addDerivedMobiusPairPositions(
             const authoritySpace = pieceSpaces.get(authority) ?? 'surface';
             const sameComponent = pairedMobiusPiecesShareComponent(piece, paired, pieceToComponent);
             if (!authorityPosition) continue;
+            if ((authorityPosition.outer === true || authoritySpace === 'outer') && sameComponent) {
+                continue;
+            }
             if ((authorityPosition.outer === true || authoritySpace === 'outer') && !sameComponent) {
                 positions.delete(other);
                 pieceSpaces.delete(other);
@@ -1611,10 +1638,14 @@ function connectedNeighborsForComponent(
 ) {
     const componentSet = new Set(component);
     const neighbors = new Map<number, Array<{piece: number; offset: Coord; flip: AxisFlip}>>();
+    const seenEdges = new Set<string>();
     for (const piece of component) neighbors.set(piece, []);
 
     for (const connection of connections) {
         if (!componentSet.has(connection.from) || !componentSet.has(connection.to)) continue;
+        const edgeKey = undirectedConnectionKey(connection.from, connection.to);
+        if (seenEdges.has(edgeKey)) continue;
+        seenEdges.add(edgeKey);
         const relation = neighborRelation(board, connection.from, connection.to);
         if (!relation) continue;
         const flip = normalizedAxisFlip(relation.flip);
@@ -1624,6 +1655,10 @@ function connectedNeighborsForComponent(
             ?.push({piece: connection.from, offset: reverseOffsetForFlip(relation.offset, flip), flip});
     }
     return neighbors;
+}
+
+function undirectedConnectionKey(a: number, b: number) {
+    return a < b ? `${a}:${b}` : `${b}:${a}`;
 }
 
 function reverseOffsetForFlip(offset: Coord, flip: AxisFlip): Coord {

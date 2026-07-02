@@ -910,6 +910,38 @@ describe('jigsaw placement logic', () => {
         expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, undefined)).toBe(true);
     });
 
+    it('keeps a dropped outer mobius full-loop column visually connected', () => {
+        const board = generateJigsawBoard(9, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'1': outerPosition({x: 300, y: -120})},
+            connections: {
+                [connectionKey(1, 4)]: 1,
+                [connectionKey(4, 7)]: 1,
+                [connectionKey(7, 10)]: 1,
+                [connectionKey(10, 13)]: 1,
+                [connectionKey(13, 16)]: 1,
+            },
+        };
+        const layout = buildPuzzleLayout(board, state);
+
+        for (const [from, to] of [
+            [1, 4],
+            [4, 7],
+            [7, 10],
+            [10, 13],
+            [13, 16],
+        ] as const) {
+            const fromPosition = layout.positions.get(from);
+            const toPosition = layout.positions.get(to);
+            const relation = board.pieces[from].neighbors.find((neighbor) => neighbor.piece === to);
+            expect(fromPosition).toBeTruthy();
+            expect(toPosition).toBeTruthy();
+            expect(relation).toBeTruthy();
+            expect((toPosition?.x ?? 0) - (fromPosition?.x ?? 0)).toBeCloseTo(relation?.offset.x ?? 0);
+            expect((toPosition?.y ?? 0) - (fromPosition?.y ?? 0)).toBeCloseTo(relation?.offset.y ?? 0);
+        }
+    });
+
     it('renders connected outer mobius pieces without rendering their paired counterpart outside', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
         const state: JigsawState = {
