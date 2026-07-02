@@ -338,7 +338,7 @@ export function positionsForComponent(
     return positions;
 }
 
-function horizontallyLockedMobiusLoopPositions(
+export function horizontallyLockedMobiusLoopPositions(
     board: JigsawBoardArtifact & {mobiusPairs: Record<string, number>},
     positions: Map<number, Coord>,
 ) {

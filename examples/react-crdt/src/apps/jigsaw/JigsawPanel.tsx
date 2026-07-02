@@ -24,6 +24,7 @@ import {
     connectionPatch,
     distance,
     estimatedPieceSize,
+    horizontallyLockedMobiusLoopPositions,
     isPairedMobiusBoard,
     isInsideTorusViewport,
     mobiusDisplayPoint,
@@ -1707,7 +1708,7 @@ function positionsForDrag(drag: DragState, pointer = drag.currentPointer, space 
         for (const [piece, offset] of drag.pieceOffsets) {
             result.set(piece, add(anchorPosition, offset));
         }
-        return withPairedDragPositions(drag.board, result, space);
+        return withPairedDragPositions(drag.board, lockedSurfaceDragPositions(drag.board, result), space);
     }
     const anchorForLayout = outerPosition(anchorPosition, drag.visualFlip);
     if (drag.component.length > 1) {
@@ -1723,6 +1724,10 @@ function positionsForDrag(drag: DragState, pointer = drag.currentPointer, space 
         result.set(piece, space === 'outer' ? outerPosition(position, drag.visualFlip) : position);
     }
     return withPairedDragPositions(drag.board, result, space);
+}
+
+function lockedSurfaceDragPositions(board: JigsawBoardArtifact, positions: Map<number, Coord>) {
+    return isPairedMobiusBoard(board) ? horizontallyLockedMobiusLoopPositions(board, positions) : positions;
 }
 
 function withPairedDragPositions(

@@ -36,6 +36,7 @@ import {
     effectiveConnections,
     endpointPolygonForPiece,
     estimatedPieceSize,
+    horizontallyLockedMobiusLoopPositions,
     isInsideTorusViewport,
     isOuterPosition,
     isPlacedPieceOutsideStage,
@@ -867,6 +868,22 @@ describe('jigsaw placement logic', () => {
 
         expect(layout.positions.get(0)?.x).toBeCloseTo(90);
         expect(layout.positions.get(15)?.x).toBeCloseTo(630);
+    });
+
+    it('keeps full-loop mobius drag positions horizontally locked while preserving y movement', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const locked = horizontallyLockedMobiusLoopPositions(
+            board,
+            new Map([
+                [0, {x: 130, y: 140}],
+                [15, {x: 670, y: 680}],
+            ]),
+        );
+
+        expect(locked.get(0)?.x).toBeCloseTo(90);
+        expect(locked.get(15)?.x).toBeCloseTo(630);
+        expect(locked.get(0)?.y).toBe(140);
+        expect(locked.get(15)?.y).toBe(680);
     });
 
     it('canonicalizes mobius paired connection keys', () => {
