@@ -329,10 +329,39 @@ export function positionsForComponent(
             queue.push(neighbor.piece);
         }
     }
+    if (isPairedMobiusBoard(board) && !keepFlip) {
+        return horizontallyLockedMobiusLoopPositions(board, positions);
+    }
     if (board.surface === 'mobius' && !isPairedMobiusBoard(board) && !keepFlip) {
         return mobiusDisplayPositions(positions, surfaceSizeForBoard(board));
     }
     return positions;
+}
+
+function horizontallyLockedMobiusLoopPositions(
+    board: JigsawBoardArtifact & {mobiusPairs: Record<string, number>},
+    positions: Map<number, Coord>,
+) {
+    const corrections: number[] = [];
+    for (const [piece, paired] of mobiusPairEntries(board)) {
+        if (piece > paired) continue;
+        const position = positions.get(piece);
+        const pairedPosition = positions.get(paired);
+        if (!position || !pairedPosition) continue;
+        corrections.push((board.imageSize.width - position.x - pairedPosition.x) / 2);
+    }
+    if (!corrections.length) return positions;
+    const correction = corrections.reduce((sum, value) => sum + value, 0) / corrections.length;
+    if (Math.abs(correction) < 0.000001) return positions;
+    return new Map(
+        Array.from(positions, ([piece, position]) => [
+            piece,
+            {
+                ...position,
+                x: position.x + correction,
+            },
+        ]),
+    );
 }
 
 function addDerivedMobiusPairPositions(

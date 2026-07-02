@@ -851,6 +851,24 @@ describe('jigsaw placement logic', () => {
         expect(layout.positions.get(14)).toEqual({x: 450, y: 630});
     });
 
+    it('horizontally locks mobius components that traverse the full loop', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const layout = buildPuzzleLayout(board, {
+            positions: {'0': {x: 120, y: 90}},
+            connections: {
+                [connectionKey(0, 20)]: 1,
+                [connectionKey(20, 16)]: 1,
+                [connectionKey(16, 12)]: 1,
+                [connectionKey(12, 13)]: 1,
+                [connectionKey(13, 14)]: 1,
+                [connectionKey(14, 15)]: 1,
+            },
+        });
+
+        expect(layout.positions.get(0)?.x).toBeCloseTo(90);
+        expect(layout.positions.get(15)?.x).toBeCloseTo(630);
+    });
+
     it('canonicalizes mobius paired connection keys', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
 
