@@ -910,6 +910,24 @@ describe('jigsaw placement logic', () => {
         expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, undefined)).toBe(true);
     });
 
+    it('renders connected outer mobius pieces without rendering their paired counterpart outside', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'0': outerPosition({x: 200, y: -80})},
+            connections: {[connectionKey(0, 1)]: 1},
+        };
+        const layout = buildPuzzleLayout(board, state);
+
+        expect(layout.positions.get(0)).toEqual({x: 200, y: -80});
+        expect(layout.positions.get(1)).toEqual({x: 380, y: -80});
+        expect(layout.positions.has(15)).toBe(false);
+        expect(layout.positions.has(14)).toBe(false);
+        expect(shouldRenderLayoutPiece(board, layout, 0, state.positions, undefined)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 1, state.positions, undefined)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 14, state.positions, undefined)).toBe(false);
+        expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, undefined)).toBe(false);
+    });
+
     it('canonicalizes mobius paired connection keys', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
 

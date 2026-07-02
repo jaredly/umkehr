@@ -8,7 +8,7 @@ export type PathSegment =
     | {type: 'Cubic'; control1: Coord; control2: Coord; to: Coord}
     | {type: 'Quadratic'; control: Coord; to: Coord};
 
-export type JigsawPieceCount = 12 | 30 | 60 | 120 | 600 | 1000;
+export type JigsawPieceCount = 9 | 12 | 30 | 60 | 120 | 600 | 1000;
 export type JigsawGenerationType = 'rectangular' | 'voronoi';
 export type JigsawSurface = 'plane' | 'torus' | 'mobius';
 

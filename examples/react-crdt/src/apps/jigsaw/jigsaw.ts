@@ -1186,7 +1186,6 @@ export function shouldRenderLayoutPiece(
     if (paired === null) return true;
     const position = persistedPositions[pieceKey(piece)];
     const pairedPosition = persistedPositions[pieceKey(paired)];
-    if (position === undefined && pairedPosition === undefined && !layout.positions.has(paired)) return false;
 
     if (layout.positions.has(paired)) {
         const authority = authoritativeMobiusPairPiece(
