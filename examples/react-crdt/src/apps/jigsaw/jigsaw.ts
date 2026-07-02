@@ -33,6 +33,28 @@ export type SnapCandidate = {
     strength: number;
 };
 
+export type SnapDiagnosticReason =
+    | 'missing-from-position'
+    | 'dragged-neighbor'
+    | 'existing-connection'
+    | 'missing-neighbor-position'
+    | 'outside-threshold'
+    | 'candidate';
+
+export type SnapDiagnostic = {
+    reason: SnapDiagnosticReason;
+    from: number;
+    to?: number;
+    key?: string;
+    distance?: number;
+    threshold: number;
+    fromPosition?: Coord;
+    expectedPosition?: Coord;
+    neighborPosition?: Coord;
+    neighborOffset?: Coord;
+    strength?: number;
+};
+
 export type StageSize = {
     width: number;
     height: number;
@@ -1090,6 +1112,7 @@ export function snapCandidates({
     allPositions,
     snapThreshold,
     distanceBetween = distance,
+    onDiagnostic,
 }: {
     board: JigsawBoardArtifact;
     layout: PuzzleLayout;
@@ -1098,6 +1121,7 @@ export function snapCandidates({
     allPositions: Map<number, Coord>;
     snapThreshold: number;
     distanceBetween?: (a: Coord, b: Coord) => number;
+    onDiagnostic?: (diagnostic: SnapDiagnostic) => void;
 }): SnapCandidate[] {
     const candidates = new Map<string, {candidate: SnapCandidate; distance: number}>();
     const existing = new Set(layout.connections.map((connection) => connection.key));
@@ -1105,24 +1129,89 @@ export function snapCandidates({
 
     for (const from of draggedPieces) {
         const fromPosition = draggedPositions.get(from);
-        if (!fromPosition) continue;
+        if (!fromPosition) {
+            onDiagnostic?.({reason: 'missing-from-position', from, threshold: snapThreshold});
+            continue;
+        }
         for (const neighbor of board.pieces[from]?.neighbors ?? []) {
-            if (draggedPieces.has(neighbor.piece)) continue;
+            if (
+                draggedPieces.has(neighbor.piece) &&
+                !isDraggedMobiusCrossComponentSnap(board, layout, from, neighbor.piece)
+            ) {
+                onDiagnostic?.({
+                    reason: 'dragged-neighbor',
+                    from,
+                    to: neighbor.piece,
+                    fromPosition,
+                    neighborOffset: neighbor.offset,
+                    threshold: snapThreshold,
+                });
+                continue;
+            }
             const key = canonicalMobiusConnectionKey(board, from, neighbor.piece);
-            if (existing.has(key)) continue;
+            if (existing.has(key)) {
+                onDiagnostic?.({
+                    reason: 'existing-connection',
+                    from,
+                    to: neighbor.piece,
+                    key,
+                    fromPosition,
+                    neighborOffset: neighbor.offset,
+                    threshold: snapThreshold,
+                });
+                continue;
+            }
             const neighborPosition = allPositions.get(neighbor.piece);
-            if (!neighborPosition) continue;
+            if (!neighborPosition) {
+                onDiagnostic?.({
+                    reason: 'missing-neighbor-position',
+                    from,
+                    to: neighbor.piece,
+                    key,
+                    fromPosition,
+                    neighborOffset: neighbor.offset,
+                    threshold: snapThreshold,
+                });
+                continue;
+            }
             const expected = add(
                 fromPosition,
                 applyFlipToOffset(neighbor.offset, orientationForPosition(board, fromPosition)),
             );
             const snapDistance = distanceBetween(expected, neighborPosition);
-            if (snapDistance > snapThreshold) continue;
+            if (snapDistance > snapThreshold) {
+                onDiagnostic?.({
+                    reason: 'outside-threshold',
+                    from,
+                    to: neighbor.piece,
+                    key,
+                    distance: snapDistance,
+                    threshold: snapThreshold,
+                    fromPosition,
+                    expectedPosition: expected,
+                    neighborPosition,
+                    neighborOffset: neighbor.offset,
+                });
+                continue;
+            }
             const strength = snapStrength({
                 draggedMaxDepth,
                 draggedEndpointDepth: layout.depths.get(from) ?? 0,
             });
             const candidate = {from, to: neighbor.piece, key, strength};
+            onDiagnostic?.({
+                reason: 'candidate',
+                from,
+                to: neighbor.piece,
+                key,
+                distance: snapDistance,
+                threshold: snapThreshold,
+                fromPosition,
+                expectedPosition: expected,
+                neighborPosition,
+                neighborOffset: neighbor.offset,
+                strength,
+            });
             const previous = candidates.get(key);
             if (
                 !previous ||
@@ -1135,6 +1224,18 @@ export function snapCandidates({
     }
 
     return Array.from(candidates.values()).map((entry) => entry.candidate);
+}
+
+function isDraggedMobiusCrossComponentSnap(
+    board: JigsawBoardArtifact,
+    layout: PuzzleLayout,
+    from: number,
+    to: number,
+) {
+    if (!isPairedMobiusBoard(board)) return false;
+    const fromComponent = layout.pieceToComponent.get(from);
+    const toComponent = layout.pieceToComponent.get(to);
+    return fromComponent !== undefined && toComponent !== undefined && fromComponent !== toComponent;
 }
 
 export function snapStrength({
@@ -1235,6 +1336,30 @@ export function shouldRenderLayoutPiece(
     const source = position ?? pairedPosition;
     if (source?.outer === true) return position !== undefined;
     return true;
+}
+
+export function draggedMobiusPairsOutsideSurface(
+    board: JigsawBoardArtifact,
+    draggedPieces: Set<number>,
+    draggedPositions: Map<number, Coord>,
+    surfaceSize: {width: number; height: number},
+) {
+    const result = new Set<number>();
+    if (!isPairedMobiusBoard(board)) return result;
+    const surfaceBounds = {
+        left: 0,
+        top: 0,
+        right: surfaceSize.width,
+        bottom: surfaceSize.height,
+    };
+    for (const piece of draggedPieces) {
+        const position = draggedPositions.get(piece);
+        if (!position) continue;
+        if (rectsOverlap(rectForPiece(board, piece, position), surfaceBounds)) continue;
+        const paired = pairedPiece(board, piece);
+        if (paired !== null && !draggedPieces.has(paired)) result.add(paired);
+    }
+    return result;
 }
 
 function pairedMobiusPiecesShareComponent(

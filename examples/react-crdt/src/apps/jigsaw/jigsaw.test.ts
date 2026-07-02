@@ -33,6 +33,7 @@ import {
     canonicalMobiusConnectionKey,
     connectionKey,
     connectionPatch,
+    draggedMobiusPairsOutsideSurface,
     effectiveConnections,
     endpointPolygonForPiece,
     estimatedPieceSize,
@@ -940,6 +941,67 @@ describe('jigsaw placement logic', () => {
             expect((toPosition?.x ?? 0) - (fromPosition?.x ?? 0)).toBeCloseTo(relation?.offset.x ?? 0);
             expect((toPosition?.y ?? 0) - (fromPosition?.y ?? 0)).toBeCloseTo(relation?.offset.y ?? 0);
         }
+    });
+
+    it('snaps a dropped 3x3 mobius middle column to its derived paired side', () => {
+        const board = generateJigsawBoard(9, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'1': outerPosition({x: 300, y: -120})},
+            connections: {
+                [connectionKey(1, 4)]: 1,
+                [connectionKey(4, 7)]: 1,
+            },
+        };
+        const layout = buildPuzzleLayout(board, state);
+        const frontColumn = positionsForComponent(
+            board,
+            [1, 4, 7],
+            1,
+            board.pieces[1].center,
+            layout.connections,
+        );
+        const draggedPositions = new Map(frontColumn);
+        for (const piece of [1, 4, 7]) {
+            const position = draggedPositions.get(piece);
+            if (position) draggedPositions.set(pairedPiece(board, piece)!, mobiusPairPosition(board, piece, position));
+        }
+
+        expect(
+            snapCandidates({
+                board,
+                layout,
+                draggedPieces: new Set(draggedPositions.keys()),
+                draggedPositions,
+                allPositions: new Map(draggedPositions),
+                snapThreshold: 2,
+            }),
+        ).toContainEqual({from: 7, to: 10, key: connectionKey(7, 10), strength: 1});
+    });
+
+    it('keeps a dragged mobius mirror until the source piece is fully outside the board', () => {
+        const board = generateJigsawBoard(9, {surface: 'mobius'});
+        const surfaceSize = surfaceSizeForBoard(board);
+        const draggedPieces = new Set([1]);
+
+        const paired = pairedPiece(board, 1);
+        expect(paired).not.toBeNull();
+
+        expect(
+            draggedMobiusPairsOutsideSurface(
+                board,
+                draggedPieces,
+                new Map([[1, {x: -100, y: board.pieces[1].center.y}]]),
+                surfaceSize,
+            ),
+        ).toEqual(new Set());
+        expect(
+            draggedMobiusPairsOutsideSurface(
+                board,
+                draggedPieces,
+                new Map([[1, {x: -200, y: board.pieces[1].center.y}]]),
+                surfaceSize,
+            ),
+        ).toEqual(new Set([paired]));
     });
 
     it('renders connected outer mobius pieces without rendering their paired counterpart outside', () => {

@@ -23,6 +23,7 @@ import {
     canonicalTorusPoint,
     connectionPatch,
     distance,
+    draggedMobiusPairsOutsideSurface,
     estimatedPieceSize,
     horizontallyLockedMobiusLoopPositions,
     isPairedMobiusBoard,
@@ -51,6 +52,7 @@ import {
     validConnections,
     wrappedDistance,
     type ComponentPlacementSpace,
+    type SnapDiagnostic,
 } from './jigsaw';
 import {JigsawMinimap, type JigsawBoardSpace, type JigsawViewport} from './JigsawMinimap';
 
@@ -339,12 +341,25 @@ export function JigsawPanel({
         return () => window.clearTimeout(timeout);
     }, [snapPulse]);
 
-    const activeComponent = useMemo(() => new Set(drag?.component ?? []), [drag]);
     const dragRenderSpace = drag ? dragRenderSpaceFor(drag) : null;
     const dragPositions = useMemo(
         () => (drag ? positionsForDrag(drag, undefined, dragRenderSpaceFor(drag)) : null),
         [drag],
     );
+    const activeComponent = useMemo(() => {
+        const active = new Set(drag?.component ?? []);
+        if (
+            drag &&
+            drag.originSpace === 'surface' &&
+            dragRenderSpace === 'outer' &&
+            dragPositions
+        ) {
+            for (const piece of draggedMobiusPairsOutsideSurface(board, active, dragPositions, surfaceSize)) {
+                active.add(piece);
+            }
+        }
+        return active;
+    }, [board, drag, dragPositions, dragRenderSpace, surfaceSize]);
     const renderedSurfacePlacedPositions = useMemo(() => {
         const result = new Map<number, Coord>();
         for (const [piece, position] of layout.positions) {
@@ -593,6 +608,13 @@ export function JigsawPanel({
                 : 'outer';
         const allPositions = positionsForSnap(latestLayout, localPositions, snapSpace);
         for (const [piece, position] of draggedPositions) allPositions.set(piece, position);
+        const distanceBetween =
+            isMobiusBoard && dropSpace === 'surface'
+                ? (a: Coord, b: Coord) => mobiusDistance(a, b, surfaceSize)
+                : isTorusBoard && dropSpace === 'surface'
+                  ? (a: Coord, b: Coord) => wrappedDistance(a, b, surfaceSize)
+                  : distance;
+        const snapDiagnostics: SnapDiagnostic[] = [];
         const candidates = snapCandidates({
             board,
             layout: latestLayout,
@@ -600,16 +622,24 @@ export function JigsawPanel({
             draggedPositions,
             allPositions,
             snapThreshold: threshold,
-            distanceBetween:
-                isMobiusBoard && dropSpace === 'surface'
-                    ? (a, b) => mobiusDistance(a, b, surfaceSize)
-                    : isTorusBoard && dropSpace === 'surface'
-                    ? (a, b) => wrappedDistance(a, b, surfaceSize)
-                    : distance,
+            distanceBetween,
+            onDiagnostic: (diagnostic) => snapDiagnostics.push(diagnostic),
         });
         const newConnections = candidates.filter(
             (candidate) => latest.connections[candidate.key] === undefined,
         );
+        logJigsawSnapDiagnostics({
+            board,
+            drag,
+            dropSpace,
+            snapSpace,
+            threshold,
+            draggedPieces,
+            draggedPositions,
+            candidateCount: candidates.length,
+            newConnections,
+            diagnostics: snapDiagnostics,
+        });
         const authorityPiece = dropAuthorityPiece(drag, draggedPositions, newConnections);
         const authorityPosition = draggedPositions.get(authorityPiece);
         if (!authorityPosition) {
@@ -1110,6 +1140,100 @@ function usePieceMoveAnimation(
         previousLocalMoveAnimationNonce.current = localMoveAnimationNonce;
         previousPositions.current = new Map(positions);
     }, [disabled, durationMs, localMoveAnimationNonce, positions, refs]);
+}
+
+function logJigsawSnapDiagnostics({
+    board,
+    drag,
+    dropSpace,
+    snapSpace,
+    threshold,
+    draggedPieces,
+    draggedPositions,
+    candidateCount,
+    newConnections,
+    diagnostics,
+}: {
+    board: JigsawBoardArtifact;
+    drag: DragState;
+    dropSpace: DragSpace;
+    snapSpace: ComponentPlacementSpace;
+    threshold: number;
+    draggedPieces: Set<number>;
+    draggedPositions: Map<number, Coord>;
+    candidateCount: number;
+    newConnections: Array<{from: number; to: number; key: string; strength: number}>;
+    diagnostics: SnapDiagnostic[];
+}) {
+    if (typeof console === 'undefined') return;
+    const reasonCounts = diagnostics.reduce<Record<string, number>>((counts, diagnostic) => {
+        counts[diagnostic.reason] = (counts[diagnostic.reason] ?? 0) + 1;
+        return counts;
+    }, {});
+    const closest = diagnostics
+        .filter((diagnostic) => diagnostic.distance !== undefined)
+        .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
+        .slice(0, 24);
+    const label = newConnections.length
+        ? `new snap ${newConnections.map((connection) => connection.key).join(', ')}`
+        : 'no new snap';
+
+    console.groupCollapsed(
+        `[jigsaw snap] ${label} | ${board.title} | drop=${dropSpace} snap=${snapSpace}`,
+    );
+    console.log({
+        board: {
+            title: board.title,
+            surface: board.surface ?? 'plane',
+            pieceCount: board.pieceCount,
+        },
+        drag: {
+            originSpace: drag.originSpace,
+            previewSpace: drag.previewSpace,
+            anchor: drag.anchor,
+            component: drag.component,
+            draggedPieces: Array.from(draggedPieces).sort((a, b) => a - b),
+        },
+        threshold,
+        candidateCount,
+        newConnections,
+        reasonCounts,
+        draggedPositions: Array.from(draggedPositions, ([piece, position]) => ({
+            piece,
+            position: formatCoord(position),
+        })),
+    });
+    if (closest.length) {
+        console.table(
+            closest.map((diagnostic) => ({
+                reason: diagnostic.reason,
+                from: diagnostic.from,
+                to: diagnostic.to,
+                key: diagnostic.key,
+                distance: formatNumber(diagnostic.distance),
+                threshold: formatNumber(diagnostic.threshold),
+                delta: formatNumber(
+                    diagnostic.distance === undefined ? undefined : diagnostic.distance - diagnostic.threshold,
+                ),
+                fromPosition: formatCoord(diagnostic.fromPosition),
+                expectedPosition: formatCoord(diagnostic.expectedPosition),
+                neighborPosition: formatCoord(diagnostic.neighborPosition),
+                offset: formatCoord(diagnostic.neighborOffset),
+                strength: diagnostic.strength,
+            })),
+        );
+    } else {
+        console.log('No distance-bearing snap diagnostics. Check reasonCounts for missing positions or skipped neighbors.');
+    }
+    console.groupEnd();
+}
+
+function formatCoord(point: Coord | undefined) {
+    return point ? `${formatNumber(point.x)}, ${formatNumber(point.y)}` : undefined;
+}
+
+function formatNumber(value: number | undefined) {
+    return value === undefined ? undefined : Math.round(value * 1000) / 1000;
 }
 
 function setPieceElement(
