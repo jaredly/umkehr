@@ -337,7 +337,7 @@ export function JigsawPanel({
         const result = new Map<number, Coord>();
         for (const [piece, position] of layout.positions) {
             if (activeComponent.has(piece)) continue;
-            if (!shouldRenderLayoutPiece(board, piece, positions, positionVersions)) continue;
+            if (!shouldRenderLayoutPiece(board, layout, piece, positions, positionVersions)) continue;
             if (layout.pieceSpaces.get(piece) === 'surface') result.set(piece, position);
         }
         if (dragRenderSpace === 'surface' && dragPositions) {
@@ -358,7 +358,7 @@ export function JigsawPanel({
         const result = new Map<number, Coord>();
         for (const [piece, position] of layout.positions) {
             if (activeComponent.has(piece)) continue;
-            if (!shouldRenderLayoutPiece(board, piece, positions, positionVersions)) continue;
+            if (!shouldRenderLayoutPiece(board, layout, piece, positions, positionVersions)) continue;
             if (!isSurfaceBoard || layout.pieceSpaces.get(piece) === 'outer') result.set(piece, position);
         }
         if (dragRenderSpace === 'outer' && dragPositions) {
@@ -394,7 +394,7 @@ export function JigsawPanel({
     const renderedPositions = useMemo(() => {
         const result = new Map<number, Coord>(localPositions);
         for (const [piece, position] of layout.positions) {
-            if (shouldRenderLayoutPiece(board, piece, positions, positionVersions)) result.set(piece, position);
+            if (shouldRenderLayoutPiece(board, layout, piece, positions, positionVersions)) result.set(piece, position);
         }
         if (dragPositions) {
             for (const [piece, position] of dragPositions) {
@@ -439,7 +439,7 @@ export function JigsawPanel({
         () =>
             new Set(
                 Array.from(layout.positions.keys()).filter((piece) =>
-                    shouldRenderLayoutPiece(board, piece, positions, positionVersions),
+                    shouldRenderLayoutPiece(board, layout, piece, positions, positionVersions),
                 ),
             ),
         [board, layout.positions, positionVersions, positions],

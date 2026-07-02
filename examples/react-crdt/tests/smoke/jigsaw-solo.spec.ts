@@ -5,7 +5,7 @@ import {createDocument, openDocument} from '../helpers/documents';
 test('contains jigsaw pieces and supports local canvas navigation', async ({page}, testInfo) => {
     const title = `Jigsaw smoke ${Date.now()}`;
     await openApp(page, {
-        mode: 'solo',
+        mode: 'local-first',
         appId: 'jigsaw',
         docId: uniqueTestDocId(testInfo, 'jigsaw'),
     });
@@ -82,7 +82,7 @@ test('contains jigsaw pieces and supports local canvas navigation', async ({page
 test('requires creation options before opening a missing jigsaw document', async ({page}, testInfo) => {
     const title = `Jigsaw options ${Date.now()}`;
     await openApp(page, {
-        mode: 'solo',
+        mode: 'local-first',
         appId: 'jigsaw',
         docId: uniqueTestDocId(testInfo, 'missing-jigsaw'),
     });
@@ -100,7 +100,7 @@ test('requires creation options before opening a missing jigsaw document', async
 test('renders torus pieces through wrapped sub-canvas interactions', async ({page}, testInfo) => {
     const title = `Jigsaw torus ${Date.now()}`;
     await openApp(page, {
-        mode: 'solo',
+        mode: 'local-first',
         appId: 'jigsaw',
         docId: uniqueTestDocId(testInfo, 'jigsaw-torus'),
     });
@@ -186,7 +186,7 @@ test('renders torus pieces through wrapped sub-canvas interactions', async ({pag
 test('renders mobius pieces through reflected vertical surface panning', async ({page}, testInfo) => {
     const title = `Jigsaw mobius ${Date.now()}`;
     await openApp(page, {
-        mode: 'solo',
+        mode: 'local-first',
         appId: 'jigsaw',
         docId: uniqueTestDocId(testInfo, 'jigsaw-mobius'),
     });
@@ -239,10 +239,10 @@ test('renders mobius pieces through reflected vertical surface panning', async (
         .toBe(true);
 });
 
-test('renders one staged rectangular mobius representative and its paired mate after placement', async ({page}, testInfo) => {
+test('renders one staged rectangular mobius representative and its paired mate after panning', async ({page}, testInfo) => {
     const title = `Jigsaw mobius pairs ${Date.now()}`;
     await openApp(page, {
-        mode: 'solo',
+        mode: 'local-first',
         appId: 'jigsaw',
         docId: uniqueTestDocId(testInfo, 'jigsaw-mobius-seam'),
     });
@@ -261,14 +261,20 @@ test('renders one staged rectangular mobius representative and its paired mate a
         y: mobiusBox!.y + mobiusBox!.height * (5 / 6),
     });
     await expect(mobius.locator('.jigsawPiece[data-piece="8"]')).not.toHaveCount(0);
-    await expect(mobius.locator('.jigsawPiece[data-piece="23"]')).not.toHaveCount(0);
     await expect(primaryPieceCopy(mobius, 8)).not.toHaveAttribute('data-piece-flip-x', 'true');
+
+    await page.mouse.move(mobiusBox!.x + 12, mobiusBox!.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(mobiusBox!.x + 12, mobiusBox!.y + mobiusBox!.height - 20, {steps: 10});
+    await page.mouse.up();
+
+    await expect(mobius.locator('.jigsawPiece[data-piece="23"]')).not.toHaveCount(0);
 });
 
 test('creates and opens a Voronoi jigsaw document', async ({page}, testInfo) => {
     const title = `Jigsaw Voronoi ${Date.now()}`;
     await openApp(page, {
-        mode: 'solo',
+        mode: 'local-first',
         appId: 'jigsaw',
         docId: uniqueTestDocId(testInfo, 'jigsaw-voronoi'),
     });
@@ -282,7 +288,7 @@ test('creates and opens a Voronoi jigsaw document', async ({page}, testInfo) => 
 
 test('opens the document manager when jigsaw has no current document', async ({page}) => {
     await openApp(page, {
-        mode: 'solo',
+        mode: 'local-first',
         appId: 'jigsaw',
     });
 

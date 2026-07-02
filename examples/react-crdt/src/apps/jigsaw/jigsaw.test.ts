@@ -637,6 +637,17 @@ describe('jigsaw placement logic', () => {
         expect(anchorPieceForComponent([0, 1], {'0': {x: 0, y: 0}, '1': {x: 1, y: 0}}, new Map())).toBe(
             1,
         );
+        expect(
+            anchorPieceForComponent(
+                [0, 1],
+                {'0': {x: 0, y: 0}, '1': {x: 1, y: 0}},
+                new Map([[1, 10]]),
+                new Map([
+                    [0, '002'],
+                    [1, '001'],
+                ]),
+            ),
+        ).toBe(0);
     });
 
     it('classifies optional outer positions by board surface', () => {
@@ -914,8 +925,8 @@ describe('jigsaw placement logic', () => {
 
         expect(layout.positions.get(0)).toEqual({x: 90, y: 90});
         expect(layout.positions.get(15)).toEqual({x: 630, y: 630});
-        expect(shouldRenderLayoutPiece(board, 0, state.positions, undefined)).toBe(true);
-        expect(shouldRenderLayoutPiece(board, 15, state.positions, undefined)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 0, state.positions, undefined)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, undefined)).toBe(true);
     });
 
     it('renders the older mobius paired side from the newer surface authority', () => {
@@ -935,8 +946,52 @@ describe('jigsaw placement logic', () => {
 
         expect(layout.positions.get(15)).toEqual({x: 500, y: 620});
         expect(layout.positions.get(0)).toEqual({x: 220, y: 80});
-        expect(shouldRenderLayoutPiece(board, 0, state.positions, positionVersions)).toBe(true);
-        expect(shouldRenderLayoutPiece(board, 15, state.positions, positionVersions)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 0, state.positions, positionVersions)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, positionVersions)).toBe(true);
+    });
+
+    it('ignores the stale paired position after moving the mirror side across the top border', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const mirrorMovedPosition = {x: 630, y: 20};
+        const staleOriginalPosition = {x: 90, y: 90};
+        const state: JigsawState = {
+            positions: {
+                '0': staleOriginalPosition,
+                '15': mirrorMovedPosition,
+            },
+            connections: {},
+        };
+        const layout = buildPuzzleLayout(board, state);
+
+        expect(layout.positions.get(15)).toEqual(mirrorMovedPosition);
+        expect(layout.positions.get(0)).toEqual(mobiusPairPosition(board, 15, mirrorMovedPosition));
+        expect(layout.positions.get(0)).not.toEqual(staleOriginalPosition);
+    });
+
+    it('uses connected component versions to choose mobius pair authority', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {
+                '0': {x: 90, y: 90},
+                '14': {x: 520, y: 650},
+            },
+            connections: {
+                [connectionKey(0, 1)]: 1,
+            },
+        };
+        const positionVersions = new Map([
+            [0, '001'],
+            [14, '002'],
+        ]);
+        const layout = buildPuzzleLayout(board, state, {positionVersions});
+        const authoritativeMate = layout.positions.get(15);
+        expect(authoritativeMate).toBeTruthy();
+        if (!authoritativeMate) return;
+
+        expect(layout.positions.get(0)).toEqual(mobiusPairPosition(board, 15, authoritativeMate));
+        expect(layout.positions.get(0)).not.toEqual({x: 90, y: 90});
+        expect(shouldRenderLayoutPiece(board, layout, 0, state.positions, positionVersions)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, positionVersions)).toBe(true);
     });
 
     it('uses newer outer mobius pair authority to suppress the paired piece', () => {
@@ -957,8 +1012,8 @@ describe('jigsaw placement logic', () => {
         expect(layout.positions.has(0)).toBe(false);
         expect(layout.positions.get(15)).toEqual({x: 500, y: -80});
         expect(layout.pieceSpaces.get(15)).toBe('outer');
-        expect(shouldRenderLayoutPiece(board, 0, state.positions, positionVersions)).toBe(false);
-        expect(shouldRenderLayoutPiece(board, 15, state.positions, positionVersions)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 0, state.positions, positionVersions)).toBe(false);
+        expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, positionVersions)).toBe(true);
     });
 
     it('does not use unconnected physical torus neighbors when laying out a component', () => {

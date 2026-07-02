@@ -194,13 +194,14 @@ export function buildPuzzleLayout(
         for (const piece of component) pieceToComponent.set(piece, index);
     });
     const depths = pieceDepths(board, connections);
+    const componentVersions = componentPositionVersions(components, state.positions, options.positionVersions);
     const anchors = new Map<number, number>();
     const positions = new Map<number, Coord>();
     const componentSpaces = new Map<number, ComponentPlacementSpace>();
     const pieceSpaces = new Map<number, ComponentPlacementSpace>();
 
     components.forEach((component, componentIndex) => {
-        const anchor = anchorPieceForComponent(component, state.positions, depths);
+        const anchor = anchorPieceForComponent(component, state.positions, depths, options.positionVersions);
         if (anchor === null) return;
         anchors.set(componentIndex, anchor);
         const anchorPosition = state.positions[pieceKey(anchor)];
@@ -219,7 +220,14 @@ export function buildPuzzleLayout(
         }
     });
 
-    addDerivedMobiusPairPositions(board, positions, pieceSpaces, options.positionVersions);
+    addDerivedMobiusPairPositions(
+        board,
+        positions,
+        pieceSpaces,
+        pieceToComponent,
+        componentVersions,
+        options.positionVersions,
+    );
 
     return {connections, components, pieceToComponent, depths, anchors, positions, componentSpaces, pieceSpaces};
 }
@@ -251,19 +259,44 @@ export function anchorPieceForComponent(
     component: number[],
     positions: JigsawState['positions'],
     depths: Map<number, number>,
+    positionVersions?: Map<number, string>,
 ) {
     let anchor: number | null = null;
+    let anchorVersion: string | undefined;
+
+    if (positionVersions) {
+        for (const piece of component) {
+            if (!positions[pieceKey(piece)]) continue;
+            const version = positionVersions.get(piece);
+            if (!version) continue;
+            if (
+                anchor === null ||
+                anchorVersion === undefined ||
+                version > anchorVersion ||
+                (version === anchorVersion && isBetterAnchorTieBreak(piece, anchor, depths))
+            ) {
+                anchor = piece;
+                anchorVersion = version;
+            }
+        }
+        if (anchor !== null) return anchor;
+    }
+
     for (const piece of component) {
         if (!positions[pieceKey(piece)]) continue;
         if (anchor === null) {
             anchor = piece;
             continue;
         }
-        const depth = depths.get(piece) ?? 0;
-        const anchorDepth = depths.get(anchor) ?? 0;
-        if (depth > anchorDepth || (depth === anchorDepth && piece > anchor)) anchor = piece;
+        if (isBetterAnchorTieBreak(piece, anchor, depths)) anchor = piece;
     }
     return anchor;
+}
+
+function isBetterAnchorTieBreak(piece: number, anchor: number, depths: Map<number, number>) {
+    const depth = depths.get(piece) ?? 0;
+    const anchorDepth = depths.get(anchor) ?? 0;
+    return depth > anchorDepth || (depth === anchorDepth && piece > anchor);
 }
 
 export function positionsForComponent(
@@ -306,6 +339,8 @@ function addDerivedMobiusPairPositions(
     board: JigsawBoardArtifact,
     positions: Map<number, Coord>,
     pieceSpaces: Map<number, ComponentPlacementSpace>,
+    pieceToComponent: Map<number, number>,
+    componentVersions: Map<number, string>,
     positionVersions: Map<number, string> | undefined,
 ) {
     if (!isPairedMobiusBoard(board)) return;
@@ -319,7 +354,13 @@ function addDerivedMobiusPairPositions(
 
         const position = positions.get(piece);
         const pairedPosition = positions.get(paired);
-        const authority = authoritativeMobiusPairPiece(piece, paired, positionVersions);
+        const authority = authoritativeMobiusPairPiece(
+            piece,
+            paired,
+            positionVersions,
+            pieceToComponent,
+            componentVersions,
+        );
         if (position && pairedPosition && authority !== null) {
             const other = authority === piece ? paired : piece;
             const authorityPosition = positions.get(authority);
@@ -367,11 +408,43 @@ function authoritativeMobiusPairPiece(
     piece: number,
     paired: number,
     positionVersions: Map<number, string> | undefined,
+    pieceToComponent?: Map<number, number>,
+    componentVersions?: Map<number, string>,
 ) {
+    const component = pieceToComponent?.get(piece);
+    const pairedComponent = pieceToComponent?.get(paired);
+    if (component !== undefined && pairedComponent !== undefined && component !== pairedComponent) {
+        const version = componentVersions?.get(component);
+        const pairedVersion = componentVersions?.get(pairedComponent);
+        if (version && pairedVersion && version !== pairedVersion) {
+            return version > pairedVersion ? piece : paired;
+        }
+        if (version && pairedVersion) return Math.max(piece, paired);
+    }
+
     const version = positionVersions?.get(piece);
     const pairedVersion = positionVersions?.get(paired);
-    if (!version || !pairedVersion) return null;
+    if (!version || !pairedVersion) return Math.max(piece, paired);
     return version > pairedVersion ? piece : version < pairedVersion ? paired : Math.max(piece, paired);
+}
+
+function componentPositionVersions(
+    components: number[][],
+    positions: JigsawState['positions'],
+    positionVersions: Map<number, string> | undefined,
+) {
+    const result = new Map<number, string>();
+    if (!positionVersions) return result;
+    components.forEach((component, index) => {
+        let latest: string | undefined;
+        for (const piece of component) {
+            if (!positions[pieceKey(piece)]) continue;
+            const version = positionVersions.get(piece);
+            if (version && (!latest || version > latest)) latest = version;
+        }
+        if (latest) result.set(index, latest);
+    });
+    return result;
 }
 
 function mobiusDisplayPositions(
@@ -1072,21 +1145,34 @@ export function pairedPiece(board: JigsawBoardArtifact, piece: number): number |
 
 export function shouldRenderLayoutPiece(
     board: JigsawBoardArtifact,
+    layout: PuzzleLayout,
     piece: number,
     persistedPositions: JigsawState['positions'],
     positionVersions: Map<number, string> | undefined,
 ) {
     if (!isPairedMobiusBoard(board)) return true;
+    if (!layout.positions.has(piece)) return false;
     const paired = pairedPiece(board, piece);
     if (paired === null) return true;
     const position = persistedPositions[pieceKey(piece)];
     const pairedPosition = persistedPositions[pieceKey(paired)];
-    if (position === undefined && pairedPosition === undefined) return false;
-    if (position !== undefined && pairedPosition !== undefined) {
-        const authority = authoritativeMobiusPairPiece(piece, paired, positionVersions);
-        const authorityPosition = authority === null ? undefined : persistedPositions[pieceKey(authority)];
-        return authorityPosition?.outer === true ? piece === authority : true;
+    if (position === undefined && pairedPosition === undefined && !layout.positions.has(paired)) return false;
+
+    if (layout.positions.has(paired)) {
+        const authority = authoritativeMobiusPairPiece(
+            piece,
+            paired,
+            positionVersions,
+            layout.pieceToComponent,
+            componentPositionVersions(layout.components, persistedPositions, positionVersions),
+        );
+        if (authority !== null) {
+            const authorityPosition = layout.positions.get(authority);
+            const authoritySpace = layout.pieceSpaces.get(authority);
+            return authorityPosition?.outer === true || authoritySpace === 'outer' ? piece === authority : true;
+        }
     }
+
     const source = position ?? pairedPosition;
     if (source?.outer === true) return position !== undefined;
     return true;
