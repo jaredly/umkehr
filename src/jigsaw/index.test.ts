@@ -199,6 +199,27 @@ describe('jigsaw board generation', () => {
         });
     });
 
+    it('generates tabbed paired Voronoi mobius board geometry', () => {
+        const board = generateJigsawBoard(30, {
+            type: 'voronoi',
+            surface: 'mobius',
+            tabs: true,
+            seed: 'mobius-voronoi-tabs',
+        });
+        expect(board.surface).toBe('mobius');
+        expect(board.pieceCount).toBe(60);
+        expect(board.pieces).toHaveLength(60);
+        expect(board.mobiusPairs?.['0']).toBe(35);
+        expect(board.pieces.filter((piece) => hasCurvedSegment(piece.mask)).length).toBeGreaterThan(30);
+        expect(totalNeighborCount(board)).toBeLessThan(180);
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expect(piece.neighbors.length).toBeGreaterThanOrEqual(2);
+            expectReciprocalNeighbors(board, index);
+        });
+    });
+
     it('uses a seed for reproducible randomness', () => {
         const a = generateJigsawBoard(30, {type: 'voronoi', tabs: true, seed: 1234});
         const b = generateJigsawBoard(30, {type: 'voronoi', tabs: true, seed: 1234});
@@ -306,6 +327,10 @@ function boundsForMask(mask: PathSegment[]) {
 
 function totalMaskArea(board: ReturnType<typeof generateJigsawBoard>) {
     return board.pieces.reduce((sum, piece) => sum + polygonArea(piece.mask.map((segment) => segment.to)), 0);
+}
+
+function totalNeighborCount(board: ReturnType<typeof generateJigsawBoard>) {
+    return board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
 }
 
 function polygonArea(points: Array<{x: number; y: number}>) {

@@ -108,15 +108,31 @@ test('renders torus pieces through wrapped sub-canvas interactions', async ({pag
     await openDocument(page, title);
 
     const viewport = page.getByTestId('jigsaw-viewport');
+    const canvas = page.getByTestId('jigsaw-canvas');
     const torus = page.getByTestId('jigsaw-torus-viewport');
     const torusCanvas = page.getByTestId('jigsaw-torus-canvas');
     await expect(torus).toBeVisible();
     await expect(torusCanvas).toBeVisible();
 
-    const pieceInfo = await firstHitTestableUnplacedPiece(page);
+    let pieceInfo = await firstHitTestableUnplacedPiece(page);
     expect(pieceInfo).toBeTruthy();
-    const torusBox = await torus.boundingBox();
+    const emptyOuterTransform = await canvas.evaluate((element) => getComputedStyle(element).transform);
+    const emptyOuterGrid = await backgroundPosition(viewport);
+    const emptySurfaceGrid = await backgroundPosition(torus);
+    let torusBox = await torus.boundingBox();
     expect(torusBox).toBeTruthy();
+    await page.mouse.move(torusBox!.x + torusBox!.width / 2, torusBox!.y + torusBox!.height / 2);
+    await page.mouse.wheel(24, 36);
+    await expect
+        .poll(() => canvas.evaluate((element) => getComputedStyle(element).transform))
+        .not.toBe(emptyOuterTransform);
+    await expect.poll(() => backgroundPosition(viewport)).not.toBe(emptyOuterGrid);
+    await expect.poll(() => backgroundPosition(torus)).toBe(emptySurfaceGrid);
+
+    torusBox = await torus.boundingBox();
+    expect(torusBox).toBeTruthy();
+    pieceInfo = await firstHitTestableUnplacedPiece(page);
+    expect(pieceInfo).toBeTruthy();
     await page.mouse.move(pieceInfo!.center.x, pieceInfo!.center.y);
     await page.mouse.down();
     await page.mouse.move(torusBox!.x + torusBox!.width / 2, torusBox!.y + 6, {steps: 8});
@@ -139,6 +155,32 @@ test('renders torus pieces through wrapped sub-canvas interactions', async ({pag
     const placedBefore = await torusCopies.first().boundingBox();
     expect(unplacedBefore).toBeTruthy();
     expect(placedBefore).toBeTruthy();
+    const surfaceWheelGrid = await backgroundPosition(torus);
+    const surfaceWheelOuterGrid = await backgroundPosition(viewport);
+    const surfaceWheelOuterTransform = await canvas.evaluate((element) => getComputedStyle(element).transform);
+    await page.mouse.move(torusBox!.x + torusBox!.width * 0.5, torusBox!.y + torusBox!.height * 0.5);
+    await page.mouse.wheel(0, 72);
+    await expect.poll(() => backgroundPosition(torus)).not.toBe(surfaceWheelGrid);
+    await expect.poll(() => backgroundPosition(viewport)).toBe(surfaceWheelOuterGrid);
+    await expect
+        .poll(() => canvas.evaluate((element) => getComputedStyle(element).transform))
+        .toBe(surfaceWheelOuterTransform);
+    await expect
+        .poll(async () => {
+            const after = await torusCopies.first().boundingBox();
+            if (!after) return false;
+            return Math.abs(after.y - placedBefore!.y) > 1;
+        })
+        .toBe(true);
+    const unplacedAfterWheel = await unplaced.boundingBox();
+    expect(unplacedAfterWheel).toBeTruthy();
+    expect(Math.abs(unplacedAfterWheel!.x - unplacedBefore!.x)).toBeLessThan(1);
+    expect(Math.abs(unplacedAfterWheel!.y - unplacedBefore!.y)).toBeLessThan(1);
+
+    const unplacedBeforeDrag = await unplaced.boundingBox();
+    const placedBeforeDrag = await torusCopies.first().boundingBox();
+    expect(unplacedBeforeDrag).toBeTruthy();
+    expect(placedBeforeDrag).toBeTruthy();
     await page.mouse.move(torusBox!.x + torusBox!.width * 0.72, torusBox!.y + torusBox!.height * 0.72);
     await page.mouse.down();
     await page.mouse.move(torusBox!.x + torusBox!.width * 0.72, torusBox!.y + torusBox!.height * 0.58, {steps: 6});
@@ -147,13 +189,13 @@ test('renders torus pieces through wrapped sub-canvas interactions', async ({pag
         .poll(async () => {
             const after = await torusCopies.first().boundingBox();
             if (!after) return false;
-            return Math.abs(after.y - placedBefore!.y) > 1;
+            return Math.abs(after.y - placedBeforeDrag!.y) > 1;
         })
         .toBe(true);
     const unplacedAfter = await unplaced.boundingBox();
     expect(unplacedAfter).toBeTruthy();
-    expect(Math.abs(unplacedAfter!.x - unplacedBefore!.x)).toBeLessThan(1);
-    expect(Math.abs(unplacedAfter!.y - unplacedBefore!.y)).toBeLessThan(1);
+    expect(Math.abs(unplacedAfter!.x - unplacedBeforeDrag!.x)).toBeLessThan(1);
+    expect(Math.abs(unplacedAfter!.y - unplacedBeforeDrag!.y)).toBeLessThan(1);
 
     const placedAfterPan = await firstHitTestableTorusPieceCopy(page, pieceInfo!.piece);
     expect(placedAfterPan).toBeTruthy();
@@ -342,6 +384,10 @@ async function minimapPieceTransforms(minimap: import('@playwright/test').Locato
     return minimap.locator('svg path').evaluateAll((paths) =>
         paths.map((path) => path.getAttribute('transform') ?? ''),
     );
+}
+
+async function backgroundPosition(locator: import('@playwright/test').Locator) {
+    return locator.evaluate((element) => getComputedStyle(element).backgroundPosition);
 }
 
 async function firstHitTestablePieceLabel(page: import('@playwright/test').Page) {

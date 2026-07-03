@@ -612,12 +612,13 @@ function sharedEdgesForVerticalPeriodicPolygons(
     for (let a = 0; a < polygons.length; a++) {
         for (const copy of nearbyVerticalPeriodicSiteCopies(a, grid, imageSize, 3)) {
             const b = copy.index;
-            if (a === b && copy.shift.y === 0) continue;
+            if (copy.shift.y === 0) continue;
             const key = periodicEdgeKey(a, b, copy.shift, imageSize);
             if (seen.has(key)) continue;
             const bPolygon = shiftPolygon(polygons[b], copy.shift);
             const edge = sharedEdgeForPolygons(a, polygons[a], b, bPolygon);
             if (!edge) continue;
+            if (!edgeIsOnVerticalPeriodBoundary(edge, imageSize.height)) continue;
             seen.add(key);
             edges.push({
                 ...edge,
@@ -628,6 +629,13 @@ function sharedEdgesForVerticalPeriodicPolygons(
         }
     }
     return edges;
+}
+
+function edgeIsOnVerticalPeriodBoundary(edge: SharedEdge, height: number) {
+    return (
+        (Math.abs(edge.start.y) <= 1e-4 && Math.abs(edge.end.y) <= 1e-4) ||
+        (Math.abs(edge.start.y - height) <= 1e-4 && Math.abs(edge.end.y - height) <= 1e-4)
+    );
 }
 
 function periodicEdgeKey(a: number, b: number, shift: Coord, imageSize: {width: number; height: number}) {

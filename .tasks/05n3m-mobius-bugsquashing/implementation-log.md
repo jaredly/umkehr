@@ -1,0 +1,50 @@
+# Implementation Log: Jigsaw Board Projection Cleanup
+
+## 2026-07-02
+
+- Started implementation from `plan.md`.
+- Initial scope check: the current render/snap split is still centered in `JigsawPanel.tsx` through `renderedSurfacePlacedPositions`, `renderedOuterPlacedPositions`, `renderedUnplacedPositions`, `renderedPositions`, and `minimapPositions`; snap uses a separate `positionsForSnap()` rebuild during pointer-up.
+- Phase 1 approach: add behavior-locking tests against the existing pure helpers first (`shouldRenderLayoutPiece()` and `positionsForSnap()`), then introduce the projection API and migrate those assertions to the new single source of truth.
+- Added behavior-locking tests for render/snap equivalence:
+  - visible Mobius surface pieces are surface snap targets,
+  - visible Mobius outer component pieces are outer snap targets,
+  - suppressed Mobius paired mates are not snap targets,
+  - local unplaced pieces remain snap targets for both surface and outer snap searches.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 107 tests.
+- Added `projectJigsawBoard()` in `examples/react-crdt/src/apps/jigsaw/jigsaw.ts`.
+  - It builds render maps, snap maps, and minimap positions from one `PuzzleLayout`.
+  - `ProjectedPiece.space` is the single placement source of truth, with `'unplaced'` for local staged pieces.
+  - The snap maps are derived from visible render maps plus visible local unplaced pieces, so suppressed pieces are not snap targets.
+- Added projection tests for visible/snap equivalence on Mobius outer, local unplaced, and surface paired mate cases.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 109 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- Refactored `JigsawPanel.tsx` render/minimap map construction to consume `projectJigsawBoard()` output.
+- Updated pointer-up snap search to use `projectJigsawBoard(...).snap[snapSpace]` with the active dragged positions instead of rebuilding through `positionsForSnap()`.
+- Diagnostics now receive the latest projection's render maps for the drop being evaluated.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 109 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- Moved drag projection behavior from `JigsawPanel.tsx` into pure jigsaw helpers:
+  - `projectJigsawDrag()`,
+  - `jigsawDragRenderSpace()`,
+  - `dropAuthorityPiece()`.
+- Removed the panel-local drag helper copies after wiring the component to the pure helpers.
+- Added unit tests for paired Mobius surface drag projection, outer drag suppression of hidden mates, and mirrored-side drop authority.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 112 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- Removed active legacy Mobius/flip paths:
+  - stopped new outer drops from persisting `flip`,
+  - removed `visualFlip` from drag state/projection,
+  - removed old non-paired Mobius render helpers from `JigsawPanel.tsx`,
+  - removed old non-paired Mobius layout display conversion from `jigsaw.ts`,
+  - removed `flip` from the persisted jigsaw `Coord` type,
+  - removed old test-only Mobius reflection helpers (`mobiusDisplayPoint`, `nearestEquivalentMobiusPoint`, `mobiusLogicalDropPosition`).
+- Remaining `flip` references are in `src/jigsaw/generate.ts` neighbor geometry only; that is reusable board-edge metadata, not persisted piece-position state or active paired-Mobius gameplay.
+- Checked CRDT-only routing: `registeredApps` already marks jigsaw with `unsupportedModes: ['solo']`, and `tests/smoke/app-routing.spec.ts` already covers the disabled Solo route. No additional routing code was needed.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 130 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- Final focused verification:
+  - `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 130 tests.
+  - `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+  - `cd examples/react-crdt && npm run test:e2e -- tests/smoke/app-routing.spec.ts` passes with 3 tests.
+  - `cd examples/react-crdt && npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes with 7 tests.
+  - `npm run build` passes.

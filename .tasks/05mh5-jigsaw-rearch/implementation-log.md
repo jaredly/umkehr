@@ -1,0 +1,116 @@
+# Implementation Log: Mobius Paired-Piece Rearchitecture
+
+## 2026-07-02
+
+- Started implementation from `plan.md`.
+- Phase 1/2 initial finding: `AppEditorContext` already exposes `useCrdtMeta`, and `src/react-crdt/react-crdt.tsx` resolves metadata by normal patch-builder path. For jigsaw paired positions, the likely low-friction route is reading metadata from `editor.$.positions` as a `RecordMeta` and extracting per-piece entry timestamps.
+- Phase 2/3 implementation started with rectangular Mobius generation and board artifact shape. This will temporarily invalidate old Mobius tests that assert flipped-period behavior until layout/render phases are updated.
+- Implemented core `mobiusPairs?: Record<string, number>` board metadata.
+- Updated rectangular Mobius generation to produce full-image concrete pieces: requested `pieceCount` visible pairs now generates `pieceCount * 2` pieces with a doubled row grid and symmetric top/bottom pair map.
+- Added rectangular Mobius loop neighbors over the full-image boundary, including the small task-example mapping.
+- Updated `src/jigsaw/index.test.ts` away from old flipped-seam assertions. `npm exec vitest -- run src/jigsaw/index.test.ts` passes.
+- Added initial paired-Mobius layout/render helpers in the React example:
+  - virtual paired connections preserve direction and canonicalize duplicate front/back keys.
+  - paired positions derive from concrete piece pairs instead of `position.flip`.
+  - paired Mobius rendering uses vertical wrapping without old odd-period x mirroring.
+  - paired Mobius pointer conversion no longer reflects x on odd periods.
+- Encountered and fixed an artifact normalization bug where `pieces.length` was read before `pieces` was narrowed to an array.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- Updated `examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` to the paired model:
+  - artifact version is now `JIGSAW_BOARD_VERSION`.
+  - Mobius artifact `pieceCount` is concrete piece count, so a 60-pair Mobius board has 120 concrete pieces.
+  - old flipped-seam rectangular tests were replaced with paired-position, virtual-connection, canonical-key, loop-neighbor, and outer-suppression tests.
+- Encountered and fixed a paired-position bug: derived pair positions were being added for an outer authority because layout positions strip `outer`; the derivation now checks `pieceSpaces`.
+- Encountered and fixed a paired snap bug: `orientationForPosition()` still applied old Mobius parity flips to paired boards; paired boards now use ordinary offsets.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes.
+- Implemented paired Voronoi Mobius generation:
+  - top-half sites are generated first.
+  - bottom-half sites are mirrored before tessellation.
+  - board pieces cover the full source image.
+  - vertical loop edges are detected separately from torus wrapping.
+- Updated core and example Voronoi Mobius tests away from reflected-periodic `flip` neighbors.
+- `npm exec vitest -- run src/jigsaw/index.test.ts` passes after the Voronoi update.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` still passes.
+- Added pure paired-position LWW support to `buildPuzzleLayout()` via an optional `positionVersions` map.
+- Wired `JigsawPanel` to read CRDT metadata from `useCrdtMeta(editor.$.positions)` when the current editor context exposes it, extracting the latest timestamp from each position entry.
+- Workaround/constraint: non-CRDT editor contexts do not expose metadata, so they fall back to deterministic no-version behavior. CRDT modes get true metadata-backed pair authority.
+- Added tests for newer surface authority and newer outer authority.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes.
+- Ran `npm test`. Build completed and the jigsaw tests passed as part of the run, but the full suite failed in unrelated block-rich-text tests:
+  - `examples/block-rich-text/src/App.test.tsx`: 14 UI failures around duplicated preview-code controls / missing expected textboxes / comment UI assertions.
+  - `examples/block-rich-text/src/typingPerf.test.ts`: 2 performance threshold failures (`322ms > 250ms`, `95ms > 20ms`).
+  - No jigsaw failures were reported in the full run.
+- Ran `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` from `examples/react-crdt`; all 7 jigsaw smoke tests passed.
+- Cleanup: removed unused old reflected-periodic Mobius generation helpers from `src/jigsaw/generate.ts`.
+- After cleanup, `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` and `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` both pass.
+- `npm run build` passes.
+- Follow-up bug fix: paired Mobius pieces were still being staged around the board as unplaced pieces. `unplacedPieces()` now returns one representative per pair and suppresses the mate when either side has a render position, including an outer authority.
+- Follow-up bug fix: drop snap evaluation was only checking the original dragged component. Paired Mobius surface drops now include all mirrored drag positions in `draggedPieces`, so a mirrored-side snap can produce the canonical connection.
+- Added regression tests for one staged representative per pair, outer-authority staging suppression, and mirrored drag-position snap candidates.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 88 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- Follow-up bug fix: paired Mobius bottom-half pieces were visually wrapped by the full source-image height, which could hide the paired mate after drop. Paired render copies now wrap by the visible surface height while still drawing each concrete piece's own source region.
+- Updated `tests/smoke/jigsaw-solo.spec.ts` away from the legacy seam-piece expectation. It now asserts only one unplaced representative is staged and the paired surface mate appears after dropping the representative.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 108 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- Follow-up correction: on-board paired Mobius pieces were still rendering derived mates as extra mirrors after drop. Rendering now filters paired Mobius layout positions to the authoritative persisted side only; derived mates remain available for drag preview and snap math but are not rendered as extra on-board pieces.
+- Follow-up correction: if a mirrored drag position wins a snap, the drop now writes that mirrored concrete piece as the authoritative position instead of always writing the original drag anchor.
+- Reverted paired Mobius render copy wrapping to full source-image height so bottom-half coordinates keep their y offset instead of appearing as x-only mirrors.
+- Updated the smoke assertion to check that no same-side paired mirror is rendered after dropping a representative.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit`, `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts`, and `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` all pass.
+- Added a regression test for stale paired positions: when both sides have concrete positions, the older side now explicitly defers to the newer mirrored mate for both layout and render authority.
+- Extracted the paired Mobius render-authority predicate from `JigsawPanel` into the pure jigsaw module so it can be tested directly.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 89 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- Follow-up bug fix: dropping paired Mobius pieces could produce multiple snap candidates for the same canonical connection key, which caused duplicate `add` patches such as `connections/11:7`. `snapCandidates()` now deduplicates candidates by key, keeping the strongest/closest candidate.
+- Follow-up correction: surface-position authorities now render their derived paired mate at rest, matching drag preview behavior. Outer-position authorities still suppress the paired mate.
+- Added regression tests for duplicate canonical paired snap keys, at-rest surface mate rendering, newer surface authority rendering, and outer authority suppression.
+- Updated the jigsaw smoke test so it expects the paired mate to appear after a representative is placed on the Mobius surface, while still requiring only one representative to be staged before placement.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 91 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 111 tests.
+- Follow-up bug fix: paired Mobius authority now considers the connected components containing each paired piece, not only the two paired piece ids. This fixes cases where the newer concrete position is on another piece in the mirrored component.
+- Component anchors now use the newest CRDT position version when metadata is available, with the previous depth/index rule kept as the fallback.
+- The paired render-authority predicate now receives the layout so outer suppression can use component-aware authority consistently.
+- Added regression coverage for component-version pair authority and version-aware component anchor selection.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 112 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.
+- Added a red regression for the unresolved top-border mirror move bug: when both paired pieces have persisted coordinates and no position-version authority is available, moving the mirror side should cause the stale original coordinate to be ignored and derived from the mirror position.
+- Initial red-test failure: `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` failed in `ignores the stale paired position after moving the mirror side across the top border`; actual piece `0` remained `{x: 90, y: 90}` instead of deriving from piece `15` as `{x: 90, y: -520}`.
+- Fixed the top-border mirror move regression by giving paired Mobius authority a deterministic no-version fallback instead of returning no authority. When both paired sides have concrete positions but no usable timestamps, the higher paired id is authoritative and the other side is re-derived from it.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 93 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 113 tests.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.
+- Follow-up product constraint: jigsaw is now disabled in Solo mode because paired Mobius authority relies on CRDT metadata. Deep links to `mode=solo&app=jigsaw` render an unsupported-mode panel instead of mounting the history editor.
+- Added routing smoke coverage for the disabled Solo case.
+- Moved the jigsaw smoke coverage to Local-first mode so it exercises a CRDT-backed editor with metadata while keeping a single-panel workflow.
+- Updated the paired-mate smoke check to pan to the paired Mobius half before expecting the mate to be visible.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 113 tests.
+- `npm run test:e2e -- tests/smoke/app-routing.spec.ts` passes from `examples/react-crdt`.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.
+- Follow-up layout invariant: paired Mobius components that traverse the full loop are now horizontally locked. If a walked connected component contains both sides of a pair, layout shifts the whole component in x so the walked positions satisfy the pair transform instead of preserving arbitrary dragged x translation.
+- Added a regression for a component path that crosses the Mobius loop and reaches the paired side; the test asserts the looped component locks to coherent paired x coordinates.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 114 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.
+- Follow-up drag invariant: surface drag previews for full-loop paired Mobius components now reuse the horizontal lock, so horizontal pointer motion is cancelled while y motion is preserved.
+- Exported the horizontal lock helper for reuse by `JigsawPanel` and added a regression that simulates translated drag positions.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 115 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.
+- Follow-up render invariant: outer-position suppression for paired Mobius mates is now skipped when both paired pieces are in the same connected component. In that case the mate is a real component member, not a derived outside-board mirror.
+- Added a regression for a full-loop Mobius component placed outside the board; both paired sides remain in layout and render as outer pieces.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 116 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.
+- Corrected the rectangular/no-tabs outside-connection regression: the connected outer component member without its own persisted position was being filtered out at rest. Drag preview bypassed that render filter, so it reappeared during drag.
+- Reverted the paired-counterpart rendering attempt. Outside-board virtual paired counterparts remain suppressed; only the real connected outer component pieces render.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts` passes with 97 tests.
+- `npm exec tsc -- -p examples/react-crdt/tsconfig.json --noEmit` passes.
+- `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts src/jigsaw/index.test.ts` passes with 117 tests.
+- `npm run test:e2e -- tests/smoke/jigsaw-solo.spec.ts` passes from `examples/react-crdt`.

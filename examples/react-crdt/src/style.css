@@ -69,6 +69,10 @@
     background:
         linear-gradient(#d8e0ea 1px, transparent 1px),
         linear-gradient(90deg, #d8e0ea 1px, transparent 1px), #edf2f7;
+    background-position:
+        var(--jigsaw-outer-grid-x, 0) var(--jigsaw-outer-grid-y, 0),
+        var(--jigsaw-outer-grid-x, 0) var(--jigsaw-outer-grid-y, 0),
+        0 0;
     background-size: 32px 32px;
     touch-action: none;
     user-select: none;
@@ -90,6 +94,10 @@
     background:
         linear-gradient(#cbd5e1 1px, transparent 1px),
         linear-gradient(90deg, #cbd5e1 1px, transparent 1px), #e8edf3;
+    background-position:
+        var(--jigsaw-surface-grid-x, 0) var(--jigsaw-surface-grid-y, 0),
+        var(--jigsaw-surface-grid-x, 0) var(--jigsaw-surface-grid-y, 0),
+        0 0;
     background-size: 28px 28px;
     box-shadow:
         0 0 0 1px rgb(255 255 255 / 82%) inset,

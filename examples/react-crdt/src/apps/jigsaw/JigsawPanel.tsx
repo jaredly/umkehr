@@ -258,36 +258,6 @@ export function JigsawPanel({
     }, [boardGeometry.boardSpace.height, boardGeometry.boardSpace.width, viewportInitialized, viewportSize]);
 
     useEffect(() => {
-        const element = viewportRef.current;
-        if (!element) return;
-        const onWheel = (event: WheelEvent) => {
-            event.preventDefault();
-            if (event.ctrlKey || event.metaKey) {
-                const rect = element.getBoundingClientRect();
-                const before = screenToCanvas(event.clientX, event.clientY, rect, viewport);
-                const nextZoom = clamp(
-                    viewport.zoom * (event.deltaY > 0 ? wheelZoomOutFactor : wheelZoomInFactor),
-                    minZoom,
-                    maxZoom,
-                );
-                setViewport({
-                    zoom: nextZoom,
-                    panX: event.clientX - rect.left - before.x * nextZoom,
-                    panY: event.clientY - rect.top - before.y * nextZoom,
-                });
-                return;
-            }
-            setViewport((current) => ({
-                ...current,
-                panX: current.panX - event.deltaX,
-                panY: current.panY - event.deltaY,
-            }));
-        };
-        element.addEventListener('wheel', onWheel, {passive: false});
-        return () => element.removeEventListener('wheel', onWheel);
-    }, [isSurfaceBoard, surfaceSize.height, surfaceSize.width, viewport]);
-
-    useEffect(() => {
         setLocalLayout((current) => {
             if (current.board !== board) {
                 return {
@@ -409,8 +379,64 @@ export function JigsawPanel({
             ),
         [projection.render.all],
     );
+    const canWheelPanSurface = renderedSurfacePlacedPositions.size > 0;
     const totalConnections = board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
     const solvedConnections = validConnections(board, connections).length;
+
+    const panOuterBy = useCallback((deltaX: number, deltaY: number) => {
+        setViewport((current) => ({
+            ...current,
+            panX: current.panX + deltaX,
+            panY: current.panY + deltaY,
+        }));
+    }, []);
+
+    const panSurfaceBy = useCallback(
+        (deltaX: number, deltaY: number) => {
+            setTorusViewport((current) => ({
+                panX: isMobiusBoard ? 0 : positiveModulo(current.panX + deltaX, surfaceSize.width),
+                panY: positiveModulo(
+                    current.panY + deltaY,
+                    isMobiusBoard ? surfaceSize.height * 2 : surfaceSize.height,
+                ),
+            }));
+        },
+        [isMobiusBoard, surfaceSize.height, surfaceSize.width],
+    );
+
+    useEffect(() => {
+        const element = viewportRef.current;
+        if (!element) return;
+        const onWheel = (event: WheelEvent) => {
+            event.preventDefault();
+            if (event.ctrlKey || event.metaKey) {
+                const rect = element.getBoundingClientRect();
+                const before = screenToCanvas(event.clientX, event.clientY, rect, viewport);
+                const nextZoom = clamp(
+                    viewport.zoom * (event.deltaY > 0 ? wheelZoomOutFactor : wheelZoomInFactor),
+                    minZoom,
+                    maxZoom,
+                );
+                setViewport({
+                    zoom: nextZoom,
+                    panX: event.clientX - rect.left - before.x * nextZoom,
+                    panY: event.clientY - rect.top - before.y * nextZoom,
+                });
+                return;
+            }
+            if (
+                isSurfaceBoard &&
+                canWheelPanSurface &&
+                eventTargetIsInTorusViewport(event.target)
+            ) {
+                panSurfaceBy(-event.deltaX / viewport.zoom, -event.deltaY / viewport.zoom);
+                return;
+            }
+            panOuterBy(-event.deltaX, -event.deltaY);
+        };
+        element.addEventListener('wheel', onWheel, {passive: false});
+        return () => element.removeEventListener('wheel', onWheel);
+    }, [canWheelPanSurface, isSurfaceBoard, panOuterBy, panSurfaceBy, viewport]);
 
     const startDrag = (piece: number, event: PointerEvent<HTMLButtonElement>) => {
         if (readOnly) return;
@@ -480,22 +506,16 @@ export function JigsawPanel({
         if (pan && event.pointerId === pan.pointerId) {
             event.preventDefault();
             if (pan.mode === 'surface') {
-                setTorusViewport({
-                    panX: isMobiusBoard
-                        ? 0
-                        : positiveModulo(pan.panX + (event.clientX - pan.startX) / viewport.zoom, surfaceSize.width),
-                    panY: positiveModulo(
-                        pan.panY + (event.clientY - pan.startY) / viewport.zoom,
-                        isMobiusBoard ? surfaceSize.height * 2 : surfaceSize.height,
-                    ),
-                });
+                panSurfaceBy(
+                    pan.panX - torusViewport.panX + (event.clientX - pan.startX) / viewport.zoom,
+                    pan.panY - torusViewport.panY + (event.clientY - pan.startY) / viewport.zoom,
+                );
                 return;
             }
-            setViewport((current) => ({
-                ...current,
-                panX: pan.panX + event.clientX - pan.startX,
-                panY: pan.panY + event.clientY - pan.startY,
-            }));
+            panOuterBy(
+                pan.panX - viewport.panX + event.clientX - pan.startX,
+                pan.panY - viewport.panY + event.clientY - pan.startY,
+            );
             return;
         }
         if (!drag || event.pointerId !== drag.pointerId) return;
@@ -797,6 +817,12 @@ export function JigsawPanel({
                 ref={viewportRef}
                 className="jigsawViewport"
                 data-testid="jigsaw-viewport"
+                style={
+                    {
+                        '--jigsaw-outer-grid-x': `${viewport.panX}px`,
+                        '--jigsaw-outer-grid-y': `${viewport.panY}px`,
+                    } as CSSProperties
+                }
                 onPointerDown={startPan}
                 onPointerMove={updateDrag}
                 onPointerUp={finishDrag}
@@ -821,7 +847,9 @@ export function JigsawPanel({
                                     top: boardGeometry.imageOffset.y,
                                     width: surfaceSize.width,
                                     height: surfaceSize.height,
-                                }}
+                                    '--jigsaw-surface-grid-x': `${torusViewport.panX}px`,
+                                    '--jigsaw-surface-grid-y': `${torusViewport.panY}px`,
+                                } as CSSProperties}
                             >
                                 <div
                                     className={`jigsawTorusCanvas ${isMobiusBoard ? 'jigsawMobiusCanvas' : ''}`}
@@ -873,6 +901,7 @@ export function JigsawPanel({
                                                     copyKey: copy.key,
                                                     copyPrimary: copy.primary,
                                                     elementRef: copy.primary ? pieceElementRefs[index] : undefined,
+                                                    mirrorX: copy.back,
                                                 }),
                                             );
                                         }
@@ -1393,6 +1422,7 @@ const JigsawPieceView = memo(function JigsawPieceView({
             }`}
             data-piece={piece}
             data-piece-copy={copyKey}
+            data-piece-flip-x={mirrorX ? 'true' : undefined}
             data-snap-pulse={snapped ? snapPulseId : undefined}
             disabled={readOnly}
             tabIndex={copyPrimary ? undefined : -1}
