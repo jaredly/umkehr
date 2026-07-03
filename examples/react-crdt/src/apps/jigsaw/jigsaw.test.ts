@@ -69,10 +69,12 @@ import {
     pieceDepths,
     projectJigsawDrag,
     projectJigsawBoard,
+    projectedPositions,
     rectForPiece,
     rectsOverlap,
     shouldRenderLayoutPiece,
     snapCandidates,
+    snapDistanceForBoard,
     snapStrength,
     snapThreshold,
     surfacePosition,
@@ -1736,6 +1738,70 @@ describe('jigsaw placement logic', () => {
 
         expect(candidates.map((candidate) => candidate.key)).toEqual(
             expect.arrayContaining([connectionKey(5, 8), connectionKey(7, 8)]),
+        );
+    });
+
+    it('snaps the exported Voronoi mobius component to the current lone board piece', () => {
+        const snapshot = readJigsawStateSnapshot('mob-vor-snap.json');
+        const {board, state} = snapshot;
+        const positionVersions = snapshotPositionVersions(snapshot);
+        const layout = buildPuzzleLayout(board, state, positionVersions ? {positionVersions} : {});
+        const draggedComponent = layout.components.find((component) => component.includes(14));
+        expect(draggedComponent).toBeTruthy();
+        if (!draggedComponent) return;
+        const componentIndex = layout.components.indexOf(draggedComponent);
+        const anchor = layout.anchors.get(componentIndex);
+        expect(anchor).toBe(14);
+        if (anchor === undefined) return;
+        const initialProjection = projectJigsawBoard(board, state, {positionVersions});
+        const renderedPositions = projectedPositions(initialProjection.render.all);
+        const anchorPosition = renderedPositions.get(anchor);
+        expect(anchorPosition).toBeTruthy();
+        if (!anchorPosition) return;
+        const pieceOffsets = new Map<number, Coord>();
+        for (const piece of draggedComponent) {
+            const position = renderedPositions.get(piece);
+            if (position) {
+                pieceOffsets.set(piece, {
+                    x: position.x - anchorPosition.x,
+                    y: position.y - anchorPosition.y,
+                });
+            }
+        }
+        const dragProjection = projectJigsawDrag({
+            board,
+            connections: layout.connections,
+            component: draggedComponent,
+            anchor,
+            pointer: anchorPosition,
+            pointerOffset: {x: 0, y: 0},
+            pieceOffsets,
+            space: 'outer',
+        });
+        const draggedPieces = dragProjection.draggedPieces;
+        const draggedPositions = dragProjection.positions;
+        const projection = projectJigsawBoard(board, state, {
+            positionVersions,
+            activePieces: draggedPieces,
+            activePositions: draggedPositions,
+            activeRenderSpace: 'outer',
+        });
+
+        const candidates = snapCandidates({
+            board,
+            layout: projection.layout,
+            draggedPieces,
+            draggedPositions,
+            allPositions: projection.snap.outer,
+            snapThreshold: snapThreshold(board),
+            distanceBetween: snapDistanceForBoard(board, dragProjection.snapSpace),
+        });
+
+        expect(candidates.map((candidate) => candidate.key)).toEqual(
+            expect.arrayContaining([
+                canonicalMobiusConnectionKey(board, 4, 0),
+                canonicalMobiusConnectionKey(board, 20, 0),
+            ]),
         );
     });
 

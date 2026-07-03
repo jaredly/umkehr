@@ -22,14 +22,12 @@ import {
     canonicalMobiusPoint,
     canonicalTorusPoint,
     connectionPatch,
-    distance,
     dropAuthorityPiece,
     draggedMobiusPairsOutsideSurface,
     estimatedPieceSize,
     isInsideTorusViewport,
     jigsawDragRenderSpace,
     localUnplacedDisplayPieces,
-    mobiusDistance,
     mobiusPeriodBack,
     mobiusPieceCopiesForRender,
     outerPosition,
@@ -42,6 +40,7 @@ import {
     positiveModulo,
     rectForPiece,
     snapCandidates,
+    snapDistanceForBoard,
     snapThreshold,
     subtract,
     surfacePosition,
@@ -49,7 +48,6 @@ import {
     torusPieceCopies,
     unplacedPieces,
     validConnections,
-    wrappedDistance,
     type ComponentPlacementSpace,
     type SnapDiagnostic,
 } from './jigsaw';
@@ -582,12 +580,7 @@ export function JigsawPanel({
         const latestSurfacePlacedPositions = projectedPositions(latestProjection.render.surface);
         const latestOuterPlacedPositions = projectedPositions(latestProjection.render.outerPlaced);
         const latestUnplacedPositions = projectedPositions(latestProjection.render.unplaced);
-        const distanceBetween =
-            isMobiusBoard && dropSpace === 'surface'
-                ? (a: Coord, b: Coord) => mobiusDistance(a, b, surfaceSize)
-                : isTorusBoard && dropSpace === 'surface'
-                  ? (a: Coord, b: Coord) => wrappedDistance(a, b, surfaceSize)
-                  : distance;
+        const distanceBetween = snapDistanceForBoard(board, snapSpace);
         const snapDiagnostics: SnapDiagnostic[] = [];
         const candidates = snapCandidates({
             board,

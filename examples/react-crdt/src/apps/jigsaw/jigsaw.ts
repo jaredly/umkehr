@@ -1346,7 +1346,7 @@ export function snapCandidates({
     draggedPositions,
     allPositions,
     snapThreshold,
-    distanceBetween = distance,
+    distanceBetween = defaultSnapDistance(board),
     onDiagnostic,
 }: {
     board: JigsawBoardArtifact;
@@ -1470,6 +1470,20 @@ export function snapCandidates({
     }
 
     return Array.from(candidates.values()).map((entry) => entry.candidate);
+}
+
+function defaultSnapDistance(board: JigsawBoardArtifact): (a: Coord, b: Coord) => number {
+    return snapDistanceForBoard(board, 'plane');
+}
+
+export function snapDistanceForBoard(
+    board: JigsawBoardArtifact,
+    space: ComponentPlacementSpace,
+): (a: Coord, b: Coord) => number {
+    const surfaceSize = surfaceSizeForBoard(board);
+    if (board.surface === 'mobius') return (a, b) => mobiusEquivalentDistance(a, b, surfaceSize);
+    if (board.surface === 'torus' && space === 'surface') return (a, b) => wrappedDistance(a, b, surfaceSize);
+    return distance;
 }
 
 function isDraggedMobiusCrossComponentSnap(
@@ -2002,12 +2016,23 @@ export function mobiusDistance(
     b: Coord,
     surfaceSize: {width: number; height: number},
 ) {
-    let best = Infinity;
-    const canonical = canonicalMobiusPoint(b, surfaceSize);
-    for (let period = -3; period <= 3; period++) {
-        best = Math.min(best, distance(a, mobiusEquivalentPoint(canonical, period, surfaceSize)));
-    }
-    return best;
+    return mobiusEquivalentDistance(a, canonicalMobiusPoint(b, surfaceSize), surfaceSize);
+}
+
+export function mobiusEquivalentDistance(
+    a: Coord,
+    b: Coord,
+    surfaceSize: {width: number; height: number},
+) {
+    const even = {
+        x: b.x,
+        y: nearestEquivalentAxis(b.y, a.y, surfaceSize.height * 2),
+    };
+    const odd = {
+        x: surfaceSize.width - b.x,
+        y: nearestEquivalentAxis(b.y + surfaceSize.height, a.y, surfaceSize.height * 2),
+    };
+    return Math.min(distance(a, even), distance(a, odd));
 }
 
 export function torusLogicalDropPosition(
