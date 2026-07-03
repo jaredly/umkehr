@@ -258,6 +258,17 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain('stroke="#123456"');
         expect(svg).toContain('<rect');
     });
+
+    it('serializes mobius boards as unwrapped double-height SVGs', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const svg = jigsawBoardToSvg(board, {title: 'Mobius SVG test'});
+
+        expect(board.surfaceSize).toEqual({width: 720, height: 540});
+        expect(board.imageSize).toEqual({width: 720, height: 1080});
+        expect(svg).toContain('viewBox="0 0 720 1080"');
+        expect(svg).toContain('width="720" height="1080"');
+        expect(svg).toContain('data-piece="23"');
+    });
 });
 
 function expectReciprocalNeighbors(board: ReturnType<typeof generateJigsawBoard>, index: number) {

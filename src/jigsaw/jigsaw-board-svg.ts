@@ -21,11 +21,12 @@ const usage = `Usage:
 Examples:
   jigsaw-board-svg '{"pieceCount":30,"type":"voronoi","tabs":true}' > /tmp/jigsaw.svg
   jigsaw-board-svg '{"pieceCount":12,"tabs":true,"seed":"inspect","strokeWidth":1.5}' /tmp/jigsaw.svg
+  jigsaw-board-svg '{"pieceCount":12,"surface":"mobius","tabs":true}' /tmp/mobius-unwrapped.svg
 
 The JSON is JigsawBoardOptions plus optional script fields:
-  pieceCount: 12 | 30 | 60 | 120 | 600 | 1000 (default 30)
+  pieceCount: 9 | 12 | 30 | 60 | 120 | 600 | 1000 (default 30)
   grid: {"cols": number, "rows": number} for arbitrary grid generation
-  surface: "plane" | "torus" (default "plane")
+  surface: "plane" | "torus" | "mobius" (default "plane"; mobius exports the unwrapped double-height board)
   seed: string | number for reproducible random boards
   stroke: SVG stroke color (default "#111827")
   strokeWidth: SVG stroke width (default 1)
@@ -42,7 +43,7 @@ function main() {
     const options = parseOptions(json);
     const pieceCount = options.pieceCount ?? 30;
     if (!isJigsawPieceCount(pieceCount)) {
-        throw new Error('pieceCount must be one of 12, 30, 60, 120, 600, or 1000.');
+        throw new Error('pieceCount must be one of 9, 12, 30, 60, 120, 600, or 1000.');
     }
 
     const board = generateJigsawBoard(pieceCount, options);
@@ -71,7 +72,7 @@ function parseOptions(json: string): SvgOptions {
 
 function titleForBoard(pieceCount: number, options: SvgOptions) {
     const tabs = options.tabs ? 'tabbed ' : '';
-    const surface = options.surface === 'torus' ? 'torus ' : '';
+    const surface = options.surface === 'torus' || options.surface === 'mobius' ? `${options.surface} ` : '';
     const shape = options.type === 'voronoi' ? 'Voronoi ' : '';
     return `${pieceCount} piece ${tabs}${surface}${shape}jigsaw puzzle`;
 }
