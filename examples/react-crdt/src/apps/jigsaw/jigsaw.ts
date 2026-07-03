@@ -363,7 +363,10 @@ export function projectJigsawBoard(
     }
 
     for (const [piece, position] of localPositions) {
-        if (unplacedSet.has(piece) && !activePieces.has(piece)) {
+        if (
+            !activePieces.has(piece) &&
+            (unplacedSet.has(piece) || unplacedPieceIsAvailable(board, layout, piece))
+        ) {
             unplaced.set(piece, projectedPiece(layout, piece, position, 'unplaced', state.positions));
         }
     }
@@ -735,6 +738,44 @@ export function unplacedPieces(board: JigsawBoardArtifact, layout: PuzzleLayout)
         if (!layout.positions.has(index)) result.push(index);
     }
     return result;
+}
+
+export function unplacedPieceIsAvailable(
+    board: JigsawBoardArtifact,
+    layout: PuzzleLayout,
+    piece: number,
+) {
+    if (!isPieceIndex(board, piece)) return false;
+    if (!isPairedMobiusBoard(board)) return !layout.positions.has(piece);
+    const paired = pairedPiece(board, piece);
+    return paired === null
+        ? !layout.positions.has(piece)
+        : !layout.positions.has(piece) && !layout.positions.has(paired);
+}
+
+export function localUnplacedDisplayPieces(
+    board: JigsawBoardArtifact,
+    representatives: number[],
+    seed = 0,
+) {
+    if (!isPairedMobiusBoard(board)) return representatives;
+    const result: number[] = [];
+    const visited = new Set<number>();
+    for (const piece of representatives) {
+        if (!isPieceIndex(board, piece) || visited.has(piece)) continue;
+        const paired = pairedPiece(board, piece);
+        if (paired === null || visited.has(paired)) {
+            visited.add(piece);
+            result.push(piece);
+            continue;
+        }
+        visited.add(piece);
+        visited.add(paired);
+        const representative = mobiusPairRepresentative(board, piece, paired);
+        const mirror = representative === piece ? paired : piece;
+        result.push(seededUnitRandom(representative, seed) < 0.5 ? mirror : representative);
+    }
+    return result.sort((a, b) => a - b);
 }
 
 function unplacedMobiusPairRepresentatives(
@@ -1110,6 +1151,10 @@ function seededPieceRank(piece: number, seed: number) {
     state = Math.imul(state, 0x846ca68b);
     state ^= state >>> 16;
     return state >>> 0;
+}
+
+function seededUnitRandom(piece: number, seed: number) {
+    return seededPieceRank(piece, normalizedSeed(seed)) / 0x1_0000_0000;
 }
 
 function rectOutsideStage(rect: PieceRect, stage: StageSize) {

@@ -46,6 +46,7 @@ import {
     jigsawDragRenderSpace,
     isOuterPosition,
     isPlacedPieceOutsideStage,
+    localUnplacedDisplayPieces,
     mobiusDistance,
     mobiusPairPosition,
     mobiusPieceCopiesForRender,
@@ -78,6 +79,7 @@ import {
     surfaceSizeForBoard,
     torusLogicalDropPosition,
     torusPieceCopies,
+    unplacedPieceIsAvailable,
     unplacedPieces,
     validConnections,
     wrappedDistance,
@@ -1111,6 +1113,61 @@ describe('jigsaw placement logic', () => {
         expect(unplaced).not.toContain(15);
     });
 
+    it('chooses local display sides for unplaced mobius pairs', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
+        const representatives = unplacedPieces(board, layout);
+        const displayed = localUnplacedDisplayPieces(board, representatives, 1);
+        const displayedSet = new Set(displayed);
+        const representativeSet = new Set(representatives);
+
+        expect(displayed).toHaveLength(representatives.length);
+        for (const representative of representatives) {
+            const paired = pairedPiece(board, representative);
+            expect(paired).not.toBeNull();
+            if (paired === null) continue;
+            expect(displayedSet.has(representative) || displayedSet.has(paired)).toBe(true);
+            expect(displayedSet.has(representative) && displayedSet.has(paired)).toBe(false);
+        }
+        const mirroredCount = displayed.filter((piece) => !representativeSet.has(piece)).length;
+        expect(mirroredCount).toBeGreaterThan(0);
+        expect(mirroredCount).toBeLessThan(displayed.length);
+    });
+
+    it('varies local mobius display sides by shuffle seed', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const representatives = unplacedPieces(board, buildPuzzleLayout(board, {positions: {}, connections: {}}));
+        const choices = new Set(
+            Array.from({length: 8}, (_value, seed) =>
+                localUnplacedDisplayPieces(board, representatives, seed).join(','),
+            ),
+        );
+
+        expect(choices.size).toBeGreaterThan(1);
+        expect(localUnplacedDisplayPieces(generateJigsawBoard(12), [0, 1, 2], 3)).toEqual([0, 1, 2]);
+    });
+
+    it('treats paired-side local mobius pieces as unplaced render targets', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
+        const [representative] = unplacedPieces(board, layout);
+        const paired = pairedPiece(board, representative);
+        expect(paired).not.toBeNull();
+        if (paired === null) return;
+
+        const position = {x: -80, y: 120};
+        const projection = projectJigsawBoard(board, {positions: {}, connections: {}}, {
+            localPositions: new Map([[paired, position]]),
+        });
+
+        expect(unplacedPieceIsAvailable(board, layout, representative)).toBe(true);
+        expect(unplacedPieceIsAvailable(board, layout, paired)).toBe(true);
+        expect(projection.render.unplaced.get(paired)?.position).toEqual(position);
+        expect(projection.render.unplaced.has(representative)).toBe(false);
+        expect(projection.minimap.get(paired)).toEqual(position);
+        expect(projection.snap.outer.get(paired)).toEqual(position);
+    });
+
     it('does not stage a paired mobius mate when either side is placed outer', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius'});
         const layout = buildPuzzleLayout(board, {
@@ -1121,6 +1178,8 @@ describe('jigsaw placement logic', () => {
 
         expect(unplaced).not.toContain(0);
         expect(unplaced).not.toContain(15);
+        expect(unplacedPieceIsAvailable(board, layout, 0)).toBe(false);
+        expect(unplacedPieceIsAvailable(board, layout, 15)).toBe(false);
     });
 
     it('uses position versions to choose mobius pair authority', () => {

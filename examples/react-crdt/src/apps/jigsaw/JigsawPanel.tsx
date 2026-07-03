@@ -28,6 +28,7 @@ import {
     estimatedPieceSize,
     isInsideTorusViewport,
     jigsawDragRenderSpace,
+    localUnplacedDisplayPieces,
     mobiusDistance,
     mobiusPeriodBack,
     mobiusPieceCopiesForRender,
@@ -268,17 +269,19 @@ export function JigsawPanel({
                 };
             }
 
-            const unplacedSet = new Set(unplaced);
             const nextPositions = new Map<number, Coord>();
             let changed = false;
 
             for (const piece of unplaced) {
-                const existing = current.positions.get(piece);
-                if (existing) nextPositions.set(piece, existing);
+                const stagedPiece = stagedUnplacedPiece(board, current.positions, piece);
+                if (stagedPiece !== null) {
+                    const existing = current.positions.get(stagedPiece);
+                    if (existing) nextPositions.set(stagedPiece, existing);
+                }
             }
             if (nextPositions.size !== current.positions.size) changed = true;
 
-            const missing = unplaced.filter((piece) => !nextPositions.has(piece));
+            const missing = unplaced.filter((piece) => stagedUnplacedPiece(board, nextPositions, piece) === null);
             if (missing.length) {
                 const generated = arrangeLocalUnplacedPieces(
                     board,
@@ -287,14 +290,17 @@ export function JigsawPanel({
                     current.seed,
                 );
                 for (const piece of missing) {
-                    const position = generated.get(piece);
-                    if (position) nextPositions.set(piece, position);
+                    const stagedPiece = stagedUnplacedPiece(board, generated, piece);
+                    if (stagedPiece !== null) {
+                        const position = generated.get(stagedPiece);
+                        if (position) nextPositions.set(stagedPiece, position);
+                    }
                 }
                 changed = true;
             }
 
             for (const piece of current.positions.keys()) {
-                if (!unplacedSet.has(piece)) changed = true;
+                if (!nextPositions.has(piece)) changed = true;
             }
 
             return changed ? {...current, board, positions: nextPositions} : current;
@@ -1981,12 +1987,27 @@ function arrangeLocalUnplacedPieces(
     surfaceSize: {width: number; height: number},
     seed: number,
 ) {
-    const arranged = arrangeUnplacedPieces(board, pieces, surfaceSize, seed);
+    const arranged = arrangeUnplacedPieces(
+        board,
+        localUnplacedDisplayPieces(board, pieces, seed),
+        surfaceSize,
+        seed,
+    );
     const result = new Map<number, Coord>();
     for (const [piece, position] of arranged) {
         result.set(piece, position);
     }
     return result;
+}
+
+function stagedUnplacedPiece(
+    board: JigsawBoardArtifact,
+    positions: Map<number, Coord>,
+    representative: number,
+) {
+    if (positions.has(representative)) return representative;
+    const paired = pairedPiece(board, representative);
+    return paired !== null && positions.has(paired) ? paired : null;
 }
 
 function imageToCanvas(point: Coord, imageOffset: Coord) {
