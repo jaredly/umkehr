@@ -47,11 +47,21 @@ export type SnapDiagnostic = {
     to?: number;
     key?: string;
     distance?: number;
+    primaryDistance?: number;
     threshold: number;
     fromPosition?: Coord;
     expectedPosition?: Coord;
     neighborPosition?: Coord;
     neighborOffset?: Coord;
+    fromVariant?: string;
+    neighborVariant?: string;
+    fromAlternateCount?: number;
+    neighborAlternateCount?: number;
+    fromComponent?: number;
+    toComponent?: number;
+    fromSpace?: ComponentPlacementSpace;
+    toSpace?: ComponentPlacementSpace;
+    layoutPosition?: Coord;
     strength?: number;
 };
 
@@ -1145,6 +1155,7 @@ export function snapCandidates({
                     fromPosition,
                     neighborOffset: neighbor.offset,
                     threshold: snapThreshold,
+                    ...snapDiagnosticContext(layout, from, neighbor.piece),
                 });
                 continue;
             }
@@ -1158,6 +1169,7 @@ export function snapCandidates({
                     fromPosition,
                     neighborOffset: neighbor.offset,
                     threshold: snapThreshold,
+                    ...snapDiagnosticContext(layout, from, neighbor.piece),
                 });
                 continue;
             }
@@ -1171,6 +1183,7 @@ export function snapCandidates({
                     fromPosition,
                     neighborOffset: neighbor.offset,
                     threshold: snapThreshold,
+                    ...snapDiagnosticContext(layout, from, neighbor.piece),
                 });
                 continue;
             }
@@ -1186,11 +1199,15 @@ export function snapCandidates({
                     to: neighbor.piece,
                     key,
                     distance: snapDistance,
+                    primaryDistance: snapDistance,
                     threshold: snapThreshold,
                     fromPosition,
                     expectedPosition: expected,
                     neighborPosition,
                     neighborOffset: neighbor.offset,
+                    fromVariant: 'primary',
+                    neighborVariant: 'primary',
+                    ...snapDiagnosticContext(layout, from, neighbor.piece),
                 });
                 continue;
             }
@@ -1205,11 +1222,15 @@ export function snapCandidates({
                 to: neighbor.piece,
                 key,
                 distance: snapDistance,
+                primaryDistance: snapDistance,
                 threshold: snapThreshold,
                 fromPosition,
                 expectedPosition: expected,
                 neighborPosition,
                 neighborOffset: neighbor.offset,
+                fromVariant: 'primary',
+                neighborVariant: 'primary',
+                ...snapDiagnosticContext(layout, from, neighbor.piece),
                 strength,
             });
             const previous = candidates.get(key);
@@ -1238,6 +1259,31 @@ function isDraggedMobiusCrossComponentSnap(
     return fromComponent !== undefined && toComponent !== undefined && fromComponent !== toComponent;
 }
 
+function snapDiagnosticContext(
+    layout: PuzzleLayout,
+    from: number,
+    to: number,
+): Pick<
+    SnapDiagnostic,
+    | 'fromAlternateCount'
+    | 'neighborAlternateCount'
+    | 'fromComponent'
+    | 'toComponent'
+    | 'fromSpace'
+    | 'toSpace'
+    | 'layoutPosition'
+> {
+    return {
+        fromAlternateCount: 0,
+        neighborAlternateCount: 0,
+        fromComponent: layout.pieceToComponent.get(from),
+        toComponent: layout.pieceToComponent.get(to),
+        fromSpace: layout.pieceSpaces.get(from),
+        toSpace: layout.pieceSpaces.get(to),
+        layoutPosition: layout.positions.get(to),
+    };
+}
+
 export function snapStrength({
     draggedMaxDepth,
     draggedEndpointDepth,
@@ -1246,6 +1292,66 @@ export function snapStrength({
     draggedEndpointDepth: number;
 }) {
     return Math.max(1, draggedMaxDepth - draggedEndpointDepth + 1);
+}
+
+export function positionsForSnap({
+    board,
+    layout,
+    localPositions,
+    space,
+    persistedPositions,
+}: {
+    board: JigsawBoardArtifact;
+    layout: PuzzleLayout;
+    localPositions: Map<number, Coord>;
+    space: ComponentPlacementSpace;
+    persistedPositions: JigsawState['positions'];
+}) {
+    const result = new Map<number, Coord>();
+    if (space === 'plane') {
+        for (const [piece, position] of localPositions) result.set(piece, position);
+        for (const [piece, position] of layout.positions) result.set(piece, position);
+        return result;
+    }
+    if (space === 'outer') {
+        for (const [piece, position] of layout.positions) {
+            if (layout.pieceSpaces.get(piece) === 'outer') result.set(piece, position);
+        }
+        for (const component of layout.components) {
+            const anchor = persistedOuterAnchorForComponent(component, persistedPositions, layout.depths);
+            if (anchor === null) continue;
+            const anchorPosition = persistedPositions[pieceKey(anchor)];
+            if (!anchorPosition) continue;
+            for (const [piece, position] of positionsForComponent(
+                board,
+                component,
+                anchor,
+                anchorPosition,
+                layout.connections,
+            )) {
+                result.set(piece, position);
+            }
+        }
+        for (const [piece, position] of localPositions) result.set(piece, position);
+        return result;
+    }
+    for (const [piece, position] of layout.positions) {
+        if (layout.pieceSpaces.get(piece) === space) result.set(piece, position);
+    }
+    return result;
+}
+
+function persistedOuterAnchorForComponent(
+    component: number[],
+    persistedPositions: JigsawState['positions'],
+    depths: Map<number, number>,
+) {
+    let anchor: number | null = null;
+    for (const piece of component) {
+        if (persistedPositions[pieceKey(piece)]?.outer !== true) continue;
+        if (anchor === null || isBetterAnchorTieBreak(piece, anchor, depths)) anchor = piece;
+    }
+    return anchor;
 }
 
 export function positionPatch(

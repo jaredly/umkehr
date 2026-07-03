@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 import {artifactFingerprintHash} from '../../lib/artifacts';
 import {
@@ -18,6 +19,8 @@ import {
     isJigsawPieceCount,
     isJigsawSurface,
     jigsawArtifactStore,
+    type Coord,
+    type JigsawBoardArtifact,
     type JigsawImageArtifact,
     type JigsawPieceCount,
 } from './artifacts';
@@ -61,12 +64,14 @@ import {
     positionPatch,
     positionPoint,
     positionsForComponent,
+    positionsForSnap,
     pieceDepths,
     rectForPiece,
     rectsOverlap,
     shouldRenderLayoutPiece,
     snapCandidates,
     snapStrength,
+    snapThreshold,
     surfacePosition,
     surfaceSizeForBoard,
     torusLogicalDropPosition,
@@ -1422,6 +1427,38 @@ describe('jigsaw placement logic', () => {
         ).toEqual([{from: 15, to: 14, key: connectionKey(0, 1), strength: 1}]);
     });
 
+    it('snaps the exported mobius three-piece columns in their current outer positions', () => {
+        const {board, state} = readJigsawStateSnapshot('mobius.json');
+        const layout = buildPuzzleLayout(board, state);
+        const draggedPieces = new Set([0, 3, 6]);
+        const allPositions = positionsForSnap({
+            board,
+            layout,
+            localPositions: new Map(),
+            space: 'outer',
+            persistedPositions: state.positions,
+        });
+        const draggedPositions = new Map<number, Coord>();
+        for (const piece of draggedPieces) {
+            const position = allPositions.get(piece);
+            expect(position).toBeTruthy();
+            if (position) draggedPositions.set(piece, position);
+        }
+
+        const candidates = snapCandidates({
+            board,
+            layout,
+            draggedPieces,
+            draggedPositions,
+            allPositions,
+            snapThreshold: snapThreshold(board),
+        });
+
+        expect(candidates.map((candidate) => candidate.key)).toEqual(
+            expect.arrayContaining([connectionKey(0, 1), connectionKey(3, 4), connectionKey(6, 7)]),
+        );
+    });
+
     it('computes filtered torus render copies around edges and corners', () => {
         const board = generateJigsawBoard(12);
 
@@ -1844,6 +1881,13 @@ function expectMobiusSeamSnap(
             distanceBetween: (a, b) => mobiusDistance(a, b, size),
         }),
     ).toEqual([{from, to, key: canonicalMobiusConnectionKey(board, from, to), strength: 1}]);
+}
+
+function readJigsawStateSnapshot(name: string): {board: JigsawBoardArtifact; state: JigsawState} {
+    return JSON.parse(readFileSync(new URL(`./testdata/${name}`, import.meta.url), 'utf8')) as {
+        board: JigsawBoardArtifact;
+        state: JigsawState;
+    };
 }
 
 function findMobiusFlipNeighbor(board: ReturnType<typeof generateJigsawBoard>) {
