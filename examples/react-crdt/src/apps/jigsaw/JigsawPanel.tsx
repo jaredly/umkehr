@@ -674,7 +674,6 @@ export function JigsawPanel({
         copyKey,
         copyPrimary = true,
         elementRef = pieceElementRefs[index],
-        mirrorX = false,
         sourceBand,
         mobiusSurface,
     }: {
@@ -686,7 +685,6 @@ export function JigsawPanel({
         copyKey?: string;
         copyPrimary?: boolean;
         elementRef?: (element: HTMLButtonElement | null) => void;
-        mirrorX?: boolean;
         sourceBand?: SourceBand;
         mobiusSurface?: MobiusSurfaceSource;
     }) => {
@@ -702,7 +700,7 @@ export function JigsawPanel({
             componentIndex === undefined ? undefined : layout.anchors.get(componentIndex);
         const active = activeComponent.has(index);
         const snapped = snapPulse?.pieces.has(index) ?? false;
-        const renderRect = rectForPiece(board, index, canvasPosition, 0, {x: mirrorX, y: false});
+        const renderRect = rectForPiece(board, index, canvasPosition);
         return (
             <JigsawPieceView
                 key={`${keyPrefix}-${index}${copyKey ? `-${copyKey}` : ''}`}
@@ -731,7 +729,6 @@ export function JigsawPanel({
                 pieceCenterY={piece.center.y}
                 bounds={piece.bounds}
                 mask={piece.mask}
-                mirrorX={mirrorX}
                 sourceBand={sourceBand}
                 mobiusSurface={mobiusSurface}
                 onPointerDown={handlePiecePointerDown}
@@ -902,7 +899,6 @@ export function JigsawPanel({
                                                     copyKey: copy.key,
                                                     copyPrimary: copy.primary,
                                                     elementRef: copy.primary ? pieceElementRefs[index] : undefined,
-                                                    mirrorX: copy.back,
                                                 }),
                                             );
                                         }
@@ -1385,7 +1381,6 @@ type JigsawPieceViewProps = {
     pieceCenterY: number;
     bounds: PieceBounds;
     mask: PathSegment[];
-    mirrorX?: boolean;
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
 };
 
@@ -1411,7 +1406,6 @@ const JigsawPieceView = memo(function JigsawPieceView({
     pieceCenterY,
     bounds,
     mask,
-    mirrorX = false,
     onPointerDown,
 }: JigsawPieceViewProps) {
     return (
@@ -1423,7 +1417,6 @@ const JigsawPieceView = memo(function JigsawPieceView({
             }`}
             data-piece={piece}
             data-piece-copy={copyKey}
-            data-piece-flip-x={mirrorX ? 'true' : undefined}
             data-snap-pulse={snapped ? snapPulseId : undefined}
             disabled={readOnly}
             tabIndex={copyPrimary ? undefined : -1}
@@ -1445,7 +1438,6 @@ const JigsawPieceView = memo(function JigsawPieceView({
                 pieceCenter={{x: pieceCenterX, y: pieceCenterY}}
                 bounds={bounds}
                 mask={mask}
-                mirrorX={mirrorX}
                 sourceBand={sourceBand}
                 mobiusSurface={mobiusSurface}
             />
@@ -1476,7 +1468,6 @@ function areJigsawPieceViewPropsEqual(previous: JigsawPieceViewProps, next: Jigs
         previous.pieceCenterY === next.pieceCenterY &&
         previous.bounds === next.bounds &&
         previous.mask === next.mask &&
-        previous.mirrorX === next.mirrorX &&
         previous.onPointerDown === next.onPointerDown
     );
 }
@@ -1551,7 +1542,6 @@ function PieceCanvas({
     pieceCenter,
     bounds,
     mask,
-    mirrorX = false,
     sourceBand,
     mobiusSurface,
     className = 'jigsawPieceCanvas',
@@ -1560,7 +1550,6 @@ function PieceCanvas({
     pieceCenter: Coord;
     bounds: PieceBounds;
     mask: PathSegment[];
-    mirrorX?: boolean;
     sourceBand?: SourceBand;
     mobiusSurface?: MobiusSurfaceSource;
     className?: string;
@@ -1584,10 +1573,6 @@ function PieceCanvas({
         context.imageSmoothingEnabled = true;
         context.imageSmoothingQuality = 'high';
         context.save();
-        if (mirrorX) {
-            context.translate(bounds.width, 0);
-            context.scale(-1, 1);
-        }
         drawMaskPath(context, mask, bounds);
         context.clip();
         const sourceX = pieceCenter.x + bounds.left;
@@ -1605,7 +1590,6 @@ function PieceCanvas({
         backingWidth,
         bounds,
         mask,
-        mirrorX,
         mobiusSurface,
         pieceCenter.x,
         pieceCenter.y,
