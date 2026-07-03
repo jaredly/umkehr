@@ -3,8 +3,10 @@ export {
     JIGSAW_IMAGE_SIZE,
     generateJigsawBoard,
     gridForPieceCount,
+    isJigsawMobiusOrientation,
     isJigsawPieceCount,
     isJigsawSurface,
+    mobiusOrientationForBoard,
     surfaceForBoard,
 } from './generate.js';
 export {jigsawBoardToSvg, svgPathForMask, type JigsawBoardSvgOptions} from './svg.js';
@@ -14,6 +16,7 @@ export type {
     JigsawBoardOptions,
     JigsawGenerationType,
     JigsawGrid,
+    JigsawMobiusOrientation,
     JigsawNeighbor,
     JigsawNeighborFlip,
     JigsawPiece,

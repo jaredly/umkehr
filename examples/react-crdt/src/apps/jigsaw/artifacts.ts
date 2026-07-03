@@ -9,6 +9,7 @@ import {
     JIGSAW_IMAGE_SIZE,
     generateJigsawBoard as generateCoreJigsawBoard,
     gridForPieceCount,
+    isJigsawMobiusOrientation,
     isJigsawPieceCount,
     isJigsawSurface,
     surfaceForBoard,
@@ -16,6 +17,7 @@ import {
     type JigsawBoard,
     type JigsawBoardOptions as CoreJigsawBoardOptions,
     type JigsawGenerationType,
+    type JigsawMobiusOrientation,
     type JigsawPiece,
     type JigsawPieceCount,
     type JigsawSurface,
@@ -52,11 +54,13 @@ export {
     DEFAULT_JIGSAW_PIECE_COUNT,
     JIGSAW_IMAGE_SIZE,
     gridForPieceCount,
+    isJigsawMobiusOrientation,
     isJigsawPieceCount,
     isJigsawSurface,
     surfaceForBoard,
     type Coord,
     type JigsawGenerationType,
+    type JigsawMobiusOrientation,
     type JigsawPiece,
     type JigsawPieceCount,
     type JigsawSurface,
@@ -153,11 +157,19 @@ export function initialJigsawArtifacts(
     pieceCount: JigsawPieceCount,
     options: JigsawBoardOptions & {imageArtifact?: JigsawImageArtifact} = {},
 ): SerializedArtifact[] {
+    const imageMobiusOrientation = options.imageArtifact
+        ? mobiusOrientationForImageArtifact(options.imageArtifact, options)
+        : undefined;
     const boardOptions: JigsawBoardOptions = options.imageArtifact
         ? {
               ...options,
               image: JIGSAW_ARTIFACT_IMAGE_REF,
-              imageSize: boardImageSizeForArtifact(options.imageArtifact, options.surface),
+              mobiusOrientation: imageMobiusOrientation,
+              imageSize: boardImageSizeForArtifact(
+                  options.imageArtifact,
+                  options.surface,
+                  imageMobiusOrientation,
+              ),
               imageName: options.imageArtifact.originalName,
           }
         : options;
@@ -172,10 +184,21 @@ export function initialJigsawArtifacts(
 function boardImageSizeForArtifact(
     image: JigsawImageArtifact,
     surface: JigsawSurface | undefined,
+    mobiusOrientation: JigsawMobiusOrientation | undefined,
 ): {width: number; height: number} {
-    return surface === 'mobius'
-        ? {width: image.width, height: Math.max(1, image.height / 2)}
-        : {width: image.width, height: image.height};
+    if (surface !== 'mobius') return {width: image.width, height: image.height};
+    return mobiusOrientation === 'horizontal'
+        ? {width: Math.max(1, image.width / 2), height: image.height}
+        : {width: image.width, height: Math.max(1, image.height / 2)};
+}
+
+function mobiusOrientationForImageArtifact(
+    image: JigsawImageArtifact,
+    options: JigsawBoardOptions,
+): JigsawMobiusOrientation | undefined {
+    if (options.surface !== 'mobius') return options.mobiusOrientation;
+    if (isJigsawMobiusOrientation(options.mobiusOrientation)) return options.mobiusOrientation;
+    return image.width >= image.height ? 'horizontal' : 'vertical';
 }
 
 function boardArtifactFromCore(
@@ -253,6 +276,7 @@ function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | nul
         (input.surfaceSize === undefined || isImageSize(input.surfaceSize)) &&
         isPositiveInteger(input.pieceCount) &&
         (input.surface === undefined || isJigsawSurface(input.surface)) &&
+        (input.mobiusOrientation === undefined || isJigsawMobiusOrientation(input.mobiusOrientation)) &&
         Array.isArray(pieces) &&
         (input.mobiusPairs === undefined || isMobiusPairs(input.mobiusPairs, pieces.length)) &&
         pieces.length === input.pieceCount &&
@@ -268,6 +292,13 @@ function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | nul
             surfaceSize: input.surfaceSize ?? legacySurfaceSize(input.imageSize, input.surface),
             pieceCount,
             ...(input.surface === 'torus' || input.surface === 'mobius' ? {surface: input.surface} : {}),
+            ...(input.surface === 'mobius'
+                ? {
+                      mobiusOrientation: isJigsawMobiusOrientation(input.mobiusOrientation)
+                          ? input.mobiusOrientation
+                          : 'vertical',
+                  }
+                : {}),
             ...(input.surface === 'mobius' && isMobiusPairs(input.mobiusPairs, pieces.length)
                 ? {mobiusPairs: normalizeMobiusPairs(input.mobiusPairs)}
                 : {}),

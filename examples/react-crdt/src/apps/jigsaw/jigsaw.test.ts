@@ -32,6 +32,7 @@ import {
     arrangeUnplacedPiecesBestFirstGrid,
     arrangeUnplacedPiecesPerimeterShelves,
     buildPuzzleLayout,
+    canonicalMobiusPoint,
     canonicalTorusPoint,
     canonicalMobiusConnectionKey,
     connectionKey,
@@ -493,6 +494,20 @@ describe('jigsaw board artifacts', () => {
         expect(currentJigsawBoard().pieces[0].bounds).toEqual(board.pieces[0].bounds);
     });
 
+    it('normalizes legacy mobius artifacts without orientation as vertical', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const {mobiusOrientation: _mobiusOrientation, ...legacyBoard} = board;
+        jigsawArtifactStore.load({
+            id: JIGSAW_BOARD_ARTIFACT_ID,
+            kind: JIGSAW_BOARD_KIND,
+            version: JIGSAW_BOARD_VERSION,
+            fingerprintHash: artifactFingerprintHash(legacyBoard),
+            data: legacyBoard,
+        });
+        expect(currentJigsawBoard().surface).toBe('mobius');
+        expect(currentJigsawBoard().mobiusOrientation).toBe('vertical');
+    });
+
     it('loads explicit plane surfaces as the default and rejects invalid surface values', () => {
         const board = generateJigsawBoard(12);
         const explicitPlane = {...board, surface: 'plane'};
@@ -563,6 +578,14 @@ describe('jigsaw board artifacts', () => {
         expect(initialJigsawArtifacts(60, {surface: 'mobius'})[0].data).toMatchObject({
             pieceCount: 120,
             surface: 'mobius',
+            mobiusOrientation: 'horizontal',
+            surfaceSize: {width: 720, height: 540},
+            imageSize: {width: 1440, height: 540},
+        });
+        expect(initialJigsawArtifacts(60, {surface: 'mobius', mobiusOrientation: 'vertical'})[0].data).toMatchObject({
+            pieceCount: 120,
+            surface: 'mobius',
+            mobiusOrientation: 'vertical',
             surfaceSize: {width: 720, height: 540},
             imageSize: {width: 720, height: 1080},
         });
@@ -574,8 +597,33 @@ describe('jigsaw board artifacts', () => {
         ).toMatchObject({
             image: JIGSAW_ARTIFACT_IMAGE_REF,
             surface: 'mobius',
+            mobiusOrientation: 'vertical',
             surfaceSize: {width: 200, height: 200},
             imageSize: {width: 200, height: 400},
+        });
+        expect(
+            initialJigsawArtifacts(30, {
+                surface: 'mobius',
+                imageArtifact: testImageArtifact({width: 400, height: 200}),
+            })[0].data,
+        ).toMatchObject({
+            image: JIGSAW_ARTIFACT_IMAGE_REF,
+            surface: 'mobius',
+            mobiusOrientation: 'horizontal',
+            surfaceSize: {width: 200, height: 200},
+            imageSize: {width: 400, height: 200},
+        });
+        expect(
+            initialJigsawArtifacts(30, {
+                surface: 'mobius',
+                imageArtifact: testImageArtifact({width: 200, height: 200}),
+            })[0].data,
+        ).toMatchObject({
+            image: JIGSAW_ARTIFACT_IMAGE_REF,
+            surface: 'mobius',
+            mobiusOrientation: 'horizontal',
+            surfaceSize: {width: 100, height: 200},
+            imageSize: {width: 200, height: 200},
         });
         expect(initialJigsawArtifacts(60, {type: 'voronoi'})[0].data).toMatchObject({
             pieceCount: 60,
@@ -814,7 +862,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('derives mobius paired positions from a concrete authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
             connections: {},
@@ -828,8 +876,26 @@ describe('jigsaw placement logic', () => {
         expect(layout.pieceSpaces.get(15)).toBe('surface');
     });
 
+    it('derives horizontal mobius paired positions and canonical surface points', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
+        const surfaceSize = surfaceSizeForBoard(board);
+        const state: JigsawState = {
+            positions: {'0': {x: 90, y: 90}},
+            connections: {},
+        };
+        const layout = buildPuzzleLayout(board, state);
+
+        expect(board.mobiusOrientation).toBe('horizontal');
+        expect(pairedPiece(board, 0)).toBe(20);
+        expect(mobiusPairPosition(board, 0, {x: 90, y: 90})).toEqual({x: 810, y: 450});
+        expect(layout.positions.get(0)).toEqual({x: 90, y: 90});
+        expect(layout.positions.get(20)).toEqual({x: 810, y: 450});
+        expect(canonicalMobiusPoint({x: 1500, y: -10}, surfaceSize, 'horizontal')).toEqual({x: 60, y: 0});
+        expect(mobiusDistance({x: 730, y: 100}, {x: 10, y: 440}, surfaceSize, 'horizontal')).toBeCloseTo(0);
+    });
+
     it('derives paired mobius positions from the paired side as authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'15': {x: 630, y: 630}},
             connections: {},
@@ -841,7 +907,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('derives virtual mobius paired connections without reversing direction', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const explicit = validConnections(board, {[connectionKey(0, 1)]: 1});
         const effective = effectiveConnections(board, explicit);
 
@@ -852,7 +918,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('lays out mobius paired components from canonical connections', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {
             positions: {'0': {x: 90, y: 90}},
             connections: {[connectionKey(0, 1)]: 1},
@@ -865,7 +931,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('horizontally locks mobius components that traverse the full loop', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {
             positions: {'0': {x: 120, y: 90}},
             connections: {
@@ -883,7 +949,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps full-loop mobius drag positions horizontally locked while preserving y movement', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const locked = horizontallyLockedMobiusLoopPositions(
             board,
             new Map([
@@ -899,7 +965,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('projects paired mobius surface drag positions and dragged pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const projection = projectJigsawDrag({
             board,
             connections: [],
@@ -918,7 +984,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('projects outer drags without adding hidden mobius paired pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const projection = projectJigsawDrag({
             board,
             connections: [],
@@ -937,7 +1003,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('chooses mirrored mobius drop authority when a mirrored snap wins', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
 
         expect(
             dropAuthorityPiece({
@@ -952,7 +1018,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('renders outer paired mobius pieces when both sides are in the same component', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 120, y: -80})},
             connections: {
@@ -976,7 +1042,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps a dropped outer mobius full-loop column visually connected', () => {
-        const board = generateJigsawBoard(9, {surface: 'mobius'});
+        const board = generateJigsawBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'1': outerPosition({x: 300, y: -120})},
             connections: {
@@ -1008,7 +1074,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('snaps a dropped 3x3 mobius middle column to its derived paired side', () => {
-        const board = generateJigsawBoard(9, {surface: 'mobius'});
+        const board = generateJigsawBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'1': outerPosition({x: 300, y: -120})},
             connections: {
@@ -1043,7 +1109,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps a dragged mobius mirror until the source piece is fully outside the board', () => {
-        const board = generateJigsawBoard(9, {surface: 'mobius'});
+        const board = generateJigsawBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const surfaceSize = surfaceSizeForBoard(board);
         const draggedPieces = new Set([1]);
 
@@ -1069,7 +1135,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('renders connected outer mobius pieces without rendering their paired counterpart outside', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1087,14 +1153,14 @@ describe('jigsaw placement logic', () => {
     });
 
     it('canonicalizes mobius paired connection keys', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
 
         expect(canonicalMobiusConnectionKey(board, 0, 1)).toBe(connectionKey(0, 1));
         expect(canonicalMobiusConnectionKey(board, 15, 14)).toBe(connectionKey(0, 1));
     });
 
     it('suppresses mobius paired render positions when the authority is outer', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {},
@@ -1106,7 +1172,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('only stages one unplaced mobius representative per pair', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const unplaced = unplacedPieces(board, layout);
 
@@ -1116,7 +1182,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('chooses local display sides for unplaced mobius pairs', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const representatives = unplacedPieces(board, layout);
         const displayed = localUnplacedDisplayPieces(board, representatives, 1);
@@ -1137,7 +1203,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('varies local mobius display sides by shuffle seed', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const representatives = unplacedPieces(board, buildPuzzleLayout(board, {positions: {}, connections: {}}));
         const choices = new Set(
             Array.from({length: 8}, (_value, seed) =>
@@ -1150,7 +1216,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('treats paired-side local mobius pieces as unplaced render targets', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const [representative] = unplacedPieces(board, layout);
         const paired = pairedPiece(board, representative);
@@ -1171,7 +1237,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('does not stage a paired mobius mate when either side is placed outer', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {},
@@ -1185,7 +1251,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses position versions to choose mobius pair authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(
             board,
             {
@@ -1208,7 +1274,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('renders a surface mobius authority and its derived pair at rest', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
             connections: {},
@@ -1222,7 +1288,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('renders the older mobius paired side from the newer surface authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -1243,7 +1309,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('ignores the stale paired position after moving the mirror side across the top border', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const mirrorMovedPosition = {x: 630, y: 20};
         const staleOriginalPosition = {x: 90, y: 90};
         const state: JigsawState = {
@@ -1261,7 +1327,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses connected component versions to choose mobius pair authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -1287,7 +1353,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses newer outer mobius pair authority to suppress the paired piece', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -1309,7 +1375,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps visible mobius surface pieces available to surface snap search', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
             connections: {},
@@ -1330,7 +1396,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps visible mobius outer component pieces available to outer snap search', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1351,7 +1417,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('does not snap to suppressed mobius paired mates', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1398,7 +1464,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('projects render and snap positions from the same visible pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1414,7 +1480,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('projects mobius surface mates as both visible and snappable', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
             connections: {},
@@ -1456,7 +1522,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('canonicalizes mobius paired snap candidates from the paired side', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '15': {x: 630, y: 630},
@@ -1484,7 +1550,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('deduplicates mobius snap candidates with the same canonical paired key', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const draggedPositions = new Map([
             [0, {x: 90, y: 90}],
@@ -1510,7 +1576,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('checks mirrored drag positions for mobius snap candidates', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const draggedPositions = new Map([
             [0, {x: 90, y: 90}],
@@ -1535,7 +1601,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses ordinary offsets for paired mobius snap candidates', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -1563,8 +1629,8 @@ describe('jigsaw placement logic', () => {
     });
 
     it.each([
-        ['rectangular', generateJigsawBoard(12, {surface: 'mobius'})],
-        ['tabbed rectangular', generateJigsawBoard(12, {surface: 'mobius', tabs: true, seed: 'mobius-seams'})],
+        ['rectangular', generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'})],
+        ['tabbed rectangular', generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical', tabs: true, seed: 'mobius-seams'})],
     ])('connects all top/bottom %s mobius loop pairs in both directions', (_name, board) => {
         const visible = gridForPieceCount(12);
         const bottomRow = visible.rows * 2 - 1;
@@ -1582,6 +1648,7 @@ describe('jigsaw placement logic', () => {
         const board = generateJigsawBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
+            mobiusOrientation: 'vertical',
             seed: 'mobius-seam-voronoi',
         });
         expect(board.mobiusPairs?.['0']).toBe(35);
@@ -1599,6 +1666,7 @@ describe('jigsaw placement logic', () => {
         const board = generateJigsawBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
+            mobiusOrientation: 'vertical',
             seed: 'mobius-seam-voronoi',
         });
         const paired = pairedPiece(board, 0);
@@ -1615,7 +1683,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('snaps paired-side mobius pieces to the canonical front-side connection', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const draggedPositions = new Map([[15, {x: 630, y: 630}]]);
         const allPositions = new Map([
             [15, {x: 630, y: 630}],
@@ -1972,7 +2040,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('reflects asymmetric piece bounds when rendering mirrored mobius copies', () => {
-        const board = generateJigsawBoard(30, {surface: 'mobius', tabs: true, seed: 'mirrored-bounds'});
+        const board = generateJigsawBoard(30, {surface: 'mobius', mobiusOrientation: 'vertical', tabs: true, seed: 'mirrored-bounds'});
         const piece = board.pieces.findIndex(({bounds}) => Math.abs(bounds.left * 2 + bounds.width) > 1);
         expect(piece).toBeGreaterThanOrEqual(0);
         const position = {x: 300, y: 180};
@@ -1987,7 +2055,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses the half-height mobius display period when a vertical pan wraps upward', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const surfaceSize = surfaceSizeForBoard(board);
         const [copy] = mobiusPieceCopiesForRender({
             board,
@@ -2006,7 +2074,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('reports back-side mobius copies as the odd half-height period', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const surfaceSize = surfaceSizeForBoard(board);
         const [copy] = mobiusPieceCopiesForRender({
             board,
@@ -2018,6 +2086,44 @@ describe('jigsaw placement logic', () => {
 
         expect(copy).toMatchObject({
             position: {x: 630, y: surfaceSize.height + 60},
+            period: 1,
+            back: true,
+            primary: true,
+        });
+    });
+
+    it('uses the half-width mobius display period when a horizontal pan wraps leftward', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
+        const surfaceSize = surfaceSizeForBoard(board);
+        const [copy] = mobiusPieceCopiesForRender({
+            board,
+            piece: 0,
+            position: {x: 90, y: 90},
+            panX: surfaceSize.width * 2 - 20,
+            surfaceSize,
+        });
+
+        expect(copy).toMatchObject({
+            position: {x: 70, y: 90},
+            period: 2,
+            back: false,
+            primary: true,
+        });
+    });
+
+    it('reports horizontal back-side mobius copies as the odd half-width period', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
+        const surfaceSize = surfaceSizeForBoard(board);
+        const [copy] = mobiusPieceCopiesForRender({
+            board,
+            piece: 20,
+            position: {x: surfaceSize.width + 60, y: 450},
+            panX: 0,
+            surfaceSize,
+        });
+
+        expect(copy).toMatchObject({
+            position: {x: surfaceSize.width + 60, y: 450},
             period: 1,
             back: true,
             primary: true,

@@ -77,8 +77,9 @@ describe('jigsaw board generation', () => {
     });
 
     it('generates rectangular mobius boards with full-image paired pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         expect(board.surface).toBe('mobius');
+        expect(board.mobiusOrientation).toBe('vertical');
         expect(board.surfaceSize).toEqual({width: 720, height: 540});
         expect(board.imageSize).toEqual({width: 720, height: 1080});
         expect(board.pieceCount).toBe(24);
@@ -105,9 +106,37 @@ describe('jigsaw board generation', () => {
         });
     });
 
+    it('defaults stock rectangular mobius boards to horizontal orientation', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        expect(board.surface).toBe('mobius');
+        expect(board.mobiusOrientation).toBe('horizontal');
+        expect(board.surfaceSize).toEqual({width: 720, height: 540});
+        expect(board.imageSize).toEqual({width: 1440, height: 540});
+        expect(board.pieceCount).toBe(24);
+        expect(board.grid).toEqual({cols: 8, rows: 3});
+        expect(board.mobiusPairs?.['0']).toBe(20);
+        expect(board.mobiusPairs?.['20']).toBe(0);
+
+        const rightLoop = board.pieces[7].neighbors.find((neighbor) => neighbor.piece === 0);
+        const leftLoop = board.pieces[0].neighbors.find((neighbor) => neighbor.piece === 7);
+        expect(rightLoop?.offset.x).toBeCloseTo(180);
+        expect(rightLoop?.offset.y).toBeCloseTo(0);
+        expect(rightLoop?.flip).toBeUndefined();
+        expect(leftLoop?.offset.x).toBeCloseTo(-180);
+        expect(leftLoop?.offset.y).toBeCloseTo(0);
+        expect(leftLoop?.flip).toBeUndefined();
+
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expectReciprocalNeighbors(board, index);
+        });
+    });
+
     it('maps task-example mobius pairs and loop neighbors', () => {
         const board = generateJigsawBoard({
             surface: 'mobius',
+            mobiusOrientation: 'vertical',
             grid: {cols: 2, rows: 2},
             imageSize: {width: 200, height: 200},
         });
@@ -128,7 +157,7 @@ describe('jigsaw board generation', () => {
     });
 
     it('generates tabbed rectangular mobius geometry with paired pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', tabs: true, seed: 'mobius-tabs'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical', tabs: true, seed: 'mobius-tabs'});
         expect(board.mobiusPairs?.['0']).toBe(15);
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
         expectMirroredMobiusPairMasks(board);
@@ -183,6 +212,7 @@ describe('jigsaw board generation', () => {
         const board = generateJigsawBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
+            mobiusOrientation: 'vertical',
             seed: 'mobius-voronoi',
         });
         expect(board.surface).toBe('mobius');
@@ -201,10 +231,33 @@ describe('jigsaw board generation', () => {
         });
     });
 
+    it('generates paired horizontal Voronoi mobius board geometry', () => {
+        const board = generateJigsawBoard(30, {
+            type: 'voronoi',
+            surface: 'mobius',
+            mobiusOrientation: 'horizontal',
+            seed: 'horizontal-mobius-voronoi',
+        });
+        expect(board.surface).toBe('mobius');
+        expect(board.mobiusOrientation).toBe('horizontal');
+        expect(board.imageSize).toEqual({width: board.surfaceSize.width * 2, height: board.surfaceSize.height});
+        expect(board.pieceCount).toBe(60);
+        expect(board.pieces).toHaveLength(60);
+        expect(totalMaskArea(board)).toBeCloseTo(board.imageSize.width * board.imageSize.height, -4);
+        expectMirroredMobiusPairMasks(board);
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expect(piece.neighbors.length).toBeGreaterThanOrEqual(2);
+            expectReciprocalNeighbors(board, index);
+        });
+    });
+
     it('generates tabbed paired Voronoi mobius board geometry', () => {
         const board = generateJigsawBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
+            mobiusOrientation: 'vertical',
             tabs: true,
             seed: 'mobius-voronoi-tabs',
         });
@@ -264,7 +317,7 @@ describe('jigsaw SVG serialization', () => {
     });
 
     it('serializes mobius boards as unwrapped double-height SVGs', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const svg = jigsawBoardToSvg(board, {title: 'Mobius SVG test'});
 
         expect(board.surfaceSize).toEqual({width: 720, height: 540});
@@ -413,8 +466,11 @@ function segmentsMatch(actual: DrawableSegment, expected: DrawableSegment) {
 
 function mirrorMobiusGlobalPoint(
     point: {x: number; y: number},
-    board: Pick<ReturnType<typeof generateJigsawBoard>, 'imageSize' | 'surfaceSize'>,
+    board: Pick<ReturnType<typeof generateJigsawBoard>, 'imageSize' | 'surfaceSize' | 'mobiusOrientation'>,
 ) {
+    if (board.mobiusOrientation === 'horizontal') {
+        return {x: point.x + board.surfaceSize.width, y: board.imageSize.height - point.y};
+    }
     return {x: board.imageSize.width - point.x, y: point.y + board.surfaceSize.height};
 }
 

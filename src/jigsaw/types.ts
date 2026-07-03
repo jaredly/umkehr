@@ -11,6 +11,7 @@ export type PathSegment =
 export type JigsawPieceCount = 9 | 12 | 30 | 60 | 120 | 600 | 1000;
 export type JigsawGenerationType = 'rectangular' | 'voronoi';
 export type JigsawSurface = 'plane' | 'torus' | 'mobius';
+export type JigsawMobiusOrientation = 'vertical' | 'horizontal';
 
 export type JigsawGrid = {
     cols: number;
@@ -48,6 +49,7 @@ export type JigsawBoard = {
     pieceCount: number;
     grid: JigsawGrid;
     surface?: JigsawSurface;
+    mobiusOrientation?: JigsawMobiusOrientation;
     mobiusPairs?: Record<string, number>;
     pieces: JigsawPiece[];
 };
@@ -55,6 +57,7 @@ export type JigsawBoard = {
 export type JigsawBoardOptions = {
     type?: JigsawGenerationType;
     surface?: JigsawSurface;
+    mobiusOrientation?: JigsawMobiusOrientation;
     tabs?: boolean;
     seed?: string | number;
     imageSize?: {width: number; height: number};

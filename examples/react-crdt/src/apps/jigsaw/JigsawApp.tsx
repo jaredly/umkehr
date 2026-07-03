@@ -318,6 +318,12 @@ function processedImageSize(width: number, height: number, surface: JigsawSurfac
         height: Math.max(1, Math.round(height * scale)),
     };
     if (surface !== 'mobius') return scaled;
+    if (scaled.width >= scaled.height) {
+        return {
+            width: Math.max(2, scaled.width - (scaled.width % 2)),
+            height: scaled.height,
+        };
+    }
     return {
         width: scaled.width,
         height: Math.max(2, scaled.height - (scaled.height % 2)),

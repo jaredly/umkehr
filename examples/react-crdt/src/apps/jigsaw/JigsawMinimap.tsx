@@ -44,6 +44,7 @@ export function JigsawMinimap({
         panX: number;
         panY: number;
         mobius?: boolean;
+        mobiusOrientation?: 'vertical' | 'horizontal';
     };
     dragging: boolean;
     setDragging(value: boolean): void;
@@ -135,7 +136,7 @@ export function JigsawMinimap({
                     />
                     {torusCut ? (
                         <g opacity={0.82}>
-                            {torus?.mobius ? null : (
+                            {torus?.mobius && torus.mobiusOrientation !== 'horizontal' ? null : (
                                 <line
                                     x1={torusCut.x}
                                     y1={imageOffset.y}
@@ -146,15 +147,17 @@ export function JigsawMinimap({
                                     strokeDasharray="18 14"
                                 />
                             )}
-                            <line
-                                x1={imageOffset.x}
-                                y1={torusCut.y}
-                                x2={imageOffset.x + imageSize.width}
-                                y2={torusCut.y}
-                                stroke="#0f766e"
-                                strokeWidth={8}
-                                strokeDasharray="18 14"
-                            />
+                            {torus?.mobius && torus.mobiusOrientation === 'horizontal' ? null : (
+                                <line
+                                    x1={imageOffset.x}
+                                    y1={torusCut.y}
+                                    x2={imageOffset.x + imageSize.width}
+                                    y2={torusCut.y}
+                                    stroke="#0f766e"
+                                    strokeWidth={8}
+                                    strokeDasharray="18 14"
+                                />
+                            )}
                         </g>
                     ) : null}
                     {Array.from(renderedPositions.entries()).map(([piece, position]) => {

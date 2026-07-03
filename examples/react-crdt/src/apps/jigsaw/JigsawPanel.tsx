@@ -183,6 +183,8 @@ export function JigsawPanel({
     const sourceImage = useJigsawSourceCanvas(board);
     const isTorusBoard = board.surface === 'torus';
     const isMobiusBoard = board.surface === 'mobius';
+    const mobiusOrientation = isMobiusBoard && board.mobiusOrientation === 'horizontal' ? 'horizontal' : 'vertical';
+    const isHorizontalMobius = isMobiusBoard && mobiusOrientation === 'horizontal';
     const isSurfaceBoard = isTorusBoard || isMobiusBoard;
     const surfaceSize = useMemo(() => surfaceSizeForBoard(board), [board]);
     const state = useMemo(() => ({positions, connections}), [connections, positions]);
@@ -398,15 +400,25 @@ export function JigsawPanel({
 
     const panSurfaceBy = useCallback(
         (deltaX: number, deltaY: number) => {
-            setTorusViewport((current) => ({
-                panX: isMobiusBoard ? 0 : positiveModulo(current.panX + deltaX, surfaceSize.width),
-                panY: positiveModulo(
-                    current.panY + deltaY,
-                    isMobiusBoard ? surfaceSize.height * 2 : surfaceSize.height,
-                ),
-            }));
+            setTorusViewport((current) => {
+                if (!isMobiusBoard) {
+                    return {
+                        panX: positiveModulo(current.panX + deltaX, surfaceSize.width),
+                        panY: positiveModulo(current.panY + deltaY, surfaceSize.height),
+                    };
+                }
+                return isHorizontalMobius
+                    ? {
+                          panX: positiveModulo(current.panX + deltaX, surfaceSize.width * 2),
+                          panY: 0,
+                      }
+                    : {
+                          panX: 0,
+                          panY: positiveModulo(current.panY + deltaY, surfaceSize.height * 2),
+                      };
+            });
         },
-        [isMobiusBoard, surfaceSize.height, surfaceSize.width],
+        [isHorizontalMobius, isMobiusBoard, surfaceSize.height, surfaceSize.width],
     );
 
     useEffect(() => {
@@ -627,7 +639,7 @@ export function JigsawPanel({
             ? dropSpace === 'surface'
                 ? surfacePosition(
                       isMobiusBoard
-                          ? canonicalMobiusPoint(authorityPosition, surfaceSize)
+                          ? canonicalMobiusPoint(authorityPosition, surfaceSize, mobiusOrientation)
                           : canonicalTorusPoint(authorityPosition, surfaceSize),
                   )
                 : outerPosition(authorityPosition)
@@ -866,14 +878,15 @@ export function JigsawPanel({
                                         ))
                                         : null}
                                     {showPreviewImage && isMobiusBoard
-                                        ? mobiusImageTiles(torusViewport, surfaceSize).map((tile) => (
+                                        ? mobiusImageTiles(torusViewport, surfaceSize, mobiusOrientation).map((tile) => (
                                             <SolvedImageCanvas
                                                 key={tile.key}
                                                 source={sourceImage}
                                                 offset={tile.position}
                                                 size={surfaceSize}
-                                                mobiusSurface={{surfaceSize, period: tile.period}}
-                                                mirrorX={tile.back}
+                                                mobiusSurface={{surfaceSize, period: tile.period, orientation: mobiusOrientation}}
+                                                mirrorX={!isHorizontalMobius && tile.back}
+                                                mirrorY={isHorizontalMobius && tile.back}
                                             />
                                         ))
                                         : null}
@@ -885,7 +898,7 @@ export function JigsawPanel({
                                                 board,
                                                 piece: index,
                                                 position,
-                                                panY: torusViewport.panY,
+                                                pan: torusPanCoord(torusViewport),
                                                 surfaceSize,
                                             });
                                             return copies.map((copy) =>
@@ -979,6 +992,7 @@ export function JigsawPanel({
                                   panY: torusViewport.panY,
                                   imageSize: surfaceSize,
                                   mobius: isMobiusBoard,
+                                  mobiusOrientation,
                               }
                             : undefined
                     }
@@ -1019,8 +1033,15 @@ export function JigsawPanel({
         const local = pointerToTorusLocal(event);
         if (!local) return null;
         if (isMobiusBoard) {
-            const canonical = pairedMobiusLogicalDropPosition(local, torusPanCoord(torusViewport), surfaceSize);
-            return reference ? nearestEquivalentPairedMobiusPoint(canonical, reference, surfaceSize) : canonical;
+            const canonical = pairedMobiusLogicalDropPosition(
+                local,
+                torusPanCoord(torusViewport),
+                surfaceSize,
+                mobiusOrientation,
+            );
+            return reference
+                ? nearestEquivalentPairedMobiusPoint(canonical, reference, surfaceSize, mobiusOrientation)
+                : canonical;
         }
         const raw = subtract(local, torusPanCoord(torusViewport));
         const canonical = canonicalTorusPoint(raw, surfaceSize);
@@ -1472,13 +1493,16 @@ function areJigsawPieceViewPropsEqual(previous: JigsawPieceViewProps, next: Jigs
 }
 
 type SourceBand = {
-    y: number;
-    height: number;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
 };
 
 type MobiusSurfaceSource = {
     surfaceSize: {width: number; height: number};
     period: number;
+    orientation: 'vertical' | 'horizontal';
 };
 
 function SolvedImageCanvas({
@@ -1488,6 +1512,7 @@ function SolvedImageCanvas({
     sourceBand,
     mobiusSurface,
     mirrorX = false,
+    mirrorY = false,
 }: {
     source: HTMLCanvasElement;
     offset: Coord;
@@ -1495,6 +1520,7 @@ function SolvedImageCanvas({
     sourceBand?: SourceBand;
     mobiusSurface?: MobiusSurfaceSource;
     mirrorX?: boolean;
+    mirrorY?: boolean;
 }) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const backingScale = canvasBackingScale();
@@ -1517,13 +1543,17 @@ function SolvedImageCanvas({
             context.translate(size.width, 0);
             context.scale(-1, 1);
         }
+        if (mirrorY) {
+            context.translate(0, size.height);
+            context.scale(1, -1);
+        }
         if (mobiusSurface) {
             drawMobiusWrappedImageRegion(context, source, 0, 0, size.width, size.height, mobiusSurface);
         } else {
             drawWrappedImageRegion(context, source, 0, 0, size.width, size.height, sourceBand);
         }
         context.restore();
-    }, [backingHeight, backingScale, backingWidth, mirrorX, mobiusSurface, size.height, size.width, source, sourceBand]);
+    }, [backingHeight, backingScale, backingWidth, mirrorX, mirrorY, mobiusSurface, size.height, size.width, source, sourceBand]);
     return (
         <canvas
             ref={canvasRef}
@@ -1637,20 +1667,22 @@ function drawWrappedImageRegionAt(
     sourceBand?: SourceBand,
 ) {
     if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0) return;
+    const bandX = sourceBand?.x ?? 0;
     const bandY = sourceBand?.y ?? 0;
+    const bandWidth = sourceBand?.width ?? source.width;
     const bandHeight = sourceBand?.height ?? source.height;
 
     let drawnX = 0;
     while (drawnX < width - 1e-6) {
-        const tileX = positiveModulo(sourceX + drawnX, source.width);
-        const chunkWidth = Math.min(width - drawnX, source.width - tileX);
+        const tileX = positiveModulo(sourceX + drawnX, bandWidth);
+        const chunkWidth = Math.min(width - drawnX, bandWidth - tileX);
         let drawnY = 0;
         while (drawnY < height - 1e-6) {
             const tileY = positiveModulo(sourceY + drawnY, bandHeight);
             const chunkHeight = Math.min(height - drawnY, bandHeight - tileY);
             context.drawImage(
                 source,
-                tileX,
+                bandX + tileX,
                 bandY + tileY,
                 chunkWidth,
                 chunkHeight,
@@ -1678,6 +1710,37 @@ function drawMobiusWrappedImageRegion(
     const {surfaceSize, period: displayPeriod} = mobius;
     const displayBack = mobiusPeriodBack(displayPeriod);
 
+    if (mobius.orientation === 'horizontal') {
+        let drawnX = 0;
+        while (drawnX < width - 1e-6) {
+            const logicalX = sourceX + drawnX + displayPeriod * surfaceSize.width;
+            const period = Math.floor(logicalX / surfaceSize.width);
+            const bandBack = mobiusPeriodBack(period);
+            const tileX = positiveModulo(logicalX, surfaceSize.width);
+            const chunkWidth = Math.min(width - drawnX, surfaceSize.width - tileX);
+            const sourceTileX = period < 0 && bandBack
+                ? surfaceSize.width - tileX - chunkWidth
+                : tileX;
+
+            context.save();
+            if (bandBack !== displayBack) {
+                context.translate(0, height);
+                context.scale(1, -1);
+            }
+            if (period < 0 && bandBack) {
+                context.translate(2 * drawnX + chunkWidth, 0);
+                context.scale(-1, 1);
+            }
+            drawMobiusWrappedImageRegionY(context, source, sourceTileX, sourceY, drawnX, 0, chunkWidth, height, {
+                x: bandBack ? surfaceSize.width : 0,
+                width: surfaceSize.width,
+            }, bandBack);
+            context.restore();
+            drawnX += chunkWidth;
+        }
+        return;
+    }
+
     let drawnY = 0;
     while (drawnY < height - 1e-6) {
         const logicalY = sourceY + drawnY + displayPeriod * surfaceSize.height;
@@ -1703,6 +1766,44 @@ function drawMobiusWrappedImageRegion(
             height: surfaceSize.height,
         }, bandBack);
         context.restore();
+        drawnY += chunkHeight;
+    }
+}
+
+function drawMobiusWrappedImageRegionY(
+    context: CanvasRenderingContext2D,
+    source: HTMLCanvasElement,
+    sourceX: number,
+    sourceY: number,
+    destX: number,
+    destY: number,
+    width: number,
+    height: number,
+    sourceBand: SourceBand,
+    reflectSourceY: boolean,
+) {
+    if (!reflectSourceY) {
+        drawWrappedImageRegionAt(context, source, sourceX, sourceY, destX, destY, width, height, sourceBand);
+        return;
+    }
+
+    let drawnY = 0;
+    while (drawnY < height - 1e-6) {
+        const logicalY = sourceY + drawnY;
+        const localY = positiveModulo(logicalY, source.height);
+        const chunkHeight = Math.min(height - drawnY, localY === 0 ? source.height : localY);
+        const tileY = positiveModulo(source.height - localY - chunkHeight, source.height);
+        drawWrappedImageRegionAt(
+            context,
+            source,
+            sourceX,
+            tileY,
+            destX,
+            destY + drawnY,
+            width,
+            chunkHeight,
+            sourceBand,
+        );
         drawnY += chunkHeight;
     }
 }
@@ -1903,7 +2004,14 @@ function pairedMobiusLogicalDropPosition(
     visualPosition: Coord,
     pan: Coord,
     surfaceSize: {width: number; height: number},
+    orientation: 'vertical' | 'horizontal',
 ): Coord {
+    if (orientation === 'horizontal') {
+        return {
+            x: positiveModulo(visualPosition.x - pan.x, surfaceSize.width * 2),
+            y: clamp(visualPosition.y, 0, surfaceSize.height),
+        };
+    }
     return {
         x: clamp(visualPosition.x, 0, surfaceSize.width),
         y: positiveModulo(visualPosition.y - pan.y, surfaceSize.height * 2),
@@ -1913,8 +2021,16 @@ function pairedMobiusLogicalDropPosition(
 function nearestEquivalentPairedMobiusPoint(
     point: Coord,
     reference: Coord,
-    surfaceSize: {height: number},
+    surfaceSize: {width: number; height: number},
+    orientation: 'vertical' | 'horizontal',
 ): Coord {
+    if (orientation === 'horizontal') {
+        const period = surfaceSize.width * 2;
+        return {
+            x: point.x + Math.round((reference.x - point.x) / period) * period,
+            y: point.y,
+        };
+    }
     const period = surfaceSize.height * 2;
     return {
         x: point.x,
@@ -1946,7 +2062,22 @@ function torusImageTiles(
 function mobiusImageTiles(
     pan: TorusViewport,
     surfaceSize: {width: number; height: number},
+    orientation: 'vertical' | 'horizontal',
 ): Array<{key: string; position: Coord; period: number; back: boolean}> {
+    if (orientation === 'horizontal') {
+        const basePeriod = Math.floor(pan.panX / surfaceSize.width);
+        const localX = pan.panX - basePeriod * surfaceSize.width;
+        return [-1, 0, 1].map((tile) => {
+            const period = basePeriod + tile;
+            const back = mobiusPeriodBack(period);
+            return {
+                key: String(tile),
+                position: {x: localX + tile * surfaceSize.width, y: 0},
+                period,
+                back,
+            };
+        });
+    }
     const basePeriod = Math.floor(pan.panY / surfaceSize.height);
     const localY = pan.panY - basePeriod * surfaceSize.height;
     return [-1, 0, 1].map((tile) => {

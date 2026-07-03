@@ -405,7 +405,9 @@ export function projectJigsawBoard(
             minimap.set(
                 piece,
                 isMobiusBoard
-                    ? {x: projected.position.x, y: positiveModulo(projected.position.y, surfaceSize.height)}
+                    ? mobiusOrientationForJigsawBoard(board) === 'horizontal'
+                        ? {x: positiveModulo(projected.position.x, surfaceSize.width), y: projected.position.y}
+                        : {x: projected.position.x, y: positiveModulo(projected.position.y, surfaceSize.height)}
                     : canonicalTorusPoint(projected.position, surfaceSize),
             );
         }
@@ -584,7 +586,7 @@ export function positionsForComponent(
         }
     }
     if (isPairedMobiusBoard(board) && !keepFlip) {
-        return horizontallyLockedMobiusLoopPositions(board, positions);
+        return lockedMobiusLoopPositions(board, positions);
     }
     return positions;
 }
@@ -593,13 +595,25 @@ export function horizontallyLockedMobiusLoopPositions(
     board: JigsawBoardArtifact & {mobiusPairs: Record<string, number>},
     positions: Map<number, Coord>,
 ) {
+    return lockedMobiusLoopPositions(board, positions);
+}
+
+function lockedMobiusLoopPositions(
+    board: JigsawBoardArtifact & {mobiusPairs: Record<string, number>},
+    positions: Map<number, Coord>,
+) {
+    const orientation = mobiusOrientationForJigsawBoard(board);
     const corrections: number[] = [];
     for (const [piece, paired] of mobiusPairEntries(board)) {
         if (piece > paired) continue;
         const position = positions.get(piece);
         const pairedPosition = positions.get(paired);
         if (!position || !pairedPosition) continue;
-        corrections.push((board.imageSize.width - position.x - pairedPosition.x) / 2);
+        corrections.push(
+            orientation === 'horizontal'
+                ? (board.imageSize.height - position.y - pairedPosition.y) / 2
+                : (board.imageSize.width - position.x - pairedPosition.x) / 2,
+        );
     }
     if (!corrections.length) return positions;
     const correction = corrections.reduce((sum, value) => sum + value, 0) / corrections.length;
@@ -607,10 +621,15 @@ export function horizontallyLockedMobiusLoopPositions(
     return new Map(
         Array.from(positions, ([piece, position]) => [
             piece,
-            {
-                ...position,
-                x: position.x + correction,
-            },
+            orientation === 'horizontal'
+                ? {
+                      ...position,
+                      y: position.y + correction,
+                  }
+                : {
+                      ...position,
+                      x: position.x + correction,
+                  },
         ]),
     );
 }
@@ -1481,7 +1500,10 @@ export function snapDistanceForBoard(
     space: ComponentPlacementSpace,
 ): (a: Coord, b: Coord) => number {
     const surfaceSize = surfaceSizeForBoard(board);
-    if (board.surface === 'mobius') return (a, b) => mobiusEquivalentDistance(a, b, surfaceSize);
+    if (board.surface === 'mobius') {
+        const orientation = mobiusOrientationForJigsawBoard(board);
+        return (a, b) => mobiusEquivalentDistance(a, b, surfaceSize, orientation);
+    }
     if (board.surface === 'torus' && space === 'surface') return (a, b) => wrappedDistance(a, b, surfaceSize);
     return distance;
 }
@@ -1827,7 +1849,7 @@ function positionsForJigsawDrag(input: JigsawDragProjectionInput) {
 }
 
 function lockedSurfaceDragPositions(board: JigsawBoardArtifact, positions: Map<number, Coord>) {
-    return isPairedMobiusBoard(board) ? horizontallyLockedMobiusLoopPositions(board, positions) : positions;
+    return isPairedMobiusBoard(board) ? lockedMobiusLoopPositions(board, positions) : positions;
 }
 
 function withPairedDragPositions(
@@ -1874,10 +1896,22 @@ export function mobiusPairPosition(
     const sourceCenter = board.pieces[sourcePiece]?.center;
     const pairedCenter = board.pieces[paired]?.center;
     if (!sourceCenter || !pairedCenter) return positionPoint(sourcePosition);
+    if (mobiusOrientationForJigsawBoard(board) === 'horizontal') {
+        return {
+            x: sourcePosition.x + (pairedCenter.x - sourceCenter.x),
+            y: board.imageSize.height - sourcePosition.y,
+        };
+    }
     return {
         x: board.imageSize.width - sourcePosition.x,
         y: sourcePosition.y + (pairedCenter.y - sourceCenter.y),
     };
+}
+
+function mobiusOrientationForJigsawBoard(board: JigsawBoardArtifact) {
+    return board.surface === 'mobius' && board.mobiusOrientation === 'horizontal'
+        ? 'horizontal'
+        : 'vertical';
 }
 
 function mobiusPairEntries(board: JigsawBoardArtifact & {mobiusPairs: Record<string, number>}) {
@@ -2004,7 +2038,14 @@ export function surfaceSizeForBoard(board: JigsawBoardArtifact): {width: number;
 export function canonicalMobiusPoint(
     point: Coord,
     surfaceSize: {width: number; height: number},
+    orientation: 'vertical' | 'horizontal' = 'vertical',
 ): Coord {
+    if (orientation === 'horizontal') {
+        return {
+            x: positiveModulo(point.x, surfaceSize.width * 2),
+            y: clamp(point.y, 0, surfaceSize.height),
+        };
+    }
     return {
         x: clamp(point.x, 0, surfaceSize.width),
         y: positiveModulo(point.y, surfaceSize.height * 2),
@@ -2015,15 +2056,28 @@ export function mobiusDistance(
     a: Coord,
     b: Coord,
     surfaceSize: {width: number; height: number},
+    orientation: 'vertical' | 'horizontal' = 'vertical',
 ) {
-    return mobiusEquivalentDistance(a, canonicalMobiusPoint(b, surfaceSize), surfaceSize);
+    return mobiusEquivalentDistance(a, canonicalMobiusPoint(b, surfaceSize, orientation), surfaceSize, orientation);
 }
 
 export function mobiusEquivalentDistance(
     a: Coord,
     b: Coord,
     surfaceSize: {width: number; height: number},
+    orientation: 'vertical' | 'horizontal' = 'vertical',
 ) {
+    if (orientation === 'horizontal') {
+        const even = {
+            x: nearestEquivalentAxis(b.x, a.x, surfaceSize.width * 2),
+            y: b.y,
+        };
+        const odd = {
+            x: nearestEquivalentAxis(b.x + surfaceSize.width, a.x, surfaceSize.width * 2),
+            y: surfaceSize.height - b.y,
+        };
+        return Math.min(distance(a, even), distance(a, odd));
+    }
     const even = {
         x: b.x,
         y: nearestEquivalentAxis(b.y, a.y, surfaceSize.height * 2),
@@ -2078,7 +2132,14 @@ function mobiusEquivalentPoint(
     point: Coord,
     period: number,
     surfaceSize: {width: number; height: number},
+    orientation: 'vertical' | 'horizontal' = 'vertical',
 ): Coord {
+    if (orientation === 'horizontal') {
+        return {
+            x: point.x + period * surfaceSize.width,
+            y: Math.abs(period) % 2 === 1 ? surfaceSize.height - point.y : point.y,
+        };
+    }
     return {
         x: Math.abs(period) % 2 === 1 ? surfaceSize.width - point.x : point.x,
         y: point.y + period * surfaceSize.height,
@@ -2151,13 +2212,17 @@ export function mobiusPieceCopiesForRender({
     board,
     piece,
     position,
+    pan,
+    panX,
     panY,
     surfaceSize,
 }: {
     board: JigsawBoardArtifact;
     piece: number;
     position: Coord;
-    panY: number;
+    pan?: Coord;
+    panX?: number;
+    panY?: number;
     surfaceSize: {width: number; height: number};
 }): MobiusPieceCopy[] {
     const bounds = {
@@ -2166,8 +2231,34 @@ export function mobiusPieceCopiesForRender({
         right: surfaceSize.width,
         bottom: surfaceSize.height,
     };
+    if (mobiusOrientationForJigsawBoard(board) === 'horizontal') {
+        const fullWidth = surfaceSize.width * 2;
+        const rawX = position.x + (pan?.x ?? panX ?? 0);
+        const baseCycle = Math.floor(rawX / fullWidth);
+        const localX = rawX - baseCycle * fullWidth;
+        return [-1, 0, 1].flatMap((cycle) => {
+            const cycleOffset = cycle * fullWidth;
+            const period = Math.floor((rawX + cycleOffset) / surfaceSize.width);
+            const copyPosition = {
+                x: localX + cycleOffset,
+                y: position.y,
+            };
+            const rect = rectForPiece(board, piece, copyPosition);
+            if (!rectsOverlap(rect, bounds)) return [];
+            return [
+                {
+                    key: String(cycle),
+                    position: copyPosition,
+                    rect,
+                    period,
+                    back: mobiusPeriodBack(period),
+                    primary: cycle === 0,
+                },
+            ];
+        });
+    }
     const fullHeight = surfaceSize.height * 2;
-    const rawY = position.y + panY;
+    const rawY = position.y + (pan?.y ?? panY ?? 0);
     const baseCycle = Math.floor(rawY / fullHeight);
     const localY = rawY - baseCycle * fullHeight;
     return [-1, 0, 1].flatMap((cycle) => {
