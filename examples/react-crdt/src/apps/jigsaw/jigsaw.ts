@@ -2064,6 +2064,64 @@ export function torusPieceCopies({
     });
 }
 
+export type MobiusPieceCopy = {
+    key: string;
+    position: Coord;
+    rect: {left: number; top: number; right: number; bottom: number};
+    period: number;
+    back: boolean;
+    primary: boolean;
+};
+
+export function mobiusPeriodBack(period: number) {
+    return Math.abs(period) % 2 === 1;
+}
+
+export function mobiusPieceCopiesForRender({
+    board,
+    piece,
+    position,
+    panY,
+    surfaceSize,
+}: {
+    board: JigsawBoardArtifact;
+    piece: number;
+    position: Coord;
+    panY: number;
+    surfaceSize: {width: number; height: number};
+}): MobiusPieceCopy[] {
+    const bounds = {
+        left: 0,
+        top: 0,
+        right: surfaceSize.width,
+        bottom: surfaceSize.height,
+    };
+    const fullHeight = surfaceSize.height * 2;
+    const rawY = position.y + panY;
+    const baseCycle = Math.floor(rawY / fullHeight);
+    const localY = rawY - baseCycle * fullHeight;
+    return [-1, 0, 1].flatMap((cycle) => {
+        const cycleOffset = cycle * fullHeight;
+        const period = Math.floor((rawY + cycleOffset) / surfaceSize.height);
+        const copyPosition = {
+            x: position.x,
+            y: localY + cycleOffset,
+        };
+        const rect = rectForPiece(board, piece, copyPosition);
+        if (!rectsOverlap(rect, bounds)) return [];
+        return [
+            {
+                key: String(cycle),
+                position: copyPosition,
+                rect,
+                period,
+                back: mobiusPeriodBack(period),
+                primary: cycle === 0,
+            },
+        ];
+    });
+}
+
 export function isInsideTorusViewport(point: Coord, imageSize: {width: number; height: number}) {
     return point.x >= 0 && point.x <= imageSize.width && point.y >= 0 && point.y <= imageSize.height;
 }

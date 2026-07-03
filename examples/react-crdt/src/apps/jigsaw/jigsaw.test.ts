@@ -48,6 +48,7 @@ import {
     isPlacedPieceOutsideStage,
     mobiusDistance,
     mobiusPairPosition,
+    mobiusPieceCopiesForRender,
     outerPosition,
     pairedPiece,
     nearestEquivalentPoint,
@@ -1858,6 +1859,44 @@ describe('jigsaw placement logic', () => {
         expect(normal.right - position.x).toBeCloseTo(-mirrored.left + position.x);
         expect(mirrored.top).toBeCloseTo(normal.top);
         expect(mirrored.bottom).toBeCloseTo(normal.bottom);
+    });
+
+    it('uses the half-height mobius display period when a vertical pan wraps upward', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const surfaceSize = surfaceSizeForBoard(board);
+        const [copy] = mobiusPieceCopiesForRender({
+            board,
+            piece: 0,
+            position: {x: 90, y: 90},
+            panY: surfaceSize.height * 2 - 20,
+            surfaceSize,
+        });
+
+        expect(copy).toMatchObject({
+            position: {x: 90, y: 70},
+            period: 2,
+            back: false,
+            primary: true,
+        });
+    });
+
+    it('reports back-side mobius copies as the odd half-height period', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const surfaceSize = surfaceSizeForBoard(board);
+        const [copy] = mobiusPieceCopiesForRender({
+            board,
+            piece: 15,
+            position: {x: 630, y: surfaceSize.height + 60},
+            panY: 0,
+            surfaceSize,
+        });
+
+        expect(copy).toMatchObject({
+            position: {x: 630, y: surfaceSize.height + 60},
+            period: 1,
+            back: true,
+            primary: true,
+        });
     });
 
     it('measures polygon overlap area and treats edge touching as zero overlap', () => {

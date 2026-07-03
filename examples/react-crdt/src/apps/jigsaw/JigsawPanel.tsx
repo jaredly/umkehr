@@ -29,6 +29,8 @@ import {
     isInsideTorusViewport,
     jigsawDragRenderSpace,
     mobiusDistance,
+    mobiusPeriodBack,
+    mobiusPieceCopiesForRender,
     outerPosition,
     pairedPiece,
     nearestEquivalentPoint,
@@ -38,7 +40,6 @@ import {
     projectJigsawBoard,
     positiveModulo,
     rectForPiece,
-    rectsOverlap,
     snapCandidates,
     snapThreshold,
     subtract,
@@ -884,7 +885,7 @@ export function JigsawPanel({
                                         const position = renderedSurfacePlacedPositions.get(index);
                                         if (!position) return [];
                                         if (isMobiusBoard) {
-                                            const copies = pairedMobiusPieceCopiesForRender({
+                                            const copies = mobiusPieceCopiesForRender({
                                                 board,
                                                 piece: index,
                                                 position,
@@ -1959,10 +1960,6 @@ function torusImageTiles(
     ];
 }
 
-function mobiusPeriodBack(period: number) {
-    return Math.abs(period) % 2 === 1;
-}
-
 function mobiusImageTiles(
     pan: TorusViewport,
     surfaceSize: {width: number; height: number},
@@ -1978,50 +1975,6 @@ function mobiusImageTiles(
             period,
             back,
         };
-    });
-}
-
-function pairedMobiusPieceCopiesForRender({
-    board,
-    piece,
-    position,
-    panY,
-    surfaceSize,
-}: {
-    board: JigsawBoardArtifact;
-    piece: number;
-    position: Coord;
-    panY: number;
-    surfaceSize: {width: number; height: number};
-}): Array<{key: string; position: Coord; rect: {left: number; top: number; right: number; bottom: number}; period: number; back: boolean; primary: boolean}> {
-    const bounds = {
-        left: 0,
-        top: 0,
-        right: surfaceSize.width,
-        bottom: surfaceSize.height,
-    };
-    const fullHeight = surfaceSize.height * 2;
-    const rawY = position.y + panY;
-    const basePeriod = Math.floor(rawY / fullHeight);
-    const localY = rawY - basePeriod * fullHeight;
-    return [-1, 0, 1].flatMap((tile) => {
-        const period = basePeriod + tile;
-        const copyPosition = {
-            x: position.x,
-            y: localY + tile * fullHeight,
-        };
-        const rect = rectForPiece(board, piece, copyPosition);
-        if (!rectsOverlap(rect, bounds)) return [];
-        return [
-            {
-                key: String(tile),
-                position: copyPosition,
-                rect,
-                period,
-                back: position.y >= surfaceSize.height,
-                primary: tile === 0,
-            },
-        ];
     });
 }
 
