@@ -202,7 +202,7 @@ function generateVoronoiJigsawBoard(
     const cellWidth = surfaceSize.width / grid.cols;
     const cellHeight = surfaceSize.height / grid.rows;
     const concreteGrid = surface === 'mobius' ? {cols: grid.cols, rows: grid.rows * 2} : grid;
-    const sites: Coord[] = [];
+    const baseSites: Coord[] = [];
 
     for (let row = 0; row < grid.rows; row++) {
         for (let col = 0; col < grid.cols; col++) {
@@ -212,30 +212,21 @@ function generateVoronoiJigsawBoard(
             };
             const dx = signedPerturbation(cellWidth, random);
             const dy = signedPerturbation(cellHeight, random);
-            sites.push({
+            baseSites.push({
                 x: clamp(center.x + dx, 0.001, surfaceSize.width - 0.001),
                 y: clamp(center.y + dy, 0.001, surfaceSize.height - 0.001),
             });
         }
     }
-    if (surface === 'mobius') {
-        for (let row = 0; row < grid.rows; row++) {
-            for (let col = 0; col < grid.cols; col++) {
-                const source = sites[row * grid.cols + (grid.cols - 1 - col)];
-                sites.push({
-                    x: imageSize.width - source.x,
-                    y: source.y + surfaceSize.height,
-                });
-            }
-        }
-    }
 
+    const mobiusGeometry =
+        surface === 'mobius' ? mobiusVoronoiGeometry(baseSites, grid, surfaceSize, imageSize) : null;
+    const sites = mobiusGeometry?.sites ?? baseSites;
     const polygons =
         surface === 'torus'
             ? sites.map((site, index) => periodicVoronoiCell(site, index, sites, surfaceSize, grid))
-            : surface === 'mobius'
-              ? sites.map((site, index) => voronoiCell(site, index, sites, imageSize, concreteGrid))
-              : sites.map((site, index) => voronoiCell(site, index, sites, surfaceSize, grid));
+            : mobiusGeometry?.polygons ??
+              sites.map((site, index) => voronoiCell(site, index, sites, surfaceSize, grid));
     const centers =
         surface === 'torus' || surface === 'mobius'
             ? sites
@@ -251,17 +242,22 @@ function generateVoronoiJigsawBoard(
               : sharedEdgesForPolygons(polygons, grid);
     const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, surface);
     const mobiusPairs = surface === 'mobius' ? rectangularMobiusPairs(grid) : undefined;
-    const pieces = piecesFromPolygons({
-        polygons,
-        centers,
-        neighbors,
-        sharedEdges,
-        grid: concreteGrid,
+    const pieces = mirrorMobiusPieces(
+        piecesFromPolygons({
+            polygons,
+            centers,
+            neighbors,
+            sharedEdges,
+            grid: concreteGrid,
+            imageSize,
+            tabs: options.tabs === true,
+            pairedPieces: mobiusPairs,
+            random,
+        }),
+        mobiusPairs,
         imageSize,
-        tabs: options.tabs === true,
-        pairedPieces: mobiusPairs,
-        random,
-    });
+        surfaceSize,
+    );
 
     return {
         imageSize,
@@ -397,6 +393,115 @@ function periodicVoronoiCell(
     return polygon;
 }
 
+function mobiusVoronoiGeometry(
+    baseSites: Coord[],
+    grid: JigsawGrid,
+    surfaceSize: {width: number; height: number},
+    imageSize: {width: number; height: number},
+): {sites: Coord[]; polygons: Coord[][]} {
+    const coverBands = [-1, 0, 1, 2];
+    const coverGrid = {cols: grid.cols, rows: grid.rows * coverBands.length};
+    const coverSites: Coord[] = [];
+
+    for (const band of coverBands) {
+        for (let row = 0; row < grid.rows; row++) {
+            for (let col = 0; col < grid.cols; col++) {
+                coverSites.push(
+                    mobiusCoverSite(baseSites, grid, row, col, band, imageSize.width, surfaceSize.height),
+                );
+            }
+        }
+    }
+
+    const coverRect = {
+        left: 0,
+        top: -surfaceSize.height,
+        right: imageSize.width,
+        bottom: surfaceSize.height * 3,
+    };
+    const coverPolygons = coverSites.map((site, index) =>
+        voronoiCellInRect(site, index, coverSites, coverRect, coverGrid),
+    );
+    const sites: Coord[] = [];
+    const polygons: Coord[][] = [];
+
+    const topBandOffset = coverBands.indexOf(0);
+    for (let row = 0; row < grid.rows; row++) {
+        for (let col = 0; col < grid.cols; col++) {
+            const coverIndex = (topBandOffset * grid.rows + row) * grid.cols + col;
+            sites.push(coverSites[coverIndex]);
+            polygons.push(coverPolygons[coverIndex]);
+        }
+    }
+    for (let row = 0; row < grid.rows; row++) {
+        for (let col = 0; col < grid.cols; col++) {
+            const sourceIndex = row * grid.cols + (grid.cols - 1 - col);
+            const coverIndex = topBandOffset * grid.rows * grid.cols + sourceIndex;
+            sites.push(mirrorMobiusPoint(coverSites[coverIndex], imageSize, surfaceSize));
+            polygons.push(mirrorMobiusPolygon(coverPolygons[coverIndex], imageSize, surfaceSize));
+        }
+    }
+
+    return {sites, polygons};
+}
+
+function mirrorMobiusPolygon(
+    polygon: Coord[],
+    imageSize: {width: number; height: number},
+    surfaceSize: {width: number; height: number},
+) {
+    return polygon.map((point) => mirrorMobiusPoint(point, imageSize, surfaceSize)).reverse();
+}
+
+function mirrorMobiusPoint(
+    point: Coord,
+    imageSize: {width: number; height: number},
+    surfaceSize: {width: number; height: number},
+) {
+    return {
+        x: imageSize.width - point.x,
+        y: point.y + surfaceSize.height,
+    };
+}
+
+function mobiusCoverSite(
+    baseSites: Coord[],
+    grid: JigsawGrid,
+    row: number,
+    col: number,
+    band: number,
+    width: number,
+    height: number,
+) {
+    const mirrored = modulo(band, 2) === 1;
+    const sourceCol = mirrored ? grid.cols - 1 - col : col;
+    const source = baseSites[row * grid.cols + sourceCol];
+    return {
+        x: mirrored ? width - source.x : source.x,
+        y: source.y + band * height,
+    };
+}
+
+function voronoiCellInRect(
+    site: Coord,
+    siteIndex: number,
+    sites: Coord[],
+    rect: {left: number; top: number; right: number; bottom: number},
+    grid: {cols: number; rows: number},
+) {
+    let polygon: Coord[] = [
+        {x: rect.left, y: rect.top},
+        {x: rect.right, y: rect.top},
+        {x: rect.right, y: rect.bottom},
+        {x: rect.left, y: rect.bottom},
+    ];
+    for (const index of nearbyGridIndexes(siteIndex, grid, 3)) {
+        polygon = clipToCloserSite(polygon, site, sites[index]);
+        if (polygon.length === 0) break;
+    }
+    return polygon;
+}
+
 function clipToCloserSite(polygon: Coord[], site: Coord, other: Coord) {
     const result: Coord[] = [];
     const epsilon = 1e-7;
@@ -500,6 +605,152 @@ function piecesFromPolygons({
             neighbors: neighbors.get(index) ?? [],
         };
     });
+}
+
+function mirrorMobiusPieces(
+    pieces: JigsawPiece[],
+    mobiusPairs: Record<string, number> | undefined,
+    imageSize: {width: number; height: number},
+    surfaceSize: {width: number; height: number},
+) {
+    if (!mobiusPairs) return pieces;
+    const result = pieces.map((piece) => ({...piece, mask: [...piece.mask], bounds: {...piece.bounds}}));
+    for (const [pieceKey, paired] of Object.entries(mobiusPairs)) {
+        const pieceIndex = Number(pieceKey);
+        if (!Number.isInteger(pieceIndex) || pieceIndex > paired) continue;
+        const source = result[pieceIndex];
+        const target = result[paired];
+        const mask = mirrorMobiusMask(source.mask, source.center, target.center, imageSize, surfaceSize);
+        result[paired] = {
+            ...target,
+            mask,
+            bounds: boundsForMask(mask),
+        };
+    }
+    return result;
+}
+
+type DrawablePathSegment =
+    | {type: 'Line'; from: Coord; to: Coord}
+    | {type: 'Cubic'; from: Coord; control1: Coord; control2: Coord; to: Coord}
+    | {type: 'Quadratic'; from: Coord; control: Coord; to: Coord};
+
+function mirrorMobiusMask(
+    mask: PathSegment[],
+    sourceCenter: Coord,
+    targetCenter: Coord,
+    imageSize: {width: number; height: number},
+    surfaceSize: {width: number; height: number},
+) {
+    const segments = drawablePathSegments(mask, sourceCenter)
+        .map((segment) => mirrorMobiusSegment(segment, imageSize, surfaceSize))
+        .reverse()
+        .map(reverseDrawableSegment);
+    return pathSegmentsFromDrawableSegments(segments, targetCenter);
+}
+
+function drawablePathSegments(mask: PathSegment[], center: Coord): DrawablePathSegment[] {
+    return mask.slice(1).map((segment, index) => {
+        const from = add(mask[index].to, center);
+        if (segment.type === 'Cubic') {
+            return {
+                type: 'Cubic',
+                from,
+                control1: add(segment.control1, center),
+                control2: add(segment.control2, center),
+                to: add(segment.to, center),
+            };
+        }
+        if (segment.type === 'Quadratic') {
+            return {
+                type: 'Quadratic',
+                from,
+                control: add(segment.control, center),
+                to: add(segment.to, center),
+            };
+        }
+        return {
+            type: 'Line',
+            from,
+            to: add(segment.to, center),
+        };
+    });
+}
+
+function mirrorMobiusSegment(
+    segment: DrawablePathSegment,
+    imageSize: {width: number; height: number},
+    surfaceSize: {width: number; height: number},
+): DrawablePathSegment {
+    if (segment.type === 'Cubic') {
+        return {
+            type: 'Cubic',
+            from: mirrorMobiusPoint(segment.from, imageSize, surfaceSize),
+            control1: mirrorMobiusPoint(segment.control1, imageSize, surfaceSize),
+            control2: mirrorMobiusPoint(segment.control2, imageSize, surfaceSize),
+            to: mirrorMobiusPoint(segment.to, imageSize, surfaceSize),
+        };
+    }
+    if (segment.type === 'Quadratic') {
+        return {
+            type: 'Quadratic',
+            from: mirrorMobiusPoint(segment.from, imageSize, surfaceSize),
+            control: mirrorMobiusPoint(segment.control, imageSize, surfaceSize),
+            to: mirrorMobiusPoint(segment.to, imageSize, surfaceSize),
+        };
+    }
+    return {
+        type: 'Line',
+        from: mirrorMobiusPoint(segment.from, imageSize, surfaceSize),
+        to: mirrorMobiusPoint(segment.to, imageSize, surfaceSize),
+    };
+}
+
+function reverseDrawableSegment(segment: DrawablePathSegment): DrawablePathSegment {
+    if (segment.type === 'Cubic') {
+        return {
+            type: 'Cubic',
+            from: segment.to,
+            control1: segment.control2,
+            control2: segment.control1,
+            to: segment.from,
+        };
+    }
+    if (segment.type === 'Quadratic') {
+        return {
+            type: 'Quadratic',
+            from: segment.to,
+            control: segment.control,
+            to: segment.from,
+        };
+    }
+    return {type: 'Line', from: segment.to, to: segment.from};
+}
+
+function pathSegmentsFromDrawableSegments(segments: DrawablePathSegment[], center: Coord): PathSegment[] {
+    const first = segments[0];
+    if (!first) return [];
+    return [
+        {type: 'Line', to: subtract(first.from, center)},
+        ...segments.map((segment): PathSegment => {
+            if (segment.type === 'Cubic') {
+                return {
+                    type: 'Cubic',
+                    control1: subtract(segment.control1, center),
+                    control2: subtract(segment.control2, center),
+                    to: subtract(segment.to, center),
+                };
+            }
+            if (segment.type === 'Quadratic') {
+                return {
+                    type: 'Quadratic',
+                    control: subtract(segment.control, center),
+                    to: subtract(segment.to, center),
+                };
+            }
+            return {type: 'Line', to: subtract(segment.to, center)};
+        }),
+    ];
 }
 
 function localBoundsForPolygon(polygon: Coord[], center: Coord): PieceBounds {

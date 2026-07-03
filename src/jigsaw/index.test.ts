@@ -192,6 +192,7 @@ describe('jigsaw board generation', () => {
         expect(totalMaskArea(board)).toBeCloseTo(board.imageSize.width * board.imageSize.height, -4);
         expect(board.mobiusPairs?.['0']).toBe(35);
         expect(board.mobiusPairs?.['35']).toBe(0);
+        expectMirroredMobiusPairMasks(board);
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
             expect(maskFitsBounds(piece)).toBe(true);
@@ -213,6 +214,7 @@ describe('jigsaw board generation', () => {
         expect(board.mobiusPairs?.['0']).toBe(35);
         expect(board.pieces.filter((piece) => hasCurvedSegment(piece.mask)).length).toBeGreaterThan(30);
         expect(totalNeighborCount(board)).toBeLessThan(180);
+        expectMirroredMobiusPairMasks(board);
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
             expect(maskFitsBounds(piece)).toBe(true);
@@ -289,9 +291,12 @@ function expectMirroredMobiusPairMasks(board: ReturnType<typeof generateJigsawBo
         const pieceIndex = Number(pieceKey);
         if (!Number.isInteger(pieceIndex) || pieceIndex > paired) continue;
         expect(
+            pointsClose(mirrorMobiusGlobalPoint(board.pieces[pieceIndex].center, board), board.pieces[paired].center),
+        ).toBe(true);
+        expect(
             pathsMatchCyclically(
-                drawableSegments(board.pieces[paired].mask),
-                mirroredPath(board.pieces[pieceIndex].mask),
+                drawableSegments(board.pieces[paired].mask, board.pieces[paired].center),
+                mirroredPath(board.pieces[pieceIndex].mask, board.pieces[pieceIndex].center, board),
             ),
             `piece ${pieceIndex} should mirror paired piece ${paired}`,
         ).toBe(true);
@@ -300,49 +305,68 @@ function expectMirroredMobiusPairMasks(board: ReturnType<typeof generateJigsawBo
 
 type DrawableSegment =
     | {type: 'Line'; from: {x: number; y: number}; to: {x: number; y: number}}
-    | {type: 'Cubic'; from: {x: number; y: number}; control1: {x: number; y: number}; control2: {x: number; y: number}; to: {x: number; y: number}}
+    | {
+          type: 'Cubic';
+          from: {x: number; y: number};
+          control1: {x: number; y: number};
+          control2: {x: number; y: number};
+          to: {x: number; y: number};
+      }
     | {type: 'Quadratic'; from: {x: number; y: number}; control: {x: number; y: number}; to: {x: number; y: number}};
 
-function drawableSegments(mask: PathSegment[]): DrawableSegment[] {
+function drawableSegments(mask: PathSegment[], center: {x: number; y: number} = {x: 0, y: 0}): DrawableSegment[] {
     return mask.slice(1).map((segment, index) => {
-        const from = mask[index].to;
+        const from = addPoints(mask[index].to, center);
         return segment.type === 'Cubic'
-            ? {...segment, from}
+            ? {
+                  ...segment,
+                  from,
+                  control1: addPoints(segment.control1, center),
+                  control2: addPoints(segment.control2, center),
+                  to: addPoints(segment.to, center),
+              }
             : segment.type === 'Quadratic'
-              ? {...segment, from}
-              : {...segment, from};
+              ? {...segment, from, control: addPoints(segment.control, center), to: addPoints(segment.to, center)}
+              : {...segment, from, to: addPoints(segment.to, center)};
     });
 }
 
-function mirroredPath(mask: PathSegment[]) {
-    return drawableSegments(mask)
-        .map(transformSegmentForMobiusPair)
+function mirroredPath(
+    mask: PathSegment[],
+    center: {x: number; y: number},
+    board: ReturnType<typeof generateJigsawBoard>,
+) {
+    return drawableSegments(mask, center)
+        .map((segment) => transformSegmentForMobiusPair(segment, board))
         .reverse()
         .map(reverseSegment);
 }
 
-function transformSegmentForMobiusPair(segment: DrawableSegment): DrawableSegment {
+function transformSegmentForMobiusPair(
+    segment: DrawableSegment,
+    board: ReturnType<typeof generateJigsawBoard>,
+): DrawableSegment {
     if (segment.type === 'Cubic') {
         return {
             type: 'Cubic',
-            from: mirrorMobiusLocalPoint(segment.from),
-            control1: mirrorMobiusLocalPoint(segment.control1),
-            control2: mirrorMobiusLocalPoint(segment.control2),
-            to: mirrorMobiusLocalPoint(segment.to),
+            from: mirrorMobiusGlobalPoint(segment.from, board),
+            control1: mirrorMobiusGlobalPoint(segment.control1, board),
+            control2: mirrorMobiusGlobalPoint(segment.control2, board),
+            to: mirrorMobiusGlobalPoint(segment.to, board),
         };
     }
     if (segment.type === 'Quadratic') {
         return {
             type: 'Quadratic',
-            from: mirrorMobiusLocalPoint(segment.from),
-            control: mirrorMobiusLocalPoint(segment.control),
-            to: mirrorMobiusLocalPoint(segment.to),
+            from: mirrorMobiusGlobalPoint(segment.from, board),
+            control: mirrorMobiusGlobalPoint(segment.control, board),
+            to: mirrorMobiusGlobalPoint(segment.to, board),
         };
     }
     return {
         type: 'Line',
-        from: mirrorMobiusLocalPoint(segment.from),
-        to: mirrorMobiusLocalPoint(segment.to),
+        from: mirrorMobiusGlobalPoint(segment.from, board),
+        to: mirrorMobiusGlobalPoint(segment.to, board),
     };
 }
 
@@ -386,8 +410,15 @@ function segmentsMatch(actual: DrawableSegment, expected: DrawableSegment) {
     return true;
 }
 
-function mirrorMobiusLocalPoint(point: {x: number; y: number}) {
-    return {x: -point.x, y: point.y};
+function mirrorMobiusGlobalPoint(
+    point: {x: number; y: number},
+    board: Pick<ReturnType<typeof generateJigsawBoard>, 'imageSize' | 'surfaceSize'>,
+) {
+    return {x: board.imageSize.width - point.x, y: point.y + board.surfaceSize.height};
+}
+
+function addPoints(a: {x: number; y: number}, b: {x: number; y: number}) {
+    return {x: a.x + b.x, y: a.y + b.y};
 }
 
 function pointsClose(a: {x: number; y: number}, b: {x: number; y: number}) {
