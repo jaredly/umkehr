@@ -26,6 +26,42 @@ export type PuzzleLayoutOptions = {
     positionVersions?: Map<number, string>;
 };
 
+export type ProjectedPieceSpace = ComponentPlacementSpace | 'unplaced';
+
+export type ProjectedPiece = {
+    piece: number;
+    position: Coord;
+    space: ProjectedPieceSpace;
+    derived: boolean;
+    authorityPiece?: number;
+    component?: number;
+};
+
+export type ProjectionRenderSpace = 'surface' | 'outer';
+
+export type JigsawBoardProjection = {
+    layout: PuzzleLayout;
+    render: {
+        surface: Map<number, ProjectedPiece>;
+        outerPlaced: Map<number, ProjectedPiece>;
+        unplaced: Map<number, ProjectedPiece>;
+        all: Map<number, ProjectedPiece>;
+    };
+    snap: {
+        plane: Map<number, Coord>;
+        surface: Map<number, Coord>;
+        outer: Map<number, Coord>;
+    };
+    minimap: Map<number, Coord>;
+};
+
+export type JigsawBoardProjectionOptions = PuzzleLayoutOptions & {
+    localPositions?: Map<number, Coord>;
+    activePieces?: Set<number>;
+    activePositions?: Map<number, Coord>;
+    activeRenderSpace?: ProjectionRenderSpace | null;
+};
+
 export type SnapCandidate = {
     from: number;
     to: number;
@@ -100,9 +136,30 @@ type BorderCandidate = {
     rank: number;
 };
 
-type AxisFlip = {
+export type AxisFlip = {
     x: boolean;
     y: boolean;
+};
+
+export type JigsawDragSpace = 'outer' | 'surface';
+
+export type JigsawDragProjectionInput = {
+    board: JigsawBoardArtifact;
+    connections: ValidConnection[];
+    component: number[];
+    anchor: number;
+    pointer: Coord;
+    pointerOffset: Coord;
+    pieceOffsets: Map<number, Coord>;
+    space: JigsawDragSpace;
+};
+
+export type JigsawDragProjection = {
+    positions: Map<number, Coord>;
+    draggedPieces: Set<number>;
+    authorityPiece: number;
+    renderSpace: JigsawDragSpace;
+    snapSpace: ComponentPlacementSpace;
 };
 
 export function connectionKey(from: number, to: number) {
@@ -264,6 +321,144 @@ export function buildPuzzleLayout(
     return {connections, components, pieceToComponent, depths, anchors, positions, componentSpaces, pieceSpaces};
 }
 
+export function projectJigsawBoard(
+    board: JigsawBoardArtifact,
+    state: JigsawState,
+    options: JigsawBoardProjectionOptions = {},
+): JigsawBoardProjection {
+    const layout = buildPuzzleLayout(board, state, options);
+    const localPositions = options.localPositions ?? new Map<number, Coord>();
+    const activePieces = options.activePieces ?? new Set<number>();
+    const activePositions = options.activePositions;
+    const activeRenderSpace = options.activeRenderSpace ?? null;
+    const isSurfaceBoard = board.surface === 'torus' || board.surface === 'mobius';
+    const isMobiusBoard = board.surface === 'mobius';
+    const surfaceSize = surfaceSizeForBoard(board);
+    const unplacedSet = new Set(unplacedPieces(board, layout));
+
+    const surface = new Map<number, ProjectedPiece>();
+    const outerPlaced = new Map<number, ProjectedPiece>();
+    const unplaced = new Map<number, ProjectedPiece>();
+    const all = new Map<number, ProjectedPiece>();
+
+    for (const [piece, position] of localPositions) {
+        all.set(piece, projectedPiece(layout, piece, position, 'unplaced', state.positions));
+    }
+
+    for (const [piece, position] of layout.positions) {
+        if (activePieces.has(piece)) continue;
+        if (!shouldRenderLayoutPiece(board, layout, piece, state.positions, options.positionVersions)) {
+            continue;
+        }
+
+        const space = layout.pieceSpaces.get(piece) ?? placementSpaceForPosition(board, position);
+        const projected = projectedPiece(layout, piece, position, space, state.positions);
+        all.set(piece, projected);
+        if (space === 'surface') {
+            surface.set(piece, projected);
+        }
+        if (!isSurfaceBoard || space === 'outer') {
+            outerPlaced.set(piece, projected);
+        }
+    }
+
+    for (const [piece, position] of localPositions) {
+        if (unplacedSet.has(piece) && !activePieces.has(piece)) {
+            unplaced.set(piece, projectedPiece(layout, piece, position, 'unplaced', state.positions));
+        }
+    }
+
+    if (activePositions) {
+        for (const [piece, position] of activePositions) {
+            const activeSpace: ProjectedPieceSpace =
+                activeRenderSpace === 'surface'
+                    ? 'surface'
+                    : layout.positions.has(piece)
+                      ? isSurfaceBoard
+                          ? 'outer'
+                          : 'plane'
+                      : 'unplaced';
+            const projected = projectedPiece(layout, piece, position, activeSpace, state.positions);
+            all.set(piece, projected);
+            if (activeRenderSpace === 'surface') {
+                surface.set(piece, projected);
+            } else if (activeRenderSpace === 'outer') {
+                if (layout.positions.has(piece)) {
+                    outerPlaced.set(piece, projected);
+                } else {
+                    unplaced.set(piece, projected);
+                }
+            }
+        }
+    }
+
+    const minimap = new Map<number, Coord>();
+    if (!isSurfaceBoard) {
+        for (const [piece, projected] of all) minimap.set(piece, projected.position);
+    } else {
+        for (const [piece, projected] of unplaced) minimap.set(piece, projected.position);
+        for (const [piece, projected] of outerPlaced) minimap.set(piece, projected.position);
+        for (const [piece, projected] of surface) {
+            minimap.set(
+                piece,
+                isMobiusBoard
+                    ? {x: projected.position.x, y: positiveModulo(projected.position.y, surfaceSize.height)}
+                    : canonicalTorusPoint(projected.position, surfaceSize),
+            );
+        }
+    }
+
+    return {
+        layout,
+        render: {
+            surface,
+            outerPlaced,
+            unplaced,
+            all,
+        },
+        snap: {
+            plane: projectedPositions(all),
+            surface: projectedPositions(unionProjectedPieces(surface, unplaced)),
+            outer: projectedPositions(unionProjectedPieces(outerPlaced, unplaced)),
+        },
+        minimap,
+    };
+}
+
+function projectedPiece(
+    layout: PuzzleLayout,
+    piece: number,
+    position: Coord,
+    space: ProjectedPieceSpace,
+    persistedPositions: JigsawState['positions'],
+): ProjectedPiece {
+    const component = layout.pieceToComponent.get(piece);
+    const anchor = component === undefined ? undefined : layout.anchors.get(component);
+    const persisted = persistedPositions[pieceKey(piece)] !== undefined;
+    return {
+        piece,
+        position,
+        space,
+        derived: space !== 'unplaced' && !persisted,
+        ...(anchor !== undefined ? {authorityPiece: anchor} : {}),
+        ...(component !== undefined ? {component} : {}),
+    };
+}
+
+export function projectedPositions(pieces: Map<number, ProjectedPiece>): Map<number, Coord> {
+    return new Map(Array.from(pieces, ([piece, projected]) => [piece, projected.position]));
+}
+
+function unionProjectedPieces(
+    ...maps: Array<Map<number, ProjectedPiece>>
+): Map<number, ProjectedPiece> {
+    const result = new Map<number, ProjectedPiece>();
+    for (const map of maps) {
+        for (const [piece, projected] of map) result.set(piece, projected);
+    }
+    return result;
+}
+
 export function effectiveConnections(
     board: JigsawBoardArtifact,
     explicitConnections: ValidConnection[],
@@ -387,9 +582,6 @@ export function positionsForComponent(
     }
     if (isPairedMobiusBoard(board) && !keepFlip) {
         return horizontallyLockedMobiusLoopPositions(board, positions);
-    }
-    if (board.surface === 'mobius' && !isPairedMobiusBoard(board) && !keepFlip) {
-        return mobiusDisplayPositions(positions, surfaceSizeForBoard(board));
     }
     return positions;
 }
@@ -533,18 +725,6 @@ function componentPositionVersions(
         }
         if (latest) result.set(index, latest);
     });
-    return result;
-}
-
-function mobiusDisplayPositions(
-    positions: Map<number, Coord>,
-    surfaceSize: {width: number; height: number},
-) {
-    const result = new Map<number, Coord>();
-    for (const [piece, position] of positions) {
-        const display = mobiusDisplayPoint(position, surfaceSize);
-        result.set(piece, {x: display.x, y: display.y});
-    }
     return result;
 }
 
@@ -1430,10 +1610,8 @@ export function surfacePosition(point: Coord): Coord {
     return {x: point.x, y: point.y};
 }
 
-export function outerPosition(point: Coord, flip: AxisFlip = noFlip()): Coord {
-    return flip.x || flip.y
-        ? {x: point.x, y: point.y, outer: true, flip}
-        : {x: point.x, y: point.y, outer: true};
+export function outerPosition(point: Coord): Coord {
+    return {x: point.x, y: point.y, outer: true};
 }
 
 export function isPairedMobiusBoard(
@@ -1507,6 +1685,106 @@ export function draggedMobiusPairsOutsideSurface(
         if (paired !== null && !draggedPieces.has(paired)) result.add(paired);
     }
     return result;
+}
+
+export function jigsawDragRenderSpace(
+    originSpace: JigsawDragSpace,
+    previewSpace: JigsawDragSpace,
+): JigsawDragSpace {
+    return originSpace === 'outer' ? 'outer' : previewSpace;
+}
+
+export function projectJigsawDrag(input: JigsawDragProjectionInput): JigsawDragProjection {
+    const positions = positionsForJigsawDrag(input);
+    const draggedPieces =
+        input.space === 'surface' && isPairedMobiusBoard(input.board)
+            ? new Set(positions.keys())
+            : new Set(input.component);
+    return {
+        positions,
+        draggedPieces,
+        authorityPiece: input.anchor,
+        renderSpace: input.space,
+        snapSpace:
+            input.board.surface !== 'torus' && input.board.surface !== 'mobius'
+                ? 'plane'
+                : input.space === 'surface'
+                  ? 'surface'
+                  : 'outer',
+    };
+}
+
+export function dropAuthorityPiece({
+    board,
+    fallback,
+    draggedPositions,
+    connections,
+}: {
+    board: JigsawBoardArtifact;
+    fallback: number;
+    draggedPositions: Map<number, Coord>;
+    connections: Array<{from: number}>;
+}) {
+    if (isPairedMobiusBoard(board)) {
+        const snapped = connections.find((connection) => draggedPositions.has(connection.from));
+        if (snapped) return snapped.from;
+    }
+    return fallback;
+}
+
+function positionsForJigsawDrag(input: JigsawDragProjectionInput) {
+    const anchorPosition = subtract(input.pointer, input.pointerOffset);
+    if (input.space === 'surface') {
+        const result = new Map<number, Coord>();
+        for (const [piece, offset] of input.pieceOffsets) {
+            result.set(piece, add(anchorPosition, offset));
+        }
+        return withPairedDragPositions(
+            input.board,
+            lockedSurfaceDragPositions(input.board, result),
+            input.space,
+        );
+    }
+    const anchorForLayout = outerPosition(anchorPosition);
+    if (input.component.length > 1) {
+        return withPairedDragPositions(
+            input.board,
+            positionsForComponent(
+                input.board,
+                input.component,
+                input.anchor,
+                anchorForLayout,
+                input.connections,
+            ),
+            input.space,
+        );
+    }
+    const result = new Map<number, Coord>();
+    for (const [piece, offset] of input.pieceOffsets) {
+        const position = add(anchorPosition, offset);
+        result.set(piece, input.space === 'outer' ? outerPosition(position) : position);
+    }
+    return withPairedDragPositions(input.board, result, input.space);
+}
+
+function lockedSurfaceDragPositions(board: JigsawBoardArtifact, positions: Map<number, Coord>) {
+    return isPairedMobiusBoard(board) ? horizontallyLockedMobiusLoopPositions(board, positions) : positions;
+}
+
+function withPairedDragPositions(
+    board: JigsawBoardArtifact,
+    positions: Map<number, Coord>,
+    space: JigsawDragSpace,
+) {
+    if (space !== 'surface' || !isPairedMobiusBoard(board)) return positions;
+    const next = new Map(positions);
+    for (const [piece, position] of positions) {
+        if (position.outer === true) continue;
+        const paired = pairedPiece(board, piece);
+        if (paired === null || next.has(paired)) continue;
+        next.set(paired, mobiusPairPosition(board, piece, position));
+    }
+    return next;
 }
 
 function pairedMobiusPiecesShareComponent(
@@ -1623,15 +1901,12 @@ function clamp(value: number, min: number, max: number) {
     return Math.max(min, Math.min(max, value));
 }
 
-function orientationForPosition(board: JigsawBoardArtifact, position: Coord): AxisFlip {
-    if (board.surface !== 'mobius') return noFlip();
-    if (isPairedMobiusBoard(board)) return noFlip();
-    if (position.outer === true) return normalizedAxisFlip(position.flip);
-    return {x: mobiusPointParity(position, surfaceSizeForBoard(board)) === 1, y: false};
+function orientationForPosition(_board: JigsawBoardArtifact, _position: Coord): AxisFlip {
+    return noFlip();
 }
 
-function layoutPositionFor(point: Coord, flip: AxisFlip, keepFlip: boolean): Coord {
-    return keepFlip && (flip.x || flip.y) ? {...positionPoint(point), flip} : positionPoint(point);
+function layoutPositionFor(point: Coord, _flip: AxisFlip, _keepFlip: boolean): Coord {
+    return positionPoint(point);
 }
 
 function applyFlipToOffset(offset: Coord, flip: AxisFlip): Coord {
@@ -1677,43 +1952,6 @@ export function canonicalMobiusPoint(
     };
 }
 
-export function mobiusPointParity(point: Coord, surfaceSize: {height: number}) {
-    return Math.abs(Math.floor(point.y / surfaceSize.height)) % 2;
-}
-
-export function mobiusDisplayPoint(
-    point: Coord,
-    surfaceSize: {width: number; height: number},
-): Coord & {back: boolean} {
-    const canonical = canonicalMobiusPoint(point, surfaceSize);
-    const back = mobiusPointParity(canonical, surfaceSize) === 1;
-    const localY = positiveModulo(canonical.y, surfaceSize.height);
-    return {
-        x: back ? surfaceSize.width - canonical.x : canonical.x,
-        y: localY,
-        back,
-    };
-}
-
-export function nearestEquivalentMobiusPoint(
-    point: Coord,
-    reference: Coord,
-    surfaceSize: {width: number; height: number},
-): Coord {
-    const canonical = canonicalMobiusPoint(point, surfaceSize);
-    let best = canonical;
-    let bestDistance = distance(best, reference);
-    for (let period = -3; period <= 3; period++) {
-        const candidate = mobiusEquivalentPoint(canonical, period, surfaceSize);
-        const candidateDistance = distance(candidate, reference);
-        if (candidateDistance < bestDistance) {
-            best = candidate;
-            bestDistance = candidateDistance;
-        }
-    }
-    return best;
-}
-
 export function mobiusDistance(
     a: Coord,
     b: Coord,
@@ -1725,23 +1963,6 @@ export function mobiusDistance(
         best = Math.min(best, distance(a, mobiusEquivalentPoint(canonical, period, surfaceSize)));
     }
     return best;
-}
-
-export function mobiusLogicalDropPosition(
-    visualPosition: Coord,
-    pan: Coord,
-    surfaceSize: {width: number; height: number},
-): Coord {
-    const rawY = visualPosition.y - pan.y;
-    const period = Math.floor(rawY / surfaceSize.height);
-    const back = Math.abs(period) % 2 === 1;
-    return canonicalMobiusPoint(
-        {
-            x: back ? surfaceSize.width - visualPosition.x : visualPosition.x,
-            y: rawY,
-        },
-        surfaceSize,
-    );
 }
 
 export function torusLogicalDropPosition(

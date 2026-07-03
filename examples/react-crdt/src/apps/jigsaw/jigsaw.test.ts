@@ -36,21 +36,20 @@ import {
     canonicalMobiusConnectionKey,
     connectionKey,
     connectionPatch,
+    dropAuthorityPiece,
     draggedMobiusPairsOutsideSurface,
     effectiveConnections,
     endpointPolygonForPiece,
     estimatedPieceSize,
     horizontallyLockedMobiusLoopPositions,
     isInsideTorusViewport,
+    jigsawDragRenderSpace,
     isOuterPosition,
     isPlacedPieceOutsideStage,
-    mobiusDisplayPoint,
     mobiusDistance,
-    mobiusLogicalDropPosition,
     mobiusPairPosition,
     outerPosition,
     pairedPiece,
-    nearestEquivalentMobiusPoint,
     nearestEquivalentPoint,
     packingMetricsForPositions,
     packingPolygonArea,
@@ -66,6 +65,8 @@ import {
     positionsForComponent,
     positionsForSnap,
     pieceDepths,
+    projectJigsawDrag,
+    projectJigsawBoard,
     rectForPiece,
     rectsOverlap,
     shouldRenderLayoutPiece,
@@ -678,12 +679,6 @@ describe('jigsaw placement logic', () => {
         expect(positionPoint(outer)).toEqual({x: -10, y: 40});
         expect(surfacePosition(outer)).toEqual({x: -10, y: 40});
         expect(outerPosition(plain)).toEqual({x: 10, y: 20, outer: true});
-        expect(outerPosition(plain, {x: true, y: false})).toEqual({
-            x: 10,
-            y: 20,
-            outer: true,
-            flip: {x: true, y: false},
-        });
     });
 
     it('derives component positions from the selected anchor and ignores stale non-anchor positions', () => {
@@ -896,6 +891,59 @@ describe('jigsaw placement logic', () => {
         expect(locked.get(15)?.x).toBeCloseTo(630);
         expect(locked.get(0)?.y).toBe(140);
         expect(locked.get(15)?.y).toBe(680);
+    });
+
+    it('projects paired mobius surface drag positions and dragged pieces', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const projection = projectJigsawDrag({
+            board,
+            connections: [],
+            component: [0],
+            anchor: 0,
+            pointer: {x: 90, y: 90},
+            pointerOffset: {x: 0, y: 0},
+            pieceOffsets: new Map([[0, {x: 0, y: 0}]]),
+            space: 'surface',
+        });
+
+        expect(projection.positions.get(0)).toEqual({x: 90, y: 90});
+        expect(projection.positions.get(15)).toEqual(mobiusPairPosition(board, 0, {x: 90, y: 90}));
+        expect(Array.from(projection.draggedPieces).sort((a, b) => a - b)).toEqual([0, 15]);
+        expect(projection.snapSpace).toBe('surface');
+    });
+
+    it('projects outer drags without adding hidden mobius paired pieces', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const projection = projectJigsawDrag({
+            board,
+            connections: [],
+            component: [0],
+            anchor: 0,
+            pointer: {x: 200, y: -80},
+            pointerOffset: {x: 0, y: 0},
+            pieceOffsets: new Map([[0, {x: 0, y: 0}]]),
+            space: 'outer',
+        });
+
+        expect(projection.positions.get(0)).toEqual(outerPosition({x: 200, y: -80}));
+        expect(projection.positions.has(15)).toBe(false);
+        expect(Array.from(projection.draggedPieces)).toEqual([0]);
+        expect(projection.snapSpace).toBe('outer');
+    });
+
+    it('chooses mirrored mobius drop authority when a mirrored snap wins', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+
+        expect(
+            dropAuthorityPiece({
+                board,
+                fallback: 0,
+                draggedPositions: new Map([[15, {x: 630, y: 630}]]),
+                connections: [{from: 15}],
+            }),
+        ).toBe(15);
+        expect(jigsawDragRenderSpace('surface', 'outer')).toBe('outer');
+        expect(jigsawDragRenderSpace('outer', 'surface')).toBe('outer');
     });
 
     it('renders outer paired mobius pieces when both sides are in the same component', () => {
@@ -1198,6 +1246,124 @@ describe('jigsaw placement logic', () => {
         expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, positionVersions)).toBe(true);
     });
 
+    it('keeps visible mobius surface pieces available to surface snap search', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'0': {x: 90, y: 90}},
+            connections: {},
+        };
+        const layout = buildPuzzleLayout(board, state);
+        const snapPositions = positionsForSnap({
+            board,
+            layout,
+            localPositions: new Map(),
+            space: 'surface',
+            persistedPositions: state.positions,
+        });
+
+        expect(shouldRenderLayoutPiece(board, layout, 0, state.positions, undefined)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, undefined)).toBe(true);
+        expect(snapPositions.has(0)).toBe(true);
+        expect(snapPositions.has(15)).toBe(true);
+    });
+
+    it('keeps visible mobius outer component pieces available to outer snap search', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'0': outerPosition({x: 200, y: -80})},
+            connections: {[connectionKey(0, 1)]: 1},
+        };
+        const layout = buildPuzzleLayout(board, state);
+        const snapPositions = positionsForSnap({
+            board,
+            layout,
+            localPositions: new Map(),
+            space: 'outer',
+            persistedPositions: state.positions,
+        });
+
+        expect(shouldRenderLayoutPiece(board, layout, 0, state.positions, undefined)).toBe(true);
+        expect(shouldRenderLayoutPiece(board, layout, 1, state.positions, undefined)).toBe(true);
+        expect(snapPositions.has(0)).toBe(true);
+        expect(snapPositions.has(1)).toBe(true);
+    });
+
+    it('does not snap to suppressed mobius paired mates', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'0': outerPosition({x: 200, y: -80})},
+            connections: {[connectionKey(0, 1)]: 1},
+        };
+        const layout = buildPuzzleLayout(board, state);
+        const snapPositions = positionsForSnap({
+            board,
+            layout,
+            localPositions: new Map(),
+            space: 'outer',
+            persistedPositions: state.positions,
+        });
+
+        expect(shouldRenderLayoutPiece(board, layout, 14, state.positions, undefined)).toBe(false);
+        expect(shouldRenderLayoutPiece(board, layout, 15, state.positions, undefined)).toBe(false);
+        expect(snapPositions.has(14)).toBe(false);
+        expect(snapPositions.has(15)).toBe(false);
+    });
+
+    it('keeps local unplaced surface-board pieces available to snap search', () => {
+        const board = generateJigsawBoard(12, {surface: 'torus'});
+        const state: JigsawState = {positions: {}, connections: {}};
+        const layout = buildPuzzleLayout(board, state);
+        const localPositions = new Map([[0, {x: -80, y: 120}]]);
+
+        expect(
+            positionsForSnap({
+                board,
+                layout,
+                localPositions,
+                space: 'surface',
+                persistedPositions: state.positions,
+            }).get(0),
+        ).toEqual({x: -80, y: 120});
+        expect(
+            positionsForSnap({
+                board,
+                layout,
+                localPositions,
+                space: 'outer',
+                persistedPositions: state.positions,
+            }).get(0),
+        ).toEqual({x: -80, y: 120});
+    });
+
+    it('projects render and snap positions from the same visible pieces', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'0': outerPosition({x: 200, y: -80})},
+            connections: {[connectionKey(0, 1)]: 1},
+        };
+        const localPositions = new Map([[2, {x: -80, y: 120}]]);
+        const projection = projectJigsawBoard(board, state, {localPositions});
+
+        expect(Array.from(projection.render.outerPlaced.keys()).sort((a, b) => a - b)).toEqual([0, 1]);
+        expect(Array.from(projection.render.unplaced.keys())).toEqual([2]);
+        expect(Array.from(projection.snap.outer.keys()).sort((a, b) => a - b)).toEqual([0, 1, 2]);
+        expect(projection.snap.outer.has(14)).toBe(false);
+        expect(projection.snap.outer.has(15)).toBe(false);
+    });
+
+    it('projects mobius surface mates as both visible and snappable', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius'});
+        const state: JigsawState = {
+            positions: {'0': {x: 90, y: 90}},
+            connections: {},
+        };
+        const projection = projectJigsawBoard(board, state);
+
+        expect(Array.from(projection.render.surface.keys()).sort((a, b) => a - b)).toEqual([0, 15]);
+        expect(Array.from(projection.snap.surface.keys()).sort((a, b) => a - b)).toEqual([0, 15]);
+        expect(projection.render.surface.get(15)?.derived).toBe(true);
+    });
+
     it('does not use unconnected physical torus neighbors when laying out a component', () => {
         const board = generateJigsawBoard(12, {surface: 'torus'});
         const state: JigsawState = {
@@ -1225,33 +1391,6 @@ describe('jigsaw placement logic', () => {
             y: -2,
         });
         expect(wrappedDistance({x: 719, y: 2}, {x: 1, y: 538}, size)).toBeCloseTo(Math.hypot(2, 4));
-    });
-
-    it('canonicalizes mobius positions and reflects odd y periods', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
-        const size = surfaceSizeForBoard(board);
-
-        expect(size).toEqual({width: 720, height: 540});
-        expect(mobiusDisplayPoint({x: 120, y: 120}, size)).toEqual({x: 120, y: 120, back: false});
-        expect(mobiusDisplayPoint({x: 120, y: 660}, size)).toEqual({x: 600, y: 120, back: true});
-        expect(nearestEquivalentMobiusPoint({x: 630, y: 90}, {x: 90, y: 630}, size)).toEqual({
-            x: 90,
-            y: 630,
-        });
-        expect(mobiusDistance({x: 90, y: 630}, {x: 630, y: 90}, size)).toBe(0);
-    });
-
-    it('converts visual mobius drop positions through y pan and odd-period reflection', () => {
-        const size = {width: 720, height: 540};
-
-        expect(mobiusLogicalDropPosition({x: 200, y: 160}, {x: 0, y: 40}, size)).toEqual({
-            x: 200,
-            y: 120,
-        });
-        expect(mobiusLogicalDropPosition({x: 200, y: 700}, {x: 0, y: 40}, size)).toEqual({
-            x: 520,
-            y: 660,
-        });
     });
 
     it('canonicalizes mobius paired snap candidates from the paired side', () => {

@@ -6,7 +6,6 @@ export type Coord = {
     x: number;
     y: number;
     outer?: boolean;
-    flip?: {x: boolean; y: boolean};
 };
 
 export type JigsawState = {
