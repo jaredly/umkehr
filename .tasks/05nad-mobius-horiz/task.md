@@ -1,0 +1,1 @@
+examples/react-crdt/src/apps/jigsaw: examples/react-crdt/src/app/jigsaw: if the user uploads an image that's wider than it is tall and selects mobius, we should have a horizontal mobius instead of vertical

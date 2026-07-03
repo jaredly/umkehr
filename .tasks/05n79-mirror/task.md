@@ -1,0 +1,1 @@
+src/jigsaw: our mobius voronoi generation is quite off. The bottom half of the board should be a mirror image of the top half, but it's really not. I thought we were doing some mirroring of the original perturbed points, and thought that would be enough. Did I miss something?
