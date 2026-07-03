@@ -81,6 +81,12 @@ import {
     wrappedDistance,
 } from './jigsaw';
 
+type JigsawStateSnapshot = {
+    board: JigsawBoardArtifact;
+    state: JigsawState;
+    positionVersions?: Record<string, string>;
+};
+
 describe('jigsaw board artifacts', () => {
     it.each([
         [12, 4, 3],
@@ -1428,8 +1434,10 @@ describe('jigsaw placement logic', () => {
     });
 
     it('snaps the exported mobius three-piece columns in their current outer positions', () => {
-        const {board, state} = readJigsawStateSnapshot('mobius.json');
-        const layout = buildPuzzleLayout(board, state);
+        const snapshot = readJigsawStateSnapshot('mobius.json');
+        const {board, state} = snapshot;
+        const positionVersions = snapshotPositionVersions(snapshot);
+        const layout = buildPuzzleLayout(board, state, positionVersions ? {positionVersions} : {});
         const draggedPieces = new Set([0, 3, 6]);
         const allPositions = positionsForSnap({
             board,
@@ -1437,6 +1445,7 @@ describe('jigsaw placement logic', () => {
             localPositions: new Map(),
             space: 'outer',
             persistedPositions: state.positions,
+            positionVersions,
         });
         const draggedPositions = new Map<number, Coord>();
         for (const piece of draggedPieces) {
@@ -1456,6 +1465,78 @@ describe('jigsaw placement logic', () => {
 
         expect(candidates.map((candidate) => candidate.key)).toEqual(
             expect.arrayContaining([connectionKey(0, 1), connectionKey(3, 4), connectionKey(6, 7)]),
+        );
+    });
+
+    it('snaps the exported mobius surface components in their current board positions', () => {
+        const snapshot = readJigsawStateSnapshot('mobius2.json');
+        const {board, state} = snapshot;
+        const positionVersions = snapshotPositionVersions(snapshot);
+        const layout = buildPuzzleLayout(board, state, positionVersions ? {positionVersions} : {});
+        const surfacePositions = positionsForSnap({
+            board,
+            layout,
+            localPositions: new Map(),
+            space: 'surface',
+            persistedPositions: state.positions,
+            positionVersions,
+        });
+        const draggedPieces = new Set([0, 1, 3, 4, 6, 7, 10, 11, 13, 14, 16, 17]);
+        const draggedPositions = new Map<number, Coord>();
+        for (const piece of draggedPieces) {
+            const position = surfacePositions.get(piece);
+            expect(position).toBeTruthy();
+            if (position) draggedPositions.set(piece, position);
+        }
+
+        const candidates = snapCandidates({
+            board,
+            layout,
+            draggedPieces,
+            draggedPositions,
+            allPositions: surfacePositions,
+            snapThreshold: snapThreshold(board),
+            distanceBetween: (a, b) => mobiusDistance(a, b, surfaceSizeForBoard(board)),
+        });
+
+        expect(candidates.map((candidate) => candidate.key)).toEqual(
+            expect.arrayContaining([connectionKey(1, 2), connectionKey(4, 5)]),
+        );
+    });
+
+    it('snaps the exported mobius board component to the current lone board piece', () => {
+        const snapshot = readJigsawStateSnapshot('mobius3.json');
+        const {board, state} = snapshot;
+        const positionVersions = snapshotPositionVersions(snapshot);
+        const layout = buildPuzzleLayout(board, state, positionVersions ? {positionVersions} : {});
+        const surfacePositions = positionsForSnap({
+            board,
+            layout,
+            localPositions: new Map(),
+            space: 'surface',
+            persistedPositions: state.positions,
+            positionVersions,
+        });
+        const draggedPieces = new Set([0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 16, 17]);
+        const draggedPositions = new Map<number, Coord>();
+        for (const piece of draggedPieces) {
+            const position = surfacePositions.get(piece);
+            expect(position).toBeTruthy();
+            if (position) draggedPositions.set(piece, position);
+        }
+
+        const candidates = snapCandidates({
+            board,
+            layout,
+            draggedPieces,
+            draggedPositions,
+            allPositions: surfacePositions,
+            snapThreshold: snapThreshold(board),
+            distanceBetween: (a, b) => mobiusDistance(a, b, surfaceSizeForBoard(board)),
+        });
+
+        expect(candidates.map((candidate) => candidate.key)).toEqual(
+            expect.arrayContaining([connectionKey(5, 8), connectionKey(7, 8)]),
         );
     });
 
@@ -1883,11 +1964,18 @@ function expectMobiusSeamSnap(
     ).toEqual([{from, to, key: canonicalMobiusConnectionKey(board, from, to), strength: 1}]);
 }
 
-function readJigsawStateSnapshot(name: string): {board: JigsawBoardArtifact; state: JigsawState} {
-    return JSON.parse(readFileSync(new URL(`./testdata/${name}`, import.meta.url), 'utf8')) as {
-        board: JigsawBoardArtifact;
-        state: JigsawState;
-    };
+function readJigsawStateSnapshot(name: string): JigsawStateSnapshot {
+    return JSON.parse(readFileSync(new URL(`./testdata/${name}`, import.meta.url), 'utf8')) as JigsawStateSnapshot;
+}
+
+function snapshotPositionVersions(snapshot: JigsawStateSnapshot) {
+    if (!snapshot.positionVersions) return undefined;
+    const versions = new Map<number, string>();
+    for (const [key, version] of Object.entries(snapshot.positionVersions)) {
+        const piece = Number(key);
+        if (Number.isInteger(piece)) versions.set(piece, version);
+    }
+    return versions;
 }
 
 function findMobiusFlipNeighbor(board: ReturnType<typeof generateJigsawBoard>) {

@@ -1300,12 +1300,14 @@ export function positionsForSnap({
     localPositions,
     space,
     persistedPositions,
+    positionVersions,
 }: {
     board: JigsawBoardArtifact;
     layout: PuzzleLayout;
     localPositions: Map<number, Coord>;
     space: ComponentPlacementSpace;
     persistedPositions: JigsawState['positions'];
+    positionVersions?: Map<number, string>;
 }) {
     const result = new Map<number, Coord>();
     if (space === 'plane') {
@@ -1338,7 +1340,46 @@ export function positionsForSnap({
     for (const [piece, position] of layout.positions) {
         if (layout.pieceSpaces.get(piece) === space) result.set(piece, position);
     }
+    for (const component of layout.components) {
+        if (component.length <= 1) continue;
+        const anchor = persistedSurfaceAnchorForComponent(component, persistedPositions, positionVersions);
+        if (anchor === null) continue;
+        const anchorPosition = persistedPositions[pieceKey(anchor)];
+        if (!anchorPosition) continue;
+        for (const [piece, position] of positionsForComponent(
+            board,
+            component,
+            anchor,
+            anchorPosition,
+            layout.connections,
+        )) {
+            result.set(piece, position);
+        }
+    }
+    for (const [piece, position] of localPositions) result.set(piece, position);
     return result;
+}
+
+function persistedSurfaceAnchorForComponent(
+    component: number[],
+    persistedPositions: JigsawState['positions'],
+    positionVersions: Map<number, string> | undefined,
+) {
+    let anchor: number | null = null;
+    let anchorVersion: string | undefined;
+    for (const piece of component) {
+        const position = persistedPositions[pieceKey(piece)];
+        if (!position || position.outer === true) continue;
+        const version = positionVersions?.get(piece);
+        if (
+            anchor === null ||
+            (version !== undefined && (anchorVersion === undefined || version > anchorVersion))
+        ) {
+            anchor = piece;
+            anchorVersion = version;
+        }
+    }
+    return anchor;
 }
 
 function persistedOuterAnchorForComponent(

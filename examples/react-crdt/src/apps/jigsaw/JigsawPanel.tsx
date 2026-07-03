@@ -589,7 +589,7 @@ export function JigsawPanel({
         event.preventDefault();
         releasePointerCapture(event);
         const latest = editor.latest();
-        const latestLayout = buildPuzzleLayout(board, latest);
+        const latestLayout = buildPuzzleLayout(board, latest, positionVersions ? {positionVersions} : {});
         const torusDropInside = torusPointerIsInside(event);
         const dropSpace: DragSpace = torusDropInside ? 'surface' : 'outer';
         const dropPointer = pointerForDragSpace(event, dropSpace, drag.currentPointer);
@@ -613,6 +613,7 @@ export function JigsawPanel({
             localPositions,
             space: snapSpace,
             persistedPositions: latest.positions,
+            positionVersions,
         });
         for (const [piece, position] of draggedPositions) allPositions.set(piece, position);
         const distanceBetween =
@@ -819,7 +820,9 @@ export function JigsawPanel({
                     </button>
                     <button
                         type="button"
-                        onClick={() => downloadJigsawStateSnapshot(board, editor.latest(), title)}
+                        onClick={() =>
+                            downloadJigsawStateSnapshot(board, editor.latest(), title, positionVersions)
+                        }
                     >
                         Download state
                     </button>
@@ -1313,11 +1316,19 @@ function logJigsawSnapDiagnostics({
     console.groupEnd();
 }
 
-function downloadJigsawStateSnapshot(board: JigsawBoardArtifact, state: JigsawState, title: string) {
+function downloadJigsawStateSnapshot(
+    board: JigsawBoardArtifact,
+    state: JigsawState,
+    title: string,
+    positionVersions: Map<number, string> | undefined,
+) {
     const image = currentJigsawImage();
+    const serializedPositionVersions = positionVersions
+        ? Object.fromEntries(Array.from(positionVersions, ([piece, version]) => [String(piece), version]))
+        : undefined;
     const snapshot = {
         kind: 'umkehr.react-crdt.jigsaw.state-snapshot',
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         title,
         board,
@@ -1331,6 +1342,7 @@ function downloadJigsawStateSnapshot(board: JigsawBoardArtifact, state: JigsawSt
               }
             : null,
         state,
+        ...(serializedPositionVersions ? {positionVersions: serializedPositionVersions} : {}),
     };
     const blob = new Blob([`${JSON.stringify(snapshot, null, 2)}\n`], {type: 'application/json'});
     const url = URL.createObjectURL(blob);
