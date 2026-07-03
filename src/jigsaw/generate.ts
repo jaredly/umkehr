@@ -237,6 +237,7 @@ function generateVoronoiJigsawBoard(
             : surface === 'mobius'
               ? [
                     ...sharedEdgesForPolygons(polygons, concreteGrid),
+                    ...(mobiusGeometry?.topBoundaryEdges ?? []),
                     ...sharedEdgesForVerticalPeriodicPolygons(polygons, imageSize, concreteGrid),
                 ]
               : sharedEdgesForPolygons(polygons, grid);
@@ -398,7 +399,7 @@ function mobiusVoronoiGeometry(
     grid: JigsawGrid,
     surfaceSize: {width: number; height: number},
     imageSize: {width: number; height: number},
-): {sites: Coord[]; polygons: Coord[][]} {
+): {sites: Coord[]; polygons: Coord[][]; topBoundaryEdges: SharedEdge[]} {
     const coverBands = [-1, 0, 1, 2];
     const coverGrid = {cols: grid.cols, rows: grid.rows * coverBands.length};
     const coverSites: Coord[] = [];
@@ -424,13 +425,26 @@ function mobiusVoronoiGeometry(
     );
     const sites: Coord[] = [];
     const polygons: Coord[][] = [];
+    const topBoundaryEdges: SharedEdge[] = [];
 
+    const previousBandOffset = coverBands.indexOf(-1);
     const topBandOffset = coverBands.indexOf(0);
     for (let row = 0; row < grid.rows; row++) {
         for (let col = 0; col < grid.cols; col++) {
             const coverIndex = (topBandOffset * grid.rows + row) * grid.cols + col;
             sites.push(coverSites[coverIndex]);
             polygons.push(coverPolygons[coverIndex]);
+            for (const copyIndex of nearbyGridIndexes(coverIndex, coverGrid, 3)) {
+                const copyBandOffset = Math.floor(copyIndex / (grid.rows * grid.cols));
+                if (copyBandOffset !== previousBandOffset) continue;
+                const edge = sharedEdgeForPolygons(
+                    row * grid.cols + col,
+                    coverPolygons[coverIndex],
+                    grid.rows * grid.cols + copyIndex - previousBandOffset * grid.rows * grid.cols,
+                    coverPolygons[copyIndex],
+                );
+                if (edge) topBoundaryEdges.push(edge);
+            }
         }
     }
     for (let row = 0; row < grid.rows; row++) {
@@ -442,7 +456,7 @@ function mobiusVoronoiGeometry(
         }
     }
 
-    return {sites, polygons};
+    return {sites, polygons, topBoundaryEdges};
 }
 
 function mirrorMobiusPolygon(

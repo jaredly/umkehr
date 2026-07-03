@@ -214,6 +214,7 @@ describe('jigsaw board generation', () => {
         expect(board.mobiusPairs?.['0']).toBe(35);
         expect(board.pieces.filter((piece) => hasCurvedSegment(piece.mask)).length).toBeGreaterThan(30);
         expect(totalNeighborCount(board)).toBeLessThan(180);
+        expect(board.pieces.slice(0, board.grid.cols).some((piece) => hasCurvedPointAbove(piece, 0))).toBe(true);
         expectMirroredMobiusPairMasks(board);
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
@@ -445,6 +446,18 @@ function expectFinitePieceGeometry(piece: JigsawPiece) {
 
 function hasCurvedSegment(mask: PathSegment[]) {
     return mask.some((segment) => segment.type === 'Cubic' || segment.type === 'Quadratic');
+}
+
+function hasCurvedPointAbove(piece: JigsawPiece, y: number) {
+    return piece.mask.some((segment) => {
+        if (segment.type === 'Cubic') {
+            return [segment.control1, segment.control2, segment.to].some((point) => point.y + piece.center.y < y);
+        }
+        if (segment.type === 'Quadratic') {
+            return [segment.control, segment.to].some((point) => point.y + piece.center.y < y);
+        }
+        return false;
+    });
 }
 
 function maskFitsBounds(piece: JigsawPiece) {
