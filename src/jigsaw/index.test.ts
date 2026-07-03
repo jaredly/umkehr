@@ -131,6 +131,7 @@ describe('jigsaw board generation', () => {
         const board = generateJigsawBoard(12, {surface: 'mobius', tabs: true, seed: 'mobius-tabs'});
         expect(board.mobiusPairs?.['0']).toBe(15);
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
+        expectMirroredMobiusPairMasks(board);
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
             expect(maskFitsBounds(piece)).toBe(true);
@@ -280,6 +281,117 @@ function expectReciprocalNeighbors(board: ReturnType<typeof generateJigsawBoard>
         expect(reverse?.offset.y).toBeCloseTo(expectedReverse.y);
         expect(normalizedFlip(reverse?.flip)).toEqual(normalizedFlip(neighbor.flip));
     });
+}
+
+function expectMirroredMobiusPairMasks(board: ReturnType<typeof generateJigsawBoard>) {
+    expect(board.mobiusPairs).toBeTruthy();
+    for (const [pieceKey, paired] of Object.entries(board.mobiusPairs ?? {})) {
+        const pieceIndex = Number(pieceKey);
+        if (!Number.isInteger(pieceIndex) || pieceIndex > paired) continue;
+        expect(
+            pathsMatchCyclically(
+                drawableSegments(board.pieces[paired].mask),
+                mirroredPath(board.pieces[pieceIndex].mask),
+            ),
+            `piece ${pieceIndex} should mirror paired piece ${paired}`,
+        ).toBe(true);
+    }
+}
+
+type DrawableSegment =
+    | {type: 'Line'; from: {x: number; y: number}; to: {x: number; y: number}}
+    | {type: 'Cubic'; from: {x: number; y: number}; control1: {x: number; y: number}; control2: {x: number; y: number}; to: {x: number; y: number}}
+    | {type: 'Quadratic'; from: {x: number; y: number}; control: {x: number; y: number}; to: {x: number; y: number}};
+
+function drawableSegments(mask: PathSegment[]): DrawableSegment[] {
+    return mask.slice(1).map((segment, index) => {
+        const from = mask[index].to;
+        return segment.type === 'Cubic'
+            ? {...segment, from}
+            : segment.type === 'Quadratic'
+              ? {...segment, from}
+              : {...segment, from};
+    });
+}
+
+function mirroredPath(mask: PathSegment[]) {
+    return drawableSegments(mask)
+        .map(transformSegmentForMobiusPair)
+        .reverse()
+        .map(reverseSegment);
+}
+
+function transformSegmentForMobiusPair(segment: DrawableSegment): DrawableSegment {
+    if (segment.type === 'Cubic') {
+        return {
+            type: 'Cubic',
+            from: mirrorMobiusLocalPoint(segment.from),
+            control1: mirrorMobiusLocalPoint(segment.control1),
+            control2: mirrorMobiusLocalPoint(segment.control2),
+            to: mirrorMobiusLocalPoint(segment.to),
+        };
+    }
+    if (segment.type === 'Quadratic') {
+        return {
+            type: 'Quadratic',
+            from: mirrorMobiusLocalPoint(segment.from),
+            control: mirrorMobiusLocalPoint(segment.control),
+            to: mirrorMobiusLocalPoint(segment.to),
+        };
+    }
+    return {
+        type: 'Line',
+        from: mirrorMobiusLocalPoint(segment.from),
+        to: mirrorMobiusLocalPoint(segment.to),
+    };
+}
+
+function reverseSegment(segment: DrawableSegment): DrawableSegment {
+    if (segment.type === 'Cubic') {
+        return {
+            type: 'Cubic',
+            from: segment.to,
+            control1: segment.control2,
+            control2: segment.control1,
+            to: segment.from,
+        };
+    }
+    if (segment.type === 'Quadratic') {
+        return {
+            type: 'Quadratic',
+            from: segment.to,
+            control: segment.control,
+            to: segment.from,
+        };
+    }
+    return {type: 'Line', from: segment.to, to: segment.from};
+}
+
+function pathsMatchCyclically(actual: DrawableSegment[], expected: DrawableSegment[]) {
+    if (actual.length !== expected.length) return false;
+    return actual.some((_, offset) =>
+        expected.every((segment, index) => segmentsMatch(actual[(index + offset) % actual.length], segment)),
+    );
+}
+
+function segmentsMatch(actual: DrawableSegment, expected: DrawableSegment) {
+    if (actual.type !== expected.type) return false;
+    if (!pointsClose(actual.from, expected.from) || !pointsClose(actual.to, expected.to)) return false;
+    if (actual.type === 'Cubic' && expected.type === 'Cubic') {
+        return pointsClose(actual.control1, expected.control1) && pointsClose(actual.control2, expected.control2);
+    }
+    if (actual.type === 'Quadratic' && expected.type === 'Quadratic') {
+        return pointsClose(actual.control, expected.control);
+    }
+    return true;
+}
+
+function mirrorMobiusLocalPoint(point: {x: number; y: number}) {
+    return {x: -point.x, y: point.y};
+}
+
+function pointsClose(a: {x: number; y: number}, b: {x: number; y: number}) {
+    return Math.abs(a.x - b.x) <= 1e-4 && Math.abs(a.y - b.y) <= 1e-4;
 }
 
 function reverseOffsetForFlip(offset: {x: number; y: number}, flip: {x: boolean; y: boolean} | undefined) {

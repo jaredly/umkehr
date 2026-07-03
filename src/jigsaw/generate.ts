@@ -145,6 +145,7 @@ function generateRectangularJigsawBoard(
     }
 
     const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, surface);
+    const mobiusPairs = surface === 'mobius' ? rectangularMobiusPairs(grid) : undefined;
     const pieces = piecesFromPolygons({
         polygons,
         centers,
@@ -153,6 +154,7 @@ function generateRectangularJigsawBoard(
         grid: concreteGrid,
         imageSize,
         tabs: options.tabs === true,
+        pairedPieces: mobiusPairs,
         random,
     }).map((piece) =>
         options.tabs === true
@@ -170,7 +172,7 @@ function generateRectangularJigsawBoard(
         pieceCount: pieces.length,
         grid: concreteGrid,
         ...(surface !== 'plane' ? {surface} : {}),
-        ...(surface === 'mobius' ? {mobiusPairs: rectangularMobiusPairs(grid)} : {}),
+        ...(mobiusPairs ? {mobiusPairs} : {}),
         pieces,
     };
 }
@@ -248,6 +250,7 @@ function generateVoronoiJigsawBoard(
                 ]
               : sharedEdgesForPolygons(polygons, grid);
     const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, surface);
+    const mobiusPairs = surface === 'mobius' ? rectangularMobiusPairs(grid) : undefined;
     const pieces = piecesFromPolygons({
         polygons,
         centers,
@@ -256,6 +259,7 @@ function generateVoronoiJigsawBoard(
         grid: concreteGrid,
         imageSize,
         tabs: options.tabs === true,
+        pairedPieces: mobiusPairs,
         random,
     });
 
@@ -265,7 +269,7 @@ function generateVoronoiJigsawBoard(
         pieceCount: pieces.length,
         grid: concreteGrid,
         ...(surface !== 'plane' ? {surface} : {}),
-        ...(surface === 'mobius' ? {mobiusPairs: rectangularMobiusPairs(grid)} : {}),
+        ...(mobiusPairs ? {mobiusPairs} : {}),
         pieces,
     };
 }
@@ -462,6 +466,7 @@ function piecesFromPolygons({
     grid,
     imageSize,
     tabs,
+    pairedPieces,
     random,
 }: {
     polygons: Coord[][];
@@ -471,10 +476,11 @@ function piecesFromPolygons({
     grid: {cols: number; rows: number};
     imageSize: {width: number; height: number};
     tabs: boolean;
+    pairedPieces?: Record<string, number>;
     random: RandomSource;
 }) {
     const tabSpecs = tabs
-        ? tabSpecsForSharedEdges(sharedEdges, imageSize, grid, random)
+        ? tabSpecsForSharedEdges(sharedEdges, imageSize, grid, random, pairedPieces)
         : new Map<string, TabSpec>();
     return polygons.map((polygon, index): JigsawPiece => {
         const center = centers[index];
@@ -816,14 +822,22 @@ function tabSpecsForSharedEdges(
     imageSize: {width: number; height: number},
     grid: {cols: number; rows: number},
     random: RandomSource,
+    pairedPieces?: Record<string, number>,
 ) {
     const cellSize = Math.min(imageSize.width / grid.cols, imageSize.height / grid.rows);
     const margin = cellSize / 10;
     const minRadius = margin * 0.7;
     const centers = sharedEdges.map((edge) => midpoint(edge.start, edge.end));
     const specs = new Map<string, TabSpec>();
+    const edgeIndexes = new Map<string, number>();
+    const visited = new Set<string>();
 
     for (let index = 0; index < sharedEdges.length; index++) {
+        const edge = sharedEdges[index];
+        edgeIndexes.set(edgeKey(edge.a, edge.b), index);
+    }
+
+    const radiusForEdge = (index: number) => {
         const edge = sharedEdges[index];
         const edgeLength = distance(edge.start, edge.end);
         let radius = edgeLength * 0.48;
@@ -831,15 +845,62 @@ function tabSpecsForSharedEdges(
             if (other === index) continue;
             radius = Math.min(radius, (distance(centers[index], centers[other]) - margin) / 2);
         }
-        if (radius < minRadius) continue;
-        specs.set(edgeKey(edge.a, edge.b), {
+        return radius;
+    };
+
+    for (let index = 0; index < sharedEdges.length; index++) {
+        const edge = sharedEdges[index];
+        const key = edgeKey(edge.a, edge.b);
+        if (visited.has(key)) continue;
+
+        const pairedIndex = pairedEdgeIndex(edge, pairedPieces, edgeIndexes);
+        const pairedEdge = pairedIndex === null ? null : sharedEdges[pairedIndex];
+        const pairedKey = pairedEdge ? edgeKey(pairedEdge.a, pairedEdge.b) : null;
+        let radius = radiusForEdge(index);
+        if (pairedIndex !== null && pairedIndex !== index) {
+            radius = Math.min(radius, radiusForEdge(pairedIndex));
+        }
+        if (radius < minRadius) {
+            visited.add(key);
+            if (pairedKey) visited.add(pairedKey);
+            continue;
+        }
+        const rootOutwardPiece = random() < 0.5 ? edge.a : edge.b;
+        specs.set(key, {
             edge,
             center: centers[index],
             radius,
-            outwardPiece: random() < 0.5 ? edge.a : edge.b,
+            outwardPiece: rootOutwardPiece,
         });
+        visited.add(key);
+        if (pairedIndex !== null && pairedEdge && pairedKey && pairedKey !== key) {
+            const pairedOutward = pairedPieceIndex(pairedPieces, rootOutwardPiece);
+            specs.set(pairedKey, {
+                edge: pairedEdge,
+                center: centers[pairedIndex],
+                radius,
+                outwardPiece: pairedOutward ?? (rootOutwardPiece === edge.a ? pairedEdge.a : pairedEdge.b),
+            });
+            visited.add(pairedKey);
+        }
     }
     return specs;
+}
+
+function pairedEdgeIndex(
+    edge: SharedEdge,
+    pairedPieces: Record<string, number> | undefined,
+    edgeIndexes: Map<string, number>,
+) {
+    const pairedA = pairedPieceIndex(pairedPieces, edge.a);
+    const pairedB = pairedPieceIndex(pairedPieces, edge.b);
+    if (pairedA === null || pairedB === null) return null;
+    return edgeIndexes.get(edgeKey(pairedA, pairedB)) ?? null;
+}
+
+function pairedPieceIndex(pairedPieces: Record<string, number> | undefined, piece: number) {
+    const paired = pairedPieces?.[String(piece)];
+    return typeof paired === 'number' && Number.isInteger(paired) ? paired : null;
 }
 
 function randomSource(seed: string | number | undefined): RandomSource {
