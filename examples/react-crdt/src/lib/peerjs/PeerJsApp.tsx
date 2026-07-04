@@ -322,10 +322,12 @@ export function PeerJsApp<TState, EphemeralData = never>({
             switchDocument,
         ],
     );
+    const isJigsawApp = app.id === 'jigsaw';
+
     return (
         <>
             <DemoTopBar {...topBar} controls={topBarControls} />
-            <main className="peerShell">
+            <main className={`peerShell ${isJigsawApp ? 'jigsawPeerShell' : ''}`}>
                 <PeerInviteConnector hostPeerId={initialHostPeerId} role={role} sync={sync} />
                 <PeerJsControls
                     role={role}
@@ -334,6 +336,7 @@ export function PeerJsApp<TState, EphemeralData = never>({
                     docId={activeDocId}
                     initialHostPeerId={initialHostPeerId}
                     canInvite={role !== 'host' || !needsDocument}
+                    variant={isJigsawApp ? 'bar' : 'card'}
                 />
                 {role === 'host' && needsDocument ? (
                     <section className="waitingPanel">

@@ -1488,6 +1488,37 @@ p {
     flex-wrap: wrap;
 }
 
+.jigsawPeerShell {
+    width: min(1600px, calc(100vw - 24px));
+    height: calc(100vh - 58px);
+    height: calc(100dvh - 58px);
+    min-height: 560px;
+    padding: 12px 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: stretch;
+}
+
+.jigsawPeerShell .peerControlsBar {
+    position: static;
+    z-index: 20;
+    border: 1px solid #d4dde7;
+    border-radius: 8px;
+    padding: 10px;
+    background: rgb(253 254 254 / 96%);
+    box-shadow: 0 8px 18px rgb(25 42 62 / 8%);
+}
+
+.jigsawPeerShell .jigsawPanel {
+    min-height: 0;
+    padding: 0;
+}
+
+.jigsawPeerShell .jigsawViewport {
+    height: 100%;
+    min-height: 0;
+}
+
 .localFirstControls h2,
 .serverHistory h2 {
     margin: 0;
@@ -2616,6 +2647,16 @@ p {
         grid-template-columns: 1fr;
     }
 
+    .jigsawPeerShell {
+        width: min(100%, calc(100vw - 16px));
+        height: calc(100vh - 104px);
+        height: calc(100dvh - 104px);
+        min-height: 460px;
+        padding: 8px 0;
+        gap: 10px;
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
     .wordsearchPeerControls,
     .peerControls,
     .localFirstControls {
@@ -2629,6 +2670,10 @@ p {
 
     .peerControlsBar {
         align-items: stretch;
+    }
+
+    .jigsawPeerShell .peerControlsBar {
+        padding: 8px;
     }
 
     .peerConnectBar {
@@ -2658,6 +2703,23 @@ p {
 }
 
 @media (max-width: 480px) {
+    .jigsawPeerShell {
+        width: min(100%, calc(100vw - 8px));
+        height: calc(100vh - 150px);
+        height: calc(100dvh - 150px);
+        min-height: 420px;
+        padding: 4px 0;
+        gap: 8px;
+    }
+
+    .jigsawPeerShell .jigsawPanel {
+        gap: 6px;
+    }
+
+    .jigsawPeerShell .jigsawHeader {
+        gap: 6px;
+    }
+
     .wordsearchPeerDemo {
         width: min(100%, calc(100vw - 12px));
         height: 100vh;
