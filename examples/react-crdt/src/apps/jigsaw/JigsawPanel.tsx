@@ -166,6 +166,20 @@ function maxTimestamp(values: Array<string | undefined>) {
     return values.filter((value): value is string => value !== undefined).sort().at(-1);
 }
 
+function backgroundColorForPieces(board: JigsawBoardArtifact) {
+    if (board.backgroundColor) return board.backgroundColor;
+    if (board.surface !== undefined) return undefined;
+    return board.pieces.some((piece) =>
+        piece.mask.some((segment) => {
+            const x = segment.to.x + piece.center.x;
+            const y = segment.to.y + piece.center.y;
+            return x < -1e-6 || y < -1e-6 || x > board.imageSize.width + 1e-6 || y > board.imageSize.height + 1e-6;
+        }),
+    )
+        ? '#000000'
+        : undefined;
+}
+
 export function JigsawPanel({
     editor,
     title,
@@ -182,6 +196,7 @@ export function JigsawPanel({
     const positions = useValue(editor.$.positions);
     const connections = useValue(editor.$.connections);
     const sourceImage = useJigsawSourceCanvas(board);
+    const pieceBackgroundColor = useMemo(() => backgroundColorForPieces(board), [board]);
     const isTorusBoard = board.surface === 'torus';
     const isMobiusBoard = board.surface === 'mobius';
     const mobiusOrientation = isMobiusBoard && board.mobiusOrientation === 'horizontal' ? 'horizontal' : 'vertical';
@@ -769,7 +784,7 @@ export function JigsawPanel({
                 snapPulseId={snapPulse?.id}
                 readOnly={readOnly}
                 source={sourceImage}
-                backgroundColor={board.backgroundColor}
+                backgroundColor={pieceBackgroundColor}
                 pieceCenterX={piece.center.x}
                 pieceCenterY={piece.center.y}
                 bounds={piece.bounds}
@@ -1494,6 +1509,7 @@ const JigsawPieceView = memo(function JigsawPieceView({
         >
             <PieceCanvas
                 source={source}
+                backgroundColor={backgroundColor}
                 pieceCenter={{x: pieceCenterX, y: pieceCenterY}}
                 bounds={bounds}
                 mask={mask}

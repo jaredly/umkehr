@@ -59,3 +59,14 @@ Issues/workarounds:
 
 - No unresolved implementation blockers found.
 - There are unrelated untracked task directories in the worktree (`.tasks/05oal-hextile/`, `.tasks/05oax-puzzles-with-strangers/`); left untouched.
+
+## Follow-Up: Outside-Image Fill Looked Wrapped
+
+- User reported that the outside-border region still appeared to wrap instead of rendering black.
+- Verified newly generated hat artifacts carry `backgroundColor: '#000000'` and full boundary geometry extends outside `imageSize`.
+- Added a renderer fallback for plane boards whose concrete piece geometry extends outside the image rectangle: if `backgroundColor` is missing, render those pieces with black fill anyway. This covers hat artifacts created before the `backgroundColor` field existed.
+- Root cause found after the fallback still appeared wrapped: `JigsawPieceView` accepted `backgroundColor` but did not pass it through to `PieceCanvas`, so the canvas always used the wrapped image draw branch. Fixed by passing `backgroundColor={backgroundColor}` into `PieceCanvas`.
+- Re-ran:
+  - `npm exec vitest -- run src/jigsaw/index.test.ts examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts`
+  - `npm run typecheck`
+  - `npm run typecheck:examples`

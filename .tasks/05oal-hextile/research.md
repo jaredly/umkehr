@@ -289,13 +289,21 @@ App tests in `examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts`:
 ## Open Questions
 
 1. Should the public type string be `hex`, `hexagon`, or `hexagonal`? Recommendation: `hex`.
+    - hex
 2. Should the app expose this immediately, or is the task only for the core `src/jigsaw` library?
+    - yes
 3. Should `tabs: true` add jigsaw tabs to hex tile edges, or should hex boards always remain clean straight-edged tiles?
+    - yes tabs
 4. What should happen for `surface: 'torus'` and `surface: 'mobius'` with `type: 'hex'`? Recommendation: start with plane-only behavior.
+    - yeah start with plane-only
 5. Should the hex lattice be deterministic and aligned the same way every time, or should `seed` choose a small crop offset/parity so boards of the same count can vary?
+    - yeah let's offset
 6. How approximate is acceptable for the count? A broad tolerance such as 75% to 135% is easy; tighter matching needs a small scale-adjustment loop.
+    - sure
 7. Should barely-intersecting full edge hexes be kept whenever they touch the image, or should there be a minimum intersection area? Keeping every intersecting full hex guarantees coverage but can create pieces with only a tiny amount of image content.
+    - yes, the outside should be black
 8. Where should the black outside-image fill policy live? Recommendation: store it in board/artifact data so loaded hex boards render consistently.
+    - sounds good
 
 ## Suggested Implementation Order
 
