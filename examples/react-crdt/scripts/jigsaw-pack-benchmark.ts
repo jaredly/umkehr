@@ -85,7 +85,7 @@ function main() {
 
     const rows: BenchmarkRow[] = [];
     for (const count of config.counts) {
-        for (const type of ['rectangular', 'voronoi'] satisfies JigsawGenerationType[]) {
+        for (const type of ['rectangular', 'voronoi', 'hex'] satisfies JigsawGenerationType[]) {
             for (const tabs of [false, true]) {
                 for (const seed of config.seeds) {
                     const board = generateJigsawBoard(count, {

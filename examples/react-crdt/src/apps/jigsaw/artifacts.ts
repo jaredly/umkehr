@@ -256,7 +256,13 @@ function jigsawBoardTitle(pieceCount: number, options: JigsawBoardOptions) {
     const surface =
         options.surface === 'torus' ? 'torus ' : options.surface === 'mobius' ? 'mobius ' : '';
     const shape =
-        options.type === 'voronoi' ? 'Voronoi ' : options.type === 'hat' ? 'Hat monotile ' : '';
+        options.type === 'voronoi'
+            ? 'Voronoi '
+            : options.type === 'hat'
+              ? 'Hat monotile '
+              : options.type === 'hex'
+                ? 'Hexagons '
+                : '';
     if (options.image === JIGSAW_ARTIFACT_IMAGE_REF && options.imageName) {
         return `${pieceCount} piece ${tabs}${surface}${shape}${options.imageName} puzzle`;
     }

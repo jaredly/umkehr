@@ -21,12 +21,13 @@ const usage = `Usage:
 Examples:
   jigsaw-board-svg '{"pieceCount":30,"type":"voronoi","tabs":true}' > /tmp/jigsaw.svg
   jigsaw-board-svg '{"pieceCount":30,"type":"hat","tabs":true,"seed":"hat"}' /tmp/hat.svg
+  jigsaw-board-svg '{"pieceCount":30,"type":"hex","tabs":true,"seed":"hex"}' /tmp/hex.svg
   jigsaw-board-svg '{"pieceCount":12,"tabs":true,"seed":"inspect","strokeWidth":1.5}' /tmp/jigsaw.svg
   jigsaw-board-svg '{"pieceCount":12,"surface":"mobius","tabs":true}' /tmp/mobius-unwrapped.svg
 
 The JSON is JigsawBoardOptions plus optional script fields:
   pieceCount: 9 | 12 | 30 | 60 | 120 | 600 | 1000 (default 30)
-  type: "rectangular" | "voronoi" | "hat" (default "rectangular")
+  type: "rectangular" | "voronoi" | "hat" | "hex" (default "rectangular")
   grid: {"cols": number, "rows": number} for arbitrary grid generation
   surface: "plane" | "torus" | "mobius" (default "plane"; mobius exports the unwrapped double-height board)
   seed: string | number for reproducible random boards
@@ -76,7 +77,13 @@ function titleForBoard(pieceCount: number, options: SvgOptions) {
     const tabs = options.tabs ? 'tabbed ' : '';
     const surface = options.surface === 'torus' || options.surface === 'mobius' ? `${options.surface} ` : '';
     const shape =
-        options.type === 'voronoi' ? 'Voronoi ' : options.type === 'hat' ? 'Hat monotile ' : '';
+        options.type === 'voronoi'
+            ? 'Voronoi '
+            : options.type === 'hat'
+              ? 'Hat monotile '
+              : options.type === 'hex'
+                ? 'Hexagons '
+                : '';
     return `${pieceCount} piece ${tabs}${surface}${shape}jigsaw puzzle`;
 }
 

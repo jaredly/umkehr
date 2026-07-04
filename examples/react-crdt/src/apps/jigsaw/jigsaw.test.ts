@@ -563,11 +563,27 @@ describe('jigsaw board artifacts', () => {
         });
         expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat', surface: 'torus'})).toEqual({
             success: false,
-            message: 'Hat monotile boards only support the plane surface.',
+            message: 'That board type only supports the plane surface.',
         });
         expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat', surface: 'mobius'})).toEqual({
             success: false,
-            message: 'Hat monotile boards only support the plane surface.',
+            message: 'That board type only supports the plane surface.',
+        });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hex'})).toEqual({
+            success: true,
+            data: {pieceCount: 30, type: 'hex', surface: 'plane', tabs: false, imageStatus: 'idle'},
+        });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hex', tabs: true})).toEqual({
+            success: true,
+            data: {pieceCount: 30, type: 'hex', surface: 'plane', tabs: true, imageStatus: 'idle'},
+        });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hex', surface: 'torus'})).toEqual({
+            success: false,
+            message: 'That board type only supports the plane surface.',
+        });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hex', surface: 'mobius'})).toEqual({
+            success: false,
+            message: 'That board type only supports the plane surface.',
         });
         expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi', surface: 'torus'})).toEqual({
             success: true,
@@ -662,6 +678,21 @@ describe('jigsaw board artifacts', () => {
             backgroundColor: '#000000',
         });
         expect((tabbedHat as JigsawBoardArtifact).pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
+        const hex = initialJigsawArtifacts(30, {type: 'hex'})[0].data as JigsawBoardArtifact;
+        expect(hex).toMatchObject({
+            title: expect.stringContaining('Hexagons'),
+            backgroundColor: '#000000',
+            surfaceSize: {width: 720, height: 540},
+            imageSize: {width: 720, height: 540},
+        });
+        expect(hex.pieceCount).toBeGreaterThanOrEqual(23);
+        expect(hex.pieceCount).toBeLessThanOrEqual(41);
+        const tabbedHex = initialJigsawArtifacts(30, {type: 'hex', tabs: true})[0].data;
+        expect(tabbedHex).toMatchObject({
+            title: expect.stringContaining('tabbed Hexagons'),
+            backgroundColor: '#000000',
+        });
+        expect((tabbedHex as JigsawBoardArtifact).pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
         expect(initialJigsawArtifacts(600)[0].data).toMatchObject({pieceCount: 600});
         expect(initialJigsawArtifacts(1000)[0].data).toMatchObject({pieceCount: 1000});
         const appArtifacts = jigsawApp.documentInit?.initialArtifacts?.({pieceCount: 120, type: 'voronoi', tabs: true});

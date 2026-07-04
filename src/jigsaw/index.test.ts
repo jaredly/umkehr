@@ -236,6 +236,64 @@ describe('jigsaw board generation', () => {
         );
     });
 
+    it('generates full hex tile geometry around the image bounds', () => {
+        const board = generateJigsawBoard(30, {type: 'hex', seed: 'hex'});
+        expect(board.backgroundColor).toBe('#000000');
+        expect(board.pieceCount).toBe(board.pieces.length);
+        expect(board.pieceCount).toBeGreaterThanOrEqual(23);
+        expect(board.pieceCount).toBeLessThanOrEqual(41);
+        expect(
+            Math.abs(totalImageIntersectionArea(board) - board.imageSize.width * board.imageSize.height),
+        ).toBeLessThan(2);
+        expect(
+            board.pieces.some((piece) =>
+                globalMaskPoints(piece).some(
+                    (point) =>
+                        point.x < -1e-6 ||
+                        point.y < -1e-6 ||
+                        point.x > board.imageSize.width + 1e-6 ||
+                        point.y > board.imageSize.height + 1e-6,
+                ),
+            ),
+        ).toBe(true);
+        expect(board.pieces.some((piece) => piece.mask.length === 6 && piece.neighbors.length === 6)).toBe(true);
+
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(piece.mask.length).toBe(6);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expectReciprocalNeighbors(board, index);
+        });
+    });
+
+    it('generates tabbed hex tile geometry', () => {
+        const board = generateJigsawBoard(30, {type: 'hex', tabs: true, seed: 'hex-tabs'});
+        expect(board.backgroundColor).toBe('#000000');
+        expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expectReciprocalNeighbors(board, index);
+        });
+    });
+
+    it('uses a seed for reproducible hex tile offsets and tabs', () => {
+        const a = generateJigsawBoard(30, {type: 'hex', tabs: true, seed: 1234});
+        const b = generateJigsawBoard(30, {type: 'hex', tabs: true, seed: 1234});
+        const c = generateJigsawBoard(30, {type: 'hex', tabs: true, seed: 5678});
+        expect(a).toEqual(b);
+        expect(a.pieces.map((piece) => piece.center)).not.toEqual(c.pieces.map((piece) => piece.center));
+    });
+
+    it('rejects hex tile boards on non-plane surfaces', () => {
+        expect(() => generateJigsawBoard(30, {type: 'hex', surface: 'torus'})).toThrow(
+            'Hex jigsaw boards only support the plane surface.',
+        );
+        expect(() => generateJigsawBoard(30, {type: 'hex', surface: 'mobius'})).toThrow(
+            'Hex jigsaw boards only support the plane surface.',
+        );
+    });
+
     it('generates concrete Voronoi board geometry', () => {
         const board = generateJigsawBoard(30, {type: 'voronoi', seed: 'voronoi'});
         expect(board.pieces).toHaveLength(30);
@@ -376,6 +434,18 @@ describe('jigsaw SVG serialization', () => {
     it('serializes full hat boundary pieces with an expanded SVG viewBox', () => {
         const board = generateJigsawBoard(30, {type: 'hat', seed: 'hat-svg'});
         const svg = jigsawBoardToSvg(board, {title: 'Hat SVG test'});
+        const viewBox = svg.match(/viewBox="([^"]+)"/)?.[1]?.split(' ').map(Number);
+        expect(viewBox).toHaveLength(4);
+        expect(viewBox?.[0]).toBeLessThanOrEqual(0);
+        expect(viewBox?.[1]).toBeLessThanOrEqual(0);
+        expect((viewBox?.[2] ?? 0) + (viewBox?.[0] ?? 0)).toBeGreaterThanOrEqual(board.imageSize.width);
+        expect((viewBox?.[3] ?? 0) + (viewBox?.[1] ?? 0)).toBeGreaterThanOrEqual(board.imageSize.height);
+        expect(svg).toContain(`data-piece="${board.pieceCount - 1}"`);
+    });
+
+    it('serializes full hex boundary pieces with an expanded SVG viewBox', () => {
+        const board = generateJigsawBoard(30, {type: 'hex', seed: 'hex-svg'});
+        const svg = jigsawBoardToSvg(board, {title: 'Hex SVG test'});
         const viewBox = svg.match(/viewBox="([^"]+)"/)?.[1]?.split(' ').map(Number);
         expect(viewBox).toHaveLength(4);
         expect(viewBox?.[0]).toBeLessThanOrEqual(0);

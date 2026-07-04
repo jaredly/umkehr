@@ -34,6 +34,12 @@ type TabSpec = {
     outwardPiece: number;
 };
 
+type HexCell = {
+    col: number;
+    row: number;
+    polygon: Coord[];
+};
+
 export {DEFAULT_JIGSAW_PIECE_COUNT, JIGSAW_IMAGE_SIZE} from './types.js';
 
 export function generateJigsawBoard(options?: JigsawBoardOptions): JigsawBoard;
@@ -48,6 +54,9 @@ export function generateJigsawBoard(
     const input = generationInput(pieceCountOrOptions, options);
     if (input.options.type === 'hat') {
         return generateHatJigsawBoard(input.pieceCount, input.options);
+    }
+    if (input.options.type === 'hex') {
+        return generateHexJigsawBoard(input.pieceCount, input.options);
     }
     if (input.options.type === 'voronoi') {
         return generateVoronoiJigsawBoard(input.pieceCount, input.grid, input.options);
@@ -72,6 +81,53 @@ function generateHatJigsawBoard(
     });
     const centers = polygons.map((polygon) => centerOfBounds(boundsForPolygon(polygon)));
     const sharedEdges = sharedEdgesForAllPolygons(polygons);
+    const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, 'plane');
+    const grid = squareishGrid(polygons.length);
+    const pieces = piecesFromPolygons({
+        polygons,
+        centers,
+        neighbors,
+        sharedEdges,
+        grid,
+        imageSize,
+        tabs: options.tabs === true,
+        random,
+    });
+
+    return {
+        imageSize,
+        surfaceSize: {...imageSize},
+        pieceCount: pieces.length,
+        grid,
+        backgroundColor: '#000000',
+        pieces,
+    };
+}
+
+function generateHexJigsawBoard(
+    pieceCount: number,
+    options: JigsawBoardOptions = {},
+): JigsawBoard {
+    const surface = surfaceForOptions(options);
+    if (surface !== 'plane') {
+        throw new Error('Hex jigsaw boards only support the plane surface.');
+    }
+
+    const imageSize = normalizedGenerationImageSize(options.imageSize);
+    const random = randomSource(options.seed);
+    const offsetSeed = {x: random(), y: random()};
+    let side = hexSideForPieceCount(imageSize, pieceCount);
+    let cells = hexCellsForImage(imageSize, side, offsetSeed);
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+        if (cells.length >= pieceCount * 0.75 && cells.length <= pieceCount * 1.35) break;
+        side *= Math.sqrt(Math.max(1, cells.length) / Math.max(1, pieceCount));
+        cells = hexCellsForImage(imageSize, side, offsetSeed);
+    }
+
+    const polygons = cells.map((cell) => cell.polygon);
+    const centers = polygons.map((polygon) => centerOfBounds(boundsForPolygon(polygon)));
+    const sharedEdges = sharedEdgesForHexCells(cells);
     const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, 'plane');
     const grid = squareishGrid(polygons.length);
     const pieces = piecesFromPolygons({
@@ -520,6 +576,173 @@ function rectangleMask(width: number, height: number): PathSegment[] {
 
 function rectangleBounds(width: number, height: number): PieceBounds {
     return {left: -width / 2, top: -height / 2, width, height};
+}
+
+function hexSideForPieceCount(imageSize: {width: number; height: number}, pieceCount: number) {
+    const hexAreaFactor = (3 * Math.sqrt(3)) / 2;
+    const targetArea = (imageSize.width * imageSize.height) / Math.max(1, pieceCount);
+    return Math.sqrt(targetArea / hexAreaFactor);
+}
+
+function hexCellsForImage(
+    imageSize: {width: number; height: number},
+    side: number,
+    offsetSeed: Coord,
+): HexCell[] {
+    const hexHeight = Math.sqrt(3) * side;
+    const colStep = 1.5 * side;
+    const rowStep = hexHeight;
+    const offset = {
+        x: (offsetSeed.x - 0.5) * colStep,
+        y: (offsetSeed.y - 0.5) * rowStep,
+    };
+    const rect = {left: 0, top: 0, right: imageSize.width, bottom: imageSize.height};
+    const minCol = Math.floor((-2 * side - offset.x) / colStep) - 1;
+    const maxCol = Math.ceil((imageSize.width + 2 * side - offset.x) / colStep) + 1;
+    const minRow = Math.floor((-2 * hexHeight - offset.y) / rowStep) - 2;
+    const maxRow = Math.ceil((imageSize.height + 2 * hexHeight - offset.y) / rowStep) + 2;
+    const cells: HexCell[] = [];
+
+    for (let col = minCol; col <= maxCol; col++) {
+        for (let row = minRow; row <= maxRow; row++) {
+            const center = {
+                x: col * colStep + offset.x,
+                y: (row + (modulo(col, 2) === 0 ? 0 : 0.5)) * rowStep + offset.y,
+            };
+            const polygon = hexPolygon(center, side);
+            if (polygonIntersectsRect(polygon, rect)) cells.push({col, row, polygon});
+        }
+    }
+
+    return cells;
+}
+
+function hexPolygon(center: Coord, side: number): Coord[] {
+    const half = side / 2;
+    const vertical = (Math.sqrt(3) / 2) * side;
+    return [
+        {x: center.x + side, y: center.y},
+        {x: center.x + half, y: center.y + vertical},
+        {x: center.x - half, y: center.y + vertical},
+        {x: center.x - side, y: center.y},
+        {x: center.x - half, y: center.y - vertical},
+        {x: center.x + half, y: center.y - vertical},
+    ];
+}
+
+function sharedEdgesForHexCells(cells: HexCell[]) {
+    const indexes = new Map<string, number>();
+    for (let index = 0; index < cells.length; index++) {
+        indexes.set(hexCellKey(cells[index].col, cells[index].row), index);
+    }
+
+    const edges: SharedEdge[] = [];
+    for (let a = 0; a < cells.length; a++) {
+        const cell = cells[a];
+        for (const delta of hexNeighborDeltas(cell.col)) {
+            const b = indexes.get(hexCellKey(cell.col + delta.col, cell.row + delta.row));
+            if (b === undefined || b <= a) continue;
+            const edge = sharedEdgeForPolygons(a, cell.polygon, b, cells[b].polygon);
+            if (edge) edges.push(edge);
+        }
+    }
+    return edges;
+}
+
+function hexNeighborDeltas(col: number) {
+    const diagonalRow = modulo(col, 2) === 0 ? -1 : 1;
+    return [
+        {col: 0, row: -1},
+        {col: 1, row: 0},
+        {col: 1, row: diagonalRow},
+        {col: 0, row: 1},
+        {col: -1, row: 0},
+        {col: -1, row: diagonalRow},
+    ];
+}
+
+function hexCellKey(col: number, row: number) {
+    return `${col}:${row}`;
+}
+
+function polygonIntersectsRect(
+    polygon: Coord[],
+    rect: {left: number; top: number; right: number; bottom: number},
+) {
+    if (polygon.some((point) => pointInRect(point, rect))) return true;
+    const corners = [
+        {x: rect.left, y: rect.top},
+        {x: rect.right, y: rect.top},
+        {x: rect.right, y: rect.bottom},
+        {x: rect.left, y: rect.bottom},
+    ];
+    if (corners.some((point) => pointInPolygon(point, polygon))) return true;
+    for (let index = 0; index < polygon.length; index++) {
+        const a = polygon[index];
+        const b = polygon[(index + 1) % polygon.length];
+        for (let corner = 0; corner < corners.length; corner++) {
+            const c = corners[corner];
+            const d = corners[(corner + 1) % corners.length];
+            if (segmentsIntersect(a, b, c, d)) return true;
+        }
+    }
+    return false;
+}
+
+function pointInRect(point: Coord, rect: {left: number; top: number; right: number; bottom: number}) {
+    const epsilon = 1e-7;
+    return (
+        point.x >= rect.left - epsilon &&
+        point.x <= rect.right + epsilon &&
+        point.y >= rect.top - epsilon &&
+        point.y <= rect.bottom + epsilon
+    );
+}
+
+function pointInPolygon(point: Coord, polygon: Coord[]) {
+    let inside = false;
+    for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index++) {
+        const a = polygon[index];
+        const b = polygon[previous];
+        if (pointOnSegment(point, a, b)) return true;
+        if (a.y > point.y !== b.y > point.y) {
+            const x = ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x;
+            if (point.x < x) inside = !inside;
+        }
+    }
+    return inside;
+}
+
+function segmentsIntersect(a: Coord, b: Coord, c: Coord, d: Coord) {
+    const o1 = orientation(a, b, c);
+    const o2 = orientation(a, b, d);
+    const o3 = orientation(c, d, a);
+    const o4 = orientation(c, d, b);
+    if (o1 !== o2 && o3 !== o4) return true;
+    return (
+        (o1 === 0 && pointOnSegment(c, a, b)) ||
+        (o2 === 0 && pointOnSegment(d, a, b)) ||
+        (o3 === 0 && pointOnSegment(a, c, d)) ||
+        (o4 === 0 && pointOnSegment(b, c, d))
+    );
+}
+
+function orientation(a: Coord, b: Coord, c: Coord) {
+    const value = (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y);
+    if (Math.abs(value) <= 1e-7) return 0;
+    return value > 0 ? 1 : 2;
+}
+
+function pointOnSegment(point: Coord, start: Coord, end: Coord) {
+    const epsilon = 1e-7;
+    const cross = (point.y - start.y) * (end.x - start.x) - (point.x - start.x) * (end.y - start.y);
+    if (Math.abs(cross) > epsilon) return false;
+    return (
+        point.x >= Math.min(start.x, end.x) - epsilon &&
+        point.x <= Math.max(start.x, end.x) + epsilon &&
+        point.y >= Math.min(start.y, end.y) - epsilon &&
+        point.y <= Math.max(start.y, end.y) + epsilon
+    );
 }
 
 function signedPerturbation(size: number, random: RandomSource) {

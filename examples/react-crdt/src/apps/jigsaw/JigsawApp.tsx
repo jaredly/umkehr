@@ -117,7 +117,7 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                                     ...value,
                                     type: event.currentTarget.value as JigsawGenerationType,
                                     surface:
-                                        event.currentTarget.value === 'hat'
+                                        isPlaneOnlyJigsawGenerationType(event.currentTarget.value)
                                             ? 'plane'
                                             : value.surface,
                                 })
@@ -126,13 +126,14 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                             <option value="rectangular">Rectangular</option>
                             <option value="voronoi">Voronoi</option>
                             <option value="hat">Hat monotile</option>
+                            <option value="hex">Hexagons</option>
                         </select>
                     </label>
                     <label className="documentCreateField">
                         <span>Surface</span>
                         <select
-                            value={value.type === 'hat' ? 'plane' : value.surface ?? 'plane'}
-                            disabled={imageLoading || value.type === 'hat'}
+                            value={isPlaneOnlyJigsawGenerationType(value.type) ? 'plane' : value.surface ?? 'plane'}
+                            disabled={imageLoading || isPlaneOnlyJigsawGenerationType(value.type)}
                             onChange={(event) =>
                                 onChange({
                                     ...value,
@@ -141,8 +142,8 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                             }
                         >
                             <option value="plane">Plane</option>
-                            {value.type !== 'hat' ? <option value="torus">Torus</option> : null}
-                            {value.type !== 'hat' ? <option value="mobius">Mobius strip</option> : null}
+                            {!isPlaneOnlyJigsawGenerationType(value.type) ? <option value="torus">Torus</option> : null}
+                            {!isPlaneOnlyJigsawGenerationType(value.type) ? <option value="mobius">Mobius strip</option> : null}
                         </select>
                     </label>
                     <label className="documentCreateField">
@@ -214,11 +215,11 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                     isJigsawSurface((input as {surface?: unknown}).surface))
             ) {
                 if (
-                    (input as {type?: unknown}).type === 'hat' &&
+                    isPlaneOnlyJigsawGenerationType((input as {type?: unknown}).type) &&
                     (input as {surface?: unknown}).surface !== undefined &&
                     (input as {surface?: unknown}).surface !== 'plane'
                 ) {
-                    return {success: false, message: 'Hat monotile boards only support the plane surface.'};
+                    return {success: false, message: 'That board type only supports the plane surface.'};
                 }
                 return {
                     success: true,
@@ -263,7 +264,11 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
 };
 
 function isJigsawGenerationType(input: unknown): input is JigsawGenerationType {
-    return input === 'rectangular' || input === 'voronoi' || input === 'hat';
+    return input === 'rectangular' || input === 'voronoi' || input === 'hat' || input === 'hex';
+}
+
+function isPlaneOnlyJigsawGenerationType(input: unknown) {
+    return input === 'hat' || input === 'hex';
 }
 
 async function processJigsawImageFile(
