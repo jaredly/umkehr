@@ -179,6 +179,63 @@ describe('jigsaw board generation', () => {
         });
     });
 
+    it('generates full hat monotile geometry around the image bounds', () => {
+        const board = generateJigsawBoard(30, {type: 'hat', seed: 'hat'});
+        expect(board.backgroundColor).toBe('#000000');
+        expect(board.pieceCount).toBe(board.pieces.length);
+        expect(board.pieceCount).toBeGreaterThanOrEqual(20);
+        expect(board.pieceCount).toBeLessThanOrEqual(45);
+        expect(
+            Math.abs(totalImageIntersectionArea(board) - board.imageSize.width * board.imageSize.height),
+        ).toBeLessThan(2);
+        expect(
+            board.pieces.some((piece) =>
+                globalMaskPoints(piece).some(
+                    (point) =>
+                        point.x < -1e-6 ||
+                        point.y < -1e-6 ||
+                        point.x > board.imageSize.width + 1e-6 ||
+                        point.y > board.imageSize.height + 1e-6,
+                ),
+            ),
+        ).toBe(true);
+
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(piece.mask.length).toBeGreaterThanOrEqual(3);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expectReciprocalNeighbors(board, index);
+        });
+    });
+
+    it('generates tabbed hat monotile geometry', () => {
+        const board = generateJigsawBoard(30, {type: 'hat', tabs: true, seed: 'hat-tabs'});
+        expect(board.backgroundColor).toBe('#000000');
+        expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
+        board.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expectReciprocalNeighbors(board, index);
+        });
+    });
+
+    it('uses a seed for reproducible hat monotile crop and tabs', () => {
+        const a = generateJigsawBoard(30, {type: 'hat', tabs: true, seed: 1234});
+        const b = generateJigsawBoard(30, {type: 'hat', tabs: true, seed: 1234});
+        const c = generateJigsawBoard(30, {type: 'hat', tabs: true, seed: 5678});
+        expect(a).toEqual(b);
+        expect(a.pieces.map((piece) => piece.center)).not.toEqual(c.pieces.map((piece) => piece.center));
+    });
+
+    it('rejects hat monotile boards on non-plane surfaces', () => {
+        expect(() => generateJigsawBoard(30, {type: 'hat', surface: 'torus'})).toThrow(
+            'Hat monotile jigsaw boards only support the plane surface.',
+        );
+        expect(() => generateJigsawBoard(30, {type: 'hat', surface: 'mobius'})).toThrow(
+            'Hat monotile jigsaw boards only support the plane surface.',
+        );
+    });
+
     it('generates concrete Voronoi board geometry', () => {
         const board = generateJigsawBoard(30, {type: 'voronoi', seed: 'voronoi'});
         expect(board.pieces).toHaveLength(30);
@@ -314,6 +371,18 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain('data-piece="0"');
         expect(svg).toContain('stroke="#123456"');
         expect(svg).toContain('<rect');
+    });
+
+    it('serializes full hat boundary pieces with an expanded SVG viewBox', () => {
+        const board = generateJigsawBoard(30, {type: 'hat', seed: 'hat-svg'});
+        const svg = jigsawBoardToSvg(board, {title: 'Hat SVG test'});
+        const viewBox = svg.match(/viewBox="([^"]+)"/)?.[1]?.split(' ').map(Number);
+        expect(viewBox).toHaveLength(4);
+        expect(viewBox?.[0]).toBeLessThanOrEqual(0);
+        expect(viewBox?.[1]).toBeLessThanOrEqual(0);
+        expect((viewBox?.[2] ?? 0) + (viewBox?.[0] ?? 0)).toBeGreaterThanOrEqual(board.imageSize.width);
+        expect((viewBox?.[3] ?? 0) + (viewBox?.[1] ?? 0)).toBeGreaterThanOrEqual(board.imageSize.height);
+        expect(svg).toContain(`data-piece="${board.pieceCount - 1}"`);
     });
 
     it('serializes mobius boards as unwrapped double-height SVGs', () => {
@@ -550,6 +619,69 @@ function boundsForMask(mask: PathSegment[]) {
 
 function totalMaskArea(board: ReturnType<typeof generateJigsawBoard>) {
     return board.pieces.reduce((sum, piece) => sum + polygonArea(piece.mask.map((segment) => segment.to)), 0);
+}
+
+function totalImageIntersectionArea(board: ReturnType<typeof generateJigsawBoard>) {
+    return board.pieces.reduce(
+        (sum, piece) => sum + polygonArea(clipPolygonToImage(globalMaskPoints(piece), board.imageSize)),
+        0,
+    );
+}
+
+function globalMaskPoints(piece: JigsawPiece) {
+    return piece.mask.map((segment) => ({
+        x: segment.to.x + piece.center.x,
+        y: segment.to.y + piece.center.y,
+    }));
+}
+
+function clipPolygonToImage(polygon: Array<{x: number; y: number}>, size: {width: number; height: number}) {
+    return clipRight(clipBottom(clipLeft(clipTop(polygon, 0), 0), size.height), size.width);
+}
+
+function clipTop(polygon: Array<{x: number; y: number}>, top: number) {
+    return clipToBoundary(polygon, (point) => point.y >= top, (a, b) => {
+        const t = (top - a.y) / (b.y - a.y);
+        return {x: a.x + (b.x - a.x) * t, y: top};
+    });
+}
+
+function clipBottom(polygon: Array<{x: number; y: number}>, bottom: number) {
+    return clipToBoundary(polygon, (point) => point.y <= bottom, (a, b) => {
+        const t = (bottom - a.y) / (b.y - a.y);
+        return {x: a.x + (b.x - a.x) * t, y: bottom};
+    });
+}
+
+function clipLeft(polygon: Array<{x: number; y: number}>, left: number) {
+    return clipToBoundary(polygon, (point) => point.x >= left, (a, b) => {
+        const t = (left - a.x) / (b.x - a.x);
+        return {x: left, y: a.y + (b.y - a.y) * t};
+    });
+}
+
+function clipRight(polygon: Array<{x: number; y: number}>, right: number) {
+    return clipToBoundary(polygon, (point) => point.x <= right, (a, b) => {
+        const t = (right - a.x) / (b.x - a.x);
+        return {x: right, y: a.y + (b.y - a.y) * t};
+    });
+}
+
+function clipToBoundary(
+    polygon: Array<{x: number; y: number}>,
+    inside: (point: {x: number; y: number}) => boolean,
+    intersection: (a: {x: number; y: number}, b: {x: number; y: number}) => {x: number; y: number},
+) {
+    const result: Array<{x: number; y: number}> = [];
+    for (let index = 0; index < polygon.length; index++) {
+        const current = polygon[index];
+        const previous = polygon[(index + polygon.length - 1) % polygon.length];
+        const currentInside = inside(current);
+        const previousInside = inside(previous);
+        if (currentInside !== previousInside) result.push(intersection(previous, current));
+        if (currentInside) result.push(current);
+    }
+    return result;
 }
 
 function totalNeighborCount(board: ReturnType<typeof generateJigsawBoard>) {

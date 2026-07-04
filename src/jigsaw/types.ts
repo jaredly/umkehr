@@ -9,7 +9,7 @@ export type PathSegment =
     | {type: 'Quadratic'; control: Coord; to: Coord};
 
 export type JigsawPieceCount = 9 | 12 | 30 | 60 | 120 | 600 | 1000;
-export type JigsawGenerationType = 'rectangular' | 'voronoi';
+export type JigsawGenerationType = 'rectangular' | 'voronoi' | 'hat';
 export type JigsawSurface = 'plane' | 'torus' | 'mobius';
 export type JigsawMobiusOrientation = 'vertical' | 'horizontal';
 
@@ -48,6 +48,7 @@ export type JigsawBoard = {
     surfaceSize: {width: number; height: number};
     pieceCount: number;
     grid: JigsawGrid;
+    backgroundColor?: string;
     surface?: JigsawSurface;
     mobiusOrientation?: JigsawMobiusOrientation;
     mobiusPairs?: Record<string, number>;

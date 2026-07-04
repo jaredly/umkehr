@@ -1,0 +1,1 @@
+src/jigsaw: let's make a tile type that's the now famous 'hat' aperiodic monotile. We'll do a random tiling of the monotiles to fill the image, and then clip any edge pieces. The number of tiles can be approximate, I'm not fussed if we're a few over or under the "desired piece count".

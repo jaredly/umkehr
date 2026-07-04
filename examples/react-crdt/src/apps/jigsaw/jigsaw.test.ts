@@ -552,6 +552,22 @@ describe('jigsaw board artifacts', () => {
             success: true,
             data: {pieceCount: 30, type: 'voronoi', surface: 'plane', tabs: true, imageStatus: 'idle'},
         });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat'})).toEqual({
+            success: true,
+            data: {pieceCount: 30, type: 'hat', surface: 'plane', tabs: false, imageStatus: 'idle'},
+        });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat', tabs: true})).toEqual({
+            success: true,
+            data: {pieceCount: 30, type: 'hat', surface: 'plane', tabs: true, imageStatus: 'idle'},
+        });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat', surface: 'torus'})).toEqual({
+            success: false,
+            message: 'Hat monotile boards only support the plane surface.',
+        });
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat', surface: 'mobius'})).toEqual({
+            success: false,
+            message: 'Hat monotile boards only support the plane surface.',
+        });
         expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi', surface: 'torus'})).toEqual({
             success: true,
             data: {pieceCount: 30, type: 'voronoi', surface: 'torus', tabs: false, imageStatus: 'idle'},
@@ -633,6 +649,18 @@ describe('jigsaw board artifacts', () => {
             pieceCount: 60,
             title: expect.stringContaining('tabbed Voronoi'),
         });
+        expect(initialJigsawArtifacts(30, {type: 'hat'})[0].data).toMatchObject({
+            title: expect.stringContaining('Hat monotile'),
+            backgroundColor: '#000000',
+            surfaceSize: {width: 720, height: 540},
+            imageSize: {width: 720, height: 540},
+        });
+        const tabbedHat = initialJigsawArtifacts(30, {type: 'hat', tabs: true})[0].data;
+        expect(tabbedHat).toMatchObject({
+            title: expect.stringContaining('tabbed Hat monotile'),
+            backgroundColor: '#000000',
+        });
+        expect((tabbedHat as JigsawBoardArtifact).pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
         expect(initialJigsawArtifacts(600)[0].data).toMatchObject({pieceCount: 600});
         expect(initialJigsawArtifacts(1000)[0].data).toMatchObject({pieceCount: 1000});
         const appArtifacts = jigsawApp.documentInit?.initialArtifacts?.({pieceCount: 120, type: 'voronoi', tabs: true});

@@ -736,6 +736,7 @@ export function JigsawPanel({
                 snapPulseId={snapPulse?.id}
                 readOnly={readOnly}
                 source={sourceImage}
+                backgroundColor={board.backgroundColor}
                 pieceCenterX={piece.center.x}
                 pieceCenterY={piece.center.y}
                 bounds={piece.bounds}
@@ -1395,6 +1396,7 @@ type JigsawPieceViewProps = {
     snapPulseId?: number;
     readOnly: boolean;
     source: HTMLCanvasElement;
+    backgroundColor?: string;
     sourceBand?: SourceBand;
     mobiusSurface?: MobiusSurfaceSource;
     pieceCenterX: number;
@@ -1420,6 +1422,7 @@ const JigsawPieceView = memo(function JigsawPieceView({
     snapPulseId,
     readOnly,
     source,
+    backgroundColor,
     sourceBand,
     mobiusSurface,
     pieceCenterX,
@@ -1482,6 +1485,7 @@ function areJigsawPieceViewPropsEqual(previous: JigsawPieceViewProps, next: Jigs
         previous.snapPulseId === next.snapPulseId &&
         previous.readOnly === next.readOnly &&
         previous.source === next.source &&
+        previous.backgroundColor === next.backgroundColor &&
         previous.sourceBand === next.sourceBand &&
         previous.mobiusSurface === next.mobiusSurface &&
         previous.pieceCenterX === next.pieceCenterX &&
@@ -1568,6 +1572,7 @@ function SolvedImageCanvas({
 
 function PieceCanvas({
     source,
+    backgroundColor,
     pieceCenter,
     bounds,
     mask,
@@ -1576,6 +1581,7 @@ function PieceCanvas({
     className = 'jigsawPieceCanvas',
 }: {
     source: HTMLCanvasElement;
+    backgroundColor?: string;
     pieceCenter: Coord;
     bounds: PieceBounds;
     mask: PathSegment[];
@@ -1604,10 +1610,16 @@ function PieceCanvas({
         context.save();
         drawMaskPath(context, mask, bounds);
         context.clip();
+        if (backgroundColor) {
+            context.fillStyle = backgroundColor;
+            context.fillRect(0, 0, bounds.width, bounds.height);
+        }
         const sourceX = pieceCenter.x + bounds.left;
         const sourceY = pieceCenter.y + bounds.top;
         if (mobiusSurface) {
             drawMobiusWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height, mobiusSurface);
+        } else if (backgroundColor) {
+            drawImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height);
         } else {
             drawWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height, sourceBand);
         }
@@ -1618,6 +1630,7 @@ function PieceCanvas({
         backingScale,
         backingWidth,
         bounds,
+        backgroundColor,
         mask,
         mobiusSurface,
         pieceCenter.x,
@@ -1653,6 +1666,35 @@ function drawWrappedImageRegion(
     sourceBand?: SourceBand,
 ) {
     drawWrappedImageRegionAt(context, source, sourceX, sourceY, 0, 0, width, height, sourceBand);
+}
+
+function drawImageRegion(
+    context: CanvasRenderingContext2D,
+    source: HTMLCanvasElement,
+    sourceX: number,
+    sourceY: number,
+    width: number,
+    height: number,
+) {
+    if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0) return;
+    const sx = clamp(sourceX, 0, source.width);
+    const sy = clamp(sourceY, 0, source.height);
+    const right = clamp(sourceX + width, 0, source.width);
+    const bottom = clamp(sourceY + height, 0, source.height);
+    const drawWidth = right - sx;
+    const drawHeight = bottom - sy;
+    if (drawWidth <= 0 || drawHeight <= 0) return;
+    context.drawImage(
+        source,
+        sx,
+        sy,
+        drawWidth,
+        drawHeight,
+        sx - sourceX,
+        sy - sourceY,
+        drawWidth,
+        drawHeight,
+    );
 }
 
 function drawWrappedImageRegionAt(

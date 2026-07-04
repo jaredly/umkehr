@@ -255,7 +255,8 @@ function jigsawBoardTitle(pieceCount: number, options: JigsawBoardOptions) {
     const tabs = options.tabs ? 'tabbed ' : '';
     const surface =
         options.surface === 'torus' ? 'torus ' : options.surface === 'mobius' ? 'mobius ' : '';
-    const shape = options.type === 'voronoi' ? 'Voronoi ' : '';
+    const shape =
+        options.type === 'voronoi' ? 'Voronoi ' : options.type === 'hat' ? 'Hat monotile ' : '';
     if (options.image === JIGSAW_ARTIFACT_IMAGE_REF && options.imageName) {
         return `${pieceCount} piece ${tabs}${surface}${shape}${options.imageName} puzzle`;
     }
@@ -274,6 +275,7 @@ function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | nul
         isJigsawImageRef(input.image) &&
         isImageSize(input.imageSize) &&
         (input.surfaceSize === undefined || isImageSize(input.surfaceSize)) &&
+        (input.backgroundColor === undefined || isColorString(input.backgroundColor)) &&
         isPositiveInteger(input.pieceCount) &&
         (input.surface === undefined || isJigsawSurface(input.surface)) &&
         (input.mobiusOrientation === undefined || isJigsawMobiusOrientation(input.mobiusOrientation)) &&
@@ -291,6 +293,7 @@ function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | nul
             imageSize: input.imageSize,
             surfaceSize: input.surfaceSize ?? legacySurfaceSize(input.imageSize, input.surface),
             pieceCount,
+            ...(isColorString(input.backgroundColor) ? {backgroundColor: input.backgroundColor} : {}),
             ...(input.surface === 'torus' || input.surface === 'mobius' ? {surface: input.surface} : {}),
             ...(input.surface === 'mobius'
                 ? {
@@ -343,6 +346,10 @@ function isJigsawImageRef(input: unknown): input is JigsawImageRef {
 
 function isJigsawImageMimeType(input: unknown): input is JigsawImageMimeType {
     return input === 'image/jpeg' || input === 'image/webp';
+}
+
+function isColorString(input: unknown): input is string {
+    return typeof input === 'string' && input.length > 0;
 }
 
 function isJigsawPieceLike(input: unknown, pieceCount: number, index: number) {

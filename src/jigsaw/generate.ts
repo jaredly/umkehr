@@ -12,6 +12,7 @@ import {
     type PathSegment,
     type PieceBounds,
 } from './types.js';
+import {buildHatPatch} from './hat.js';
 
 type RandomSource = () => number;
 
@@ -45,10 +46,53 @@ export function generateJigsawBoard(
     options: JigsawBoardOptions = {},
 ): JigsawBoard {
     const input = generationInput(pieceCountOrOptions, options);
+    if (input.options.type === 'hat') {
+        return generateHatJigsawBoard(input.pieceCount, input.options);
+    }
     if (input.options.type === 'voronoi') {
         return generateVoronoiJigsawBoard(input.pieceCount, input.grid, input.options);
     }
     return generateRectangularJigsawBoard(input.pieceCount, input.grid, input.options);
+}
+
+function generateHatJigsawBoard(
+    pieceCount: number,
+    options: JigsawBoardOptions = {},
+): JigsawBoard {
+    const surface = surfaceForOptions(options);
+    if (surface !== 'plane') {
+        throw new Error('Hat monotile jigsaw boards only support the plane surface.');
+    }
+    const imageSize = normalizedGenerationImageSize(options.imageSize);
+    const random = randomSource(options.seed);
+    const polygons = buildHatPatch({
+        imageSize,
+        desiredPieceCount: pieceCount,
+        random,
+    });
+    const centers = polygons.map((polygon) => centerOfBounds(boundsForPolygon(polygon)));
+    const sharedEdges = sharedEdgesForAllPolygons(polygons);
+    const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, 'plane');
+    const grid = squareishGrid(polygons.length);
+    const pieces = piecesFromPolygons({
+        polygons,
+        centers,
+        neighbors,
+        sharedEdges,
+        grid,
+        imageSize,
+        tabs: options.tabs === true,
+        random,
+    });
+
+    return {
+        imageSize,
+        surfaceSize: {...imageSize},
+        pieceCount: pieces.length,
+        grid,
+        backgroundColor: '#000000',
+        pieces,
+    };
 }
 
 function generateRectangularJigsawBoard(
@@ -393,6 +437,12 @@ export function gridForPieceCount(pieceCount: JigsawPieceCount) {
         case 1000:
             return {cols: 40, rows: 25};
     }
+}
+
+function squareishGrid(pieceCount: number): JigsawGrid {
+    const cols = Math.max(1, Math.ceil(Math.sqrt((pieceCount * 4) / 3)));
+    const rows = Math.max(1, Math.ceil(pieceCount / cols));
+    return {cols, rows};
 }
 
 function generationInput(
@@ -967,6 +1017,33 @@ function sharedEdgesForPolygons(polygons: Coord[][], grid: {cols: number; rows: 
         }
     }
     return edges;
+}
+
+function sharedEdgesForAllPolygons(polygons: Coord[][]) {
+    const edges: SharedEdge[] = [];
+    const bounds = polygons.map(boundsForPolygon);
+    for (let a = 0; a < polygons.length; a++) {
+        for (let b = a + 1; b < polygons.length; b++) {
+            if (!boundsMayTouch(bounds[a], bounds[b])) continue;
+            const edge = sharedEdgeForPolygons(a, polygons[a], b, polygons[b]);
+            if (!edge) continue;
+            edges.push(edge);
+        }
+    }
+    return edges;
+}
+
+function boundsMayTouch(
+    a: {left: number; top: number; width: number; height: number},
+    b: {left: number; top: number; width: number; height: number},
+) {
+    const epsilon = 1e-4;
+    return (
+        a.left <= b.left + b.width + epsilon &&
+        a.left + a.width + epsilon >= b.left &&
+        a.top <= b.top + b.height + epsilon &&
+        a.top + a.height + epsilon >= b.top
+    );
 }
 
 function sharedEdgesForPeriodicPolygons(
