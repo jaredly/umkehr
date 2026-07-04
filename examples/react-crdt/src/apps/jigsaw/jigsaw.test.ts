@@ -19,6 +19,8 @@ import {
     isJigsawPieceCount,
     isJigsawSurface,
     jigsawArtifactStore,
+    processedJigsawImageSize,
+    stockJigsawImageSize,
     type Coord,
     type JigsawBoardArtifact,
     type JigsawImageArtifact,
@@ -693,12 +695,45 @@ describe('jigsaw board artifacts', () => {
             backgroundColor: '#000000',
         });
         expect((tabbedHex as JigsawBoardArtifact).pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
-        expect(initialJigsawArtifacts(600)[0].data).toMatchObject({pieceCount: 600});
-        expect(initialJigsawArtifacts(1000)[0].data).toMatchObject({pieceCount: 1000});
+        expect(stockJigsawImageSize(120)).toEqual({width: 1440, height: 1080});
+        expect(stockJigsawImageSize(600)).toEqual({width: 2160, height: 1620});
+        expect(stockJigsawImageSize(1000)).toEqual({width: 2880, height: 2160});
+        expect(initialJigsawArtifacts(600)[0].data).toMatchObject({
+            pieceCount: 600,
+            imageSize: {width: 2160, height: 1620},
+        });
+        expect(initialJigsawArtifacts(1000)[0].data).toMatchObject({
+            pieceCount: 1000,
+            imageSize: {width: 2880, height: 2160},
+        });
         const appArtifacts = jigsawApp.documentInit?.initialArtifacts?.({pieceCount: 120, type: 'voronoi', tabs: true});
         expect(appArtifacts?.[0].data).toMatchObject({
             pieceCount: 120,
+            imageSize: {width: 1440, height: 1080},
             title: expect.stringContaining('tabbed Voronoi'),
+        });
+    });
+
+    it('sizes processed upload images by piece count without upscaling', () => {
+        expect(processedJigsawImageSize({width: 4000, height: 3000}, 120, 'plane')).toEqual({
+            width: 1440,
+            height: 1080,
+        });
+        expect(processedJigsawImageSize({width: 4000, height: 3000}, 600, 'plane')).toEqual({
+            width: 2160,
+            height: 1620,
+        });
+        expect(processedJigsawImageSize({width: 4000, height: 3000}, 1000, 'plane')).toEqual({
+            width: 2880,
+            height: 2160,
+        });
+        expect(processedJigsawImageSize({width: 640, height: 360}, 1000, 'plane')).toEqual({
+            width: 640,
+            height: 360,
+        });
+        expect(processedJigsawImageSize({width: 2001, height: 1001}, 120, 'mobius')).toEqual({
+            width: 1440,
+            height: 720,
         });
     });
 });

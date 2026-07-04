@@ -9,6 +9,7 @@ import {
     JIGSAW_DOC_ID,
     jigsawArtifactStore,
     jigsawSchema,
+    processedJigsawImageSize,
     ProvideJigsaw,
     ProvideJigsawHistory,
     useJigsaw,
@@ -30,6 +31,8 @@ type JigsawDocumentInitParams = {
     surface?: JigsawSurface;
     tabs?: boolean;
     image?: JigsawImageArtifact;
+    imageFile?: File;
+    imageName?: string;
     imageStatus?: JigsawImageStatus;
     imageError?: string;
 };
@@ -37,7 +40,6 @@ type JigsawDocumentInitParams = {
 type JigsawImageStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 const maxJigsawUploadBytes = 20 * 1024 * 1024;
-const maxProcessedImageEdge = 720;
 const processedImageQuality = 0.78;
 
 export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
@@ -56,33 +58,38 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
             return {pieceCount: 12, type: 'rectangular', surface: 'plane', tabs: false, imageStatus: 'idle'};
         },
         renderFields({value, onChange}) {
-            const imageLoading = value.imageStatus === 'loading';
             const updateImage = (event: ChangeEvent<HTMLInputElement>) => {
                 const file = event.currentTarget.files?.[0];
                 if (!file) {
-                    onChange({...value, image: undefined, imageStatus: 'idle', imageError: undefined});
+                    onChange({
+                        ...value,
+                        image: undefined,
+                        imageFile: undefined,
+                        imageName: undefined,
+                        imageStatus: 'idle',
+                        imageError: undefined,
+                    });
                     return;
                 }
                 if (file.size > maxJigsawUploadBytes) {
                     onChange({
                         ...value,
                         image: undefined,
+                        imageFile: undefined,
+                        imageName: undefined,
                         imageStatus: 'error',
                         imageError: 'Choose an image smaller than 20 MB.',
                     });
                     return;
                 }
-                onChange({...value, image: undefined, imageStatus: 'loading', imageError: undefined});
-                void processJigsawImageFile(file, value.surface).then(
-                    (image) => onChange({...value, image, imageStatus: 'ready', imageError: undefined}),
-                    (error) =>
-                        onChange({
-                            ...value,
-                            image: undefined,
-                            imageStatus: 'error',
-                            imageError: errorMessage(error),
-                        }),
-                );
+                onChange({
+                    ...value,
+                    image: undefined,
+                    imageFile: file,
+                    imageName: normalizedFileName(file.name),
+                    imageStatus: 'ready',
+                    imageError: undefined,
+                });
             };
             return (
                 <>
@@ -90,7 +97,6 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                         <span>Number of pieces</span>
                         <select
                             value={value.pieceCount}
-                            disabled={imageLoading}
                             onChange={(event) =>
                                 onChange({
                                     ...value,
@@ -111,7 +117,6 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                         <span>Board type</span>
                         <select
                             value={value.type}
-                            disabled={imageLoading}
                             onChange={(event) =>
                                 onChange({
                                     ...value,
@@ -133,7 +138,7 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                         <span>Surface</span>
                         <select
                             value={isPlaneOnlyJigsawGenerationType(value.type) ? 'plane' : value.surface ?? 'plane'}
-                            disabled={imageLoading || isPlaneOnlyJigsawGenerationType(value.type)}
+                            disabled={isPlaneOnlyJigsawGenerationType(value.type)}
                             onChange={(event) =>
                                 onChange({
                                     ...value,
@@ -151,7 +156,6 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                         <input
                             type="checkbox"
                             checked={value.tabs === true}
-                            disabled={imageLoading}
                             onChange={(event) =>
                                 onChange({
                                     ...value,
@@ -163,12 +167,10 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                     <label className="documentCreateField documentCreateFieldWide">
                         <span>Image</span>
                         <input type="file" accept="image/*" onChange={updateImage} />
-                        {value.imageStatus === 'loading' ? (
-                            <small>Processing image...</small>
-                        ) : value.imageStatus === 'error' ? (
+                        {value.imageStatus === 'error' ? (
                             <small>{value.imageError ?? 'Could not use that image.'}</small>
-                        ) : value.image ? (
-                            <small>{value.image.originalName ?? 'Custom image ready'}</small>
+                        ) : value.imageFile || value.image ? (
+                            <small>{value.imageName ?? value.image?.originalName ?? 'Custom image ready'}</small>
                         ) : (
                             <small>Optional</small>
                         )}
@@ -208,11 +210,21 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
             if (
                 typeof input === 'object' &&
                 input !== null &&
+                (input as {imageFile?: unknown}).imageFile !== undefined &&
+                !isFile((input as {imageFile?: unknown}).imageFile)
+            ) {
+                return {success: false, message: 'Choose a valid image.'};
+            }
+            if (
+                typeof input === 'object' &&
+                input !== null &&
                 isJigsawPieceCount((input as {pieceCount?: unknown}).pieceCount) &&
                 ((input as {type?: unknown}).type === undefined ||
                     isJigsawGenerationType((input as {type?: unknown}).type)) &&
                 ((input as {surface?: unknown}).surface === undefined ||
-                    isJigsawSurface((input as {surface?: unknown}).surface))
+                    isJigsawSurface((input as {surface?: unknown}).surface)) &&
+                ((input as {imageStatus?: unknown}).imageStatus === undefined ||
+                    isJigsawImageStatus((input as {imageStatus?: unknown}).imageStatus))
             ) {
                 if (
                     isPlaneOnlyJigsawGenerationType((input as {type?: unknown}).type) &&
@@ -232,11 +244,33 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                         isJigsawImageArtifact((input as {image?: unknown}).image))
                             ? {image: (input as {image: JigsawImageArtifact}).image}
                             : {}),
+                        ...(((input as {imageFile?: unknown}).imageFile !== undefined &&
+                        isFile((input as {imageFile?: unknown}).imageFile))
+                            ? {imageFile: (input as {imageFile: File}).imageFile}
+                            : {}),
+                        ...(typeof (input as {imageName?: unknown}).imageName === 'string'
+                            ? {imageName: (input as {imageName: string}).imageName}
+                            : {}),
                         imageStatus: ((input as {imageStatus?: JigsawImageStatus}).imageStatus ?? 'idle'),
                     },
                 };
             }
             return {success: false, message: 'Choose a valid jigsaw board type and piece count.'};
+        },
+        async prepare(params) {
+            if (!params.imageFile) return params;
+            const image = await processJigsawImageFile(
+                params.imageFile,
+                params.pieceCount,
+                params.surface,
+            );
+            return {
+                ...params,
+                image,
+                imageFile: undefined,
+                imageName: image.originalName,
+                imageStatus: 'ready',
+            };
         },
         initialState() {
             return initialJigsawState;
@@ -271,15 +305,23 @@ function isPlaneOnlyJigsawGenerationType(input: unknown) {
     return input === 'hat' || input === 'hex';
 }
 
+function isJigsawImageStatus(input: unknown): input is JigsawImageStatus {
+    return input === 'idle' || input === 'ready' || input === 'error';
+}
+
 async function processJigsawImageFile(
     file: File,
+    pieceCount: JigsawPieceCount,
     surface: JigsawSurface | undefined,
 ): Promise<JigsawImageArtifact> {
     const dataUrl = await readFileAsDataUrl(file);
     const image = await loadImage(dataUrl);
-    const size = processedImageSize(
-        image.naturalWidth || image.width,
-        image.naturalHeight || image.height,
+    const size = processedJigsawImageSize(
+        {
+            width: image.naturalWidth || image.width,
+            height: image.naturalHeight || image.height,
+        },
+        pieceCount,
         surface,
     );
     const canvas = document.createElement('canvas');
@@ -325,28 +367,6 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
     });
 }
 
-function processedImageSize(width: number, height: number, surface: JigsawSurface | undefined) {
-    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-        throw new Error('Could not decode that image.');
-    }
-    const scale = Math.min(1, maxProcessedImageEdge / Math.max(width, height));
-    const scaled = {
-        width: Math.max(1, Math.round(width * scale)),
-        height: Math.max(1, Math.round(height * scale)),
-    };
-    if (surface !== 'mobius') return scaled;
-    if (scaled.width >= scaled.height) {
-        return {
-            width: Math.max(2, scaled.width - (scaled.width % 2)),
-            height: scaled.height,
-        };
-    }
-    return {
-        width: scaled.width,
-        height: Math.max(2, scaled.height - (scaled.height % 2)),
-    };
-}
-
 function encodeCanvas(canvas: HTMLCanvasElement): {mimeType: 'image/webp' | 'image/jpeg'; dataUrl: string} {
     const webp = canvas.toDataURL('image/webp', processedImageQuality);
     if (webp.startsWith('data:image/webp;base64,')) return {mimeType: 'image/webp', dataUrl: webp};
@@ -361,8 +381,8 @@ function normalizedFileName(name: string) {
     return clean || undefined;
 }
 
-function errorMessage(error: unknown) {
-    return error instanceof Error ? error.message : 'Could not use that image.';
+function isFile(input: unknown): input is File {
+    return typeof File !== 'undefined' && input instanceof File;
 }
 
 export const jigsawCrdtRuntime: CrdtRuntime<JigsawState, JigsawEphemeralData> = {

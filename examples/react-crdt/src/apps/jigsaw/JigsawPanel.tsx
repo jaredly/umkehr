@@ -95,7 +95,9 @@ type SnapPulse = {
 };
 
 const minZoom = 0.1;
-const maxZoom = 2.5;
+const minMaxZoom = 2.5;
+const absoluteMaxZoom = 12;
+const canvasBackingReferenceZoom = 2.5;
 const wheelZoomInFactor = 1.08;
 const wheelZoomOutFactor = 0.92;
 const remoteMoveAnimationMs = 240;
@@ -223,6 +225,10 @@ export function JigsawPanel({
         [board],
     );
     const [viewportSize, setViewportSize] = useState({width: 1, height: 1});
+    const maxViewportZoom = useMemo(
+        () => maxZoomForViewport(pieceSize, viewportSize),
+        [pieceSize, viewportSize],
+    );
     const [viewport, setViewport] = useState<JigsawViewport>({panX: 0, panY: 0, zoom: 1});
     const [torusViewport, setTorusViewport] = useState<TorusViewport>({panX: 0, panY: 0});
     const [viewportInitialized, setViewportInitialized] = useState(false);
@@ -459,7 +465,7 @@ export function JigsawPanel({
                 const nextZoom = clamp(
                     viewport.zoom * (event.deltaY > 0 ? wheelZoomOutFactor : wheelZoomInFactor),
                     minZoom,
-                    maxZoom,
+                    maxViewportZoom,
                 );
                 setViewport({
                     zoom: nextZoom,
@@ -480,7 +486,13 @@ export function JigsawPanel({
         };
         element.addEventListener('wheel', onWheel, {passive: false});
         return () => element.removeEventListener('wheel', onWheel);
-    }, [canWheelPanSurface, isSurfaceBoard, panOuterBy, panSurfaceBy, viewport]);
+    }, [canWheelPanSurface, isSurfaceBoard, maxViewportZoom, panOuterBy, panSurfaceBy, viewport]);
+
+    useEffect(() => {
+        setViewport((current) =>
+            current.zoom <= maxViewportZoom ? current : {...current, zoom: maxViewportZoom},
+        );
+    }, [maxViewportZoom]);
 
     const startDrag = (piece: number, event: PointerEvent<HTMLButtonElement>) => {
         if (readOnly) return;
@@ -1705,7 +1717,10 @@ function PieceCanvas({
 
 function canvasBackingScale() {
     if (typeof window === 'undefined') return 1;
-    return Math.max(1, Math.min(maxCanvasBackingScale, Math.ceil(window.devicePixelRatio * maxZoom)));
+    return Math.max(
+        1,
+        Math.min(maxCanvasBackingScale, Math.ceil(window.devicePixelRatio * canvasBackingReferenceZoom)),
+    );
 }
 
 function drawWrappedImageRegion(
@@ -2246,6 +2261,15 @@ function screenToCanvas(
         x: (clientX - rect.left - viewport.panX) / viewport.zoom,
         y: (clientY - rect.top - viewport.panY) / viewport.zoom,
     };
+}
+
+function maxZoomForViewport(
+    pieceSize: {width: number; height: number},
+    viewportSize: {width: number; height: number},
+) {
+    const averagePieceWidth = Math.max(1, pieceSize.width);
+    const targetPieceWidth = Math.max(1, viewportSize.width * 0.1);
+    return clamp(targetPieceWidth / averagePieceWidth, minMaxZoom, absoluteMaxZoom);
 }
 
 function clamp(value: number, min: number, max: number) {

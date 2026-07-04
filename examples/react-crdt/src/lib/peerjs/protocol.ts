@@ -13,7 +13,9 @@ import {validateSerializedArtifacts, type SerializedArtifact} from '../artifacts
 
 export const PEER_PROTOCOL_VERSION = 1;
 export const MAX_PEER_EPHEMERAL_BYTES = 16_384;
-export const MAX_PEER_ARTIFACT_BYTES = 128_000;
+export const MAX_PEER_ARTIFACT_BYTES = 5_000_000;
+export const PEER_ARTIFACT_INLINE_BYTES = 128_000;
+export const PEER_ARTIFACT_CHUNK_BYTES = 64_000;
 
 export type PeerProtocolConfig<TState> = {
     docId: string;
@@ -38,6 +40,17 @@ export type PeerMessage<TState> =
           docId: string;
           document: CrdtDocument<TState>;
           artifacts?: SerializedArtifact[];
+      }
+    | {
+          kind: 'artifact-chunk';
+          version: 1;
+          actor: string;
+          docId: string;
+          transferId: string;
+          index: number;
+          total: number;
+          totalBytes: number;
+          payload: string;
       }
     | {
           kind: 'updates';
@@ -77,6 +90,11 @@ export function parsePeerMessage<TState>(
         return {...input, document, artifacts} as PeerMessage<TState>;
     }
 
+    if (input.kind === 'artifact-chunk') {
+        if (!validateArtifactChunk(input)) return null;
+        return input as PeerMessage<TState>;
+    }
+
     if (input.kind === 'updates') {
         if (typeof input.batchId !== 'string' || input.batchId.length === 0) return null;
         if (!Array.isArray(input.updates) || input.updates.length === 0) return null;
@@ -110,6 +128,53 @@ function validatePeerArtifacts(input: unknown): SerializedArtifact[] | undefined
     if (input === undefined) return undefined;
     if (encodedSize(input) > MAX_PEER_ARTIFACT_BYTES) return null;
     return validateSerializedArtifacts(input);
+}
+
+export function serializedPeerArtifactsPayload(artifacts: SerializedArtifact[]) {
+    const payload = JSON.stringify(artifacts);
+    if (encodedStringSize(payload) > MAX_PEER_ARTIFACT_BYTES) {
+        throw new Error('PeerJS artifacts are too large to send.');
+    }
+    return payload;
+}
+
+export function parsePeerArtifactsPayload(payload: string): SerializedArtifact[] | null {
+    if (encodedStringSize(payload) > MAX_PEER_ARTIFACT_BYTES) return null;
+    try {
+        return validateSerializedArtifacts(JSON.parse(payload));
+    } catch {
+        return null;
+    }
+}
+
+export function peerArtifactChunks<TState>({
+    actor,
+    docId,
+    artifacts,
+}: {
+    actor: string;
+    docId: string;
+    artifacts: SerializedArtifact[];
+}): PeerMessage<TState>[] {
+    const payload = serializedPeerArtifactsPayload(artifacts);
+    if (encodedStringSize(payload) <= PEER_ARTIFACT_INLINE_BYTES) return [];
+    const transferId = createArtifactTransferId(actor);
+    const chunks = splitStringByEncodedSize(payload, PEER_ARTIFACT_CHUNK_BYTES);
+    return chunks.map((chunk, index) => ({
+        kind: 'artifact-chunk',
+        version: PEER_PROTOCOL_VERSION,
+        actor,
+        docId,
+        transferId,
+        index,
+        total: chunks.length,
+        totalBytes: encodedStringSize(payload),
+        payload: chunk,
+    }));
+}
+
+export function artifactsFitPeerInline(artifacts: SerializedArtifact[]) {
+    return encodedSize(artifacts) <= PEER_ARTIFACT_INLINE_BYTES;
 }
 
 export function validatePeerSnapshot<TState>(
@@ -215,6 +280,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function validateArtifactChunk(input: Record<string, unknown>) {
+    if (typeof input.transferId !== 'string' || input.transferId.length === 0) return false;
+    if (!isSafeInteger(input.index) || !isSafeInteger(input.total) || !isSafeInteger(input.totalBytes)) {
+        return false;
+    }
+    if (input.total <= 0 || input.total > Math.ceil(MAX_PEER_ARTIFACT_BYTES / PEER_ARTIFACT_CHUNK_BYTES)) {
+        return false;
+    }
+    if (input.index < 0 || input.index >= input.total) return false;
+    if (input.totalBytes <= 0 || input.totalBytes > MAX_PEER_ARTIFACT_BYTES) return false;
+    if (typeof input.payload !== 'string' || input.payload.length === 0) return false;
+    if (encodedStringSize(input.payload) > PEER_ARTIFACT_CHUNK_BYTES) return false;
+    return true;
+}
+
+function isSafeInteger(input: unknown): input is number {
+    return Number.isSafeInteger(input);
+}
+
 function validateEphemeralMessage(
     input: unknown,
     actor: string,
@@ -246,7 +330,32 @@ function validatePath(input: unknown): input is Path {
 }
 
 function encodedSize(input: unknown) {
-    return new TextEncoder().encode(JSON.stringify(input)).byteLength;
+    return encodedStringSize(JSON.stringify(input));
+}
+
+function encodedStringSize(input: string) {
+    return new TextEncoder().encode(input).byteLength;
+}
+
+function splitStringByEncodedSize(input: string, maxBytes: number) {
+    const chunks: string[] = [];
+    let start = 0;
+    while (start < input.length) {
+        let end = Math.min(input.length, start + maxBytes);
+        while (end > start && encodedStringSize(input.slice(start, end)) > maxBytes) end--;
+        if (end <= start) throw new Error('Could not split PeerJS artifact chunk.');
+        chunks.push(input.slice(start, end));
+        start = end;
+    }
+    return chunks;
+}
+
+function createArtifactTransferId(actor: string) {
+    const random =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`;
+    return `${actor}:${random}`;
 }
 
 function stableStringify(value: unknown): string {

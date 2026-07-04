@@ -5,9 +5,12 @@ import {jigsawApp} from '../../apps/jigsaw/JigsawApp';
 import {createInitialCrdtHistory} from '../crdtApp';
 import {artifactsForPeerJsHistorySave} from './PeerJsApp';
 import {
+    PEER_ARTIFACT_INLINE_BYTES,
     MAX_PEER_ARTIFACT_BYTES,
     MAX_PEER_EPHEMERAL_BYTES,
     parsePeerMessage,
+    peerArtifactChunks,
+    serializedPeerArtifactsPayload,
     type PeerProtocolConfig,
 } from './protocol';
 
@@ -158,6 +161,41 @@ describe('parsePeerMessage', () => {
             actor: 'host-1',
             artifacts: [{kind: 'jigsaw-board'}],
         });
+    });
+
+    it('parses valid artifact chunk messages', () => {
+        const artifacts: SerializedArtifact[] = [
+            {
+                id: 'image',
+                kind: 'jigsaw-image',
+                version: 1,
+                fingerprintHash: 'hash',
+                data: {dataUrl: `data:image/webp;base64,${'a'.repeat(PEER_ARTIFACT_INLINE_BYTES)}`},
+            },
+        ];
+        const chunks = peerArtifactChunks<State>({actor: 'host-1', docId: 'doc', artifacts});
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.kind === 'artifact-chunk')).toBe(true);
+
+        expect(parsePeerMessage(chunks[0], config)).toMatchObject({
+            kind: 'artifact-chunk',
+            actor: 'host-1',
+            index: 0,
+            total: chunks.length,
+        });
+    });
+
+    it('rejects artifact payloads above the PeerJS artifact budget', () => {
+        const artifacts: SerializedArtifact[] = [
+            {
+                id: 'image',
+                kind: 'jigsaw-image',
+                version: 1,
+                fingerprintHash: 'hash',
+                data: {dataUrl: `data:image/webp;base64,${'a'.repeat(MAX_PEER_ARTIFACT_BYTES)}`},
+            },
+        ];
+        expect(() => serializedPeerArtifactsPayload(artifacts)).toThrow(/too large/i);
     });
 });
 

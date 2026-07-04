@@ -4,6 +4,7 @@ import {
     createInitialCrdtHistory,
     hydrateCrdtLocalHistoryForApp,
     initialArtifactsForApp,
+    prepareDocumentInitParamsForApp,
     type AppDefinition,
     type CrdtRuntime,
 } from '../crdtApp';
@@ -263,6 +264,7 @@ function LocalFirstNeedsDocumentApp<TState, EphemeralData>({
     const createBlankDocument = useCallback(
         async ({docId, title, initParams}: {docId: string; title: string; initParams?: unknown}) => {
             const now = new Date().toISOString();
+            const preparedInitParams = await prepareDocumentInitParamsForApp(app, initParams);
             await saveReplica({
                 docId,
                 title,
@@ -272,9 +274,9 @@ function LocalFirstNeedsDocumentApp<TState, EphemeralData>({
                 schemaFingerprint,
                 schemaFingerprintHash,
                 replicaId: identity.replicaId,
-                history: createInitialCrdtHistory(app, initParams),
+                history: createInitialCrdtHistory(app, preparedInitParams),
                 vector: {},
-                artifacts: initialArtifactsForApp(app, initParams),
+                artifacts: initialArtifactsForApp(app, preparedInitParams),
                 updatedAt: now,
             });
             refreshDocuments();
@@ -459,6 +461,7 @@ function LocalFirstReadyApp<TState, EphemeralData>({
     const createBlankDocument = useCallback(
         async ({docId, title, initParams}: {docId: string; title: string; initParams?: unknown}) => {
             const now = new Date().toISOString();
+            const preparedInitParams = await prepareDocumentInitParamsForApp(app, initParams);
             await saveReplica({
                 docId,
                 title,
@@ -468,9 +471,9 @@ function LocalFirstReadyApp<TState, EphemeralData>({
                 schemaFingerprint: loaded.schemaFingerprint,
                 schemaFingerprintHash: loaded.schemaFingerprintHash,
                 replicaId: loaded.identity.replicaId,
-                history: createInitialCrdtHistory(app, initParams),
+                history: createInitialCrdtHistory(app, preparedInitParams),
                 vector: {},
-                artifacts: initialArtifactsForApp(app, initParams),
+                artifacts: initialArtifactsForApp(app, preparedInitParams),
                 updatedAt: now,
             });
             refreshDocuments();

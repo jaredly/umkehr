@@ -5,6 +5,9 @@ import {hlc, latestCrdtUpdateBatchTimestamp, type CrdtDocument, type CrdtUpdate}
 import type {SyncedTransport} from 'umkehr/react-crdt';
 import {createExternalStore} from '../store';
 import {
+    artifactsFitPeerInline,
+    parsePeerArtifactsPayload,
+    peerArtifactChunks,
     PEER_PROTOCOL_VERSION,
     parsePeerMessage,
     type PeerMessage,
@@ -20,8 +23,15 @@ type ConnectionRecord<TState> = {
     role?: PeerRole;
     open: boolean;
     queued: PeerMessage<TState>[];
+    artifactTransfers: Map<string, ArtifactTransfer>;
     gotSnapshot: boolean;
     error?: string;
+};
+
+type ArtifactTransfer = {
+    total: number;
+    totalBytes: number;
+    chunks: Array<string | undefined>;
 };
 
 export function usePeerJsSync<TState>({
@@ -149,13 +159,23 @@ export function usePeerJsSync<TState>({
             artifacts = artifactsRef.current,
         ) => {
             if (roleRef.current !== 'host' || !document) return;
+            const inlineArtifacts = artifactsFitPeerInline(artifacts);
+            if (!inlineArtifacts) {
+                for (const chunk of peerArtifactChunks<TState>({
+                    actor: actorRef.current,
+                    docId: protocolRef.current.docId,
+                    artifacts,
+                })) {
+                    sendOrQueue(record, chunk);
+                }
+            }
             sendOrQueue(record, {
                 kind: 'snapshot',
                 version: PEER_PROTOCOL_VERSION,
                 actor: actorRef.current,
                 docId: protocolRef.current.docId,
                 document,
-                artifacts,
+                ...(inlineArtifacts ? {artifacts} : {}),
             });
         },
         [sendOrQueue],
@@ -236,6 +256,17 @@ export function usePeerJsSync<TState>({
                 return;
             }
 
+            if (message.kind === 'artifact-chunk') {
+                const target = record ?? trackConnection(conn);
+                const result = acceptArtifactChunk(target, message);
+                if (result === 'invalid') {
+                    setPeerError(`Rejected invalid artifact chunk from ${conn.peer}.`, conn);
+                    return;
+                }
+                if (result) onArtifactsRef.current?.(result);
+                return;
+            }
+
             if (message.kind === 'snapshot') {
                 if (roleRef.current !== 'client') return;
                 const current = snapshotStore.getSnapshot();
@@ -282,14 +313,15 @@ export function usePeerJsSync<TState>({
     const trackConnection = useCallback(
         (conn: DataConnection): ConnectionRecord<TState> => {
             const existing = connectionsRef.current.get(conn.peer);
-            const record =
+            const record: ConnectionRecord<TState> =
                 existing ??
-                ({
+                {
                     conn,
                     open: conn.open,
                     queued: [],
+                    artifactTransfers: new Map(),
                     gotSnapshot: roleRef.current === 'host',
-                } satisfies ConnectionRecord<TState>);
+                };
 
             record.conn = conn;
             record.open = conn.open;
@@ -494,6 +526,34 @@ export function usePeerJsSync<TState>({
 
 function errorMessage(error: unknown) {
     return error instanceof Error ? error.message : String(error);
+}
+
+function acceptArtifactChunk<TState>(
+    record: ConnectionRecord<TState>,
+    message: Extract<PeerMessage<TState>, {kind: 'artifact-chunk'}>,
+): SerializedArtifact[] | 'invalid' | null {
+    const existing = record.artifactTransfers.get(message.transferId);
+    const transfer =
+        existing ??
+        ({
+            total: message.total,
+            totalBytes: message.totalBytes,
+            chunks: Array.from({length: message.total}),
+        } satisfies ArtifactTransfer);
+
+    if (transfer.total !== message.total || transfer.totalBytes !== message.totalBytes) return 'invalid';
+    if (transfer.chunks[message.index] !== undefined) return 'invalid';
+
+    transfer.chunks[message.index] = message.payload;
+    record.artifactTransfers.set(message.transferId, transfer);
+
+    if (transfer.chunks.some((chunk) => chunk === undefined)) return null;
+    record.artifactTransfers.delete(message.transferId);
+
+    const payload = transfer.chunks.join('');
+    if (new TextEncoder().encode(payload).byteLength !== transfer.totalBytes) return 'invalid';
+
+    return parsePeerArtifactsPayload(payload) ?? 'invalid';
 }
 
 function createUpdatesMessage<TState>(

@@ -4,6 +4,7 @@ import {
     createInitialCrdtHistory,
     hydrateCrdtLocalHistoryForApp,
     initialArtifactsForApp,
+    prepareDocumentInitParamsForApp,
     type AppDefinition,
     type CrdtRuntime,
 } from '../crdtApp';
@@ -235,14 +236,15 @@ export function PeerJsApp<TState, EphemeralData = never>({
     const createBlankDocument = useCallback(
         async ({docId, title, initParams}: {docId: string; title: string; initParams?: unknown}) => {
             const now = new Date().toISOString();
+            const preparedInitParams = await prepareDocumentInitParamsForApp(app, initParams);
             await savePeerJsDocument({
-                artifacts: initialArtifactsForApp(app, initParams),
+                artifacts: initialArtifactsForApp(app, preparedInitParams),
                 docId,
                 appId: app.id,
                 title,
                 schemaVersion: app.schemaVersion,
                 schemaFingerprintHash: fingerprintHash,
-                history: createInitialCrdtHistory(app, initParams),
+                history: createInitialCrdtHistory(app, preparedInitParams),
                 createdAt: now,
                 updatedAt: now,
             });

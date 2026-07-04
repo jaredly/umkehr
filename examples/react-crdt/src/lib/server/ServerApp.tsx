@@ -5,6 +5,7 @@ import {
     createInitialCrdtHistory,
     hydrateCrdtLocalHistoryForApp,
     initialArtifactsForApp,
+    prepareDocumentInitParamsForApp,
     type AppDefinition,
     type CrdtRuntime,
 } from '../crdtApp';
@@ -1042,7 +1043,8 @@ function createBlankServerReplica<TState>({
 }
 
 async function saveBlankServerReplica<TState>(input: BlankServerReplicaInput<TState>) {
-    await saveServerReplica(createBlankServerReplica(input));
+    const preparedInitParams = await prepareDocumentInitParamsForApp(input.app, input.initParams);
+    await saveServerReplica(createBlankServerReplica({...input, initParams: preparedInitParams}));
 }
 
 function hydrateServerReplica<TState>(

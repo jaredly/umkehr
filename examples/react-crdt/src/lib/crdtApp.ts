@@ -133,6 +133,7 @@ export type AppDocumentInitializer<
     defaultParams(): TInit;
     renderFields(props: {value: TInit; onChange(value: TInit): void}): ReactElement;
     validate(value: TInit): {success: true; data: TInit} | {success: false; message: string};
+    prepare?(params: TInit): Promise<TInit> | TInit;
     initialState(params: TInit): TState;
     initialArtifacts?(params: TInit): SerializedArtifact[];
 };
@@ -261,6 +262,16 @@ export function initialArtifactsForApp<TState, EphemeralData = never>(
     if (!app.documentInit?.initialArtifacts) return initialArtifactsForStore(app.artifacts);
     const params = validatedDocumentInitParams(app.documentInit, initParams);
     return app.documentInit.initialArtifacts(params);
+}
+
+export async function prepareDocumentInitParamsForApp<TState, EphemeralData = never>(
+    app: AppDefinition<TState, EphemeralData, readonly LeafBuilderExtensionAny[]>,
+    initParams?: unknown,
+): Promise<unknown> {
+    if (!app.documentInit) return initParams;
+    const params = validatedDocumentInitParams(app.documentInit, initParams);
+    const prepared = app.documentInit.prepare ? await app.documentInit.prepare(params) : params;
+    return validatedDocumentInitParams(app.documentInit, prepared);
 }
 
 function initialStateForApp<TState, EphemeralData = never>(

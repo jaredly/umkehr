@@ -68,6 +68,16 @@ export {
     type PieceBounds,
 };
 
+const highResolutionImageMaxEdges: Record<JigsawPieceCount, number> = {
+    9: 720,
+    12: 720,
+    30: 720,
+    60: 720,
+    120: 1440,
+    600: 2160,
+    1000: 2880,
+};
+
 export const JIGSAW_BOARD_ARTIFACT_ID = 'board';
 export const JIGSAW_BOARD_KIND = 'jigsaw-board';
 export const JIGSAW_BOARD_VERSION = 2;
@@ -172,13 +182,61 @@ export function initialJigsawArtifacts(
               ),
               imageName: options.imageArtifact.originalName,
           }
-        : options;
+        : {
+              ...options,
+              imageSize: options.imageSize ?? stockJigsawImageSize(pieceCount),
+          };
     const board = generateJigsawBoard(pieceCount, boardOptions);
     loadedBoard = board;
     loadedImage = options.imageArtifact ?? null;
     return loadedImage
         ? [serializeBoard(board), serializeImage(loadedImage)]
         : [serializeBoard(board)];
+}
+
+export function maxJigsawImageEdgeForPieceCount(pieceCount: JigsawPieceCount) {
+    return highResolutionImageMaxEdges[pieceCount];
+}
+
+export function processedJigsawImageSize(
+    source: {width: number; height: number},
+    pieceCount: JigsawPieceCount,
+    surface: JigsawSurface | undefined,
+) {
+    if (
+        !Number.isFinite(source.width) ||
+        !Number.isFinite(source.height) ||
+        source.width <= 0 ||
+        source.height <= 0
+    ) {
+        throw new Error('Could not decode that image.');
+    }
+    const maxEdge = maxJigsawImageEdgeForPieceCount(pieceCount);
+    const scale = Math.min(1, maxEdge / Math.max(source.width, source.height));
+    const scaled = {
+        width: Math.max(1, Math.round(source.width * scale)),
+        height: Math.max(1, Math.round(source.height * scale)),
+    };
+    if (surface !== 'mobius') return scaled;
+    if (scaled.width >= scaled.height) {
+        return {
+            width: Math.max(2, scaled.width - (scaled.width % 2)),
+            height: scaled.height,
+        };
+    }
+    return {
+        width: scaled.width,
+        height: Math.max(2, scaled.height - (scaled.height % 2)),
+    };
+}
+
+export function stockJigsawImageSize(pieceCount: JigsawPieceCount) {
+    const maxEdge = maxJigsawImageEdgeForPieceCount(pieceCount);
+    const scale = maxEdge / Math.max(JIGSAW_IMAGE_SIZE.width, JIGSAW_IMAGE_SIZE.height);
+    return {
+        width: Math.round(JIGSAW_IMAGE_SIZE.width * scale),
+        height: Math.round(JIGSAW_IMAGE_SIZE.height * scale),
+    };
 }
 
 function boardImageSizeForArtifact(

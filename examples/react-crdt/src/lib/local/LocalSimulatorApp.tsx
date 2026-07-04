@@ -5,6 +5,7 @@ import {
     createInitialCrdtHistory,
     hydrateCrdtLocalHistoryForApp,
     initialArtifactsForApp,
+    prepareDocumentInitParamsForApp,
     type AppDefinition,
     type CrdtRuntime,
 } from '../crdtApp';
@@ -221,15 +222,16 @@ export function LocalSimulatorApp<TState, EphemeralData = never>({
     const createBlankDocument = useCallback(
         async ({docId, title, initParams}: {docId: string; title: string; initParams?: unknown}) => {
             const now = new Date().toISOString();
+            const preparedInitParams = await prepareDocumentInitParamsForApp(app, initParams);
             await saveLocalSimulatorDocument({
                 docId,
                 appId: app.id,
                 title,
                 schemaVersion: app.schemaVersion,
                 schemaFingerprintHash: fingerprintHash,
-                replicas: initialReplicaHistories(app, initParams),
+                replicas: initialReplicaHistories(app, preparedInitParams),
                 transportState: emptyTransportState(),
-                artifacts: initialArtifactsForApp(app, initParams),
+                artifacts: initialArtifactsForApp(app, preparedInitParams),
                 createdAt: now,
                 updatedAt: now,
             });
