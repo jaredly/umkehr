@@ -26,6 +26,7 @@ import {
     draggedMobiusPairsOutsideSurface,
     estimatedPieceSize,
     isInsideTorusViewport,
+    jigsawCluePatch,
     jigsawDragRenderSpace,
     localUnplacedDisplayPieces,
     mobiusPeriodBack,
@@ -389,6 +390,17 @@ export function JigsawPanel({
     const canWheelPanSurface = renderedSurfacePlacedPositions.size > 0;
     const totalConnections = board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
     const solvedConnections = validConnections(board, connections).length;
+    const hasClue = useMemo(
+        () =>
+            jigsawCluePatch({
+                board,
+                state,
+                localPositions,
+                positionVersions,
+                rng: () => 0,
+            }) !== null,
+        [board, localPositions, positionVersions, state],
+    );
 
     const panOuterBy = useCallback((deltaX: number, deltaY: number) => {
         setViewport((current) => ({
@@ -668,6 +680,27 @@ export function JigsawPanel({
         setPan(null);
     };
 
+    const applyClue = () => {
+        if (readOnly) return;
+        const result = jigsawCluePatch({
+            board,
+            state: editor.latest(),
+            localPositions,
+            positionVersions,
+        });
+        if (!result) return;
+        editor.dispatch(result.patches);
+        if (result.movedPieces.size > 0) {
+            setLocalLayout((current) => removeLocalPositions(current, result.movedPieces));
+        }
+        if (result.snappedPieces.size > 0) {
+            setSnapPulse({
+                id: window.performance.now(),
+                pieces: result.snappedPieces,
+            });
+        }
+    };
+
     const recenterFromMinimap = (point: Coord) => {
         setViewport((current) => ({
             ...current,
@@ -791,6 +824,9 @@ export function JigsawPanel({
                         }}
                     >
                         Reshuffle
+                    </button>
+                    <button type="button" onClick={applyClue} disabled={readOnly || !hasClue}>
+                        Clue
                     </button>
                     <button
                         type="button"

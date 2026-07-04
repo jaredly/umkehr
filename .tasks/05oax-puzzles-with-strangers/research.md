@@ -16,6 +16,7 @@ The intended product shape is:
 Milestones from the task:
 
 - M1: private game functionality, no application server.
+- M1.5: in-game social layer: chat, cursors, and player presence.
 - M2: public games with a Bun/SQLite backend on Linode.
 - M3: optional Cloudflare Durable Objects backend.
 
@@ -80,6 +81,20 @@ The existing PeerJS protocol already transfers enough information for joining a 
 - `MAX_PEER_ARTIFACT_BYTES` is currently `128_000`.
 - There is a test proving a generated 120-piece Voronoi jigsaw board artifact fits under the artifact cap. Custom uploaded image artifacts are more likely to exceed this cap, depending on compression and dimensions.
 
+## Product Decisions
+
+- "Tile type" means the current board generation type plus the `tabs` boolean.
+- Public games should expose everything the jigsaw library currently supports: rectangular, Voronoi, hat monotile; plane, torus, Mobius where compatible; tabs; and piece counts 9, 12, 30, 60, 120, 600, and 1000.
+- Public games use catalog images only. Private games can use uploaded images.
+- Public game image identity is not part of server metadata.
+- Public games can continue via peer invite links after they are archived or removed from the public lobby.
+- Private games persist locally across refresh.
+- The default PeerJS signaling server is acceptable for now. TURN can wait until there is evidence that connectivity failures justify it.
+- The product should likely use a custom Vite config/entry, similar to the Wordsearch PeerJS demo.
+- Catalog image attribution should be visible in the bottom-right corner of the game screen.
+- Preview image is available immediately.
+- Chat, cursors, and presence are deferred to M1.5.
+
 ## Proposed Product Architecture
 
 Separate the product from the generic demo shell instead of trying to make `PeerJsApp` fit all requirements.
@@ -110,6 +125,8 @@ The product shell should instead have states like:
 - `playing`: full-screen puzzle with a thin header.
 - `error`: invalid invite, peer unavailable, game full, expired public game, unsupported browser, etc.
 
+This should probably be a dedicated Vite entry/config, similar to the existing Wordsearch PeerJS demo, rather than only another mode inside the general demo shell.
+
 ## M1: Private Games
 
 M1 can be client-only.
@@ -117,10 +134,12 @@ M1 can be client-only.
 Create flow:
 
 1. User chooses private game.
-2. User configures board type, tile type, tile count, and image.
+2. User configures board generation type, tabs, tile count, surface, and image.
 3. The app creates a fresh CRDT history and initial jigsaw artifacts locally.
 4. The local browser opens a PeerJS peer and enters the game immediately.
 5. The header exposes "copy invite" using the local peer id.
+
+Private games should persist locally across refresh. A refresh creates a new PeerJS peer id, so old invite links to that browser session may stop working, but the local puzzle document/artifacts should be restored and the refreshed player should be able to create a new invite link.
 
 Join flow:
 
@@ -143,6 +162,8 @@ or, if this becomes a standalone site:
 ```
 
 Invite links remain live only while the peer id in the link is online and able to provide the first snapshot.
+
+Uploaded private images can be accepted broadly and normalized after upload through rescaling/compression before they become jigsaw artifacts.
 
 ## Full Mesh Sync Design
 
@@ -177,6 +198,7 @@ Behavior:
 - Updates and ephemeral messages are broadcast to all open peers.
 - On receiving an update batch, a peer applies it locally and rebroadcasts it to all peers except the sender if the batch id has not been seen.
 - Snapshots should only be used for initial join or explicit resync, not as a normal update broadcast.
+- A joining peer may receive snapshots from multiple peers. The implementation should treat that as a CRDT reconciliation case, not as an error. Practically, this needs a clear merge path for snapshot documents: accept the first snapshot to initialize local state, then reconcile subsequent snapshots by ingesting their CRDT contents/updates instead of replacing local state wholesale.
 - Artifacts should be attached to snapshots and possibly requestable if a peer receives state before artifacts.
 
 Important CRDT note: the existing CRDT update path should tolerate duplicate or reordered updates, but the mesh transport should still dedupe by `batchId` to avoid message storms.
@@ -216,9 +238,10 @@ For the strangers game:
 - Puzzle viewport should be `minmax(0, 1fr)` and consume all remaining height.
 - Remove demo top bar and document manager.
 - Do not show disconnect UI. Connection status can be a compact indicator.
-- Keep preview toggle; it is useful during play, but decide whether public games should allow preview immediately or after a delay.
+- Keep preview toggle and allow the preview image immediately for both private and public games.
 - Keep reshuffle only for unplaced pieces. It is local layout state today, not shared game state, so it is safe.
 - Consider moving "download state" behind development/debug only.
+- Show image attribution in the bottom-right corner of the game screen for catalog images.
 - Mobile: keep minimap small, ensure header controls wrap without consuming too much vertical space, and verify drag/pan gestures against browser scrolling.
 
 ## Image Catalog
@@ -242,12 +265,13 @@ type PuzzleCatalogImage = {
 
 For public games:
 
-- Store only the catalog image id in lobby metadata.
-- Do not send the image title or URL in the lobby response if the picture must remain hidden.
-- At game creation, resolve the catalog entry client-side or server-side and produce jigsaw artifacts.
-- If the site is static plus Bun lobby, simplest is shipping the catalog JSON with the frontend and letting clients generate artifacts from the selected image.
+- Use only catalog images. Public games should not allow custom uploads.
+- Do not store the catalog image id, title, URL, or attribution in server game metadata.
+- Do not send image information in the lobby response.
+- At game creation, the creator resolves the catalog entry client-side and produces jigsaw artifacts locally. A random image can also be selected client-side before game creation.
+- Joining players learn the image only from the snapshot/artifacts sent by peers after they join.
 
-Open issue: if the frontend bundle contains the full catalog, a determined user can infer image choices before joining. If "do not see the picture" means UX only, that is fine. If it means hard secrecy, the server must hide catalog details and issue image/artifact data only after joining, which conflicts with "server only knows metadata, not data."
+Image hiding is therefore a server metadata rule and a lobby UX rule: the server does not know the image for a game, and the lobby does not display it. If the frontend ships the full catalog, a determined user can still inspect the catalog, but they cannot learn which image a specific public game uses from lobby metadata alone.
 
 Private games can reuse the existing upload processing in `JigsawApp.tsx`:
 
@@ -277,7 +301,6 @@ type PublicGameRecord = {
     surface: 'plane' | 'torus' | 'mobius';
     tabs: boolean;
     pieceCount: number;
-    catalogImageId: string;
 };
 ```
 
@@ -292,24 +315,28 @@ Lobby list endpoint should return only:
 - `surface`
 - `tabs`
 - `pieceCount`
-- possibly creator/connection health, but not picture details
+- available bootstrap peer ids, but not picture details
 
 Possible endpoints:
 
 - `POST /api/games`
   - Creates a public game metadata record.
-  - Requires board options, catalog image id or random request, and creator peer id.
+  - Requires board options and creator peer id.
+  - Does not receive or store image information.
   - Returns `gameId`, normalized settings, and maybe `expiresAt`.
 - `GET /api/games`
   - Lists active games where `createdAt >= now - 20m`, `joinCount < 10`, and not archived.
+  - Includes all known joined peer ids with recent heartbeats so joiners can try multiple bootstrap peers.
 - `POST /api/games/:gameId/join`
   - Atomically increments join count if active and not full.
-  - Returns a peer id to connect to, usually `creatorPeerId` for M2, plus public settings.
-  - Later can return multiple known online peer ids if clients post heartbeats.
+  - Returns all known peer ids for that game, plus public settings.
+  - Does not return image information.
 - `POST /api/games/:gameId/peers`
-  - Optional: a joined peer advertises its current peer id as a possible bootstrap peer.
+  - A joined peer advertises or refreshes its current peer id as a possible bootstrap peer.
 - `POST /api/games/:gameId/archive`
   - Optional: creator/client can archive early if full. Server can also archive lazily.
+
+Public invite links should continue to work after the lobby archives or forgets the game, as long as the peer id in the invite is still online and can provide a snapshot. The server should not gate peer-to-peer invite links once players are already in the game.
 
 SQLite schema sketch:
 
@@ -325,8 +352,7 @@ create table games (
   board_type text not null,
   surface text not null,
   tabs integer not null,
-  piece_count integer not null,
-  catalog_image_id text not null
+  piece_count integer not null
 );
 
 create table game_peers (
@@ -371,11 +397,11 @@ Invite links contain one peer id. If that peer is gone, the link cannot bootstra
 
 ### Public Join Count Accuracy
 
-The requirement says a game fills when 10 people have joined, not when 10 are currently connected. That means `joinCount` can be monotonic. If someone refreshes repeatedly, decide whether they consume multiple slots. A browser-local player id could make joins idempotent, but that creates privacy and persistence questions.
+The requirement says a game fills when 10 people have joined, not when 10 are currently connected. That means `joinCount` can be monotonic. If someone refreshes repeatedly, decide whether they consume multiple slots. This remains open; the simplest M2 behavior is to count every successful join request.
 
 ### Snapshot Size
 
-Large boards and uploaded images may exceed current PeerJS message validation caps. Generated board geometry for 120-piece Voronoi fits today. 600/1000-piece boards and uploaded images need measurement.
+Large boards and uploaded images may exceed current PeerJS message validation caps. Generated board geometry for 120-piece Voronoi fits today. 600/1000-piece boards and uploaded images are in scope, so they need measurement and likely artifact-size tuning.
 
 ### Mesh Message Storms
 
@@ -391,15 +417,15 @@ All peers in a game must use the same board artifact and image artifact. Snapsho
 
 ### Hidden Public Images
 
-If public image identity must be truly secret before joining, the server cannot remain purely metadata-only unless image ids are opaque and the frontend does not ship the catalog. Clarify whether this is a UX rule or a security/privacy rule.
+Public image identity is hidden from server metadata and the lobby UI. The creator chooses or randomly selects a catalog image client-side, generates artifacts locally, and peers learn the image only from the game snapshot after joining.
 
 ### NAT And Connectivity
 
-PeerJS/WebRTC full mesh will fail for some users depending on NAT/firewall conditions and TURN availability. The current `peerOptions()` supports configuring a PeerJS server but does not specify ICE server/TURN policy. For strangers on mobile networks, TURN may become necessary.
+PeerJS/WebRTC full mesh will fail for some users depending on NAT/firewall conditions and TURN availability. The default PeerJS server is acceptable for now. TURN can be deferred until testing shows it is necessary.
 
 ### Mobile Performance
 
-1000 pieces plus canvas rendering, many DOM buttons, and full mesh updates may be expensive on mobile. M1 should test 120 and 600 pieces on phones before promising 1000-piece public games.
+1000 pieces plus canvas rendering, many DOM buttons, and full mesh updates may be expensive on mobile. 1000-piece games are in scope, so mobile testing needs to include high-piece-count boards and identify whether rendering optimizations are required.
 
 ## Testing Strategy
 
@@ -409,17 +435,22 @@ Unit tests:
 - Member-list merge and connection tie-break behavior.
 - Update dedupe and rebroadcast behavior.
 - Artifact conflict detection.
+- Snapshot reconciliation when multiple peers provide snapshots during join.
 - Public lobby filtering: active, expired, full, archived.
 - Atomic join count behavior in Bun/SQLite store.
 - Invite URL parse/build round trips.
+- Presence/chat/cursor ephemeral message validation and expiry.
 
 Component tests:
 
 - Private create flow enters game and exposes invite link.
+- Private game survives refresh by loading persisted local state.
 - Join link auto-connects and waits for snapshot.
 - Invalid invite shows recovery UI.
 - Public lobby hides image fields and displays board metadata.
 - Full-page jigsaw shell hides undo/redo/disconnect controls.
+- Bottom-right catalog attribution renders in-game.
+- Chat, cursors, and presence render without blocking puzzle gestures.
 
 E2E/manual:
 
@@ -433,17 +464,26 @@ E2E/manual:
 
 ### M1
 
-1. Add a full-page jigsaw strangers shell.
+1. Add a dedicated full-page jigsaw strangers shell, likely through a custom Vite config/entry similar to Wordsearch PeerJS.
 2. Extract/reuse jigsaw document initialization for a non-modal create flow.
 3. Add product chrome options to `JigsawPanel`.
 4. Implement `usePeerJsMeshSync`.
 5. Implement private create and invite-link join.
-6. Add 3-peer mesh tests around peer forwarding, update dedupe, and continued play after bootstrap peer disconnects.
-7. Verify desktop and mobile layouts with screenshots.
+6. Persist private games locally across refresh and issue fresh invite links after reconnecting.
+7. Add 3-peer mesh tests around peer forwarding, update dedupe, multiple snapshots, and continued play after bootstrap peer disconnects.
+8. Verify desktop and mobile layouts with screenshots.
+
+### M1.5
+
+1. Add player presence over the mesh transport.
+2. Add lightweight cursor/pointer sharing.
+3. Add in-game chat.
+4. Keep all three as ephemeral/social data, separate from jigsaw board state.
+5. Verify social overlays do not interfere with mobile drag, pan, and zoom gestures.
 
 ### M2
 
-1. Add curated catalog metadata and stock image handling.
+1. Add curated catalog metadata, stock image handling, and bottom-right attribution.
 2. Add Bun/SQLite lobby server with create/list/join/archive.
 3. Add public create flow.
 4. Add public lobby join flow.
@@ -460,35 +500,8 @@ E2E/manual:
 
 ## Open Questions
 
-1. Should "tile type" map to the current `tabs` boolean, to board generation type, or to a new piece-edge style option?
-    - board generation type (+ tabs boolean)
-2. Which board settings should public games allow? Current code supports rectangular, Voronoi, hat monotile; plane, torus, Mobius; tabs; and piece counts 9, 12, 30, 60, 120, 600, 1000.
-    - everything the jigsaw library supports
-3. Are 600 and 1000-piece games in scope for mobile/public play, or should public games cap lower?
-    - sure
-4. Should public image hiding be a casual UX constraint or a hard anti-spoiler/security constraint?
-    - the server won't have access to the image in its game metadata
-5. For public games, should the lobby count unique browser/player ids or every successful join request?
-    - no opinion
-6. Should public games keep accepting invite-link joins after the lobby has archived the game?
-    - yes
-7. Should public invite links include only the peer id and game id, or also a server-issued join token?
-    - the server should provide peerids for all known joined players, in case some have dropped
-8. Should private games persist locally across refresh, or is a refresh treated as leaving and creating a new peer/session?
-    - yes persist
-9. Should the first private creator be able to upload any image, or should there be stricter size/dimension/type limits for PeerJS reliability?
-    - we can do rescaling post-upload
-10. Should public games ever allow uploaded images, or only catalog images?
-    - no custom images for public games
-11. What PeerJS signaling server will production use, and do we need TURN servers for reliability?
-    - the default peerjs server is fine for now
-12. Should the product be a route inside `examples/react-crdt`, a standalone Vite app, or a separate deployable package?
-    - maybe a custom vite confic? similar to the wordsearch
-13. What attribution UI is required for NASA/Flickr/Creative Commons images?
-    - we should have attribution in the bottom right corner of the screen
-14. Should preview image be available in-game for public puzzles immediately, hidden until some progress, or disabled?
-    - available immediately
-15. What is the desired behavior when a joining peer receives multiple snapshots from different peers?
-    - that's what the crdt is for :) it should all reconcile
-16. Should chat, cursors, or player presence be included, or is piece movement the only collaborative signal for M1/M2?
-    - let's add those as milestone 1.5
+1. For public games, should the lobby count every successful join request, or should it try to dedupe by a browser-local player id?
+2. What is the exact CRDT API path for reconciling subsequent snapshots received after a joining peer has already initialized from the first snapshot?
+3. Where should the dedicated Vite entry live, and what should the final route/build target be named?
+4. What catalog image set should ship first, and what exact attribution fields are required for each source?
+5. What artifact size limit is acceptable once 600/1000-piece boards and resized private uploads are measured?

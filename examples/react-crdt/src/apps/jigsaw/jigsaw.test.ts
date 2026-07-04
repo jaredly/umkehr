@@ -44,6 +44,7 @@ import {
     estimatedPieceSize,
     horizontallyLockedMobiusLoopPositions,
     isInsideTorusViewport,
+    jigsawCluePatch,
     jigsawDragRenderSpace,
     isOuterPosition,
     isPlacedPieceOutsideStage,
@@ -847,6 +848,153 @@ describe('jigsaw placement logic', () => {
             ],
             value: 1,
         });
+    });
+
+    it('creates a clue from locally staged plane pieces', () => {
+        const board = generateJigsawBoard(12);
+        const neighbor = board.pieces[0].neighbors[0];
+        expect(neighbor).toBeTruthy();
+        if (!neighbor) return;
+
+        const result = jigsawCluePatch({
+            board,
+            state: {positions: {}, connections: {}},
+            localPositions: new Map([
+                [0, {x: 0, y: 0}],
+                [neighbor.piece, {x: 800, y: 200}],
+            ]),
+            rng: () => 0,
+        });
+
+        expect(result?.connection).toEqual({
+            from: 0,
+            to: neighbor.piece,
+            key: connectionKey(0, neighbor.piece),
+            strength: 1,
+        });
+        expect(result?.patches).toHaveLength(2);
+        expect(result?.patches[0]).toMatchObject({
+            op: 'add',
+            path: [
+                {type: 'key', key: 'positions'},
+                {type: 'key', key: '0'},
+            ],
+        });
+        expect(result?.patches[1]).toEqual(connectionPatch(result!.connection));
+        expect(result?.movedPieces).toEqual(new Set([0]));
+        expect(result?.snappedPieces.has(0)).toBe(true);
+        expect(result?.snappedPieces.has(neighbor.piece)).toBe(true);
+    });
+
+    it('adds only a connection clue for already persisted components', () => {
+        const board = generateJigsawBoard(12);
+        const neighbor = board.pieces[0].neighbors[0];
+        expect(neighbor).toBeTruthy();
+        if (!neighbor) return;
+        const result = jigsawCluePatch({
+            board,
+            state: {
+                positions: {
+                    '0': {x: 90, y: 90},
+                    [String(neighbor.piece)]: {x: 400, y: 220},
+                },
+                connections: {},
+            },
+            localPositions: new Map(),
+            rng: () => 0,
+        });
+
+        expect(result?.patches).toEqual([connectionPatch(result!.connection)]);
+        expect(result?.movedPieces).toEqual(new Set());
+    });
+
+    it('skips existing and same-component clue connections', () => {
+        const board = generateJigsawBoard(12);
+        const neighbor = board.pieces[0].neighbors[0];
+        expect(neighbor).toBeTruthy();
+        if (!neighbor) return;
+
+        expect(
+            jigsawCluePatch({
+                board,
+                state: {
+                    positions: {
+                        '0': {x: 90, y: 90},
+                        [String(neighbor.piece)]: {x: 270, y: 90},
+                    },
+                    connections: {[connectionKey(0, neighbor.piece)]: 1},
+                },
+                localPositions: new Map(),
+                rng: () => 0,
+            }),
+        ).toBe(null);
+    });
+
+    it('returns no clue for a fully connected board', () => {
+        const board = generateJigsawBoard(12);
+        const positions = Object.fromEntries(
+            board.pieces.map((piece, index) => [String(index), piece.center]),
+        );
+        const connections: JigsawState['connections'] = {};
+        board.pieces.forEach((piece, from) => {
+            piece.neighbors.forEach((neighbor) => {
+                connections[connectionKey(from, neighbor.piece)] = 1;
+            });
+        });
+
+        expect(
+            jigsawCluePatch({
+                board,
+                state: {positions, connections},
+                localPositions: new Map(),
+                rng: () => 0,
+            }),
+        ).toBe(null);
+    });
+
+    it('stores local-only torus clues in outer space', () => {
+        const board = generateJigsawBoard(12, {surface: 'torus'});
+        const neighbor = board.pieces[0].neighbors[0];
+        expect(neighbor).toBeTruthy();
+        if (!neighbor) return;
+
+        const result = jigsawCluePatch({
+            board,
+            state: {positions: {}, connections: {}},
+            localPositions: new Map([
+                [0, {x: -120, y: 90}],
+                [neighbor.piece, {x: 820, y: -80}],
+            ]),
+            rng: () => 0,
+        });
+
+        expect(result?.connection.key).toBe(connectionKey(0, neighbor.piece));
+        expect(result?.patches[0]).toMatchObject({
+            op: 'add',
+            path: [
+                {type: 'key', key: 'positions'},
+                {type: 'key', key: '0'},
+            ],
+            value: expect.objectContaining({outer: true}),
+        });
+    });
+
+    it('uses canonical mobius clue connection keys', () => {
+        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const result = jigsawCluePatch({
+            board,
+            state: {positions: {}, connections: {}},
+            localPositions: new Map([
+                [15, {x: 630, y: 630}],
+                [14, {x: 450, y: 630}],
+            ]),
+            rng: () => 0,
+        });
+
+        expect(result?.connection.key).toBe(
+            result ? canonicalMobiusConnectionKey(board, result.connection.from, result.connection.to) : undefined,
+        );
+        expect([connectionKey(0, 1), connectionKey(1, 0)]).toContain(result?.connection.key);
     });
 
     it('creates snap candidates across rectangular torus seams', () => {
