@@ -116,8 +116,13 @@
     color: #b42318;
 }
 
-.jigsawStrangersFormError {
+.jigsawStrangersFormError,
+.jigsawStrangersFormStatus {
     margin: 12px 0 0;
+}
+
+.jigsawStrangersFormStatus {
+    color: #475467;
 }
 
 .jigsawStrangersCheckbox {
@@ -137,6 +142,86 @@
     color: #667085;
     text-align: center;
     background: #f6f8fb;
+}
+
+.jigsawStrangersSavedList {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jigsawStrangersSavedGame {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px;
+    border: 1px solid #d0d8e4;
+    border-radius: 8px;
+    padding: 14px;
+    background: #ffffff;
+}
+
+.jigsawStrangersSavedGameMain {
+    min-width: 0;
+}
+
+.jigsawStrangersSavedGame h2 {
+    margin: 0 0 10px;
+    font-size: 17px;
+    line-height: 1.25;
+}
+
+.jigsawStrangersSavedFacts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    margin: 0;
+}
+
+.jigsawStrangersSavedFacts div {
+    min-width: 0;
+}
+
+.jigsawStrangersSavedFacts dt {
+    color: #667085;
+    font-size: 12px;
+}
+
+.jigsawStrangersSavedFacts dd {
+    min-width: 0;
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+}
+
+.jigsawStrangersSavedActions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-self: start;
+}
+
+.jigsawStrangersSavedActions button {
+    min-width: 86px;
+    border: 1px solid #98a8bb;
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: #17202a;
+    background: #ffffff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.jigsawStrangersSavedActions button:first-child {
+    border-color: #0f766e;
+    background: #ccfbf1;
+    font-weight: 700;
+}
+
+.jigsawStrangersSavedActions button:disabled {
+    cursor: not-allowed;
+    color: #667085;
+    background: #eef2f6;
 }
 
 .jigsawStrangersFacts {
@@ -229,6 +314,22 @@
     }
 
     .jigsawStrangersHeaderActions button {
+        flex: 1 1 120px;
+    }
+
+    .jigsawStrangersSavedGame {
+        grid-template-columns: 1fr;
+    }
+
+    .jigsawStrangersSavedFacts {
+        grid-template-columns: 1fr;
+    }
+
+    .jigsawStrangersSavedActions {
+        flex-direction: row;
+    }
+
+    .jigsawStrangersSavedActions button {
         flex: 1 1 120px;
     }
 }

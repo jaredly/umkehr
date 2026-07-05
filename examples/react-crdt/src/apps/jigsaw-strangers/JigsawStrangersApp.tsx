@@ -1,10 +1,11 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {JigsawStrangersCreate} from './JigsawStrangersCreate';
 import {JigsawStrangersError} from './JigsawStrangersError';
 import {JigsawStrangersHome} from './JigsawStrangersHome';
 import {JigsawStrangersJoining} from './JigsawStrangersJoining';
 import {JigsawStrangersPlaying} from './JigsawStrangersPlaying';
 import {JigsawStrangersSavedGames} from './JigsawStrangersSavedGames';
+import {listSavedPrivateJigsawGames} from './privateGamePersistence';
 import {initialRouteFromUrl} from './routes';
 import type {JigsawStrangersRoute} from './types';
 
@@ -12,6 +13,22 @@ export function JigsawStrangersApp({initialUrl}: {initialUrl?: string | URL} = {
     const [route, setRoute] = useState<JigsawStrangersRoute>(() =>
         initialRouteFromUrl(initialUrl ?? window.location.href),
     );
+    const initialSavedGamesCheckStarted = useRef(false);
+
+    useEffect(() => {
+        if (route.kind !== 'home') return;
+        if (initialSavedGamesCheckStarted.current) return;
+        initialSavedGamesCheckStarted.current = true;
+        let cancelled = false;
+        listSavedPrivateJigsawGames()
+            .then((games) => {
+                if (!cancelled && games.length > 0) setRoute({kind: 'saved-games'});
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [route.kind]);
 
     return <JigsawStrangersRouteView route={route} setRoute={setRoute} />;
 }

@@ -31,6 +31,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.3",
     "@typia/unplugin": "^12.1.1",
+    "fake-indexeddb": "^6.2.5",
     "peer": "1.0.2",
     "typescript": "^5.9.3"
   }

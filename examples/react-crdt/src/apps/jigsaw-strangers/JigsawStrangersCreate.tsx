@@ -8,6 +8,7 @@ import {
 } from '../jigsaw/jigsawImageProcessing';
 import type {JigsawGenerationType, JigsawImageArtifact, JigsawPieceCount, JigsawSurface} from '../jigsaw/model';
 import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
+import {savePrivateJigsawGameSession} from './privateGamePersistence';
 import type {JigsawStrangersRoute} from './types';
 
 const pieceCounts: JigsawPieceCount[] = [9, 12, 30, 60, 120, 600, 1000];
@@ -39,9 +40,11 @@ export function JigsawStrangersCreate({
     const [imageStatus, setImageStatus] = useState<ImageStatus>('idle');
     const [imageError, setImageError] = useState<string | undefined>();
     const [formError, setFormError] = useState<string | undefined>();
+    const [saveStatus, setSaveStatus] = useState<'idle' | 'saving'>('idle');
     const imageRequest = useRef(0);
     const effectiveSurface = isPlaneOnlyJigsawGenerationType(type) ? 'plane' : surface;
     const isProcessingImage = imageStatus === 'loading';
+    const isSaving = saveStatus === 'saving';
     const imageStatusText = useMemo(() => {
         if (imageStatus === 'loading') return 'Processing image...';
         if (imageStatus === 'error') return imageError ?? 'Could not use that image.';
@@ -100,8 +103,9 @@ export function JigsawStrangersCreate({
         setImageStatus('loading');
     };
 
-    const startPrivateGame = (event: FormEvent<HTMLFormElement>) => {
+    const startPrivateGame = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (isSaving) return;
         if (imageStatus === 'loading') {
             setFormError('Wait for the image to finish processing.');
             return;
@@ -110,6 +114,8 @@ export function JigsawStrangersCreate({
             setFormError(imageError ?? 'Choose a valid image.');
             return;
         }
+        setSaveStatus('saving');
+        setFormError(undefined);
         try {
             const session = createPrivateJigsawGameSession({
                 pieceCount,
@@ -118,9 +124,11 @@ export function JigsawStrangersCreate({
                 tabs,
                 ...(image ? {image} : {}),
             });
+            await savePrivateJigsawGameSession(session);
             setRoute({kind: 'playing', session, source: 'created'});
         } catch (error) {
             setFormError(errorMessage(error));
+            setSaveStatus('idle');
         }
     };
 
@@ -138,7 +146,7 @@ export function JigsawStrangersCreate({
                         <label>
                             <span>Board</span>
                             <select
-                                disabled={isProcessingImage}
+                                disabled={isProcessingImage || isSaving}
                                 value={type}
                                 onChange={(event) => updateType(event.currentTarget.value as JigsawGenerationType)}
                             >
@@ -152,7 +160,7 @@ export function JigsawStrangersCreate({
                         <label>
                             <span>Surface</span>
                             <select
-                                disabled={isProcessingImage || isPlaneOnlyJigsawGenerationType(type)}
+                                disabled={isProcessingImage || isSaving || isPlaneOnlyJigsawGenerationType(type)}
                                 value={effectiveSurface}
                                 onChange={(event) => setSurface(event.currentTarget.value as JigsawSurface)}
                             >
@@ -170,7 +178,7 @@ export function JigsawStrangersCreate({
                         <label>
                             <span>Pieces</span>
                             <select
-                                disabled={isProcessingImage}
+                                disabled={isProcessingImage || isSaving}
                                 value={pieceCount}
                                 onChange={(event) => setPieceCount(Number(event.currentTarget.value) as JigsawPieceCount)}
                             >
@@ -185,23 +193,33 @@ export function JigsawStrangersCreate({
                             <input
                                 type="checkbox"
                                 checked={tabs}
-                                disabled={isProcessingImage}
+                                disabled={isProcessingImage || isSaving}
                                 onChange={(event) => setTabs(event.currentTarget.checked)}
                             />
                             <span>Tabs</span>
                         </label>
                         <label className="jigsawStrangersWideField">
                             <span>Image</span>
-                            <input type="file" accept="image/*" disabled={isProcessingImage} onChange={updateImage} />
+                            <input
+                                type="file"
+                                accept="image/*"
+                                disabled={isProcessingImage || isSaving}
+                                onChange={updateImage}
+                            />
                             <small className={imageStatus === 'error' ? 'jigsawStrangersFieldError' : undefined}>
                                 {imageStatusText}
                             </small>
                         </label>
                     </div>
                     {formError ? <p className="jigsawStrangersFormError">{formError}</p> : null}
+                    {isSaving ? (
+                        <p className="jigsawStrangersFormStatus" role="status">
+                            Saving private game...
+                        </p>
+                    ) : null}
                     <div className="jigsawStrangersActions">
-                        <button type="submit" disabled={isProcessingImage}>
-                            Start private game
+                        <button type="submit" disabled={isProcessingImage || isSaving}>
+                            {isSaving ? 'Saving...' : 'Start private game'}
                         </button>
                     </div>
                 </form>

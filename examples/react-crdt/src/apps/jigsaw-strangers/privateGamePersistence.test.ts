@@ -1,0 +1,236 @@
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {openDB} from 'idb';
+import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID, jigsawArtifactStore} from '../jigsaw/artifacts';
+import type {JigsawImageArtifact} from '../jigsaw/model';
+import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
+import {
+    deletePrivateJigsawGame,
+    listSavedPrivateJigsawGames,
+    loadPrivateJigsawGameSession,
+    resetPrivateGamePersistenceForTests,
+    savePrivateJigsawGameSession,
+} from './privateGamePersistence';
+import {installFakeIndexedDb} from './testIndexedDb';
+
+installFakeIndexedDb();
+
+beforeEach(async () => {
+    await resetPrivateGamePersistenceForTests();
+});
+
+afterEach(async () => {
+    await resetPrivateGamePersistenceForTests();
+});
+
+describe('private game persistence', () => {
+    it('saves and lists one created game summary', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-one',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+
+        await savePrivateJigsawGameSession(session);
+
+        expect(await listSavedPrivateJigsawGames()).toEqual([
+            {
+                gameId: 'game-one',
+                title: '120 piece Rectangular puzzle',
+                createdAt: '2026-07-04T12:00:00.000Z',
+                updatedAt: '2026-07-04T12:00:00.000Z',
+                settings: {
+                    pieceCount: 120,
+                    type: 'rectangular',
+                    surface: 'plane',
+                    tabs: false,
+                },
+                artifactCount: 1,
+            },
+        ]);
+    });
+
+    it('sorts multiple games by updated time descending', async () => {
+        await savePrivateJigsawGameSession(
+            createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+                gameId: 'game-old',
+                now: '2026-07-04T12:00:00.000Z',
+            }),
+        );
+        await savePrivateJigsawGameSession(
+            createPrivateJigsawGameSession(
+                {...defaultPrivateJigsawGameSettings, pieceCount: 60},
+                {gameId: 'game-new', now: '2026-07-05T12:00:00.000Z'},
+            ),
+        );
+
+        expect((await listSavedPrivateJigsawGames()).map((game) => game.gameId)).toEqual([
+            'game-new',
+            'game-old',
+        ]);
+    });
+
+    it('loads a saved game with history and artifacts intact', async () => {
+        const session = createPrivateJigsawGameSession(
+            {
+                pieceCount: 60,
+                type: 'voronoi',
+                surface: 'torus',
+                tabs: true,
+            },
+            {gameId: 'game-load', now: '2026-07-04T12:00:00.000Z'},
+        );
+
+        await savePrivateJigsawGameSession(session);
+        const loaded = await loadPrivateJigsawGameSession('game-load');
+
+        expect(loaded).toMatchObject({
+            gameId: 'game-load',
+            title: session.title,
+            settings: session.settings,
+            history: {
+                doc: {
+                    state: session.history.doc.state,
+                },
+            },
+        });
+        expect(loaded?.artifacts).toEqual(session.artifacts);
+    });
+
+    it('loads custom image artifact records intact', async () => {
+        const image: JigsawImageArtifact = {
+            id: JIGSAW_IMAGE_ARTIFACT_ID,
+            mimeType: 'image/webp',
+            dataUrl: 'data:image/webp;base64,AAAA',
+            width: 320,
+            height: 240,
+            originalName: 'private.webp',
+        };
+        const session = createPrivateJigsawGameSession(
+            {
+                pieceCount: 30,
+                type: 'rectangular',
+                surface: 'plane',
+                tabs: false,
+                image,
+            },
+            {gameId: 'game-image', now: '2026-07-04T12:00:00.000Z'},
+        );
+        createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-other',
+            now: '2026-07-04T13:00:00.000Z',
+        });
+
+        await savePrivateJigsawGameSession(session);
+        const loaded = await loadPrivateJigsawGameSession('game-image');
+
+        expect(loaded?.artifacts.map((artifact) => artifact.id)).toEqual([
+            JIGSAW_BOARD_ARTIFACT_ID,
+            JIGSAW_IMAGE_ARTIFACT_ID,
+        ]);
+        expect(jigsawArtifactStore.serialize(JIGSAW_IMAGE_ARTIFACT_ID)?.data).toEqual(image);
+    });
+
+    it('deletes a game and its artifacts', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-delete',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        await savePrivateJigsawGameSession(session);
+
+        await deletePrivateJigsawGame('game-delete');
+
+        expect(await listSavedPrivateJigsawGames()).toEqual([]);
+        expect(await loadPrivateJigsawGameSession('game-delete')).toBeNull();
+        expect(await rawArtifactsForGame('game-delete')).toEqual([]);
+    });
+
+    it('ignores records with the wrong kind', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-kind',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        await savePrivateJigsawGameSession(session);
+        await updateRawGame('game-kind', {kind: 'wrong-kind'});
+
+        expect(await listSavedPrivateJigsawGames()).toEqual([]);
+        expect(await loadPrivateJigsawGameSession('game-kind')).toBeNull();
+    });
+
+    it('ignores records with the wrong schema fingerprint', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-fingerprint',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        await savePrivateJigsawGameSession(session);
+        await updateRawGame('game-fingerprint', {schemaFingerprintHash: 'not-current'});
+
+        expect(await listSavedPrivateJigsawGames()).toEqual([]);
+        expect(await loadPrivateJigsawGameSession('game-fingerprint')).toBeNull();
+    });
+
+    it('returns null when any manifest artifact is missing', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-missing-artifact',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        await savePrivateJigsawGameSession(session);
+        await deleteRawArtifact('game-missing-artifact:board');
+
+        expect(await loadPrivateJigsawGameSession('game-missing-artifact')).toBeNull();
+    });
+
+    it('saves the session artifacts without regenerating them', async () => {
+        const image: JigsawImageArtifact = {
+            id: JIGSAW_IMAGE_ARTIFACT_ID,
+            mimeType: 'image/jpeg',
+            dataUrl: 'data:image/jpeg;base64,BBBB',
+            width: 640,
+            height: 480,
+            originalName: 'family.jpg',
+        };
+        const session = createPrivateJigsawGameSession(
+            {
+                pieceCount: 30,
+                type: 'rectangular',
+                surface: 'plane',
+                tabs: false,
+                image,
+            },
+            {gameId: 'game-no-regen', now: '2026-07-04T12:00:00.000Z'},
+        );
+        const savedArtifacts = structuredClone(session.artifacts);
+        createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-reset-store',
+            now: '2026-07-04T13:00:00.000Z',
+        });
+
+        await savePrivateJigsawGameSession(session);
+        const loaded = await loadPrivateJigsawGameSession('game-no-regen');
+
+        expect(loaded?.artifacts).toEqual(savedArtifacts);
+        expect(jigsawArtifactStore.serialize(JIGSAW_IMAGE_ARTIFACT_ID)?.data).toEqual(image);
+    });
+});
+
+async function updateRawGame(gameId: string, patch: Record<string, unknown>) {
+    const db = await openRawDb();
+    const game = await db.get('games', gameId);
+    await db.put('games', {...(game as Record<string, unknown>), ...patch});
+    db.close();
+}
+
+async function deleteRawArtifact(key: string) {
+    const db = await openRawDb();
+    await db.delete('artifacts', key);
+    db.close();
+}
+
+async function rawArtifactsForGame(gameId: string) {
+    const db = await openRawDb();
+    const artifacts = await db.getAllFromIndex('artifacts', 'gameId', gameId);
+    db.close();
+    return artifacts;
+}
+
+function openRawDb() {
+    return openDB('umkehr:jigsaw-strangers', 1);
+}
