@@ -1,0 +1,286 @@
+import type {EphemeralMessage, Path} from 'umkehr';
+import {
+    createCrdtUpdateValidator,
+    type CrdtDocument,
+    type CrdtUpdate,
+    type LeafCrdtPluginAny,
+} from 'umkehr/crdt';
+import type {IJsonSchemaCollection, IValidation} from 'typia';
+import {
+    validateArtifactManifest,
+    validateSerializedArtifacts,
+    type ArtifactManifestEntry,
+    type SerializedArtifact,
+} from '../artifacts';
+import {
+    MAX_PEER_ARTIFACT_BYTES,
+    MAX_PEER_EPHEMERAL_BYTES,
+    PEER_PROTOCOL_VERSION,
+    validatePeerSnapshot,
+} from './protocol';
+
+export type MeshProtocolConfig<TState> = {
+    docId: string;
+    tagKey: string;
+    schema: IJsonSchemaCollection<'3.1', [TState]>;
+    leafPlugins?: readonly LeafCrdtPluginAny[];
+    validateState(input: unknown): IValidation<TState>;
+};
+
+export type MeshPeerInfo = {
+    peerId: string;
+    actor: string;
+};
+
+export type MeshArtifactManifestEntry = ArtifactManifestEntry;
+
+export type MeshPeerMessage<TState> =
+    | {
+          kind: 'hello';
+          version: 1;
+          actor: string;
+          docId: string;
+      }
+    | {
+          kind: 'snapshot';
+          version: 1;
+          actor: string;
+          docId: string;
+          document: CrdtDocument<TState>;
+          artifacts: MeshArtifactManifestEntry[];
+      }
+    | {
+          kind: 'members';
+          version: 1;
+          actor: string;
+          docId: string;
+          peers: MeshPeerInfo[];
+      }
+    | {
+          kind: 'artifact-request';
+          version: 1;
+          actor: string;
+          docId: string;
+          requestId: string;
+          artifactIds: string[];
+      }
+    | {
+          kind: 'artifact-response';
+          version: 1;
+          actor: string;
+          docId: string;
+          requestId: string;
+          artifacts: SerializedArtifact[];
+      }
+    | {
+          kind: 'updates';
+          version: 1;
+          actor: string;
+          docId: string;
+          batchId: string;
+          updates: CrdtUpdate[];
+      }
+    | {
+          kind: 'ephemeral';
+          version: 1;
+          actor: string;
+          docId: string;
+          messages: EphemeralMessage<unknown>[];
+      };
+
+export function parseMeshPeerMessage<TState>(
+    input: unknown,
+    config: MeshProtocolConfig<TState>,
+): MeshPeerMessage<TState> | null {
+    if (!isRecord(input)) return null;
+    if (input.version !== PEER_PROTOCOL_VERSION) return null;
+    if (input.docId !== config.docId) return null;
+    if (typeof input.actor !== 'string' || input.actor.length === 0) return null;
+
+    if (input.kind === 'hello') return input as MeshPeerMessage<TState>;
+
+    if (input.kind === 'snapshot') {
+        const document = validatePeerSnapshot(input.document, config);
+        if (!document) return null;
+        const artifacts = validateSnapshotManifest(input.artifacts);
+        if (!artifacts) return null;
+        return {...input, document, artifacts} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'members') {
+        const peers = validateMeshPeerInfos(input.peers);
+        if (!peers) return null;
+        return {...input, peers} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'artifact-request') {
+        const artifactIds = validateArtifactIds(input.artifactIds);
+        if (!artifactIds) return null;
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return null;
+        return {...input, artifactIds} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'artifact-response') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return null;
+        if (encodedSize(input.artifacts) > MAX_PEER_ARTIFACT_BYTES) return null;
+        const artifacts = validateSerializedArtifacts(input.artifacts);
+        if (!artifacts) return null;
+        return {...input, artifacts} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'updates') {
+        if (typeof input.batchId !== 'string' || input.batchId.length === 0) return null;
+        if (!Array.isArray(input.updates) || input.updates.length === 0) return null;
+        const validator = createCrdtUpdateValidator<TState>(config.schema, {
+            leafPlugins: config.leafPlugins,
+        });
+        const updates: CrdtUpdate[] = [];
+        for (const update of input.updates) {
+            const result = validator.validate(update);
+            if (!result.success) return null;
+            updates.push(result.data);
+        }
+        return {...input, updates} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'ephemeral') {
+        if (!Array.isArray(input.messages) || input.messages.length === 0) return null;
+        if (encodedSize(input.messages) > MAX_PEER_EPHEMERAL_BYTES) return null;
+        const messages: EphemeralMessage<unknown>[] = [];
+        for (const message of input.messages) {
+            if (!validateEphemeralMessage(message, input.actor)) return null;
+            messages.push(message);
+        }
+        return {...input, messages} as MeshPeerMessage<TState>;
+    }
+
+    return null;
+}
+
+export function manifestEntryForSerializedArtifact(
+    artifact: SerializedArtifact,
+): MeshArtifactManifestEntry {
+    return {
+        id: artifact.id,
+        kind: artifact.kind,
+        version: artifact.version,
+        fingerprintHash: artifact.fingerprintHash,
+    };
+}
+
+export function artifactManifestForSerializedArtifacts(
+    artifacts: readonly SerializedArtifact[],
+): MeshArtifactManifestEntry[] {
+    return artifacts.map(manifestEntryForSerializedArtifact);
+}
+
+export function missingArtifactIds(
+    manifest: readonly MeshArtifactManifestEntry[],
+    availableArtifacts: readonly SerializedArtifact[],
+): string[] {
+    const available = new Map(availableArtifacts.map((artifact) => [artifact.id, artifact]));
+    return manifest
+        .filter((entry) => {
+            const artifact = available.get(entry.id);
+            return !artifact || !artifactMatchesManifestEntry(entry, artifact);
+        })
+        .map((entry) => entry.id);
+}
+
+export function validateArtifactsForManifest(
+    manifest: readonly MeshArtifactManifestEntry[],
+    artifacts: readonly SerializedArtifact[],
+): SerializedArtifact[] | null {
+    const expected = new Map(manifest.map((entry) => [entry.id, entry]));
+    const seen = new Set<string>();
+    const result: SerializedArtifact[] = [];
+    for (const artifact of artifacts) {
+        const entry = expected.get(artifact.id);
+        if (!entry || seen.has(artifact.id)) return null;
+        if (!artifactMatchesManifestEntry(entry, artifact)) return null;
+        seen.add(artifact.id);
+        result.push(artifact);
+    }
+    if (seen.size !== manifest.length) return null;
+    return result;
+}
+
+function validateSnapshotManifest(input: unknown): MeshArtifactManifestEntry[] | null {
+    if (!Array.isArray(input)) return null;
+    if (input.some((entry) => isRecord(entry) && 'data' in entry)) return null;
+    return validateArtifactManifest(input);
+}
+
+function validateMeshPeerInfos(input: unknown): MeshPeerInfo[] | null {
+    if (!Array.isArray(input)) return null;
+    const peers: MeshPeerInfo[] = [];
+    for (const item of input) {
+        if (!isRecord(item)) return null;
+        if (typeof item.peerId !== 'string' || item.peerId.length === 0) return null;
+        if (typeof item.actor !== 'string' || item.actor.length === 0) return null;
+        peers.push({peerId: item.peerId, actor: item.actor});
+    }
+    return peers;
+}
+
+function validateArtifactIds(input: unknown): string[] | null {
+    if (!Array.isArray(input) || input.length === 0) return null;
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    for (const item of input) {
+        if (typeof item !== 'string' || item.length === 0 || seen.has(item)) return null;
+        seen.add(item);
+        ids.push(item);
+    }
+    return ids;
+}
+
+function artifactMatchesManifestEntry(
+    entry: MeshArtifactManifestEntry,
+    artifact: SerializedArtifact,
+) {
+    return (
+        artifact.id === entry.id &&
+        artifact.kind === entry.kind &&
+        artifact.version === entry.version &&
+        artifact.fingerprintHash === entry.fingerprintHash
+    );
+}
+
+function validateEphemeralMessage(
+    input: unknown,
+    actor: string,
+): input is EphemeralMessage<unknown> {
+    if (!isRecord(input)) return false;
+    if (typeof input.kind !== 'string' || input.kind.length === 0) return false;
+    if (typeof input.id !== 'string' || input.id.length === 0) return false;
+    if (input.actor !== actor) return false;
+    if ('path' in input && !validatePath(input.path)) return false;
+    if (!('data' in input)) return false;
+    if ('clear' in input && typeof input.clear !== 'boolean') return false;
+    if ('expiresAt' in input && typeof input.expiresAt !== 'string') return false;
+    return true;
+}
+
+function validatePath(input: unknown): input is Path {
+    return (
+        Array.isArray(input) &&
+        input.every(
+            (segment) =>
+                isRecord(segment) &&
+                ((segment.type === 'key' &&
+                    (typeof segment.key === 'string' || typeof segment.key === 'number')) ||
+                    (segment.type === 'tag' &&
+                        typeof segment.key === 'string' &&
+                        typeof segment.value === 'string')),
+        )
+    );
+}
+
+function encodedSize(input: unknown) {
+    return new TextEncoder().encode(JSON.stringify(input)).byteLength;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

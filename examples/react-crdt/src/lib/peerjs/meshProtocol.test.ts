@@ -1,0 +1,191 @@
+import {describe, expect, it} from 'vitest';
+import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from '../../apps/jigsaw-strangers/privateGame';
+import {jigsawApp} from '../../apps/jigsaw/JigsawApp';
+import {
+    artifactManifestForSerializedArtifacts,
+    missingArtifactIds,
+    parseMeshPeerMessage,
+    validateArtifactsForManifest,
+} from './meshProtocol';
+import {PEER_PROTOCOL_VERSION} from './protocol';
+
+const protocol = {
+    docId: 'game-1',
+    tagKey: jigsawApp.tagKey,
+    schema: jigsawApp.schema,
+    leafPlugins: jigsawApp.leafPlugins,
+    validateState: jigsawApp.validateState,
+};
+
+function fixture() {
+    const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+        gameId: 'game-1',
+        now: '2026-07-05T12:00:00.000Z',
+    });
+    return {
+        document: session.history.doc,
+        artifacts: session.artifacts,
+        manifest: artifactManifestForSerializedArtifacts(session.artifacts),
+    };
+}
+
+describe('meshProtocol', () => {
+    it('parses valid hello and rejects wrong doc/version/actor', () => {
+        expect(
+            parseMeshPeerMessage(
+                {kind: 'hello', version: PEER_PROTOCOL_VERSION, actor: 'actor-a', docId: 'game-1'},
+                protocol,
+            ),
+        ).toMatchObject({kind: 'hello', actor: 'actor-a'});
+        expect(
+            parseMeshPeerMessage(
+                {kind: 'hello', version: 2, actor: 'actor-a', docId: 'game-1'},
+                protocol,
+            ),
+        ).toBeNull();
+        expect(
+            parseMeshPeerMessage(
+                {kind: 'hello', version: PEER_PROTOCOL_VERSION, actor: '', docId: 'game-1'},
+                protocol,
+            ),
+        ).toBeNull();
+        expect(
+            parseMeshPeerMessage(
+                {kind: 'hello', version: PEER_PROTOCOL_VERSION, actor: 'actor-a', docId: 'other'},
+                protocol,
+            ),
+        ).toBeNull();
+    });
+
+    it('parses snapshot manifests and rejects serialized artifact payloads', () => {
+        const {document, artifacts, manifest} = fixture();
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'snapshot',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    document,
+                    artifacts: manifest,
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'snapshot', artifacts: manifest});
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'snapshot',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    document,
+                    artifacts,
+                },
+                protocol,
+            ),
+        ).toBeNull();
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'snapshot',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    document: {...document, state: {bad: true}},
+                    artifacts: manifest,
+                },
+                protocol,
+            ),
+        ).toBeNull();
+    });
+
+    it('parses members and rejects malformed peer entries', () => {
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'members',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    peers: [{peerId: 'peer-b', actor: 'actor-b'}],
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'members'});
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'members',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    peers: [{peerId: 'peer-b'}],
+                },
+                protocol,
+            ),
+        ).toBeNull();
+    });
+
+    it('validates artifact request, response, missing ids, and manifest matching', () => {
+        const {artifacts, manifest} = fixture();
+        expect(missingArtifactIds(manifest, [])).toEqual(manifest.map((entry) => entry.id));
+        expect(missingArtifactIds(manifest, artifacts)).toEqual([]);
+        expect(validateArtifactsForManifest(manifest, artifacts)).toEqual(artifacts);
+        expect(validateArtifactsForManifest(manifest, [{...artifacts[0], fingerprintHash: 'wrong'}])).toBeNull();
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'artifact-request',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    requestId: 'request-1',
+                    artifactIds: manifest.map((entry) => entry.id),
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'artifact-request'});
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'artifact-response',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    requestId: 'request-1',
+                    artifacts,
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'artifact-response'});
+    });
+
+    it('rejects empty updates and parses valid ephemeral batches', () => {
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'updates',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    batchId: 'batch-1',
+                    updates: [],
+                },
+                protocol,
+            ),
+        ).toBeNull();
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'ephemeral',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    messages: [{kind: 'cursor', id: 'cursor-1', actor: 'actor-a', data: {x: 1}}],
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'ephemeral'});
+    });
+});

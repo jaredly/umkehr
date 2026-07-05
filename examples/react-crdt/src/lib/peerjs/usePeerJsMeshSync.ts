@@ -1,0 +1,673 @@
+import {useCallback, useEffect, useMemo, useRef} from 'react';
+import Peer, {type DataConnection} from 'peerjs';
+import type {EphemeralMessage} from 'umkehr';
+import {hlc, latestCrdtUpdateBatchTimestamp, type CrdtDocument, type CrdtUpdate} from 'umkehr/crdt';
+import type {SyncedTransport} from 'umkehr/react-crdt';
+import {type SerializedArtifact} from '../artifacts';
+import {createExternalStore, type ExternalStore} from '../store';
+import {
+    artifactManifestForSerializedArtifacts,
+    missingArtifactIds,
+    parseMeshPeerMessage,
+    validateArtifactsForManifest,
+    type MeshArtifactManifestEntry,
+    type MeshPeerInfo,
+    type MeshPeerMessage,
+    type MeshProtocolConfig,
+} from './meshProtocol';
+import {peerOptions} from './peerOptions';
+import {PEER_PROTOCOL_VERSION} from './protocol';
+
+const JOIN_SNAPSHOT_TIMEOUT_MS = 20_000;
+const ARTIFACT_RESPONSE_TIMEOUT_MS = 20_000;
+
+export type MeshJoinStage = 'connecting' | 'waiting-for-snapshot' | 'requesting-artifacts' | 'ready';
+
+export type PeerMeshState =
+    | {kind: 'initializing'}
+    | {kind: 'ready'; peerId: string}
+    | {kind: 'joining'; peerId: string; invitePeerId: string; stage: MeshJoinStage}
+    | {kind: 'error'; message: string};
+
+export type PeerMeshConnectionInfo = {
+    peerId: string;
+    actor?: string;
+    open: boolean;
+    queuedOutgoing: number;
+    gotSnapshot: boolean;
+    error?: string;
+};
+
+export type PeerJsMeshSync<TState> = {
+    transport: SyncedTransport;
+    stateStore: ExternalStore<PeerMeshState>;
+    connectionsStore: ExternalStore<PeerMeshConnectionInfo[]>;
+    snapshotStore: ExternalStore<CrdtDocument<TState> | null>;
+    localPeerIdStore: ExternalStore<string | null>;
+    knownPeersStore: ExternalStore<MeshPeerInfo[]>;
+    connect(peerId: string): void;
+    destroy(): void;
+    setSnapshotDocument(document: CrdtDocument<TState>): void;
+};
+
+type ConnectionRecord<TState> = {
+    conn: DataConnection;
+    actor?: string;
+    open: boolean;
+    queued: MeshPeerMessage<TState>[];
+    gotSnapshot: boolean;
+    error?: string;
+};
+
+type PendingArtifactRequest<TState> = {
+    supplierPeerId: string;
+    document: CrdtDocument<TState>;
+    manifest: MeshArtifactManifestEntry[];
+    requestedManifest: MeshArtifactManifestEntry[];
+    timeout: ReturnType<typeof setTimeout>;
+};
+
+export function usePeerJsMeshSync<TState>({
+    actor,
+    docId,
+    initialDocument,
+    initialArtifacts = [],
+    protocol,
+    invitePeerId,
+    bootstrapPeers = [],
+    onKnownPeersChange,
+    onSnapshotReady,
+    onArtifacts,
+}: {
+    actor: string;
+    docId: string;
+    initialDocument?: CrdtDocument<TState>;
+    initialArtifacts?: SerializedArtifact[];
+    protocol: MeshProtocolConfig<TState>;
+    invitePeerId?: string;
+    bootstrapPeers?: MeshPeerInfo[];
+    onKnownPeersChange?: (peers: MeshPeerInfo[]) => void;
+    onSnapshotReady?: (document: CrdtDocument<TState>, artifacts: SerializedArtifact[]) => void;
+    onArtifacts?: (artifacts: SerializedArtifact[]) => void;
+}): PeerJsMeshSync<TState> {
+    const peerRef = useRef<Peer | null>(null);
+    const actorRef = useRef(actor);
+    const protocolRef = useRef(protocol);
+    const invitePeerIdRef = useRef(invitePeerId);
+    const clockRef = useRef(hlc.init(actor, Date.now()));
+    const snapshotRef = useRef<CrdtDocument<TState> | undefined>(initialDocument);
+    const initializedRef = useRef(Boolean(initialDocument));
+    const artifactsRef = useRef<SerializedArtifact[]>(initialArtifacts);
+    const connectionsRef = useRef(new Map<string, ConnectionRecord<TState>>());
+    const knownPeersRef = useRef(new Map<string, MeshPeerInfo>());
+    const seenUpdateBatchesRef = useRef(new Set<string>());
+    const seenEphemeralBatchesRef = useRef(new Set<string>());
+    const listenersRef = useRef(new Set<(update: CrdtUpdate) => void>());
+    const ephemeralListenersRef = useRef(new Set<(message: EphemeralMessage<unknown>) => void>());
+    const pendingArtifactRequestsRef = useRef(new Map<string, PendingArtifactRequest<TState>>());
+    const onKnownPeersChangeRef = useRef(onKnownPeersChange);
+    const onSnapshotReadyRef = useRef(onSnapshotReady);
+    const onArtifactsRef = useRef(onArtifacts);
+
+    const stateStore = useMemo(() => createExternalStore<PeerMeshState>({kind: 'initializing'}), []);
+    const connectionsStore = useMemo(() => createExternalStore<PeerMeshConnectionInfo[]>([]), []);
+    const snapshotStore = useMemo(() => createExternalStore<CrdtDocument<TState> | null>(null), []);
+    const localPeerIdStore = useMemo(() => createExternalStore<string | null>(null), []);
+    const knownPeersStore = useMemo(() => createExternalStore<MeshPeerInfo[]>([]), []);
+
+    actorRef.current = actor;
+    protocolRef.current = protocol;
+    invitePeerIdRef.current = invitePeerId;
+    snapshotRef.current = initialDocument ?? snapshotRef.current;
+    artifactsRef.current = initialArtifacts.length ? initialArtifacts : artifactsRef.current;
+    onKnownPeersChangeRef.current = onKnownPeersChange;
+    onSnapshotReadyRef.current = onSnapshotReady;
+    onArtifactsRef.current = onArtifacts;
+
+    const publishConnections = useCallback(() => {
+        connectionsStore.setSnapshot(
+            [...connectionsRef.current.entries()].map(([peerId, record]) => ({
+                peerId,
+                actor: record.actor,
+                open: record.open && record.conn.open,
+                queuedOutgoing: record.queued.length,
+                gotSnapshot: record.gotSnapshot,
+                error: record.error,
+            })),
+        );
+    }, [connectionsStore]);
+
+    const publishKnownPeers = useCallback(() => {
+        const localPeerId = localPeerIdStore.getSnapshot();
+        const peers = [...knownPeersRef.current.values()].filter((peer) => peer.peerId !== localPeerId);
+        knownPeersStore.setSnapshot(peers);
+        onKnownPeersChangeRef.current?.(peers);
+    }, [knownPeersStore, localPeerIdStore]);
+
+    const setError = useCallback(
+        (message: string, peerId?: string) => {
+            if (peerId) {
+                const record = connectionsRef.current.get(peerId);
+                if (record) record.error = message;
+                publishConnections();
+            }
+            stateStore.setSnapshot({kind: 'error', message});
+        },
+        [publishConnections, stateStore],
+    );
+
+    const addKnownPeer = useCallback(
+        (peer: MeshPeerInfo | null | undefined) => {
+            const localPeerId = localPeerIdStore.getSnapshot();
+            if (!peer?.peerId || !peer.actor || peer.peerId === localPeerId) return false;
+            const existing = knownPeersRef.current.get(peer.peerId);
+            if (existing?.actor === peer.actor) return false;
+            knownPeersRef.current.set(peer.peerId, peer);
+            publishKnownPeers();
+            return true;
+        },
+        [localPeerIdStore, publishKnownPeers],
+    );
+
+    const sendOrQueue = useCallback(
+        (record: ConnectionRecord<TState>, message: MeshPeerMessage<TState>) => {
+            if (record.open && record.conn.open) {
+                try {
+                    record.conn.send(message);
+                } catch (error) {
+                    setError(`Failed to send ${message.kind} to ${record.conn.peer}: ${errorMessage(error)}`, record.conn.peer);
+                }
+                return;
+            }
+            record.queued.push(message);
+            publishConnections();
+        },
+        [publishConnections, setError],
+    );
+
+    const flushQueued = useCallback(
+        (record: ConnectionRecord<TState>) => {
+            if (!record.open || !record.conn.open || !record.queued.length) return;
+            const queued = record.queued;
+            record.queued = [];
+            for (const message of queued) sendOrQueue(record, message);
+            publishConnections();
+        },
+        [publishConnections, sendOrQueue],
+    );
+
+    const createBaseMessage = useCallback(
+        <TKind extends MeshPeerMessage<TState>['kind']>(kind: TKind) => ({
+            kind,
+            version: PEER_PROTOCOL_VERSION,
+            actor: actorRef.current,
+            docId,
+        }),
+        [docId],
+    );
+
+    const sendHello = useCallback(
+        (record: ConnectionRecord<TState>) => {
+            sendOrQueue(record, createBaseMessage('hello') as MeshPeerMessage<TState>);
+        },
+        [createBaseMessage, sendOrQueue],
+    );
+
+    const currentMembers = useCallback((): MeshPeerInfo[] => {
+        const localPeerId = localPeerIdStore.getSnapshot();
+        return [
+            ...(localPeerId ? [{peerId: localPeerId, actor: actorRef.current}] : []),
+            ...knownPeersRef.current.values(),
+        ];
+    }, [localPeerIdStore]);
+
+    const sendMembers = useCallback(
+        (record: ConnectionRecord<TState>) => {
+            sendOrQueue(record, {
+                ...createBaseMessage('members'),
+                peers: currentMembers(),
+            } as MeshPeerMessage<TState>);
+        },
+        [createBaseMessage, currentMembers, sendOrQueue],
+    );
+
+    const sendSnapshot = useCallback(
+        (record: ConnectionRecord<TState>) => {
+            const document = snapshotRef.current;
+            if (!initializedRef.current || !document) return;
+            sendOrQueue(record, {
+                ...createBaseMessage('snapshot'),
+                document,
+                artifacts: artifactManifestForSerializedArtifacts(artifactsRef.current),
+            } as MeshPeerMessage<TState>);
+        },
+        [createBaseMessage, sendOrQueue],
+    );
+
+    const broadcastMembers = useCallback(
+        (exceptPeerId?: string) => {
+            for (const [peerId, record] of connectionsRef.current) {
+                if (peerId === exceptPeerId) continue;
+                sendMembers(record);
+            }
+        },
+        [sendMembers],
+    );
+
+    const connect = useCallback(
+        (peerId: string) => {
+            const peer = peerRef.current;
+            const localPeerId = localPeerIdStore.getSnapshot();
+            const trimmed = peerId.trim();
+            if (!peer || !trimmed || trimmed === localPeerId || connectionsRef.current.has(trimmed)) return;
+            const conn = peer.connect(trimmed, {serialization: 'binary'});
+            trackConnection(conn);
+        },
+        [localPeerIdStore],
+    );
+
+    const handleSnapshot = useCallback(
+        (record: ConnectionRecord<TState>, message: Extract<MeshPeerMessage<TState>, {kind: 'snapshot'}>) => {
+            record.gotSnapshot = true;
+            snapshotStore.setSnapshot(message.document);
+            if (initializedRef.current) {
+                // Future work: reconcile competing snapshots. M1.5 uses first snapshot wins.
+                publishConnections();
+                return;
+            }
+
+            const available = artifactsRef.current;
+            const missing = missingArtifactIds(message.artifacts, available);
+            if (missing.length === 0) {
+                initializedRef.current = true;
+                snapshotRef.current = message.document;
+                const artifacts = validateArtifactsForManifest(message.artifacts, available) ?? [];
+                onSnapshotReadyRef.current?.(message.document, artifacts);
+                stateStore.setSnapshot({kind: 'ready', peerId: localPeerIdStore.getSnapshot() ?? ''});
+                publishConnections();
+                return;
+            }
+
+            const requestId = createMessageId(actorRef.current);
+            const requestedManifest = message.artifacts.filter((entry) => missing.includes(entry.id));
+            pendingArtifactRequestsRef.current.set(requestId, {
+                supplierPeerId: record.conn.peer,
+                document: message.document,
+                manifest: message.artifacts,
+                requestedManifest,
+                timeout: setTimeout(() => {
+                    pendingArtifactRequestsRef.current.delete(requestId);
+                    setError('Missing artifacts could not be fetched from the invite peer.', record.conn.peer);
+                }, ARTIFACT_RESPONSE_TIMEOUT_MS),
+            });
+            stateStore.setSnapshot({
+                kind: 'joining',
+                peerId: localPeerIdStore.getSnapshot() ?? '',
+                invitePeerId: invitePeerIdRef.current ?? record.conn.peer,
+                stage: 'requesting-artifacts',
+            });
+            sendOrQueue(record, {
+                ...createBaseMessage('artifact-request'),
+                requestId,
+                artifactIds: missing,
+            } as MeshPeerMessage<TState>);
+            publishConnections();
+        },
+        [createBaseMessage, localPeerIdStore, publishConnections, sendOrQueue, setError, snapshotStore, stateStore],
+    );
+
+    const handleArtifactResponse = useCallback(
+        (
+            record: ConnectionRecord<TState>,
+            message: Extract<MeshPeerMessage<TState>, {kind: 'artifact-response'}>,
+        ) => {
+            const pending = pendingArtifactRequestsRef.current.get(message.requestId);
+            if (!pending || pending.supplierPeerId !== record.conn.peer) return;
+            clearTimeout(pending.timeout);
+            pendingArtifactRequestsRef.current.delete(message.requestId);
+            const received = validateArtifactsForManifest(pending.requestedManifest, message.artifacts);
+            if (!received) {
+                setError('Artifact response failed validation.', record.conn.peer);
+                return;
+            }
+            const allArtifacts = mergeArtifacts(artifactsRef.current, received);
+            const complete = validateArtifactsForManifest(pending.manifest, allArtifacts);
+            if (!complete) {
+                setError('Missing artifacts could not be loaded.', record.conn.peer);
+                return;
+            }
+            artifactsRef.current = complete;
+            onArtifactsRef.current?.(received);
+            initializedRef.current = true;
+            snapshotRef.current = pending.document;
+            onSnapshotReadyRef.current?.(pending.document, complete);
+            stateStore.setSnapshot({kind: 'ready', peerId: localPeerIdStore.getSnapshot() ?? ''});
+        },
+        [localPeerIdStore, setError, stateStore],
+    );
+
+    const handleMessage = useCallback(
+        (conn: DataConnection, input: unknown) => {
+            const message = parseMeshPeerMessage(input, protocolRef.current);
+            if (!message) {
+                setError(`Rejected invalid message from ${conn.peer}.`, conn.peer);
+                return;
+            }
+            const record = connectionsRef.current.get(conn.peer) ?? trackConnection(conn);
+            record.actor = message.actor;
+            addKnownPeer({peerId: conn.peer, actor: message.actor});
+            publishConnections();
+
+            if (message.kind === 'hello') {
+                sendSnapshot(record);
+                sendMembers(record);
+                broadcastMembers(conn.peer);
+                return;
+            }
+
+            if (message.kind === 'snapshot') {
+                handleSnapshot(record, message);
+                return;
+            }
+
+            if (message.kind === 'members') {
+                let changed = false;
+                for (const peer of message.peers) changed = addKnownPeer(peer) || changed;
+                if (changed) broadcastMembers(conn.peer);
+                for (const peer of message.peers) connect(peer.peerId);
+                return;
+            }
+
+            if (message.kind === 'artifact-request') {
+                const artifacts = message.artifactIds
+                    .map((id) => artifactsRef.current.find((artifact) => artifact.id === id))
+                    .filter((artifact): artifact is SerializedArtifact => Boolean(artifact));
+                sendOrQueue(record, {
+                    ...createBaseMessage('artifact-response'),
+                    requestId: message.requestId,
+                    artifacts,
+                } as MeshPeerMessage<TState>);
+                return;
+            }
+
+            if (message.kind === 'artifact-response') {
+                handleArtifactResponse(record, message);
+                return;
+            }
+
+            if (message.kind === 'updates') {
+                if (seenUpdateBatchesRef.current.has(message.batchId)) return;
+                seenUpdateBatchesRef.current.add(message.batchId);
+                deliverUpdates(message.updates);
+                for (const [peerId, peerRecord] of connectionsRef.current) {
+                    if (peerId !== conn.peer) sendOrQueue(peerRecord, message);
+                }
+                return;
+            }
+
+            if (message.kind === 'ephemeral') {
+                deliverEphemeral(message.messages);
+                const dedupeId = message.messages.map((item) => item.id).join('\0');
+                if (!dedupeId || seenEphemeralBatchesRef.current.has(dedupeId)) return;
+                seenEphemeralBatchesRef.current.add(dedupeId);
+                for (const [peerId, peerRecord] of connectionsRef.current) {
+                    if (peerId !== conn.peer) sendOrQueue(peerRecord, message);
+                }
+            }
+        },
+        [
+            addKnownPeer,
+            broadcastMembers,
+            connect,
+            createBaseMessage,
+            handleArtifactResponse,
+            handleSnapshot,
+            publishConnections,
+            sendMembers,
+            sendOrQueue,
+            sendSnapshot,
+            setError,
+        ],
+    );
+
+    const trackConnection = useCallback(
+        (conn: DataConnection): ConnectionRecord<TState> => {
+            const existing = connectionsRef.current.get(conn.peer);
+            if (existing) {
+                // PeerJS does not expose a stable public initiated-by-local flag here, so M1.5 keeps
+                // the first connection for a peer id and closes later duplicates.
+                conn.close();
+                return existing;
+            }
+            const record: ConnectionRecord<TState> = {
+                conn,
+                open: conn.open,
+                queued: [],
+                gotSnapshot: initializedRef.current,
+            };
+            connectionsRef.current.set(conn.peer, record);
+            conn.on('open', () => {
+                record.open = true;
+                if (invitePeerIdRef.current && !initializedRef.current) {
+                    stateStore.setSnapshot({
+                        kind: 'joining',
+                        peerId: localPeerIdStore.getSnapshot() ?? '',
+                        invitePeerId: invitePeerIdRef.current,
+                        stage: 'waiting-for-snapshot',
+                    });
+                }
+                sendHello(record);
+                sendSnapshot(record);
+                sendMembers(record);
+                flushQueued(record);
+                publishConnections();
+            });
+            conn.on('data', (data) => handleMessage(conn, data));
+            conn.on('close', () => {
+                record.open = false;
+                for (const [requestId, pending] of pendingArtifactRequestsRef.current) {
+                    if (pending.supplierPeerId !== conn.peer) continue;
+                    clearTimeout(pending.timeout);
+                    pendingArtifactRequestsRef.current.delete(requestId);
+                    setError('The invite peer disconnected before sending required artifacts.', conn.peer);
+                }
+                publishConnections();
+            });
+            conn.on('iceStateChanged', (state) => {
+                if (state === 'disconnected' || state === 'failed' || state === 'closed') record.open = false;
+                if (state === 'connected' || state === 'completed') record.open = conn.open;
+                publishConnections();
+            });
+            conn.on('error', (error) => {
+                setError(`Peer connection error with ${conn.peer}: ${errorMessage(error)}`, conn.peer);
+            });
+            publishConnections();
+            return record;
+        },
+        [flushQueued, handleMessage, publishConnections, sendHello, sendMembers, sendSnapshot, setError],
+    );
+
+    const deliverUpdates = useCallback((updates: readonly CrdtUpdate[]) => {
+        const ts = latestCrdtUpdateBatchTimestamp(updates);
+        if (ts) clockRef.current = hlc.recv(clockRef.current, hlc.unpack(ts), Date.now());
+        for (const update of updates) {
+            for (const listener of listenersRef.current) listener(update);
+        }
+    }, []);
+
+    const deliverEphemeral = useCallback((messages: readonly EphemeralMessage<unknown>[]) => {
+        for (const message of messages) {
+            for (const listener of ephemeralListenersRef.current) listener(message);
+        }
+    }, []);
+
+    const transport = useMemo(
+        (): SyncedTransport => ({
+            actor,
+            tick() {
+                clockRef.current = hlc.inc(clockRef.current, Date.now());
+                return clockRef.current;
+            },
+            publish(updates) {
+                if (!updates.length) return;
+                const message: MeshPeerMessage<TState> = {
+                    ...createBaseMessage('updates'),
+                    batchId: createMessageId(actorRef.current),
+                    updates,
+                } as MeshPeerMessage<TState>;
+                if ('batchId' in message) seenUpdateBatchesRef.current.add(message.batchId);
+                for (const record of connectionsRef.current.values()) sendOrQueue(record, message);
+            },
+            subscribe(receive) {
+                listenersRef.current.add(receive);
+                return () => listenersRef.current.delete(receive);
+            },
+            publishEphemeral<Data>(messages: EphemeralMessage<Data>[]) {
+                if (!messages.length) return;
+                const byActor = new Map<string, EphemeralMessage<unknown>[]>();
+                for (const message of messages) {
+                    const group = byActor.get(message.actor);
+                    if (group) group.push(message);
+                    else byActor.set(message.actor, [message]);
+                }
+                for (const [messageActor, group] of byActor) {
+                    const message: MeshPeerMessage<TState> = {
+                        kind: 'ephemeral',
+                        version: PEER_PROTOCOL_VERSION,
+                        actor: messageActor,
+                        docId,
+                        messages: group,
+                    };
+                    for (const record of connectionsRef.current.values()) sendOrQueue(record, message);
+                }
+            },
+            subscribeEphemeral<Data>(receive: (message: EphemeralMessage<Data>) => void) {
+                const listener = receive as (message: EphemeralMessage<unknown>) => void;
+                ephemeralListenersRef.current.add(listener);
+                return () => ephemeralListenersRef.current.delete(listener);
+            },
+        }),
+        [actor, createBaseMessage, docId, sendOrQueue],
+    );
+
+    const destroy = useCallback(() => {
+        for (const pending of pendingArtifactRequestsRef.current.values()) clearTimeout(pending.timeout);
+        pendingArtifactRequestsRef.current.clear();
+        for (const record of connectionsRef.current.values()) record.conn.close();
+        connectionsRef.current.clear();
+        peerRef.current?.destroy();
+        peerRef.current = null;
+        publishConnections();
+    }, [publishConnections]);
+
+    const setSnapshotDocument = useCallback((document: CrdtDocument<TState>) => {
+        snapshotRef.current = document;
+        initializedRef.current = true;
+    }, []);
+
+    useEffect(() => {
+        for (const peer of bootstrapPeers) addKnownPeer(peer);
+    }, [addKnownPeer, bootstrapPeers]);
+
+    useEffect(() => {
+        const peer = new Peer(peerOptions());
+        peerRef.current = peer;
+        stateStore.setSnapshot({kind: 'initializing'});
+
+        const snapshotTimeout =
+            invitePeerId && !initialDocument
+                ? setTimeout(() => {
+                      if (!initializedRef.current) {
+                          setError('Connection opened, but no valid snapshot arrived.');
+                      }
+                  }, JOIN_SNAPSHOT_TIMEOUT_MS)
+                : null;
+
+        peer.on('open', (peerId) => {
+            localPeerIdStore.setSnapshot(peerId);
+            if (initializedRef.current || !invitePeerId) {
+                stateStore.setSnapshot({kind: 'ready', peerId});
+            } else {
+                stateStore.setSnapshot({kind: 'joining', peerId, invitePeerId, stage: 'connecting'});
+                connect(invitePeerId);
+            }
+            const bootstrap = bootstrapPeers
+                .map((peer) => peer.peerId)
+                .filter((bootstrapPeerId) => bootstrapPeerId !== peerId);
+            for (const bootstrapPeerId of bootstrap) connect(bootstrapPeerId);
+        });
+        peer.on('connection', (conn) => {
+            trackConnection(conn);
+        });
+        peer.on('error', (error) => {
+            setError(errorMessage(error));
+        });
+
+        return () => {
+            if (snapshotTimeout) clearTimeout(snapshotTimeout);
+            peer.destroy();
+            if (peerRef.current === peer) peerRef.current = null;
+            for (const pending of pendingArtifactRequestsRef.current.values()) clearTimeout(pending.timeout);
+            pendingArtifactRequestsRef.current.clear();
+            connectionsRef.current.clear();
+            publishConnections();
+        };
+    }, [
+        addKnownPeer,
+        bootstrapPeers,
+        connect,
+        initialDocument,
+        invitePeerId,
+        localPeerIdStore,
+        publishConnections,
+        setError,
+        stateStore,
+        trackConnection,
+    ]);
+
+    return useMemo(
+        () => ({
+            transport,
+            stateStore,
+            connectionsStore,
+            snapshotStore,
+            localPeerIdStore,
+            knownPeersStore,
+            connect,
+            destroy,
+            setSnapshotDocument,
+        }),
+        [
+            connect,
+            connectionsStore,
+            destroy,
+            knownPeersStore,
+            localPeerIdStore,
+            setSnapshotDocument,
+            snapshotStore,
+            stateStore,
+            transport,
+        ],
+    );
+}
+
+function mergeArtifacts(
+    current: readonly SerializedArtifact[],
+    incoming: readonly SerializedArtifact[],
+): SerializedArtifact[] {
+    const byId = new Map(current.map((artifact) => [artifact.id, artifact]));
+    for (const artifact of incoming) byId.set(artifact.id, artifact);
+    return [...byId.values()];
+}
+
+function createMessageId(actor: string) {
+    const random =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`;
+    return `${actor}:${random}`;
+}
+
+function errorMessage(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+}
