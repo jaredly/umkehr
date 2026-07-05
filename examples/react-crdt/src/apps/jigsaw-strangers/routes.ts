@@ -17,18 +17,6 @@ export function initialRouteFromUrl(input: string | URL): JigsawStrangersRoute {
     return {kind: 'home'};
 }
 
-export function createPlaceholderGameRoute(): JigsawStrangersRoute {
-    return {
-        kind: 'playing',
-        gameId: randomId(),
-        source: 'created',
-    };
-}
-
-function randomId() {
-    return globalThis.crypto?.randomUUID?.() ?? `game-${Date.now().toString(36)}`;
-}
-
 function urlFrom(input: string | URL): URL {
     return input instanceof URL ? new URL(input.toString()) : new URL(input, 'http://localhost/');
 }

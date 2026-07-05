@@ -33,7 +33,7 @@ export function JigsawStrangersRouteView({
         case 'joining':
             return <JigsawStrangersJoining gameId={route.gameId} peerId={route.peerId} setRoute={setRoute} />;
         case 'playing':
-            return <JigsawStrangersPlaying gameId={route.gameId} source={route.source} setRoute={setRoute} />;
+            return <JigsawStrangersPlaying session={route.session} source={route.source} setRoute={setRoute} />;
         case 'error':
             return (
                 <JigsawStrangersError
