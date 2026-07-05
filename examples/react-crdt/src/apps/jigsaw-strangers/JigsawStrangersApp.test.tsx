@@ -6,10 +6,12 @@ import {maxJigsawUploadBytes} from '../jigsaw/jigsawImageProcessing';
 import {JigsawStrangersApp} from './JigsawStrangersApp';
 import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
 import {
+    createMemoryPrivateGamePersistenceDriver,
     loadPrivateJigsawGameSession,
     listSavedPrivateJigsawGames,
     resetPrivateGamePersistenceForTests,
     savePrivateJigsawGameSession,
+    setPrivateGamePersistenceDriverForTests,
 } from './privateGamePersistence';
 import {installFakeIndexedDb} from './testIndexedDb';
 
@@ -100,6 +102,22 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByText('Choose an image smaller than 20 MB.')).toBeTruthy();
     });
 
+    it('surfaces create save failures without entering playing', async () => {
+        const failingDriver = createMemoryPrivateGamePersistenceDriver();
+        failingDriver.save = async () => {
+            throw new Error('IndexedDB unavailable');
+        };
+        setPrivateGamePersistenceDriverForTests(failingDriver);
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
+        fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
+
+        expect(await view.findByText('IndexedDB unavailable')).toBeTruthy();
+        expect(view.getByRole('heading', {name: 'Create Private Game'})).toBeTruthy();
+        expect(view.queryByTestId('jigsaw-viewport')).toBeNull();
+    });
+
     it('navigates from home to saved games', async () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
@@ -119,7 +137,7 @@ describe('JigsawStrangersApp', () => {
         fireEvent.click(view.getByRole('button', {name: 'Home'}));
         fireEvent.click(view.getByRole('button', {name: 'Saved games'}));
         expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
-        expect(view.getByText('60 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('60 piece Rectangular puzzle')).toBeTruthy();
 
         fireEvent.click(view.getByRole('button', {name: 'Resume'}));
         expect(await view.findByText('Resumed locally')).toBeTruthy();

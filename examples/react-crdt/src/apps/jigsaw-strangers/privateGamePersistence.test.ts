@@ -202,6 +202,47 @@ describe('private game persistence', () => {
         expect(loaded?.artifacts).toEqual(savedArtifacts);
         expect(jigsawArtifactStore.serialize(JIGSAW_IMAGE_ARTIFACT_ID)?.data).toEqual(image);
     });
+
+    it('keeps custom image artifact fingerprints and payloads stable across save/load/save', async () => {
+        const image: JigsawImageArtifact = {
+            id: JIGSAW_IMAGE_ARTIFACT_ID,
+            mimeType: 'image/jpeg',
+            dataUrl: 'data:image/jpeg;base64,CCCC',
+            width: 800,
+            height: 600,
+            originalName: 'stable.jpg',
+        };
+        const session = createPrivateJigsawGameSession(
+            {
+                pieceCount: 30,
+                type: 'rectangular',
+                surface: 'plane',
+                tabs: false,
+                image,
+            },
+            {gameId: 'game-stable-image', now: '2026-07-04T12:00:00.000Z'},
+        );
+        const initialArtifacts = structuredClone(session.artifacts);
+
+        await savePrivateJigsawGameSession(session);
+        const loaded = await loadPrivateJigsawGameSession('game-stable-image');
+        expect(loaded).toBeTruthy();
+        await savePrivateJigsawGameSession({
+            ...loaded!,
+            updatedAt: '2026-07-04T12:05:00.000Z',
+        });
+
+        const savedAgain = await loadPrivateJigsawGameSession('game-stable-image');
+        expect(savedAgain?.artifacts.map((artifact) => ({
+            id: artifact.id,
+            fingerprintHash: artifact.fingerprintHash,
+            data: artifact.data,
+        }))).toEqual(initialArtifacts.map((artifact) => ({
+            id: artifact.id,
+            fingerprintHash: artifact.fingerprintHash,
+            data: artifact.data,
+        })));
+    });
 });
 
 async function updateRawGame(gameId: string, patch: Record<string, unknown>) {

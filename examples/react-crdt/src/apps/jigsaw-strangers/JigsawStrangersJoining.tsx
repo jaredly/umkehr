@@ -93,6 +93,7 @@ function JigsawStrangersJoiningLoaded({
 }) {
     const [session, setSession] = useState<PrivateJigsawGameSession | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [inviteCopyStatus, setInviteCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle');
     const [joinStage, setJoinStage] = useState<PrivateJoinStage | null>(null);
     const sessionRef = useRef<PrivateJigsawGameSession | null>(null);
     const initialArtifacts = useMemo(() => init.savedSession?.artifacts ?? [], [init.savedSession]);
@@ -206,6 +207,8 @@ function JigsawStrangersJoiningLoaded({
                 source="joined"
                 mesh={mesh}
                 saveError={saveError}
+                inviteCopyStatus={inviteCopyStatus}
+                setInviteCopyStatus={setInviteCopyStatus}
                 setRoute={setRoute}
             />
         </jigsawCrdtRuntime.Provider>

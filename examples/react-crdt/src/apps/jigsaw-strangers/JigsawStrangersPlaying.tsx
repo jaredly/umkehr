@@ -39,6 +39,7 @@ export function JigsawStrangersPlaying({
     }, [session]);
     const sessionRef = useRef(initialSession);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [inviteCopyStatus, setInviteCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle');
     const [meshMetadata, setMeshMetadata] = useState<PrivateJigsawMeshMetadata | null>(() =>
         source === 'created'
             ? createPrivateJigsawMeshMetadata({gameId: initialSession.gameId})
@@ -48,6 +49,11 @@ export function JigsawStrangersPlaying({
     useEffect(() => {
         sessionRef.current = initialSession;
     }, [initialSession]);
+
+    useEffect(() => {
+        if (source !== 'created' || !meshMetadata) return;
+        savePrivateJigsawMeshMetadata(meshMetadata).catch(() => {});
+    }, [meshMetadata, source]);
 
     useEffect(() => {
         if (meshMetadata) return;
@@ -84,6 +90,8 @@ export function JigsawStrangersPlaying({
             meshMetadata={meshMetadata}
             saveError={saveError}
             setSaveError={setSaveError}
+            inviteCopyStatus={inviteCopyStatus}
+            setInviteCopyStatus={setInviteCopyStatus}
             sessionRef={sessionRef}
             setRoute={setRoute}
         />
@@ -96,6 +104,8 @@ export function JigsawStrangersMeshPlaying({
     meshMetadata,
     saveError,
     setSaveError,
+    inviteCopyStatus,
+    setInviteCopyStatus,
     sessionRef,
     setRoute,
 }: {
@@ -104,6 +114,8 @@ export function JigsawStrangersMeshPlaying({
     meshMetadata: PrivateJigsawMeshMetadata;
     saveError: string | null;
     setSaveError(message: string | null): void;
+    inviteCopyStatus: 'idle' | 'copied' | 'fallback';
+    setInviteCopyStatus(status: 'idle' | 'copied' | 'fallback'): void;
     sessionRef: MutableRefObject<PrivateJigsawGameSession>;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
@@ -113,9 +125,7 @@ export function JigsawStrangersMeshPlaying({
         initialDocument: initialSession.history.doc,
         initialArtifacts: initialSession.artifacts,
         protocol: jigsawMeshProtocol(initialSession.gameId),
-        bootstrapPeers: meshMetadata.knownPeers
-            .filter((peer) => peer.actor && peer.peerId !== meshMetadata.lastLocalPeerId)
-            .map((peer) => ({peerId: peer.peerId, actor: peer.actor!})),
+        bootstrapPeers: privateJigsawBootstrapPeers(meshMetadata),
         onKnownPeersChange(peers) {
             const next = mergePrivateJigsawMeshMetadata(meshMetadata, {
                 gameId: initialSession.gameId,
@@ -127,10 +137,9 @@ export function JigsawStrangersMeshPlaying({
         },
         onArtifacts(artifacts) {
             if (!artifacts.length) return;
-            sessionRef.current = {
-                ...sessionRef.current,
+            updatePrivateJigsawSessionRef(sessionRef, {
                 artifacts: artifactsForSave(sessionRef.current.artifacts, artifacts),
-            };
+            });
         },
     });
     const localPeerId = useStore(mesh.localPeerIdStore);
@@ -146,12 +155,10 @@ export function JigsawStrangersMeshPlaying({
     }, [initialSession.gameId, localPeerId, meshMetadata]);
 
     const saveHistory = useCallback((history: PrivateJigsawGameSession['history']) => {
-        const nextSession: PrivateJigsawGameSession = {
-            ...sessionRef.current,
+        const nextSession = updatePrivateJigsawSessionRef(sessionRef, {
             updatedAt: new Date().toISOString(),
             history,
-        };
-        sessionRef.current = nextSession;
+        });
         mesh.setSnapshotDocument(history.doc);
         savePrivateJigsawGameSession(nextSession)
             .then(() => setSaveError(null))
@@ -169,6 +176,8 @@ export function JigsawStrangersMeshPlaying({
                 source={source}
                 mesh={mesh}
                 saveError={saveError}
+                inviteCopyStatus={inviteCopyStatus}
+                setInviteCopyStatus={setInviteCopyStatus}
                 setRoute={setRoute}
             />
         </jigsawCrdtRuntime.Provider>
@@ -180,12 +189,16 @@ export function JigsawStrangersGame({
     source,
     mesh,
     saveError,
+    inviteCopyStatus,
+    setInviteCopyStatus,
     setRoute,
 }: {
     session: PrivateJigsawGameSession;
     source: 'created' | 'resumed' | 'joined';
     mesh: PeerJsMeshSync<JigsawState>;
     saveError: string | null;
+    inviteCopyStatus: 'idle' | 'copied' | 'fallback';
+    setInviteCopyStatus(status: 'idle' | 'copied' | 'fallback'): void;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const editor = jigsawCrdtRuntime.useEditorContext();
@@ -203,6 +216,8 @@ export function JigsawStrangersGame({
         {gameId: session.gameId, peerId: localPeerId ?? 'peer-pending'},
     );
     const openConnections = connections.filter((connection) => connection.open).length;
+    const inviteReady = Boolean(localPeerId);
+    const inviteTitle = inviteReady ? inviteUrl : 'Invite will be ready after PeerJS connects.';
 
     return (
         <main className="jigsawStrangersGameShell">
@@ -212,6 +227,11 @@ export function JigsawStrangersGame({
                     <span>{sourceLabel(source)}</span>
                     {stats ? <span>{stats.solvedConnections}/{stats.totalConnections} joins</span> : null}
                     <span>{meshStatusLabel(meshState, openConnections)}</span>
+                    {!inviteReady ? <span>Invite connecting</span> : null}
+                    {inviteCopyStatus === 'copied' ? <span role="status">Invite copied</span> : null}
+                    {inviteCopyStatus === 'fallback' && inviteReady ? (
+                        <span role="status">Copy failed: {inviteUrl}</span>
+                    ) : null}
                     {saveError ? <span role="alert">{saveError}</span> : null}
                     {meshState.kind === 'error' ? <span role="alert">{meshState.message}</span> : null}
                 </div>
@@ -243,9 +263,9 @@ export function JigsawStrangersGame({
                     </button>
                     <button
                         type="button"
-                        disabled={!localPeerId}
-                        title={inviteUrl}
-                        onClick={() => copyInvite(inviteUrl)}
+                        disabled={!inviteReady}
+                        title={inviteTitle}
+                        onClick={() => copyInvite(inviteUrl, setInviteCopyStatus)}
                     >
                         Copy invite
                     </button>
@@ -277,6 +297,12 @@ export function jigsawMeshProtocol(gameId: string) {
     };
 }
 
+export function privateJigsawBootstrapPeers(meshMetadata: PrivateJigsawMeshMetadata) {
+    return meshMetadata.knownPeers
+        .filter((peer) => peer.actor && peer.peerId !== meshMetadata.lastLocalPeerId)
+        .map((peer) => ({peerId: peer.peerId, actor: peer.actor!}));
+}
+
 function sourceLabel(source: 'created' | 'resumed' | 'joined') {
     if (source === 'created') return 'Created locally';
     if (source === 'resumed') return 'Resumed locally';
@@ -290,12 +316,30 @@ function meshStatusLabel(state: PeerMeshState, openConnections: number) {
     return 'Invite ready';
 }
 
-function copyInvite(url: string) {
-    navigator.clipboard?.writeText(url).catch(() => {});
+function copyInvite(url: string, setInviteCopyStatus: (status: 'idle' | 'copied' | 'fallback') => void) {
+    if (!navigator.clipboard?.writeText) {
+        setInviteCopyStatus('fallback');
+        return;
+    }
+    navigator.clipboard.writeText(url)
+        .then(() => setInviteCopyStatus('copied'))
+        .catch(() => setInviteCopyStatus('fallback'));
 }
 
 function artifactsForSave(current: readonly SerializedArtifact[], incoming: readonly SerializedArtifact[]) {
     const byId = new Map(current.map((artifact) => [artifact.id, artifact]));
     for (const artifact of incoming) byId.set(artifact.id, artifact);
     return [...byId.values()];
+}
+
+function updatePrivateJigsawSessionRef(
+    sessionRef: MutableRefObject<PrivateJigsawGameSession>,
+    patch: Partial<PrivateJigsawGameSession>,
+) {
+    const nextSession = {
+        ...sessionRef.current,
+        ...patch,
+    };
+    sessionRef.current = nextSession;
+    return nextSession;
 }
