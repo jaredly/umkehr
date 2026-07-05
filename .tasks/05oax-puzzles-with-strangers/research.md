@@ -16,7 +16,7 @@ The intended product shape is:
 Milestones from the task:
 
 - M1: private game functionality, no application server.
-- M1.5: in-game social layer: chat, cursors, and player presence.
+- M1a: in-game social layer: chat, cursors, and player presence.
 - M2: public games with a Bun/SQLite backend on Linode.
 - M3: optional Cloudflare Durable Objects backend.
 
@@ -93,7 +93,7 @@ The existing PeerJS protocol already transfers enough information for joining a 
 - The product should likely use a custom Vite config/entry, similar to the Wordsearch PeerJS demo.
 - Catalog image attribution should be visible in the bottom-right corner of the game screen.
 - Preview image is available immediately.
-- Chat, cursors, and presence are deferred to M1.5.
+- Chat, cursors, and presence are deferred to M1a.
 
 ## Proposed Product Architecture
 
@@ -473,7 +473,7 @@ E2E/manual:
 7. Add 3-peer mesh tests around peer forwarding, update dedupe, multiple snapshots, and continued play after bootstrap peer disconnects.
 8. Verify desktop and mobile layouts with screenshots.
 
-### M1.5
+### M1a
 
 1. Add player presence over the mesh transport.
 2. Add lightweight cursor/pointer sharing.
