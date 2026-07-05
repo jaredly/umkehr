@@ -6,6 +6,7 @@ import {maxJigsawUploadBytes} from '../jigsaw/jigsawImageProcessing';
 import {JigsawStrangersApp} from './JigsawStrangersApp';
 import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
 import {
+    loadPrivateJigsawGameSession,
     listSavedPrivateJigsawGames,
     resetPrivateGamePersistenceForTests,
     savePrivateJigsawGameSession,
@@ -63,13 +64,15 @@ describe('JigsawStrangersApp', () => {
         fireEvent.change(view.getByLabelText('Surface'), {target: {value: 'torus'}});
         fireEvent.click(view.getByLabelText('Tabs'));
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
-        expect(await view.findByLabelText('Puzzle board placeholder')).toBeTruthy();
-        expect(view.getByText('60')).toBeTruthy();
-        expect(view.getByText('Voronoi')).toBeTruthy();
-        expect(view.getByText('Torus')).toBeTruthy();
-        expect(view.getByText('On')).toBeTruthy();
-        expect(view.getByText('1 (board)')).toBeTruthy();
+        expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
+        expect(view.getByText('60 piece Voronoi puzzle')).toBeTruthy();
         expect(view.getByText('Created locally')).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Show preview'})).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Reshuffle'})).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', true);
+        expect(view.queryByRole('button', {name: 'Undo'})).toBeNull();
+        expect(view.queryByRole('button', {name: 'Redo'})).toBeNull();
+        expect(view.queryByRole('button', {name: 'Download state'})).toBeNull();
         expect(await listSavedPrivateJigsawGames()).toHaveLength(1);
     });
 
@@ -83,8 +86,8 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
         expect(view.getByLabelText('Surface')).toHaveProperty('disabled', true);
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
-        expect(await view.findByText('Hat monotile')).toBeTruthy();
-        expect(view.getByText('Plane')).toBeTruthy();
+        expect(await view.findByText('120 piece Hat monotile puzzle')).toBeTruthy();
+        expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
     });
 
     it('shows a validation error for oversized images', () => {
@@ -120,7 +123,28 @@ describe('JigsawStrangersApp', () => {
 
         fireEvent.click(view.getByRole('button', {name: 'Resume'}));
         expect(await view.findByText('Resumed locally')).toBeTruthy();
-        expect(view.getByLabelText('Puzzle board placeholder')).toBeTruthy();
+        expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
+    });
+
+    it('saves local board edits back to the private game', async () => {
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
+        fireEvent.change(view.getByLabelText('Pieces'), {target: {value: '9'}});
+        fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
+        expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
+        const [summary] = await listSavedPrivateJigsawGames();
+        expect(summary).toBeTruthy();
+        const before = await loadPrivateJigsawGameSession(summary!.gameId);
+        const beforeUpdates = before?.history.updates.length ?? 0;
+
+        await waitFor(() => expect(view.getByRole('button', {name: 'Clue'})).toHaveProperty('disabled', false));
+        fireEvent.click(view.getByRole('button', {name: 'Clue'}));
+
+        await waitFor(async () => {
+            const after = await loadPrivateJigsawGameSession(summary!.gameId);
+            expect(after?.history.updates.length).toBeGreaterThan(beforeUpdates);
+        });
     });
 
     it('deletes a saved game from the saved-games screen', async () => {
@@ -132,7 +156,7 @@ describe('JigsawStrangersApp', () => {
         );
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
         expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
-        expect(view.getByText('120 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('120 piece Rectangular puzzle')).toBeTruthy();
 
         fireEvent.click(view.getByRole('button', {name: 'Delete'}));
 

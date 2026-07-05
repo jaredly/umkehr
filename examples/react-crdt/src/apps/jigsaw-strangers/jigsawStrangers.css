@@ -295,6 +295,13 @@
     text-align: center;
 }
 
+.jigsawStrangersBoard {
+    height: 100%;
+    min-height: 0;
+    border-width: 0;
+    border-radius: 0;
+}
+
 @media (max-width: 560px) {
     .jigsawStrangersScreen {
         padding: 10px;
