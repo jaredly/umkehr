@@ -8,7 +8,7 @@ In scope:
 
 - Dedicated private-game entrypoint and full-page UI.
 - Private create flow with board generation type, tabs, surface, tile count, and image selection/upload.
-- Local persistence across refresh.
+- IndexedDB persistence for multiple private games keyed by `gameId`, including a visible saved-games picker/resume UI.
 - PeerJS full-mesh sync with peer forwarding.
 - Invite links containing a live peer id.
 - Jigsaw game UI using almost all available viewport space.
@@ -42,6 +42,7 @@ The product should not depend on `PeerJsApp` or the general `DemoTopBar`. Those 
 - Model the app as a small state machine:
   - `home`
   - `create-private`
+  - `saved-games`
   - `joining`
   - `playing`
   - `error`
@@ -74,31 +75,45 @@ or, if the entry gets its own HTML page:
 - Create a `PrivateGameSession` object containing:
   - `gameId`
   - `history`
-  - `artifacts`
+  - artifact manifest
   - `createdAt`
+  - `updatedAt`
   - selected board settings for display
+  - optional display title
 
 ### 3. Private Persistence
 
-- Add local-storage persistence for the current private game.
-- Store a cloned serializable CRDT history and serialized artifacts.
+- Add IndexedDB persistence for private games keyed by `gameId`.
+- Support storing multiple games, not just the most recent game.
+- Add a visible saved-games picker/resume UI.
+- Store a cloned serializable CRDT history, artifact manifest, and artifact contents.
 - Include schema version and schema fingerprint hash so stale persisted state can be rejected safely.
+- Track `createdAt` and `updatedAt` for display and sorting.
+- Save local CRDT history after local edits.
+- Save artifacts independently so large image artifacts can be loaded/requested by id.
 - On refresh:
-  - Load the persisted game if valid.
+  - Show saved games if there is no invite link.
+  - Allow resuming any valid stored game by `gameId`.
   - Restore jigsaw artifacts before rendering.
   - Open a fresh PeerJS peer.
   - Generate a fresh invite link using the new peer id.
+- On invite join:
+  - Persist the joined game under its `gameId` after a valid snapshot and required artifacts are available.
+  - If a stored game with the same `gameId` exists, reconcile with the incoming snapshot instead of creating a duplicate saved game.
 - Do not promise that old invite links survive refresh. The old peer id may be gone.
 
 ### 4. Full-Page Jigsaw UI
 
-- Extend `JigsawPanel` with product chrome options instead of forking gameplay logic.
-- Needed toggles:
-  - Hide built-in header entirely, or hide title/actions individually.
-  - Hide undo/redo.
-  - Hide download state.
-  - Keep preview toggle available through the new thin header.
-  - Keep reshuffle available if it remains local-only.
+- Refactor the existing jigsaw UI into a UI-free `JigsawBoard` plus wrapper components.
+- `JigsawBoard` should contain the board viewport, pieces, minimap, drag/pan/zoom/snap behavior, and rendering logic.
+- `JigsawBoard` should not render headers, undo/redo, download-state, document-manager, invite, or other product/demo chrome.
+- The existing demo-facing `JigsawPanel` should become a wrapper around `JigsawBoard` and preserve the current demo behavior.
+- The new strangers app should use `JigsawBoard` directly with its own page/header chrome.
+- Parent components should own local UI state, including:
+  - preview visibility
+  - local unplaced-piece layout/reshuffle seed
+  - any selected board view controls
+- Pass parent-owned state and callbacks into `JigsawBoard`.
 - Add `JigsawStrangersHeader`:
   - Compact game title/status.
   - Connected peer count.
@@ -110,7 +125,7 @@ or, if the entry gets its own HTML page:
   - Root shell `height: 100dvh`.
   - Header fixed/minimal height.
   - Puzzle area `minmax(0, 1fr)`.
-  - `JigsawPanel` and `.jigsawViewport` fill available height in this product mode.
+  - `JigsawBoard` and `.jigsawViewport` fill available height in this product mode.
 - Ensure there is no visible disconnect UI.
 
 ### 5. Mesh PeerJS Protocol
@@ -126,11 +141,19 @@ or, if the entry gets its own HTML page:
   - `updates`
   - `ephemeral`
   - `members`
+  - `artifact-request`
+  - `artifact-response`
 - `members` should include known peer ids and actors.
+- Snapshots should include the CRDT document and artifact manifest only, not artifact contents.
+- If a peer sees an artifact id/fingerprint it does not have locally, it should request that artifact's contents.
+- Artifact requests should go only to the peer that supplied the manifest that referenced the missing artifact.
+- Artifact responses should include full serialized artifact contents and must be fingerprint-validated before loading.
+- If the manifest supplier disconnects before serving required artifacts, the join should surface an error or retry the join path; do not broadcast the request to unrelated peers in M1.
 - Every peer should:
   - Accept inbound connections.
   - Connect to discovered peers.
-  - Send a snapshot to a newly connected peer if it has initialized game state.
+  - Send a snapshot manifest to a newly connected peer if it has initialized game state.
+  - Serve requested artifact contents for artifacts it has locally.
   - Announce a newly connected peer to existing peers.
   - Broadcast local CRDT updates to all open peers.
   - Rebroadcast unseen remote update batches to all peers except the sender.
@@ -149,15 +172,20 @@ or, if the entry gets its own HTML page:
   - Create a local actor.
   - Open a local PeerJS peer.
   - Connect to the invite peer id.
-  - Wait for a snapshot and artifacts.
-  - Load artifacts into `jigsawArtifactStore`.
+  - Wait for a snapshot with artifact manifest.
+  - Compare the manifest with locally stored artifacts for the same `gameId`.
+  - Request missing artifact contents from the peer that supplied the manifest.
+  - Load validated artifacts into `jigsawArtifactStore`.
   - Initialize `jigsawCrdtRuntime.Provider`.
+  - Persist the joined game in IndexedDB.
   - Enter `playing`.
 - Show useful waiting/error states:
   - Connecting to peer.
   - Waiting for snapshot.
+  - Requesting missing artifacts.
   - Invalid or offline invite peer.
   - Snapshot/artifact validation failure.
+  - Manifest supplier disconnected before required artifacts were received.
 - After joining, expose a copy invite button using the joining peer's own peer id.
 
 ### 7. Host/Create Flow
@@ -170,6 +198,7 @@ or, if the entry gets its own HTML page:
   - Enter `playing`.
   - Copy invite should use the local peer id once PeerJS is ready.
 - Save local CRDT history after local edits.
+- Save/update the game record in IndexedDB by `gameId`.
 - Keep artifacts stable. Do not regenerate artifacts on every save.
 
 ### 8. Test Coverage
@@ -177,20 +206,27 @@ or, if the entry gets its own HTML page:
 Unit tests:
 
 - Mesh protocol accepts valid messages and rejects invalid doc ids, protocol versions, actors, snapshots, artifacts, and empty update batches.
+- Snapshot messages carry artifact manifests, not artifact contents.
+- Missing artifacts are requested only from the peer that supplied the manifest.
+- Artifact responses are fingerprint-validated before loading.
 - Member list merge ignores self and deduplicates peers.
 - Duplicate connection tie-break behavior is deterministic.
 - Update batch dedupe prevents rebroadcast loops.
 - Invite URL parse/build round trips.
-- Private persisted session validates schema version/fingerprint and rejects stale data.
+- IndexedDB private game persistence stores multiple games by `gameId`.
+- Saved game records validate schema version/fingerprint and reject stale data.
 - Artifact save path serializes current artifacts without regenerating new board artifacts.
 
 Component tests:
 
 - Private create flow enters the game and shows copy invite once PeerJS is ready.
-- Private refresh restores persisted game state and produces a fresh invite link.
+- Saved-games picker lists multiple stored games and resumes the selected game.
+- Private refresh can restore a selected persisted game and produce a fresh invite link.
 - Invite join flow waits for snapshot before rendering the puzzle.
+- Invite join flow requests missing artifacts from the snapshot supplier before rendering the puzzle.
 - Invalid invite shows recovery UI.
-- Product shell hides undo/redo/download/disconnect UI.
+- Product shell uses `JigsawBoard` without undo/redo/download/disconnect UI.
+- Existing demo `JigsawPanel` still renders its wrapper UI around `JigsawBoard`.
 - Full-page puzzle shell keeps the viewport inside the visible page on desktop and mobile sizes.
 
 E2E/manual tests:
@@ -203,6 +239,7 @@ E2E/manual tests:
 - Close A; B and C continue playing.
 - D joins from B after A is closed.
 - Refresh B; B reloads the persisted puzzle and gets a fresh invite link.
+- Create multiple private games and resume each from the saved-games picker.
 - Mobile viewport: create, copy invite, drag pieces, pan, zoom, and toggle preview.
 
 ## Acceptance Criteria
@@ -210,11 +247,13 @@ E2E/manual tests:
 - A user can create a private game with supported jigsaw settings and an uploaded image.
 - The creator immediately lands in a full-page puzzle UI.
 - The creator can copy an invite link after PeerJS is ready.
-- Another user can open the invite link, receive the game snapshot/artifacts, and play.
+- Another user can open the invite link, receive the game snapshot manifest, request any missing artifacts from that peer, and play.
 - Any joined user can copy their own invite link.
 - A third user joining through a non-creator peer becomes part of the same mesh.
 - If the original creator leaves after others have joined, the remaining peers can continue playing.
-- A refreshed creator or joined player can restore their local private game and issue a new invite link.
+- A refreshed creator or joined player can choose from saved private games, restore one, and issue a new invite link.
+- Multiple private games can be stored locally and resumed by `gameId`.
+- Snapshot sync sends artifact manifests first, then missing artifact contents on targeted request to the manifest supplier.
 - Undo, redo, download-state, document manager, and disconnect controls are not visible in the product UI.
 - The puzzle viewport fills the page below a thin header on desktop and mobile.
 - Tests cover the mesh protocol, persistence, invite URLs, and core private create/join flows.
@@ -223,18 +262,20 @@ E2E/manual tests:
 
 - PeerJS default signaling is acceptable for M1, but WebRTC connectivity can still fail under some NAT/firewall setups.
 - Current `MAX_PEER_ARTIFACT_BYTES` may be too low for private uploaded images after compression. Measure realistic uploaded artifacts during implementation.
+- Lazy artifact loading reduces snapshot size, but artifact responses still need size limits and validation.
 - 600/1000-piece boards may be expensive on mobile. M1 should verify high-piece-count rendering even if no optimization is done yet.
 - Multiple-snapshot reconciliation needs careful handling. It should not replace already-active local state with an arbitrary snapshot.
 - The current jigsaw artifact store is module-global. The product shell must load artifacts before rendering and avoid accidental regeneration.
+- IndexedDB introduces async loading paths around app startup, game resume, artifact restoration, and join completion.
 
 ## Suggested Work Order
 
 1. Add entrypoint/shell and product routing states.
 2. Extract jigsaw initialization helpers.
-3. Add private persistence.
-4. Add `JigsawPanel` chrome/layout options.
+3. Add IndexedDB private-game and artifact persistence.
+4. Refactor `JigsawPanel` into `JigsawBoard` plus wrapper UI.
 5. Build the full-page private create/play UI.
-6. Implement mesh protocol and hook.
-7. Wire create and join flows to mesh sync.
-8. Add tests for protocol, persistence, URLs, and UI states.
+6. Implement mesh protocol and hook, including manifest-first artifact requests.
+7. Wire create, resume, and join flows to mesh sync.
+8. Add tests for protocol, artifact requests, persistence, URLs, and UI states.
 9. Run desktop/mobile visual verification.
