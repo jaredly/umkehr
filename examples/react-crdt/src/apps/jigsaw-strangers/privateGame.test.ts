@@ -15,12 +15,6 @@ describe('createPrivateJigsawGameSession', () => {
             title: '120 piece Rectangular puzzle',
             createdAt: '2026-07-04T12:00:00.000Z',
             updatedAt: '2026-07-04T12:00:00.000Z',
-            settings: {
-                pieceCount: 120,
-                type: 'rectangular',
-                surface: 'plane',
-                tabs: false,
-            },
         });
         expect(session.history.doc.state).toEqual(initialJigsawState);
         expect(() => structuredClone(session)).not.toThrow();
@@ -39,12 +33,6 @@ describe('createPrivateJigsawGameSession', () => {
             {gameId: 'game-voronoi', now: '2026-07-04T12:00:00.000Z'},
         );
 
-        expect(session.settings).toMatchObject({
-            pieceCount: 60,
-            type: 'voronoi',
-            surface: 'torus',
-            tabs: true,
-        });
         expect(session.artifacts[0].data).toMatchObject({
             id: JIGSAW_BOARD_ARTIFACT_ID,
             pieceCount: 60,
@@ -93,7 +81,6 @@ describe('createPrivateJigsawGameSession', () => {
             {gameId: 'game-image', now: '2026-07-04T12:00:00.000Z'},
         );
 
-        expect(session.settings.imageName).toBe('private.webp');
         expect(session.artifacts.map((artifact) => artifact.id)).toEqual([
             JIGSAW_BOARD_ARTIFACT_ID,
             JIGSAW_IMAGE_ARTIFACT_ID,

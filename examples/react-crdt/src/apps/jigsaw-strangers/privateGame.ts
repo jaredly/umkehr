@@ -27,13 +27,6 @@ export function createPrivateJigsawGameSession(
         title: privateJigsawGameTitle(validated),
         createdAt: now,
         updatedAt: now,
-        settings: {
-            pieceCount: validated.pieceCount,
-            type: validated.type,
-            surface: validated.surface ?? 'plane',
-            tabs: validated.tabs === true,
-            ...(validated.image?.originalName ? {imageName: validated.image.originalName} : {}),
-        },
         history,
         artifacts,
     };

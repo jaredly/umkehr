@@ -111,31 +111,9 @@ export function JigsawStrangersSavedGames({
                                             <dd>{formatDateTime(game.updatedAt)}</dd>
                                         </div>
                                         <div>
-                                            <dt>Pieces</dt>
-                                            <dd>{game.settings.pieceCount}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Board</dt>
-                                            <dd>{boardTypeLabel(game.settings.type)}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Surface</dt>
-                                            <dd>{surfaceLabel(game.settings.surface)}</dd>
-                                        </div>
-                                        <div>
-                                            <dt>Tabs</dt>
-                                            <dd>{game.settings.tabs ? 'On' : 'Off'}</dd>
-                                        </div>
-                                        <div>
                                             <dt>Artifacts</dt>
                                             <dd>{game.artifactCount}</dd>
                                         </div>
-                                        {game.settings.imageName ? (
-                                            <div>
-                                                <dt>Image</dt>
-                                                <dd>{game.settings.imageName}</dd>
-                                            </div>
-                                        ) : null}
                                     </dl>
                                 </div>
                                 <div className="jigsawStrangersSavedActions">
@@ -161,19 +139,6 @@ export function JigsawStrangersSavedGames({
             </section>
         </main>
     );
-}
-
-function boardTypeLabel(type: SavedPrivateJigsawGameSummary['settings']['type']) {
-    if (type === 'voronoi') return 'Voronoi';
-    if (type === 'hat') return 'Hat monotile';
-    if (type === 'hex') return 'Hexagons';
-    return 'Rectangular';
-}
-
-function surfaceLabel(surface: SavedPrivateJigsawGameSummary['settings']['surface']) {
-    if (surface === 'torus') return 'Torus';
-    if (surface === 'mobius') return 'Mobius strip';
-    return 'Plane';
 }
 
 function shortGameId(gameId: string) {

@@ -3,6 +3,7 @@ import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from '
 import {jigsawApp} from '../../apps/jigsaw/JigsawApp';
 import {
     artifactManifestForSerializedArtifacts,
+    matchingArtifactsForManifest,
     missingArtifactIds,
     parseMeshPeerMessage,
     validateArtifactsForManifest,
@@ -159,6 +160,19 @@ describe('meshProtocol', () => {
                 protocol,
             ),
         ).toMatchObject({kind: 'artifact-response'});
+    });
+
+    it('selects matching artifacts from a saved set with extra stale artifacts', () => {
+        const {artifacts, manifest} = fixture();
+        const staleExtra = {
+            ...artifacts[0],
+            id: 'stale-board-copy',
+            fingerprintHash: 'stale-fingerprint',
+        };
+
+        expect(missingArtifactIds(manifest, [staleExtra, ...artifacts])).toEqual([]);
+        expect(matchingArtifactsForManifest(manifest, [staleExtra, ...artifacts])).toEqual(artifacts);
+        expect(validateArtifactsForManifest(manifest, [staleExtra, ...artifacts])).toBeNull();
     });
 
     it('rejects empty updates and parses valid ephemeral batches', () => {

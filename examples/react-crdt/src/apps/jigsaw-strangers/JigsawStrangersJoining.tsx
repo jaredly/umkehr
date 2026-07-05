@@ -24,6 +24,16 @@ type JoinInit = {
     savedSession: PrivateJigsawGameSession | null;
 };
 
+type PrivateJoinStage =
+    | {kind: 'loading-local'; gameId: string; peerId: string}
+    | {kind: 'opening-peer'; gameId: string; peerId: string}
+    | {kind: 'connecting'; gameId: string; peerId: string; localPeerId?: string}
+    | {kind: 'waiting-for-snapshot'; gameId: string; peerId: string; localPeerId: string}
+    | {kind: 'requesting-artifacts'; gameId: string; peerId: string; missingCount?: number}
+    | {kind: 'saving'; gameId: string}
+    | {kind: 'playing'}
+    | {kind: 'error'; gameId: string; peerId: string; message: string};
+
 export function JigsawStrangersJoining({
     gameId,
     peerId,
@@ -59,7 +69,12 @@ export function JigsawStrangersJoining({
     }, [gameId]);
 
     if (!init) {
-        return <JoiningStatus gameId={gameId} peerId={peerId} status="Loading saved puzzle data" setRoute={setRoute} />;
+        return (
+            <JoiningStatus
+                stage={{kind: 'loading-local', gameId, peerId}}
+                setRoute={setRoute}
+            />
+        );
     }
 
     return <JigsawStrangersJoiningLoaded gameId={gameId} peerId={peerId} init={init} setRoute={setRoute} />;
@@ -78,6 +93,7 @@ function JigsawStrangersJoiningLoaded({
 }) {
     const [session, setSession] = useState<PrivateJigsawGameSession | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [joinStage, setJoinStage] = useState<PrivateJoinStage | null>(null);
     const sessionRef = useRef<PrivateJigsawGameSession | null>(null);
     const initialArtifacts = useMemo(() => init.savedSession?.artifacts ?? [], [init.savedSession]);
 
@@ -105,23 +121,36 @@ function JigsawStrangersJoiningLoaded({
             };
         },
         onSnapshotReady(document, artifacts) {
-            const nextSession = privateJigsawSessionFromRemoteSnapshot({
-                gameId,
-                document,
-                artifacts,
-                savedSession: init.savedSession,
-            });
-            ensurePrivateJigsawSessionArtifactsLoaded(nextSession);
-            sessionRef.current = nextSession;
-            savePrivateJigsawGameSession(nextSession)
-                .then(() => setSaveError(null))
-                .catch(() => setSaveError('Could not save the joined puzzle.'));
-            setSession(nextSession);
+            try {
+                setJoinStage({kind: 'saving', gameId});
+                const nextSession = privateJigsawSessionFromRemoteSnapshot({
+                    gameId,
+                    document,
+                    artifacts,
+                    savedSession: init.savedSession,
+                });
+                ensurePrivateJigsawSessionArtifactsLoaded(nextSession);
+                sessionRef.current = nextSession;
+                savePrivateJigsawGameSession(nextSession)
+                    .then(() => setSaveError(null))
+                    .catch(() => setSaveError('Could not save the joined puzzle.'));
+                setSession(nextSession);
+                setJoinStage({kind: 'playing'});
+            } catch (error) {
+                setJoinStage({
+                    kind: 'error',
+                    gameId,
+                    peerId,
+                    message: `Could not load the puzzle snapshot: ${errorMessage(error)}`,
+                });
+            }
         },
     });
 
     const meshState = useStore(mesh.stateStore);
     const localPeerId = useStore(mesh.localPeerIdStore);
+    const knownPeers = useStore(mesh.knownPeersStore);
+    const connections = useStore(mesh.connectionsStore);
 
     useEffect(() => {
         if (!localPeerId) return;
@@ -133,6 +162,19 @@ function JigsawStrangersJoiningLoaded({
         });
         savePrivateJigsawMeshMetadata(next).catch(() => {});
     }, [gameId, init.metadata, localPeerId, peerId]);
+
+    useEffect(() => {
+        if (!localPeerId || knownPeers.length === 0) return;
+        const openPeerIds = new Set(connections.filter((connection) => connection.open).map((connection) => connection.peerId));
+        const next = mergePrivateJigsawMeshMetadata(init.metadata, {
+            gameId,
+            localActor: init.metadata.localActor,
+            localPeerId,
+            knownPeers: knownPeers.map((peer) => ({...peer, connected: openPeerIds.has(peer.peerId)})),
+            lastBootstrapPeerId: peerId,
+        });
+        savePrivateJigsawMeshMetadata(next).catch(() => {});
+    }, [connections, gameId, init.metadata, knownPeers, localPeerId, peerId]);
 
     const saveHistory = useCallback((history: PrivateJigsawGameSession['history']) => {
         if (!sessionRef.current) return;
@@ -151,10 +193,7 @@ function JigsawStrangersJoiningLoaded({
     if (!session) {
         return (
             <JoiningStatus
-                gameId={gameId}
-                peerId={peerId}
-                status={joiningStatus(meshState)}
-                error={meshState.kind === 'error' ? meshState.message : null}
+                stage={joinStage ?? joiningStage({gameId, peerId, localPeerId, meshState})}
                 setRoute={setRoute}
             />
         );
@@ -174,18 +213,15 @@ function JigsawStrangersJoiningLoaded({
 }
 
 function JoiningStatus({
-    gameId,
-    peerId,
-    status,
-    error,
+    stage,
     setRoute,
 }: {
-    gameId: string;
-    peerId: string;
-    status: string;
-    error?: string | null;
+    stage: PrivateJoinStage;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
+    const gameId = 'gameId' in stage ? stage.gameId : '';
+    const peerId = 'peerId' in stage ? stage.peerId : '';
+    const error = stage.kind === 'error' ? stage.message : null;
     return (
         <main className="jigsawStrangersScreen">
             <section className="jigsawStrangersPanel" aria-labelledby="jigsaw-strangers-joining-title">
@@ -206,7 +242,7 @@ function JoiningStatus({
                     </div>
                     <div>
                         <dt>Status</dt>
-                        <dd>{status}</dd>
+                        <dd>{joiningStatus(stage)}</dd>
                     </div>
                 </dl>
                 {error ? <p role="alert">{error}</p> : null}
@@ -225,13 +261,34 @@ function JoiningStatus({
     );
 }
 
-function joiningStatus(state: PeerMeshState) {
-    if (state.kind === 'initializing') return 'Connecting to peer';
-    if (state.kind === 'error') return 'Could not join';
-    if (state.kind === 'ready') return 'Loading puzzle';
-    if (state.stage === 'connecting') return 'Connecting to peer';
-    if (state.stage === 'waiting-for-snapshot') return 'Waiting for snapshot';
-    if (state.stage === 'requesting-artifacts') return 'Requesting artifacts';
+function joiningStage(input: {
+    gameId: string;
+    peerId: string;
+    localPeerId: string | null;
+    meshState: PeerMeshState;
+}): PrivateJoinStage {
+    const {gameId, peerId, localPeerId, meshState} = input;
+    if (meshState.kind === 'initializing') return {kind: 'opening-peer', gameId, peerId};
+    if (meshState.kind === 'error') return {kind: 'error', gameId, peerId, message: meshState.message};
+    if (meshState.kind === 'ready') return {kind: 'saving', gameId};
+    if (meshState.stage === 'connecting') {
+        return {kind: 'connecting', gameId, peerId, localPeerId: meshState.peerId || localPeerId || undefined};
+    }
+    if (meshState.stage === 'waiting-for-snapshot') {
+        return {kind: 'waiting-for-snapshot', gameId, peerId, localPeerId: meshState.peerId || localPeerId || ''};
+    }
+    if (meshState.stage === 'requesting-artifacts') return {kind: 'requesting-artifacts', gameId, peerId};
+    return {kind: 'saving', gameId};
+}
+
+function joiningStatus(stage: PrivateJoinStage) {
+    if (stage.kind === 'loading-local') return 'Loading saved puzzle data';
+    if (stage.kind === 'opening-peer') return 'Connecting to peer';
+    if (stage.kind === 'connecting') return 'Connecting to peer';
+    if (stage.kind === 'waiting-for-snapshot') return 'Waiting for snapshot';
+    if (stage.kind === 'requesting-artifacts') return 'Requesting artifacts';
+    if (stage.kind === 'saving') return 'Loading puzzle';
+    if (stage.kind === 'error') return 'Could not join';
     return 'Loading puzzle';
 }
 
@@ -239,4 +296,8 @@ function artifactsForSave<T extends {id: string}>(current: readonly T[], incomin
     const byId = new Map(current.map((artifact) => [artifact.id, artifact]));
     for (const artifact of incoming) byId.set(artifact.id, artifact);
     return [...byId.values()];
+}
+
+function errorMessage(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
 }

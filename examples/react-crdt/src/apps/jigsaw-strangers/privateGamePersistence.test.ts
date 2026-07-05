@@ -37,12 +37,6 @@ describe('private game persistence', () => {
                 title: '120 piece Rectangular puzzle',
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
-                settings: {
-                    pieceCount: 120,
-                    type: 'rectangular',
-                    surface: 'plane',
-                    tabs: false,
-                },
                 artifactCount: 1,
             },
         ]);
@@ -85,7 +79,6 @@ describe('private game persistence', () => {
         expect(loaded).toMatchObject({
             gameId: 'game-load',
             title: session.title,
-            settings: session.settings,
             history: {
                 doc: {
                     state: session.history.doc.state,

@@ -23,7 +23,6 @@ export type SavedPrivateJigsawGameSummary = {
     title: string;
     createdAt: string;
     updatedAt: string;
-    settings: PrivateJigsawGameSession['settings'];
     artifactCount: number;
 };
 
@@ -36,7 +35,6 @@ export type PersistedPrivateGameRecord = {
     updatedAt: string;
     schemaVersion: number;
     schemaFingerprintHash: string;
-    settings: PrivateJigsawGameSession['settings'];
     history: PrivateJigsawGameSession['history'];
     artifactManifest: ArtifactManifestEntry[];
 };
@@ -84,7 +82,6 @@ export async function savePrivateJigsawGameSession(session: PrivateJigsawGameSes
         updatedAt: session.updatedAt,
         schemaVersion: jigsawApp.schemaVersion,
         schemaFingerprintHash: currentSchemaFingerprintHash,
-        settings: structuredClone(session.settings),
         history,
         artifactManifest: artifacts.map(manifestEntryForArtifact),
     };
@@ -120,7 +117,6 @@ export async function loadPrivateJigsawGameSession(
         title: record.title,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
-        settings: structuredClone(record.settings),
         history: hydrateCrdtLocalHistoryForApp(record.history, jigsawApp),
         artifacts: serializedArtifacts,
     };
@@ -201,7 +197,6 @@ function gameRecordToSummary(input: unknown): SavedPrivateJigsawGameSummary | nu
         title: record.title,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
-        settings: structuredClone(record.settings),
         artifactCount: record.artifactManifest.length,
     };
 }
@@ -215,8 +210,6 @@ function validatePersistedGameRecord(input: unknown): PersistedPrivateGameRecord
     if (!isIsoishString(input.createdAt) || !isIsoishString(input.updatedAt)) return null;
     if (input.schemaVersion !== jigsawApp.schemaVersion) return null;
     if (input.schemaFingerprintHash !== currentSchemaFingerprintHash) return null;
-    const settings = validateSavedSettings(input.settings);
-    if (!settings) return null;
     const history = validateHistory(input.history);
     if (!history) return null;
     const artifactManifest = validateArtifactManifest(input.artifactManifest);
@@ -230,29 +223,8 @@ function validatePersistedGameRecord(input: unknown): PersistedPrivateGameRecord
         updatedAt: input.updatedAt,
         schemaVersion: input.schemaVersion,
         schemaFingerprintHash: input.schemaFingerprintHash,
-        settings,
         history,
         artifactManifest,
-    };
-}
-
-function validateSavedSettings(input: unknown): PrivateJigsawGameSession['settings'] | null {
-    if (!isRecord(input)) return null;
-    const result = jigsawApp.documentInit?.validate({
-        pieceCount: input.pieceCount,
-        type: input.type,
-        surface: input.surface,
-        tabs: input.tabs,
-    });
-    if (!result?.success) return null;
-    return {
-        pieceCount: result.data.pieceCount,
-        type: result.data.type,
-        surface: result.data.surface ?? 'plane',
-        tabs: result.data.tabs === true,
-        ...(typeof input.imageName === 'string' && input.imageName.length > 0
-            ? {imageName: input.imageName}
-            : {}),
     };
 }
 

@@ -205,6 +205,20 @@ export function validateArtifactsForManifest(
     return result;
 }
 
+export function matchingArtifactsForManifest(
+    manifest: readonly MeshArtifactManifestEntry[],
+    artifacts: readonly SerializedArtifact[],
+): SerializedArtifact[] | null {
+    const byId = new Map(artifacts.map((artifact) => [artifact.id, artifact]));
+    const result: SerializedArtifact[] = [];
+    for (const entry of manifest) {
+        const artifact = byId.get(entry.id);
+        if (!artifact || !artifactMatchesManifestEntry(entry, artifact)) return null;
+        result.push(artifact);
+    }
+    return result;
+}
+
 function validateSnapshotManifest(input: unknown): MeshArtifactManifestEntry[] | null {
     if (!Array.isArray(input)) return null;
     if (input.some((entry) => isRecord(entry) && 'data' in entry)) return null;

@@ -7,6 +7,7 @@ import {type SerializedArtifact} from '../artifacts';
 import {createExternalStore, type ExternalStore} from '../store';
 import {
     artifactManifestForSerializedArtifacts,
+    matchingArtifactsForManifest,
     missingArtifactIds,
     parseMeshPeerMessage,
     validateArtifactsForManifest,
@@ -281,7 +282,8 @@ export function usePeerJsMeshSync<TState>({
             if (missing.length === 0) {
                 initializedRef.current = true;
                 snapshotRef.current = message.document;
-                const artifacts = validateArtifactsForManifest(message.artifacts, available) ?? [];
+                const artifacts = matchingArtifactsForManifest(message.artifacts, available) ?? [];
+                artifactsRef.current = artifacts;
                 onSnapshotReadyRef.current?.(message.document, artifacts);
                 stateStore.setSnapshot({kind: 'ready', peerId: localPeerIdStore.getSnapshot() ?? ''});
                 publishConnections();
@@ -331,7 +333,7 @@ export function usePeerJsMeshSync<TState>({
                 return;
             }
             const allArtifacts = mergeArtifacts(artifactsRef.current, received);
-            const complete = validateArtifactsForManifest(pending.manifest, allArtifacts);
+            const complete = matchingArtifactsForManifest(pending.manifest, allArtifacts);
             if (!complete) {
                 setError('Missing artifacts could not be loaded.', record.conn.peer);
                 return;

@@ -21,9 +21,6 @@ export type PrivateJigsawGameSession = {
     title: string;
     createdAt: string;
     updatedAt: string;
-    settings: Omit<PrivateJigsawGameSettings, 'image'> & {
-        imageName?: string;
-    };
     history: CrdtLocalHistory<JigsawState>;
     artifacts: SerializedArtifact[];
 };
