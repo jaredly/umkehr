@@ -61,6 +61,7 @@ export type PeerJsMeshSync<TState> = {
     connect(peerId: string): void;
     destroy(): void;
     setSnapshotDocument(document: CrdtDocument<TState>): void;
+    consumeSnapshotDocument(): void;
 };
 
 type ConnectionRecord<TState> = {
@@ -729,6 +730,10 @@ export function usePeerJsMeshSync<TState>({
         for (const record of connectionsRef.current.values()) sendSyncState(record);
     }, [sendSyncState]);
 
+    const consumeSnapshotDocument = useCallback(() => {
+        snapshotStore.setSnapshot(null);
+    }, [snapshotStore]);
+
     useEffect(() => {
         for (const peer of bootstrapPeersRef.current) addKnownPeer(peer);
     }, [addKnownPeer, bootstrapPeersKey]);
@@ -798,9 +803,11 @@ export function usePeerJsMeshSync<TState>({
             connect,
             destroy,
             setSnapshotDocument,
+            consumeSnapshotDocument,
         }),
         [
             connect,
+            consumeSnapshotDocument,
             connectionsStore,
             destroy,
             knownPeersStore,

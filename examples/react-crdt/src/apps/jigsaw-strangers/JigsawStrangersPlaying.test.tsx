@@ -25,6 +25,7 @@ const peerMock = vi.hoisted(() => ({
         | {kind: 'ready'; peerId: string}
         | {kind: 'error'; message: string},
     setSnapshotDocument: vi.fn(),
+    consumeSnapshotDocument: vi.fn(),
     publishEphemeral: vi.fn(),
 }));
 
@@ -59,6 +60,7 @@ vi.mock('../../lib/peerjs/usePeerJsMeshSync', () => ({
             connect: vi.fn(),
             destroy: vi.fn(),
             setSnapshotDocument: peerMock.setSnapshotDocument,
+            consumeSnapshotDocument: peerMock.consumeSnapshotDocument,
         };
     },
 }));
@@ -68,6 +70,7 @@ beforeEach(async () => {
     peerMock.localPeerId = null;
     peerMock.state = {kind: 'initializing'};
     peerMock.setSnapshotDocument.mockClear();
+    peerMock.consumeSnapshotDocument.mockClear();
     peerMock.publishEphemeral.mockClear();
     await resetPrivateJigsawMeshPersistenceForTests();
     setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());

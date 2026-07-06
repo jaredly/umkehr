@@ -237,9 +237,11 @@ export function JigsawStrangersGame({
 
     useEffect(() => {
         if (!reconciledSnapshot) return;
-        if (sameCrdtDocumentContents(history.doc, reconciledSnapshot)) return;
-        editor.replaceRemoteDocument(reconciledSnapshot);
-    }, [editor, history.doc, reconciledSnapshot]);
+        if (!sameCrdtDocumentContents(history.doc, reconciledSnapshot)) {
+            editor.replaceRemoteDocument(reconciledSnapshot);
+        }
+        mesh.consumeSnapshotDocument();
+    }, [editor, history.doc, mesh, reconciledSnapshot]);
 
     return (
         <main className="jigsawStrangersGameShell">
