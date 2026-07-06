@@ -144,6 +144,32 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
     });
 
+    it('lists multiple saved games and resumes the selected record', async () => {
+        await savePrivateJigsawGameSession(
+            createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+                gameId: 'game-older',
+                now: '2026-07-04T12:00:00.000Z',
+            }),
+        );
+        await savePrivateJigsawGameSession(
+            createPrivateJigsawGameSession(
+                {...defaultPrivateJigsawGameSettings, pieceCount: 60, type: 'voronoi'},
+                {gameId: 'game-newer', now: '2026-07-05T12:00:00.000Z'},
+            ),
+        );
+
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
+        expect(await view.findByText('60 piece Voronoi puzzle')).toBeTruthy();
+        expect(view.getByText('120 piece Rectangular puzzle')).toBeTruthy();
+
+        fireEvent.click(view.getAllByRole('button', {name: 'Resume'})[1]);
+
+        expect(await view.findByText('Resumed locally')).toBeTruthy();
+        expect(view.getByText('120 piece Rectangular puzzle')).toBeTruthy();
+    });
+
     it('saves local board edits back to the private game', async () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 

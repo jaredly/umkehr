@@ -20,7 +20,10 @@ installFakeIndexedDb();
 const peerMock = vi.hoisted(() => ({
     calls: [] as Array<Record<string, unknown>>,
     localPeerId: null as string | null,
-    state: {kind: 'initializing'} as {kind: 'initializing'} | {kind: 'ready'; peerId: string},
+    state: {kind: 'initializing'} as
+        | {kind: 'initializing'}
+        | {kind: 'ready'; peerId: string}
+        | {kind: 'error'; message: string},
     setSnapshotDocument: vi.fn(),
 }));
 
@@ -108,5 +111,20 @@ describe('JigsawStrangersPlaying host flow', () => {
         expect(writeText).toHaveBeenCalledWith(
             expect.stringContaining('peer=peer-current'),
         );
+    });
+
+    it('keeps the board mounted when mesh reports a non-blocking connection error', () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-mesh-error',
+            now: '2026-07-05T12:00:00.000Z',
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'error', message: 'PeerJS signaling unavailable'};
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
+
+        expect(view.getByRole('alert').textContent).toBe('PeerJS signaling unavailable');
+        expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', false);
     });
 });

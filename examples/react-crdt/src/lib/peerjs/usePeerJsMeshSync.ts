@@ -160,10 +160,10 @@ export function usePeerJsMeshSync<TState>({
     const addKnownPeer = useCallback(
         (peer: MeshPeerInfo | null | undefined) => {
             const localPeerId = localPeerIdStore.getSnapshot();
-            if (!peer?.peerId || !peer.actor || peer.peerId === localPeerId) return false;
-            const existing = knownPeersRef.current.get(peer.peerId);
-            if (existing?.actor === peer.actor) return false;
-            knownPeersRef.current.set(peer.peerId, peer);
+            const next = nextKnownMeshPeers([...knownPeersRef.current.values()], peer, localPeerId);
+            if (!next.changed) return false;
+            knownPeersRef.current.clear();
+            for (const knownPeer of next.peers) knownPeersRef.current.set(knownPeer.peerId, knownPeer);
             publishKnownPeers();
             return true;
         },
@@ -398,8 +398,7 @@ export function usePeerJsMeshSync<TState>({
             }
 
             if (message.kind === 'updates') {
-                if (seenUpdateBatchesRef.current.has(message.batchId)) return;
-                seenUpdateBatchesRef.current.add(message.batchId);
+                if (!markUnseenMeshBatch(seenUpdateBatchesRef.current, message.batchId)) return;
                 deliverUpdates(message.updates);
                 for (const [peerId, peerRecord] of connectionsRef.current) {
                     if (peerId !== conn.peer) sendOrQueue(peerRecord, message);
@@ -593,9 +592,7 @@ export function usePeerJsMeshSync<TState>({
                 stateStore.setSnapshot({kind: 'joining', peerId, invitePeerId, stage: 'connecting'});
                 connect(invitePeerId);
             }
-            const bootstrap = bootstrapPeers
-                .map((peer) => peer.peerId)
-                .filter((bootstrapPeerId) => bootstrapPeerId !== peerId);
+            const bootstrap = bootstrapMeshPeerIds(bootstrapPeers, peerId);
             for (const bootstrapPeerId of bootstrap) connect(bootstrapPeerId);
         });
         peer.on('connection', (conn) => {
@@ -651,6 +648,42 @@ export function usePeerJsMeshSync<TState>({
             transport,
         ],
     );
+}
+
+export function nextKnownMeshPeers(
+    current: readonly MeshPeerInfo[],
+    peer: MeshPeerInfo | null | undefined,
+    localPeerId?: string | null,
+): {peers: MeshPeerInfo[]; changed: boolean} {
+    if (!peer?.peerId || !peer.actor || peer.peerId === localPeerId) {
+        return {peers: [...current], changed: false};
+    }
+    const byPeerId = new Map(current.map((knownPeer) => [knownPeer.peerId, knownPeer]));
+    const existing = byPeerId.get(peer.peerId);
+    if (existing?.actor === peer.actor) return {peers: [...current], changed: false};
+    byPeerId.set(peer.peerId, peer);
+    return {peers: [...byPeerId.values()], changed: true};
+}
+
+export function bootstrapMeshPeerIds(
+    peers: readonly Pick<MeshPeerInfo, 'peerId'>[],
+    localPeerId?: string | null,
+): string[] {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const peer of peers) {
+        const peerId = peer.peerId.trim();
+        if (!peerId || peerId === localPeerId || seen.has(peerId)) continue;
+        seen.add(peerId);
+        result.push(peerId);
+    }
+    return result;
+}
+
+export function markUnseenMeshBatch(seen: Set<string>, batchId: string): boolean {
+    if (seen.has(batchId)) return false;
+    seen.add(batchId);
+    return true;
 }
 
 function mergeArtifacts(
