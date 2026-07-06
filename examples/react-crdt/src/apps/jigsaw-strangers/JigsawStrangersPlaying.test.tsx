@@ -25,12 +25,20 @@ const peerMock = vi.hoisted(() => ({
         | {kind: 'ready'; peerId: string}
         | {kind: 'error'; message: string},
     setSnapshotDocument: vi.fn(),
+    publishEphemeral: vi.fn(),
 }));
 
 vi.mock('../jigsaw/JigsawBoard', () => ({
     createInitialJigsawBoardLocalLayout: () => ({}),
     reshuffleJigsawBoardLocalLayout: (current: unknown) => current,
-    JigsawBoard: () => <div data-testid="jigsaw-viewport" />,
+    JigsawBoard: (props: {overlay?: (context: {boardToViewport(point: {x: number; y: number}): {x: number; y: number}; viewportSize: {width: number; height: number}}) => JSX.Element}) => (
+        <div data-testid="jigsaw-viewport">
+            {props.overlay?.({
+                boardToViewport: (point) => point,
+                viewportSize: {width: 400, height: 300},
+            })}
+        </div>
+    ),
 }));
 
 vi.mock('../../lib/peerjs/usePeerJsMeshSync', () => ({
@@ -40,7 +48,7 @@ vi.mock('../../lib/peerjs/usePeerJsMeshSync', () => ({
             transport: {
                 subscribe: () => () => {},
                 send: () => {},
-                publishEphemeral: () => {},
+                publishEphemeral: peerMock.publishEphemeral,
                 subscribeEphemeral: () => () => {},
             },
             stateStore: createExternalStore(peerMock.state),
@@ -60,6 +68,7 @@ beforeEach(async () => {
     peerMock.localPeerId = null;
     peerMock.state = {kind: 'initializing'};
     peerMock.setSnapshotDocument.mockClear();
+    peerMock.publishEphemeral.mockClear();
     await resetPrivateJigsawMeshPersistenceForTests();
     setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());
 });
@@ -126,5 +135,52 @@ describe('JigsawStrangersPlaying host flow', () => {
         expect(view.getByRole('alert').textContent).toBe('PeerJS signaling unavailable');
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
         expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', false);
+    });
+
+    it('opens chat, sends a plain-text social message, and keeps the local message visible', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-chat',
+            now: '2026-07-05T12:00:00.000Z',
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
+        fireEvent.click(view.getByRole('button', {name: 'Chat'}));
+        fireEvent.change(view.getByLabelText('Chat message'), {target: {value: 'hello social'}});
+        fireEvent.click(view.getByRole('button', {name: 'Send'}));
+
+        expect(await view.findByText('hello social')).toBeTruthy();
+        expect(peerMock.publishEphemeral).toHaveBeenCalledWith([
+            expect.objectContaining({
+                kind: 'jigsaw-strangers:social',
+                data: expect.objectContaining({
+                    type: 'jigsaw-strangers:social',
+                    message: expect.objectContaining({kind: 'chat', text: 'hello social'}),
+                }),
+            }),
+        ]);
+    });
+
+    it('edits the local presence name', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-presence',
+            now: '2026-07-05T12:00:00.000Z',
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
+        fireEvent.click(view.getByRole('button', {name: 'Players 1'}));
+        fireEvent.change(view.getByLabelText('Your name'), {target: {value: 'Ada'}});
+
+        expect(await view.findByDisplayValue('Ada')).toBeTruthy();
+        expect(peerMock.publishEphemeral).toHaveBeenCalledWith([
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    message: expect.objectContaining({kind: 'profile', name: 'Ada'}),
+                }),
+            }),
+        ]);
     });
 });

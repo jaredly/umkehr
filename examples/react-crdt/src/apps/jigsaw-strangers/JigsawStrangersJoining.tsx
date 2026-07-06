@@ -91,16 +91,19 @@ function JigsawStrangersJoiningLoaded({
     init: JoinInit;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
-    const [session, setSession] = useState<PrivateJigsawGameSession | null>(null);
+    const [session, setSession] = useState<PrivateJigsawGameSession | null>(() => init.savedSession);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [inviteCopyStatus, setInviteCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle');
-    const [joinStage, setJoinStage] = useState<PrivateJoinStage | null>(null);
-    const sessionRef = useRef<PrivateJigsawGameSession | null>(null);
+    const [joinStage, setJoinStage] = useState<PrivateJoinStage | null>(() =>
+        init.savedSession ? {kind: 'playing'} : null,
+    );
+    const sessionRef = useRef<PrivateJigsawGameSession | null>(init.savedSession);
     const initialArtifacts = useMemo(() => init.savedSession?.artifacts ?? [], [init.savedSession]);
 
     const mesh = usePeerJsMeshSync<JigsawState>({
         actor: init.metadata.localActor,
         docId: gameId,
+        initialDocument: init.savedSession?.history.doc,
         initialArtifacts,
         protocol: jigsawMeshProtocol(gameId),
         invitePeerId: peerId,
@@ -209,6 +212,7 @@ function JigsawStrangersJoiningLoaded({
                 saveError={saveError}
                 inviteCopyStatus={inviteCopyStatus}
                 setInviteCopyStatus={setInviteCopyStatus}
+                localActor={init.metadata.localActor}
                 setRoute={setRoute}
             />
         </jigsawCrdtRuntime.Provider>

@@ -60,6 +60,29 @@ export type LeafApplyOperationInput<
     context: LeafPluginContext;
 };
 
+export type LeafMergeInput<
+    TValue extends JsonValue,
+    TMetaData extends JsonValue,
+> = {
+    left: {
+        value: TValue;
+        meta: LeafMeta<TMetaData>;
+    };
+    right: {
+        value: TValue;
+        meta: LeafMeta<TMetaData>;
+    };
+    schema: Schema;
+};
+
+export type LeafMergeResult<
+    TValue extends JsonValue,
+    TMetaData extends JsonValue,
+> = {
+    value: TValue;
+    meta: TMetaData;
+};
+
 export type LeafEffectInput<
     TValue extends JsonValue,
     TMetaData extends JsonValue,
@@ -93,6 +116,8 @@ export type LeafCrdtPlugin<
         value: TValue;
         meta: TMetaData;
     };
+    merge(input: LeafMergeInput<TValue, TMetaData>): LeafMergeResult<TValue, TMetaData>;
+    versionTimestamps?(input: {value: TValue; meta: LeafMeta<TMetaData>}): HlcTimestamp[];
     validateOperation(input: unknown): LeafOperationValidationResult<TOperation>;
     captureEffect?(
         input: LeafEffectInput<TValue, TMetaData, TOperation>,

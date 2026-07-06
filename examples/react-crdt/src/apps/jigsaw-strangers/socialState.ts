@@ -1,0 +1,120 @@
+import type {JigsawSocialMessage, JigsawSocialProfile} from './socialTypes';
+
+export type SocialActorStatus = 'active' | 'idle' | 'offline';
+
+export type SocialActorState = {
+    actor: string;
+    profile: JigsawSocialProfile;
+    lastSeenAt: string;
+    status: SocialActorStatus;
+};
+
+export type SocialChatEntry = Extract<JigsawSocialMessage, {kind: 'chat'}>;
+
+export type SocialCursor = Extract<JigsawSocialMessage, {kind: 'cursor'}>;
+
+export type JigsawSocialState = {
+    actors: Record<string, SocialActorState>;
+    chats: SocialChatEntry[];
+    cursors: Record<string, SocialCursor>;
+    unreadCount: number;
+    seenIds: Record<string, true>;
+};
+
+export const socialIdleAfterMs = 60_000;
+export const socialOfflineAfterMs = 5 * 60_000;
+export const socialCursorStaleAfterMs = 15_000;
+
+export function createJigsawSocialState(localProfile: JigsawSocialProfile, now = new Date()): JigsawSocialState {
+    return {
+        actors: {
+            [localProfile.actor]: {
+                actor: localProfile.actor,
+                profile: localProfile,
+                lastSeenAt: now.toISOString(),
+                status: 'active',
+            },
+        },
+        chats: [],
+        cursors: {},
+        unreadCount: 0,
+        seenIds: {},
+    };
+}
+
+export function applySocialMessage(
+    state: JigsawSocialState,
+    message: JigsawSocialMessage,
+    options: {localActor: string; chatOpen: boolean; now?: Date},
+): JigsawSocialState {
+    if (state.seenIds[message.id]) return state;
+    const seenIds = {...state.seenIds, [message.id]: true as const};
+    const actors = {...state.actors};
+    const previous = actors[message.actor];
+    const profile =
+        message.kind === 'profile'
+            ? {actor: message.actor, name: message.name, color: message.color}
+            : previous?.profile ?? fallbackProfile(message.actor);
+    actors[message.actor] = {
+        actor: message.actor,
+        profile,
+        lastSeenAt: message.sentAt,
+        status: message.kind === 'presence' ? message.status : 'active',
+    };
+
+    if (message.kind === 'chat') {
+        return {
+            ...state,
+            actors,
+            chats: [...state.chats, message].slice(-100),
+            unreadCount:
+                options.chatOpen || message.actor === options.localActor
+                    ? state.unreadCount
+                    : state.unreadCount + 1,
+            seenIds,
+        };
+    }
+
+    if (message.kind === 'cursor') {
+        return {
+            ...state,
+            actors,
+            cursors: {...state.cursors, [message.actor]: message},
+            seenIds,
+        };
+    }
+
+    return {...state, actors, seenIds};
+}
+
+export function clearSocialUnread(state: JigsawSocialState): JigsawSocialState {
+    return state.unreadCount === 0 ? state : {...state, unreadCount: 0};
+}
+
+export function ageSocialState(state: JigsawSocialState, now = new Date()): JigsawSocialState {
+    const nowMs = now.getTime();
+    const actors = Object.fromEntries(
+        Object.entries(state.actors).map(([actor, entry]) => {
+            const age = nowMs - Date.parse(entry.lastSeenAt);
+            const status =
+                age > socialOfflineAfterMs ? 'offline' : age > socialIdleAfterMs ? 'idle' : entry.status;
+            return [actor, {...entry, status}];
+        }),
+    );
+    const cursors = Object.fromEntries(
+        Object.entries(state.cursors).filter(([, cursor]) => {
+            const age = nowMs - Date.parse(cursor.sentAt);
+            return Number.isFinite(age) && age <= socialCursorStaleAfterMs;
+        }),
+    );
+    return {...state, actors, cursors};
+}
+
+function fallbackProfile(actor: string): JigsawSocialProfile {
+    return {
+        actor,
+        name: `Player ${actor.replace(/[^a-zA-Z0-9]/g, '').slice(-4) || '0000'}`,
+        color: '#475569',
+    };
+}
+

@@ -18,6 +18,12 @@ import {
 } from './meshPersistence';
 import {ensurePrivateJigsawSessionArtifactsLoaded} from './privateGame';
 import {savePrivateJigsawGameSession} from './privateGamePersistence';
+import {
+    JigsawStrangersChat,
+    JigsawStrangersCursors,
+    JigsawStrangersPresence,
+    useJigsawStrangersSocialLayer,
+} from './JigsawStrangersSocial';
 import {usePeerJsMeshSync, type PeerJsMeshSync, type PeerMeshState} from '../../lib/peerjs/usePeerJsMeshSync';
 import {useStore} from '../../lib/store';
 import type {SerializedArtifact} from '../../lib/artifacts';
@@ -178,6 +184,7 @@ export function JigsawStrangersMeshPlaying({
                 saveError={saveError}
                 inviteCopyStatus={inviteCopyStatus}
                 setInviteCopyStatus={setInviteCopyStatus}
+                localActor={meshMetadata.localActor}
                 setRoute={setRoute}
             />
         </jigsawCrdtRuntime.Provider>
@@ -191,6 +198,7 @@ export function JigsawStrangersGame({
     saveError,
     inviteCopyStatus,
     setInviteCopyStatus,
+    localActor,
     setRoute,
 }: {
     session: PrivateJigsawGameSession;
@@ -199,10 +207,12 @@ export function JigsawStrangersGame({
     saveError: string | null;
     inviteCopyStatus: 'idle' | 'copied' | 'fallback';
     setInviteCopyStatus(status: 'idle' | 'copied' | 'fallback'): void;
+    localActor: string;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const editor = jigsawCrdtRuntime.useEditorContext();
     const meshState = useStore(mesh.stateStore);
+    const reconciledSnapshot = useStore(mesh.snapshotStore);
     const connections = useStore(mesh.connectionsStore);
     const localPeerId = useStore(mesh.localPeerIdStore);
     const [showPreviewImage, setShowPreviewImage] = useState(false);
@@ -218,6 +228,18 @@ export function JigsawStrangersGame({
     const openConnections = connections.filter((connection) => connection.open).length;
     const inviteReady = Boolean(localPeerId);
     const inviteTitle = inviteReady ? inviteUrl : 'Invite will be ready after PeerJS connects.';
+    const history = editor.useLocalHistory();
+    const social = useJigsawStrangersSocialLayer({
+        editor,
+        localActor,
+        enabled: meshState.kind === 'ready' || meshState.kind === 'joining',
+    });
+
+    useEffect(() => {
+        if (!reconciledSnapshot) return;
+        if (sameCrdtDocumentContents(history.doc, reconciledSnapshot)) return;
+        editor.replaceRemoteDocument(reconciledSnapshot);
+    }, [editor, history.doc, reconciledSnapshot]);
 
     return (
         <main className="jigsawStrangersGameShell">
@@ -236,6 +258,19 @@ export function JigsawStrangersGame({
                     {meshState.kind === 'error' ? <span role="alert">{meshState.message}</span> : null}
                 </div>
                 <div className="jigsawStrangersHeaderActions">
+                    <JigsawStrangersPresence
+                        state={social.state}
+                        localActor={localActor}
+                        localProfile={social.localProfile}
+                        updateLocalName={social.updateLocalName}
+                    />
+                    <JigsawStrangersChat
+                        state={social.state}
+                        localActor={localActor}
+                        open={social.chatOpen}
+                        setOpen={social.setChatOpen}
+                        sendChat={social.sendChat}
+                    />
                     <button
                         type="button"
                         className={showPreviewImage ? 'active' : undefined}
@@ -281,9 +316,29 @@ export function JigsawStrangersGame({
                 onLocalLayoutChange={setLocalLayout}
                 clueRequestId={clueRequestId}
                 onStatsChange={setStats}
+                onBoardPointerMove={social.sendCursor}
+                overlay={({boardToViewport, viewportSize}) => (
+                    <JigsawStrangersCursors
+                        state={social.state}
+                        localActor={localActor}
+                        boardToViewport={boardToViewport}
+                        viewportSize={viewportSize}
+                    />
+                )}
                 className="jigsawStrangersBoard"
             />
         </main>
+    );
+}
+
+function sameCrdtDocumentContents<TState>(
+    left: import('umkehr/crdt').CrdtDocument<TState>,
+    right: import('umkehr/crdt').CrdtDocument<TState>,
+) {
+    return (
+        JSON.stringify(left.state) === JSON.stringify(right.state) &&
+        JSON.stringify(left.meta) === JSON.stringify(right.meta) &&
+        JSON.stringify(left.pending) === JSON.stringify(right.pending)
     );
 }
 

@@ -54,7 +54,10 @@ export {
     type PathSegment,
 };
 
-export type JigsawEphemeralData = never;
+export type JigsawEphemeralData = {
+    type: 'jigsaw-strangers:social';
+    message: unknown;
+};
 
 export const [ProvideJigsawHistory, useJigsawHistory] = createHistoryContext<
     JigsawState,
@@ -66,4 +69,20 @@ export const [ProvideJigsaw, useJigsaw] = createSyncedContext<
     JigsawState,
     'type',
     JigsawEphemeralData
->('type');
+>(
+    'type',
+    undefined,
+    {
+        validateEphemeralData: isJigsawEphemeralData,
+        maxEphemeralBytes: 2048,
+    },
+);
+
+function isJigsawEphemeralData(input: unknown): input is JigsawEphemeralData {
+    return (
+        typeof input === 'object' &&
+        input !== null &&
+        !Array.isArray(input) &&
+        (input as {type?: unknown}).type === 'jigsaw-strangers:social'
+    );
+}

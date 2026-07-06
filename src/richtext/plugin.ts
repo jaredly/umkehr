@@ -7,7 +7,7 @@ import {
     insertionAfterIdForIndexPreservingBoundary,
 } from '../peritext/index.js';
 import {applyRichTextOperation} from '../peritext/apply.js';
-import {maxOpCounterAfterOperation} from '../peritext/ids.js';
+import {compareOpIds, maxOpCounter, maxOpCounterAfterOperation} from '../peritext/ids.js';
 import {materializeRichTextState} from '../peritext/materialize.js';
 import {validateRichTextOperation} from '../peritext/validation.js';
 import {defineLeafBuilderExtension} from '../builderExtensions.js';
@@ -158,6 +158,21 @@ export const richTextLeafPlugin: LeafCrdtPlugin<
             } as JsonValue,
         };
     },
+    merge({left, right}) {
+        const leftState = left.value as RichTextState;
+        const rightState = right.value as RichTextState;
+        const merged = mergeRichTextStates(leftState, rightState);
+        return {
+            value: merged as JsonValue,
+            meta: {
+                maxOpCounter: Math.max(
+                    (left.meta.data as RichTextLeafMeta | undefined)?.maxOpCounter ?? 0,
+                    (right.meta.data as RichTextLeafMeta | undefined)?.maxOpCounter ?? 0,
+                    maxOpCounterForState(merged),
+                ),
+            } as JsonValue,
+        };
+    },
     validateOperation(input) {
         const result = validateRichTextOperation(input);
         if (result.success) return {success: true, data: result.data as JsonValue};
@@ -182,6 +197,55 @@ export const richTextLeafPlugin: LeafCrdtPlugin<
         return checkRichTextEffectTarget(doc, command, effect);
     },
 };
+
+function mergeRichTextStates(left: RichTextState, right: RichTextState): RichTextState {
+    const byId = new Map(left.chars.map((char) => [char.opId, structuredClone(char)]));
+    for (const char of right.chars) {
+        const existing = byId.get(char.opId);
+        byId.set(char.opId, existing ? mergeRichTextChar(existing, char) : structuredClone(char));
+    }
+    return {
+        ...left,
+        chars: [...byId.values()].sort((a, b) => compareOpIds(a.opId, b.opId)),
+        pending: mergeRichTextOperations(left.pending, right.pending),
+    };
+}
+
+function mergeRichTextChar(
+    left: RichTextState['chars'][number],
+    right: RichTextState['chars'][number],
+): RichTextState['chars'][number] {
+    return {
+        ...left,
+        deleted: left.deleted || right.deleted,
+        markOpsBefore: mergeRichTextMarkOps(left.markOpsBefore, right.markOpsBefore),
+        markOpsAfter: mergeRichTextMarkOps(left.markOpsAfter, right.markOpsAfter),
+    };
+}
+
+function mergeRichTextMarkOps(
+    left: RichTextState['chars'][number]['markOpsBefore'],
+    right: RichTextState['chars'][number]['markOpsBefore'],
+) {
+    const byId = new Map((left ?? []).map((operation) => [operation.opId, structuredClone(operation)]));
+    for (const operation of right ?? []) byId.set(operation.opId, structuredClone(operation));
+    const merged = [...byId.values()].sort((a, b) => compareOpIds(a.opId, b.opId));
+    return merged.length ? merged : undefined;
+}
+
+function mergeRichTextOperations(
+    left: RichTextOperation[] | undefined,
+    right: RichTextOperation[] | undefined,
+) {
+    const byId = new Map((left ?? []).map((operation) => [operation.opId, structuredClone(operation)]));
+    for (const operation of right ?? []) byId.set(operation.opId, structuredClone(operation));
+    const merged = [...byId.values()].sort((a, b) => compareOpIds(a.opId, b.opId));
+    return merged.length ? merged : undefined;
+}
+
+function maxOpCounterForState(state: RichTextState) {
+    return maxOpCounter(state);
+}
 
 function createRichTextOperations(
     state: RichTextState,

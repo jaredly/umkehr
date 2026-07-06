@@ -101,6 +101,83 @@ describe('meshProtocol', () => {
         ).toBeNull();
     });
 
+    it('parses sync-state, snapshot requests, and update delta messages', () => {
+        const vector = {'actor-a': '000000000000010:00000:actor-a'};
+        const {manifest} = fixture();
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'sync-state',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    vector,
+                    retainedUpdates: {through: vector},
+                    artifacts: manifest,
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'sync-state', vector});
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'snapshot-request',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    requestId: 'request-1',
+                    have: vector,
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'snapshot-request'});
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'update-request',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    requestId: 'request-2',
+                    have: vector,
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'update-request'});
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'update-response',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    requestId: 'request-2',
+                    updates: [],
+                    vector,
+                    complete: false,
+                },
+                protocol,
+            ),
+        ).toMatchObject({kind: 'update-response', complete: false});
+    });
+
+    it('rejects malformed version vectors', () => {
+        const {manifest} = fixture();
+        expect(
+            parseMeshPeerMessage(
+                {
+                    kind: 'sync-state',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    vector: {other: '000000000000010:00000:actor-a'},
+                    artifacts: manifest,
+                },
+                protocol,
+            ),
+        ).toBeNull();
+    });
+
     it('parses members and rejects malformed peer entries', () => {
         expect(
             parseMeshPeerMessage(

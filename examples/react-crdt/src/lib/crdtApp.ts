@@ -71,6 +71,7 @@ export type CrdtEditorContext<
     Extensions extends readonly LeafBuilderExtensionAny[] = [],
 > = AppEditorContext<TState, Tag, EphemeralData, Extensions> & {
     previewHistory(history: CrdtLocalHistory<TState> | null): void;
+    replaceRemoteDocument(document: CrdtDocument<TState>): void;
     useLocalHistory(): CrdtLocalHistory<TState>;
     useCrdtPath<Current>(
         node: PatchBuilderInternal<unknown, Current, Tag, unknown, Context, Extensions>,

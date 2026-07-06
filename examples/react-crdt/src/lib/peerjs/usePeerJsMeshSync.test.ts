@@ -3,6 +3,7 @@ import {
     bootstrapMeshPeerIds,
     markUnseenMeshBatch,
     nextKnownMeshPeers,
+    updatesAfterVector,
 } from './usePeerJsMeshSync';
 
 describe('usePeerJsMeshSync helpers', () => {
@@ -61,5 +62,22 @@ describe('usePeerJsMeshSync helpers', () => {
         expect(markUnseenMeshBatch(seen, 'batch-1')).toBe(false);
         expect(markUnseenMeshBatch(seen, 'batch-2')).toBe(true);
         expect([...seen]).toEqual(['batch-1', 'batch-2']);
+    });
+
+    it('selects retained updates after a version vector', () => {
+        const updates = [
+            {op: 'set', path: [], value: {title: 'A'}, ts: '000000000000010:00000:left'},
+            {op: 'set', path: [], value: {title: 'B'}, ts: '000000000000020:00000:right'},
+        ] as any;
+
+        expect(updatesAfterVector(updates, {'left': '000000000000010:00000:left'})).toEqual([
+            updates[1],
+        ]);
+        expect(
+            updatesAfterVector(updates, {
+                left: '000000000000010:00000:left',
+                right: '000000000000020:00000:right',
+            }),
+        ).toEqual([]);
     });
 });

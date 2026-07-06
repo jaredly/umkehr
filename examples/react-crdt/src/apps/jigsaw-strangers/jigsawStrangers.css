@@ -43,12 +43,17 @@
     flex-wrap: wrap;
 }
 
+.jigsawStrangersHeaderActions {
+    position: relative;
+}
+
 .jigsawStrangersActions {
     margin-top: 18px;
 }
 
 .jigsawStrangersActions button,
 .jigsawStrangersHeaderActions button,
+.jigsawStrangersPresence button,
 .jigsawStrangersTextButton {
     border: 1px solid #98a8bb;
     border-radius: 6px;
@@ -67,7 +72,8 @@
 }
 
 .jigsawStrangersActions button:disabled,
-.jigsawStrangersHeaderActions button:disabled {
+.jigsawStrangersHeaderActions button:disabled,
+.jigsawStrangersPresence button:disabled {
     cursor: not-allowed;
     color: #667085;
     background: #eef2f6;
@@ -302,6 +308,167 @@
     border-radius: 0;
 }
 
+.jigsawStrangersPresence {
+    position: relative;
+}
+
+.jigsawStrangersPresencePanel {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(280px, calc(100vw - 24px));
+    border: 1px solid #c8d2df;
+    border-radius: 8px;
+    padding: 12px;
+    background: #ffffff;
+    box-shadow: 0 16px 40px rgb(25 42 62 / 16%);
+}
+
+.jigsawStrangersPresencePanel label {
+    display: grid;
+    gap: 5px;
+    color: #475467;
+    font-size: 12px;
+}
+
+.jigsawStrangersPresencePanel input,
+.jigsawStrangersChatForm input {
+    min-width: 0;
+    border: 1px solid #b8c2d2;
+    border-radius: 6px;
+    padding: 8px;
+    font: inherit;
+}
+
+.jigsawStrangersPresencePanel ul,
+.jigsawStrangersChatMessages {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jigsawStrangersPresencePanel li,
+.jigsawStrangersChatMessages li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.jigsawStrangersPresencePanel li + li,
+.jigsawStrangersChatMessages li + li {
+    margin-top: 8px;
+}
+
+.jigsawStrangersSwatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+.jigsawStrangersChat {
+    position: absolute;
+    z-index: 18;
+    top: calc(100% + 8px);
+    right: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(360px, calc(100vw - 24px));
+    max-height: min(520px, calc(100dvh - 86px));
+    border: 1px solid #c8d2df;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 16px 40px rgb(25 42 62 / 16%);
+}
+
+.jigsawStrangersChatHeader,
+.jigsawStrangersChatForm {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+}
+
+.jigsawStrangersChatHeader {
+    justify-content: space-between;
+    border-bottom: 1px solid #e4eaf1;
+}
+
+.jigsawStrangersChatMessages {
+    min-height: 120px;
+    overflow: auto;
+    padding: 10px;
+}
+
+.jigsawStrangersChatMessages li {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+}
+
+.jigsawStrangersChatMessages li.local {
+    opacity: 0.9;
+}
+
+.jigsawStrangersChatMessages strong {
+    display: block;
+    font-size: 12px;
+}
+
+.jigsawStrangersChatMessages p {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+}
+
+.jigsawStrangersChatEmpty {
+    color: #667085;
+}
+
+.jigsawStrangersChatForm {
+    border-top: 1px solid #e4eaf1;
+}
+
+.jigsawStrangersChatForm input {
+    flex: 1 1 auto;
+}
+
+.jigsawStrangersCursors {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    pointer-events: none;
+}
+
+.jigsawStrangersCursor {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 96px;
+    filter: drop-shadow(0 2px 4px rgb(25 42 62 / 22%));
+}
+
+.jigsawStrangersCursor span {
+    width: 0;
+    height: 0;
+    border-top: 12px solid var(--jigsaw-strangers-cursor-color);
+    border-right: 8px solid transparent;
+}
+
+.jigsawStrangersCursor strong {
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 4px;
+    padding: 2px 5px;
+    color: #ffffff;
+    background: var(--jigsaw-strangers-cursor-color);
+    font-size: 11px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 @media (max-width: 560px) {
     .jigsawStrangersScreen {
         padding: 10px;
@@ -322,6 +489,25 @@
 
     .jigsawStrangersHeaderActions button {
         flex: 1 1 120px;
+    }
+
+    .jigsawStrangersPresence {
+        flex: 1 1 120px;
+    }
+
+    .jigsawStrangersPresence > button {
+        width: 100%;
+    }
+
+    .jigsawStrangersPresencePanel,
+    .jigsawStrangersChat {
+        position: fixed;
+        top: auto;
+        right: 10px;
+        bottom: 10px;
+        left: 10px;
+        width: auto;
+        max-height: min(70dvh, 520px);
     }
 
     .jigsawStrangersSavedGame {

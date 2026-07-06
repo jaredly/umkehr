@@ -21,11 +21,13 @@ import {paragraphMeta, type RichBlockMeta} from '../block-editor/blockMeta.js';
 import {richTextCrdtConfig} from '../block-editor/editorCrdtConfig.js';
 import {defineLeafBuilderExtension} from '../builderExtensions.js';
 import {deepEqual as equal} from '../deepEqual.js';
+import {compareTimestamps} from '../crdt/clock.js';
 import type {LeafCrdtPlugin} from '../crdt/plugins.js';
 import {normalPathForCrdtPath} from '../crdt/path.js';
 import type {BlockedEffect, LocalEffect} from '../crdt/history.js';
 import type {CrdtDocument, CrdtUpdate, HlcTimestamp, JsonValue, LeafMeta} from '../crdt/types.js';
 import type {BlockRichText} from './index.js';
+import type {Block, BlockOrder, BlockStyle, Char, DeletedState, JoinRecord, Mark, SplitRecord, TimestampedBlockMeta} from '../block-crdt/types.js';
 
 export const BLOCK_RICH_TEXT_LEAF_PLUGIN_ID = 'umkehr.block-rich-text';
 export const BLOCK_RICH_TEXT_LEAF_PLUGIN_VERSION = 1;
@@ -195,6 +197,15 @@ export const blockRichTextLeafPlugin: LeafCrdtPlugin<
             meta: {maxSeenCount} as JsonValue,
         };
     },
+    merge({left, right}) {
+        const leftState = blockStateFromJson(left.value);
+        const rightState = blockStateFromJson(right.value);
+        const merged = mergeBlockRichTextStates(leftState, rightState);
+        return {
+            value: blockRichTextJson(merged),
+            meta: {maxSeenCount: merged.maxSeenCount} as JsonValue,
+        };
+    },
     validateOperation(input) {
         if (!isRecord(input) || typeof input.type !== 'string') {
             return {
@@ -253,6 +264,97 @@ export const blockRichTextLeafPlugin: LeafCrdtPlugin<
         return checkBlockRichTextEffectTarget(doc, command, effect);
     },
 };
+
+function mergeBlockRichTextStates(
+    left: BlockState<RichBlockMeta>,
+    right: BlockState<RichBlockMeta>,
+): BlockState<RichBlockMeta> {
+    return {
+        chars: mergeRecord(left.chars, right.chars, mergeChars),
+        blocks: mergeRecord(left.blocks, right.blocks, mergeBlocks),
+        marks: mergeRecord(left.marks, right.marks, mergeImmutableByJson),
+        splits: mergeRecord(left.splits, right.splits, mergeImmutableByJson),
+        joins: mergeRecord(left.joins, right.joins, mergeJoins),
+        maxSeenCount: Math.max(left.maxSeenCount, right.maxSeenCount),
+    };
+}
+
+function mergeRecord<T>(
+    left: Record<string, T>,
+    right: Record<string, T>,
+    mergeValue: (left: T, right: T) => T,
+): Record<string, T> {
+    const out: Record<string, T> = {};
+    for (const [key, value] of Object.entries(left)) out[key] = structuredClone(value);
+    for (const [key, value] of Object.entries(right)) {
+        out[key] = out[key] === undefined ? structuredClone(value) : mergeValue(out[key], value);
+    }
+    return out;
+}
+
+function mergeChars(left: Char, right: Char): Char {
+    return {
+        ...left,
+        parent: newerParent(left.parent, right.parent),
+        deleted: mergeDeleted(left.deleted, right.deleted),
+    };
+}
+
+function mergeBlocks(left: Block<RichBlockMeta>, right: Block<RichBlockMeta>): Block<RichBlockMeta> {
+    return {
+        ...left,
+        meta: compareTimestamps(right.meta.ts, left.meta.ts) > 0 ? structuredClone(right.meta) : structuredClone(left.meta),
+        style: mergeBlockStyle(left.style, right.style),
+        order: newerBlockOrder(left.order, right.order),
+        deleted: mergeDeleted(left.deleted, right.deleted),
+    };
+}
+
+function mergeJoins(left: JoinRecord, right: JoinRecord): JoinRecord {
+    return compareTimestamps(right.ts, left.ts) > 0 ? structuredClone(right) : structuredClone(left);
+}
+
+function mergeBlockStyle(left: BlockStyle, right: BlockStyle): BlockStyle {
+    const out: BlockStyle = {};
+    for (const [key, value] of Object.entries(left)) out[key] = structuredClone(value);
+    for (const [key, value] of Object.entries(right)) {
+        const existing = out[key];
+        out[key] = !existing || compareTimestamps(value.ts, existing.ts) > 0 ? structuredClone(value) : existing;
+    }
+    return out;
+}
+
+function mergeDeleted(left: DeletedState | undefined, right: DeletedState | undefined) {
+    if (!left) return right ? structuredClone(right) : undefined;
+    if (!right) return structuredClone(left);
+    return compareTimestamps(right.ts, left.ts) > 0 ? structuredClone(right) : structuredClone(left);
+}
+
+function newerParent(left: Char['parent'], right: Char['parent']) {
+    return compareTimestamps(parentTimestamp(right.ts), parentTimestamp(left.ts)) > 0
+        ? structuredClone(right)
+        : structuredClone(left);
+}
+
+function newerBlockOrder(left: BlockOrder, right: BlockOrder) {
+    return compareTimestamps(blockOrderTimestamp(right.ts), blockOrderTimestamp(left.ts)) > 0
+        ? structuredClone(right)
+        : structuredClone(left);
+}
+
+function parentTimestamp(ts: Char['parent']['ts']) {
+    return typeof ts === 'string' ? ts : ts[0];
+}
+
+function blockOrderTimestamp(ts: BlockOrder['ts']) {
+    return typeof ts === 'string' ? ts : ts[0];
+}
+
+function mergeImmutableByJson<T extends Mark | SplitRecord>(left: T, right: T): T {
+    const leftJson = JSON.stringify(left);
+    const rightJson = JSON.stringify(right);
+    return structuredClone(leftJson <= rightJson ? left : right);
+}
 
 function createBlockRichTextOperations(
     state: BlockState<RichBlockMeta>,

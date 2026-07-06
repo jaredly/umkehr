@@ -7,6 +7,7 @@ import {
     useRef,
     useState,
     type CSSProperties,
+    type ReactNode,
     type RefObject,
     type PointerEvent,
 } from 'react';
@@ -105,7 +106,22 @@ export type JigsawBoardProps = {
     clueRequestId?: number;
     onClueApplied?(): void;
     onStatsChange?(stats: JigsawBoardStats): void;
+    onBoardPointerMove?(event: JigsawBoardPointerEvent): void;
+    overlay?(context: JigsawBoardOverlayContext): ReactNode;
     className?: string;
+};
+
+export type JigsawBoardPointerEvent = {
+    boardX: number;
+    boardY: number;
+    viewportX: number;
+    viewportY: number;
+    dragging: boolean;
+};
+
+export type JigsawBoardOverlayContext = {
+    boardToViewport(point: Coord): Coord;
+    viewportSize: {width: number; height: number};
 };
 
 type SnapPulse = {
@@ -210,6 +226,8 @@ export function JigsawBoard({
     clueRequestId = 0,
     onClueApplied,
     onStatsChange,
+    onBoardPointerMove,
+    overlay,
     className,
 }: JigsawBoardProps) {
     const board = currentJigsawBoard();
@@ -606,6 +624,7 @@ export function JigsawBoard({
     };
 
     const updateDrag = (event: PointerEvent<HTMLDivElement>) => {
+        emitBoardPointerMove(event, Boolean(drag));
         if (pan && event.pointerId === pan.pointerId) {
             event.preventDefault();
             if (pan.mode === 'surface') {
@@ -1034,8 +1053,38 @@ export function JigsawBoard({
                     setDragging={setDraggingMinimap}
                     recenter={recenterFromMinimap}
                 />
+                {overlay?.({
+                    boardToViewport,
+                    viewportSize,
+                })}
             </div>
     );
+
+    function emitBoardPointerMove(event: PointerEvent<HTMLElement>, dragging: boolean) {
+        if (!onBoardPointerMove) return;
+        const viewportElement = viewportRef.current;
+        if (!viewportElement) return;
+        const rect = viewportElement.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const boardPoint = canvasToImage(
+            screenToCanvas(event.clientX, event.clientY, rect, viewport),
+            boardGeometry.imageOffset,
+        );
+        onBoardPointerMove({
+            boardX: boardPoint.x,
+            boardY: boardPoint.y,
+            viewportX: event.clientX - rect.left,
+            viewportY: event.clientY - rect.top,
+            dragging,
+        });
+    }
+
+    function boardToViewport(point: Coord): Coord {
+        return {
+            x: (point.x + boardGeometry.imageOffset.x) * viewport.zoom + viewport.panX,
+            y: (point.y + boardGeometry.imageOffset.y) * viewport.zoom + viewport.panY,
+        };
+    }
 
     function pointerToBoard(event: PointerEvent<HTMLElement>): Coord | null {
         const viewportElement = viewportRef.current;

@@ -1,9 +1,11 @@
 import type {EphemeralMessage, Path} from 'umkehr';
 import {
     createCrdtUpdateValidator,
+    hlc,
     type CrdtDocument,
     type CrdtUpdate,
     type LeafCrdtPluginAny,
+    type VersionVector,
 } from 'umkehr/crdt';
 import type {IJsonSchemaCollection, IValidation} from 'typia';
 import {
@@ -34,6 +36,11 @@ export type MeshPeerInfo = {
 
 export type MeshArtifactManifestEntry = ArtifactManifestEntry;
 
+export type RetainedUpdateCoverage = {
+    from?: VersionVector;
+    through: VersionVector;
+};
+
 export type MeshPeerMessage<TState> =
     | {
           kind: 'hello';
@@ -48,6 +55,24 @@ export type MeshPeerMessage<TState> =
           docId: string;
           document: CrdtDocument<TState>;
           artifacts: MeshArtifactManifestEntry[];
+          vector?: VersionVector;
+      }
+    | {
+          kind: 'sync-state';
+          version: 1;
+          actor: string;
+          docId: string;
+          vector: VersionVector;
+          retainedUpdates?: RetainedUpdateCoverage;
+          artifacts: MeshArtifactManifestEntry[];
+      }
+    | {
+          kind: 'snapshot-request';
+          version: 1;
+          actor: string;
+          docId: string;
+          requestId: string;
+          have: VersionVector;
       }
     | {
           kind: 'members';
@@ -81,6 +106,24 @@ export type MeshPeerMessage<TState> =
           updates: CrdtUpdate[];
       }
     | {
+          kind: 'update-request';
+          version: 1;
+          actor: string;
+          docId: string;
+          requestId: string;
+          have: VersionVector;
+      }
+    | {
+          kind: 'update-response';
+          version: 1;
+          actor: string;
+          docId: string;
+          requestId: string;
+          updates: CrdtUpdate[];
+          vector: VersionVector;
+          complete: boolean;
+      }
+    | {
           kind: 'ephemeral';
           version: 1;
           actor: string;
@@ -104,7 +147,29 @@ export function parseMeshPeerMessage<TState>(
         if (!document) return null;
         const artifacts = validateSnapshotManifest(input.artifacts);
         if (!artifacts) return null;
-        return {...input, document, artifacts} as MeshPeerMessage<TState>;
+        const vector = input.vector === undefined ? undefined : validateVersionVector(input.vector);
+        if (input.vector !== undefined && !vector) return null;
+        return {...input, document, artifacts, vector} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'sync-state') {
+        const vector = validateVersionVector(input.vector);
+        if (!vector) return null;
+        const artifacts = validateSnapshotManifest(input.artifacts);
+        if (!artifacts) return null;
+        const retainedUpdates =
+            input.retainedUpdates === undefined
+                ? undefined
+                : validateRetainedUpdateCoverage(input.retainedUpdates);
+        if (input.retainedUpdates !== undefined && !retainedUpdates) return null;
+        return {...input, vector, artifacts, retainedUpdates} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'snapshot-request') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return null;
+        const have = validateVersionVector(input.have);
+        if (!have) return null;
+        return {...input, have} as MeshPeerMessage<TState>;
     }
 
     if (input.kind === 'members') {
@@ -141,6 +206,31 @@ export function parseMeshPeerMessage<TState>(
             updates.push(result.data);
         }
         return {...input, updates} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'update-request') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return null;
+        const have = validateVersionVector(input.have);
+        if (!have) return null;
+        return {...input, have} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'update-response') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return null;
+        if (typeof input.complete !== 'boolean') return null;
+        const vector = validateVersionVector(input.vector);
+        if (!vector) return null;
+        if (!Array.isArray(input.updates)) return null;
+        const validator = createCrdtUpdateValidator<TState>(config.schema, {
+            leafPlugins: config.leafPlugins,
+        });
+        const updates: CrdtUpdate[] = [];
+        for (const update of input.updates) {
+            const result = validator.validate(update);
+            if (!result.success) return null;
+            updates.push(result.data);
+        }
+        return {...input, vector, updates} as MeshPeerMessage<TState>;
     }
 
     if (input.kind === 'ephemeral') {
@@ -247,6 +337,28 @@ function validateArtifactIds(input: unknown): string[] | null {
         ids.push(item);
     }
     return ids;
+}
+
+function validateVersionVector(input: unknown): VersionVector | null {
+    if (!isRecord(input)) return null;
+    const vector: VersionVector = {};
+    for (const [actor, timestamp] of Object.entries(input)) {
+        if (typeof timestamp !== 'string') return null;
+        if (actor.length === 0) return null;
+        const unpacked = hlc.tryUnpack(timestamp);
+        if (!unpacked || unpacked.node !== actor) return null;
+        vector[actor] = timestamp;
+    }
+    return vector;
+}
+
+function validateRetainedUpdateCoverage(input: unknown): RetainedUpdateCoverage | null {
+    if (!isRecord(input)) return null;
+    const through = validateVersionVector(input.through);
+    if (!through) return null;
+    const from = input.from === undefined ? undefined : validateVersionVector(input.from);
+    if (input.from !== undefined && !from) return null;
+    return from ? {from, through} : {through};
 }
 
 function artifactMatchesManifestEntry(
