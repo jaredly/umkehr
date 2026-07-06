@@ -198,6 +198,14 @@ export function usePeerJsMeshSync<TState>({
         [localPeerIdStore, publishKnownPeers],
     );
 
+    const removeKnownPeer = useCallback(
+        (peerId: string) => {
+            if (!knownPeersRef.current.delete(peerId)) return;
+            publishKnownPeers();
+        },
+        [publishKnownPeers],
+    );
+
     const sendOrQueue = useCallback(
         (record: ConnectionRecord<TState>, message: MeshPeerMessage<TState>) => {
             if (record.open && record.conn.open) {
@@ -767,7 +775,26 @@ export function usePeerJsMeshSync<TState>({
             trackConnection(conn);
         });
         peer.on('error', (error) => {
-            setError(errorMessage(error));
+            const message = errorMessage(error);
+            const unavailablePeerId = peerUnavailableErrorPeerId(error);
+            if (unavailablePeerId) {
+                const record = connectionsRef.current.get(unavailablePeerId);
+                if (record) {
+                    record.open = false;
+                    record.error = message;
+                    record.queued = [];
+                    record.conn.close();
+                    connectionsRef.current.delete(unavailablePeerId);
+                }
+                removeKnownPeer(unavailablePeerId);
+                const isInitialInvitePeer =
+                    invitePeerIdRef.current === unavailablePeerId && !initializedRef.current;
+                if (!isInitialInvitePeer) {
+                    publishConnections();
+                    return;
+                }
+            }
+            setError(message);
         });
 
         return () => {
@@ -787,6 +814,7 @@ export function usePeerJsMeshSync<TState>({
         invitePeerId,
         localPeerIdStore,
         publishConnections,
+        removeKnownPeer,
         setError,
         stateStore,
         trackConnection,
@@ -918,4 +946,16 @@ function timestampsForUpdate(update: CrdtUpdate): string[] {
 
 function errorMessage(error: unknown) {
     return error instanceof Error ? error.message : String(error);
+}
+
+function peerUnavailableErrorPeerId(error: unknown): string | null {
+    const message = errorMessage(error);
+    const match = /^Could not connect to peer ([^\s.]+)\.?$/.exec(message);
+    if (!match) return null;
+    if (isRecord(error) && 'type' in error && error.type !== 'peer-unavailable') return null;
+    return match[1];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

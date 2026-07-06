@@ -74,8 +74,75 @@ test('joined jigsaw strangers invite moves pieces without local remote-move anim
     }
 });
 
+test('replacement jigsaw strangers invite ignores stale guest peers and keeps cursor presence live', async ({
+    browser,
+}, testInfo) => {
+    test.setTimeout(80_000);
+    const peerServer = await startPeerServer();
+    const hostContext = await browser.newContext();
+    const firstGuestContext = await browser.newContext();
+    const replacementGuestContext = await browser.newContext();
+
+    try {
+        await hostContext.grantPermissions(['clipboard-read', 'clipboard-write']);
+        const hostPage = await hostContext.newPage();
+
+        await hostPage.goto('/jigsaw-strangers.html');
+        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await hostPage.getByLabel('Pieces').selectOption('9');
+        await hostPage.getByRole('button', {name: 'Start private game'}).click();
+        await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();
+
+        const copyInvite = hostPage.getByRole('button', {name: 'Copy invite'});
+        await expect(copyInvite).toBeEnabled({timeout: 10_000});
+        await copyInvite.click();
+        const firstInviteUrl = await readClipboardText(hostPage);
+        expect(firstInviteUrl, testInfo.title).toContain('/jigsaw-strangers.html?');
+
+        const firstGuestPage = await firstGuestContext.newPage();
+        await firstGuestPage.goto(firstInviteUrl);
+        await expect(firstGuestPage.getByText('Joined by invite')).toBeVisible({timeout: 15_000});
+        await expect(firstGuestPage.getByText('2 peers')).toBeVisible({timeout: 10_000});
+
+        await firstGuestContext.close();
+
+        await copyInvite.click();
+        const replacementInviteUrl = await readClipboardText(hostPage);
+        expect(replacementInviteUrl, testInfo.title).toContain('/jigsaw-strangers.html?');
+
+        const replacementGuestPage = await replacementGuestContext.newPage();
+        await replacementGuestPage.goto(replacementInviteUrl);
+        await expect(replacementGuestPage.getByText('Joined by invite')).toBeVisible({timeout: 15_000});
+        await expect(replacementGuestPage.getByText('2 peers')).toBeVisible({timeout: 10_000});
+
+        await expect(replacementGuestPage.getByRole('alert')).toHaveCount(0);
+        await replacementGuestPage.waitForTimeout(12_000);
+        await expect(replacementGuestPage.getByRole('alert')).toHaveCount(0);
+
+        await movePointerOverBoard(replacementGuestPage);
+        await expect
+            .poll(() => hostPage.locator('.jigsawStrangersCursor').count(), {
+                message: 'replacement guest should still broadcast cursor presence after stale peer timeout',
+                timeout: 5_000,
+            })
+            .toBeGreaterThan(0);
+    } finally {
+        await replacementGuestContext.close().catch(() => {});
+        await firstGuestContext.close().catch(() => {});
+        await hostContext.close().catch(() => {});
+        await peerServer.stop();
+    }
+});
+
 async function readClipboardText(page: Page) {
     return page.evaluate(() => navigator.clipboard.readText());
+}
+
+async function movePointerOverBoard(page: Page) {
+    const box = await page.getByTestId('jigsaw-viewport').boundingBox();
+    expect(box).toBeTruthy();
+    await page.mouse.move(box!.x + box!.width * 0.3, box!.y + box!.height * 0.3);
+    await page.mouse.move(box!.x + box!.width * 0.55, box!.y + box!.height * 0.45, {steps: 8});
 }
 
 async function firstHitTestablePiece(page: Page) {
