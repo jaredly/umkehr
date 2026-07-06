@@ -56,7 +56,6 @@ export function createSocialEphemeralMessage(
             type: jigsawStrangersSocialDataType,
             message,
         },
-        expiresAt: expiresAtFor(message),
     };
 }
 
@@ -185,13 +184,6 @@ function isSocialColor(input: unknown): input is typeof socialColorPalette[numbe
 
 function isFiniteNumber(input: unknown): input is number {
     return typeof input === 'number' && Number.isFinite(input);
-}
-
-function expiresAtFor(message: JigsawSocialMessage) {
-    const sent = Date.parse(message.sentAt);
-    if (!Number.isFinite(sent)) return undefined;
-    const ttlMs = message.kind === 'chat' ? 60 * 60_000 : 30_000;
-    return new Date(sent + ttlMs).toISOString();
 }
 
 function encodedSize(input: unknown) {

@@ -13,17 +13,27 @@ import {
     savePrivateJigsawGameSession,
     setPrivateGamePersistenceDriverForTests,
 } from './privateGamePersistence';
+import {
+    createMemoryPrivateJigsawMeshPersistenceDriver,
+    createPrivateJigsawMeshMetadata,
+    resetPrivateJigsawMeshPersistenceForTests,
+    savePrivateJigsawMeshMetadata,
+    setPrivateJigsawMeshPersistenceDriverForTests,
+} from './meshPersistence';
 import {installFakeIndexedDb} from './testIndexedDb';
 
 installFakeIndexedDb();
 
 beforeEach(async () => {
     await resetPrivateGamePersistenceForTests();
+    await resetPrivateJigsawMeshPersistenceForTests();
+    setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());
 });
 
 afterEach(async () => {
     cleanup();
     await resetPrivateGamePersistenceForTests();
+    await resetPrivateJigsawMeshPersistenceForTests();
 });
 
 describe('JigsawStrangersApp', () => {
@@ -236,5 +246,22 @@ describe('JigsawStrangersApp', () => {
 
         expect(view.getByRole('heading', {name: 'Joining Game'})).toBeTruthy();
         await waitFor(() => expect(view.queryByRole('heading', {name: 'Saved Games'})).toBeNull());
+    });
+
+    it('hard-fails an invite that points at this browser session', async () => {
+        await savePrivateJigsawMeshMetadata(
+            createPrivateJigsawMeshMetadata({
+                gameId: 'game-self-invite',
+                localActor: 'actor-self',
+                lastLocalPeerId: 'peer-self',
+            }),
+        );
+
+        const view = render(
+            <JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html?game=game-self-invite&peer=peer-self" />,
+        );
+
+        expect((await view.findByRole('alert')).textContent).toContain('This invite points at this browser session.');
+        expect(view.queryByTestId('jigsaw-viewport')).toBeNull();
     });
 });

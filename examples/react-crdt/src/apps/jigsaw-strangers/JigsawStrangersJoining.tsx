@@ -20,9 +20,15 @@ import {JigsawStrangersGame, jigsawMeshProtocol} from './JigsawStrangersPlaying'
 import type {JigsawStrangersRoute, PrivateJigsawGameSession} from './types';
 
 type JoinInit = {
+    kind: 'ready';
     metadata: PrivateJigsawMeshMetadata;
     savedSession: PrivateJigsawGameSession | null;
+} | {
+    kind: 'error';
+    stage: PrivateJoinStage;
 };
+
+type ReadyJoinInit = Extract<JoinInit, {kind: 'ready'}>;
 
 type PrivateJoinStage =
     | {kind: 'loading-local'; gameId: string; peerId: string}
@@ -50,7 +56,20 @@ export function JigsawStrangersJoining({
         Promise.all([loadPrivateJigsawMeshMetadata(gameId), loadPrivateJigsawGameSession(gameId)])
             .then(([metadata, savedSession]) => {
                 if (cancelled) return;
+                if (metadata?.lastLocalPeerId === peerId) {
+                    setInit({
+                        kind: 'error',
+                        stage: {
+                            kind: 'error',
+                            gameId,
+                            peerId,
+                            message: 'This invite points at this browser session. Open it in a separate browser profile or copy an invite from another connected player.',
+                        },
+                    });
+                    return;
+                }
                 setInit({
+                    kind: 'ready',
                     metadata: metadata ?? createPrivateJigsawMeshMetadata({gameId}),
                     savedSession,
                 });
@@ -58,6 +77,7 @@ export function JigsawStrangersJoining({
             .catch(() => {
                 if (!cancelled) {
                     setInit({
+                        kind: 'ready',
                         metadata: createPrivateJigsawMeshMetadata({gameId}),
                         savedSession: null,
                     });
@@ -66,7 +86,7 @@ export function JigsawStrangersJoining({
         return () => {
             cancelled = true;
         };
-    }, [gameId]);
+    }, [gameId, peerId]);
 
     if (!init) {
         return (
@@ -75,6 +95,10 @@ export function JigsawStrangersJoining({
                 setRoute={setRoute}
             />
         );
+    }
+
+    if (init.kind === 'error') {
+        return <JoiningStatus stage={init.stage} setRoute={setRoute} />;
     }
 
     return <JigsawStrangersJoiningLoaded gameId={gameId} peerId={peerId} init={init} setRoute={setRoute} />;
@@ -88,7 +112,7 @@ function JigsawStrangersJoiningLoaded({
 }: {
     gameId: string;
     peerId: string;
-    init: JoinInit;
+    init: ReadyJoinInit;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const [session, setSession] = useState<PrivateJigsawGameSession | null>(() => init.savedSession);

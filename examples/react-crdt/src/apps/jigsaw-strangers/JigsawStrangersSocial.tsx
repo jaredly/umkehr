@@ -380,7 +380,7 @@ function socialMessagesFromRecords(records: EphemeralRecord<JigsawEphemeralData>
     const messages: JigsawSocialMessage[] = [];
     for (const record of records) {
         const parsed = parseSocialEphemeralMessage(record.message);
-        if (parsed) messages.push(parsed);
+        if (parsed) messages.push({...parsed, sentAt: record.receivedAt});
     }
     return messages;
 }
