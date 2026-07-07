@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "bun run src/index.ts",
     "start": "bun run src/index.ts",
-    "test": "bun test",
+    "test": "bun test src/store.bun.test.ts src/protocol.bun.test.ts",
+    "test:live": "bun test src/protocol.live.bun.test.ts",
     "typecheck": "bunx tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
