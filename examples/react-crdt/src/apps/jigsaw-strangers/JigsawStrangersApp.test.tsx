@@ -5,7 +5,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {maxJigsawUploadBytes} from '../jigsaw/jigsawImageProcessing';
 import {JIGSAW_IMAGE_ARTIFACT_ID} from '../jigsaw/artifacts';
 import type {JigsawImageArtifact} from '../jigsaw/model';
-import {JigsawStrangersApp} from './JigsawStrangersApp';
+import {JigsawStrangersApp, JigsawStrangersRouteView} from './JigsawStrangersApp';
 import {setPublicLobbyClientForTests} from './JigsawStrangersPublicLobby';
 import {
     createPrivateJigsawGameSession,
@@ -353,7 +353,7 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
-        fireEvent.click(view.getByRole('button', {name: 'Resume'}));
+        fireEvent.click(await view.findByRole('button', {name: 'Resume'}));
 
         expect(await view.findByLabelText('Image attribution')).toBeTruthy();
         expect(view.getByText('Aurora Glow')).toBeTruthy();
@@ -371,6 +371,28 @@ describe('JigsawStrangersApp', () => {
 
         fireEvent.change(view.getByLabelText('Image source'), {target: {value: 'catalog'}});
         expect(view.getByLabelText('Preset')).toBeTruthy();
+    });
+
+    it('does not open the board UI before public lobby setup succeeds', async () => {
+        const session = createPublicJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'public-setup-game',
+            now: '2026-07-05T12:00:00.000Z',
+            publicLobby: {
+                boardType: 'rectangular',
+                surface: 'plane',
+                tabs: false,
+                pieceCount: 120,
+            },
+        });
+        const view = render(
+            <JigsawStrangersRouteView
+                route={{kind: 'playing', session, source: 'created-public'}}
+                setRoute={() => {}}
+            />,
+        );
+
+        expect(await view.findByRole('heading', {name: 'Setting Up Public Game'})).toBeTruthy();
+        expect(view.queryByTestId('jigsaw-viewport')).toBeNull();
     });
 
     it('saves local board edits back to the private game', async () => {

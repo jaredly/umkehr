@@ -31,6 +31,7 @@ describe('public lobby client', () => {
 
         await client.listGames();
         await client.createGame({
+            gameId: 'game-one',
             creatorPeerId: 'peer-one',
             boardType: 'rectangular',
             surface: 'plane',
@@ -64,6 +65,7 @@ describe('public lobby client', () => {
 
         expect(await client.listGames()).toEqual([game]);
         expect(await client.createGame({
+            gameId: 'game-one',
             creatorPeerId: 'peer-one',
             boardType: 'rectangular',
             surface: 'plane',
@@ -92,6 +94,7 @@ describe('public lobby client', () => {
 
         await expect(client.listGames()).rejects.toBeInstanceOf(PublicLobbyClientError);
         await expect(client.createGame({
+            gameId: 'game-one',
             creatorPeerId: 'peer-one',
             boardType: 'rectangular',
             surface: 'plane',

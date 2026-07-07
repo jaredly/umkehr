@@ -93,6 +93,7 @@ async function readJsonBody(request: Request): Promise<unknown> {
 function validateCreateBody(input: unknown): CreatePublicGameInput {
     rejectImageFields(input);
     if (!isRecord(input)) throw new ProtocolError('bad_request', 'Create request must be an object.');
+    const gameId = validateGameId(input.gameId);
     const creatorPeerId = validatePeerId(input.creatorPeerId, 'creatorPeerId');
     const actor = validateOptionalActor(input.actor);
     const boardType = validateBoardType(input.boardType);
@@ -102,7 +103,7 @@ function validateCreateBody(input: unknown): CreatePublicGameInput {
     }
     const tabs = validateBoolean(input.tabs, 'tabs');
     const pieceCount = validatePieceCount(input.pieceCount);
-    return {creatorPeerId, ...(actor ? {actor} : {}), boardType, surface, tabs, pieceCount};
+    return {gameId, creatorPeerId, ...(actor ? {actor} : {}), boardType, surface, tabs, pieceCount};
 }
 
 function validateJoinBody(input: unknown) {
@@ -131,6 +132,13 @@ function rejectImageFields(input: unknown) {
 function validatePeerId(input: unknown, field: string) {
     if (typeof input !== 'string' || input.length < 1 || input.length > 128) {
         throw new ProtocolError('bad_request', `${field} must be a short string.`);
+    }
+    return input;
+}
+
+function validateGameId(input: unknown) {
+    if (typeof input !== 'string' || input.length < 1 || input.length > 128) {
+        throw new ProtocolError('bad_request', 'gameId must be a short string.');
     }
     return input;
 }

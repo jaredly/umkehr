@@ -27,6 +27,7 @@ export type PublicGamePeer = {
 };
 
 export type CreatePublicGameInput = {
+    gameId: string;
     creatorPeerId: string;
     actor?: string;
     boardType: JigsawBoardType;

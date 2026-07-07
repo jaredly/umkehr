@@ -247,6 +247,122 @@ export function parseMeshPeerMessage<TState>(
     return null;
 }
 
+export function describeInvalidMeshPeerMessage<TState>(
+    input: unknown,
+    config: MeshProtocolConfig<TState>,
+): string {
+    if (!isRecord(input)) return `message is not an object (${typeof input})`;
+    if (input.version !== PEER_PROTOCOL_VERSION) {
+        return `protocol version mismatch: expected ${PEER_PROTOCOL_VERSION}, received ${String(input.version)}`;
+    }
+    if (input.docId !== config.docId) {
+        return `docId mismatch: expected ${config.docId}, received ${String(input.docId)}`;
+    }
+    if (typeof input.actor !== 'string' || input.actor.length === 0) {
+        return `actor is invalid: received ${String(input.actor)}`;
+    }
+    if (typeof input.kind !== 'string' || input.kind.length === 0) {
+        return `kind is invalid: received ${String(input.kind)}`;
+    }
+
+    if (input.kind === 'snapshot') {
+        const document = validatePeerSnapshot(input.document, config);
+        if (!document) return 'snapshot document failed validation';
+        if (!validateSnapshotManifest(input.artifacts)) return 'snapshot artifact manifest failed validation';
+        if (input.vector !== undefined && !validateVersionVector(input.vector)) return 'snapshot vector failed validation';
+        return 'snapshot message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'sync-state') {
+        if (!validateVersionVector(input.vector)) return 'sync-state vector failed validation';
+        if (!validateSnapshotManifest(input.artifacts)) return 'sync-state artifact manifest failed validation';
+        if (input.retainedUpdates !== undefined && !validateRetainedUpdateCoverage(input.retainedUpdates)) {
+            return 'sync-state retained update coverage failed validation';
+        }
+        return 'sync-state message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'snapshot-request') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return 'snapshot-request requestId is invalid';
+        if (!validateVersionVector(input.have)) return 'snapshot-request have vector failed validation';
+        return 'snapshot-request message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'members') {
+        if (!validateMeshPeerInfos(input.peers)) return 'members peer list failed validation';
+        return 'members message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'artifact-request') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return 'artifact-request requestId is invalid';
+        if (!validateArtifactIds(input.artifactIds)) return 'artifact-request artifactIds failed validation';
+        return 'artifact-request message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'artifact-response') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return 'artifact-response requestId is invalid';
+        if (encodedSize(input.artifacts) > MAX_PEER_ARTIFACT_BYTES) return 'artifact-response exceeds artifact byte limit';
+        if (!validateSerializedArtifacts(input.artifacts)) return 'artifact-response artifacts failed validation';
+        return 'artifact-response message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'updates') {
+        if (typeof input.batchId !== 'string' || input.batchId.length === 0) return 'updates batchId is invalid';
+        if (!Array.isArray(input.updates) || input.updates.length === 0) return 'updates list is empty or invalid';
+        const validator = createCrdtUpdateValidator<TState>(config.schema, {
+            leafPlugins: config.leafPlugins,
+        });
+        const invalidIndex = input.updates.findIndex((update) => !validator.validate(update).success);
+        if (invalidIndex >= 0) return `updates[${invalidIndex}] failed CRDT update validation`;
+        return 'updates message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'update-request') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return 'update-request requestId is invalid';
+        if (!validateVersionVector(input.have)) return 'update-request have vector failed validation';
+        return 'update-request message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'update-response') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return 'update-response requestId is invalid';
+        if (typeof input.complete !== 'boolean') return 'update-response complete flag is invalid';
+        if (!validateVersionVector(input.vector)) return 'update-response vector failed validation';
+        if (!Array.isArray(input.updates)) return 'update-response updates list is invalid';
+        const validator = createCrdtUpdateValidator<TState>(config.schema, {
+            leafPlugins: config.leafPlugins,
+        });
+        const invalidIndex = input.updates.findIndex((update) => !validator.validate(update).success);
+        if (invalidIndex >= 0) return `update-response updates[${invalidIndex}] failed CRDT update validation`;
+        return 'update-response message failed validation for an unknown reason';
+    }
+
+    if (input.kind === 'ephemeral') {
+        if (!Array.isArray(input.messages) || input.messages.length === 0) return 'ephemeral messages list is empty or invalid';
+        if (encodedSize(input.messages) > MAX_PEER_EPHEMERAL_BYTES) return 'ephemeral messages exceed byte limit';
+        const invalidIndex = input.messages.findIndex((message) => !validateEphemeralMessage(message, input.actor as string));
+        if (invalidIndex >= 0) return `ephemeral messages[${invalidIndex}] failed validation`;
+        return 'ephemeral message failed validation for an unknown reason';
+    }
+
+    return `unknown message kind: ${input.kind}`;
+}
+
+export function summarizeMeshPeerMessage(input: unknown): Record<string, unknown> {
+    if (!isRecord(input)) return {type: typeof input};
+    return {
+        kind: input.kind,
+        version: input.version,
+        docId: input.docId,
+        actor: input.actor,
+        requestId: input.requestId,
+        batchId: input.batchId,
+        peerCount: Array.isArray(input.peers) ? input.peers.length : undefined,
+        artifactCount: Array.isArray(input.artifacts) ? input.artifacts.length : undefined,
+        updateCount: Array.isArray(input.updates) ? input.updates.length : undefined,
+        ephemeralCount: Array.isArray(input.messages) ? input.messages.length : undefined,
+    };
+}
+
 export function manifestEntryForSerializedArtifact(
     artifact: SerializedArtifact,
 ): MeshArtifactManifestEntry {

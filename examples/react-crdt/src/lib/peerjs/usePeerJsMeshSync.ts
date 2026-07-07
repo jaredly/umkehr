@@ -20,7 +20,9 @@ import {
     artifactManifestForSerializedArtifacts,
     matchingArtifactsForManifest,
     missingArtifactIds,
+    describeInvalidMeshPeerMessage,
     parseMeshPeerMessage,
+    summarizeMeshPeerMessage,
     validateArtifactsForManifest,
     type MeshArtifactManifestEntry,
     type MeshPeerInfo,
@@ -496,7 +498,14 @@ export function usePeerJsMeshSync<TState>({
         (conn: DataConnection, input: unknown) => {
             const message = parseMeshPeerMessage(input, protocolRef.current);
             if (!message) {
-                setError(`Rejected invalid message from ${conn.peer}.`, conn.peer);
+                const reason = describeInvalidMeshPeerMessage(input, protocolRef.current);
+                console.warn('[PeerJS mesh] Rejected invalid message', {
+                    peerId: conn.peer,
+                    reason,
+                    expectedDocId: protocolRef.current.docId,
+                    message: summarizeMeshPeerMessage(input),
+                });
+                setError(`Rejected invalid message from ${conn.peer}: ${reason}.`, conn.peer);
                 return;
             }
             const record = connectionsRef.current.get(conn.peer) ?? trackConnection(conn);

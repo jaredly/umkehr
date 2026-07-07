@@ -25,6 +25,12 @@ The package uses Bun's built-in SQLite support.
 
 ## Local Development
 
+- you need a peerjs relay `peerjs --port 9000 --key peerjs --path /`
+- `pnpm dev` from this directory
+- and then `pnpm dev:jigsaw-strangers` from the examples/react-crdt directory
+
+
+
 From this directory:
 
 ```bash
@@ -48,7 +54,7 @@ PORT=18888 JIGSAW_LOBBY_DB=/tmp/jigsaw-strangers-lobby.sqlite bun run dev
 If you use a non-default port, point the browser app at it:
 
 ```bash
-VITE_JIGSAW_LOBBY_URL=http://127.0.0.1:18888/api npm run dev -- --config vite.jigsaw-strangers.config.ts
+VITE_JIGSAW_LOBBY_URL=http://127.0.0.1:18888/api npm run dev:jigsaw-strangers
 ```
 
 ## Environment
@@ -110,10 +116,13 @@ Returns:
 
 Creates a public lobby record after the creator has a live PeerJS id.
 
+`gameId` must be the browser's local jigsaw session id. Public joiners use the lobby `gameId` as the PeerJS mesh document id, so it must match the creator's CRDT document id.
+
 Request:
 
 ```json
 {
+  "gameId": "local-crdt-session-id",
   "creatorPeerId": "peer-id",
   "actor": "actor-id",
   "boardType": "rectangular",
@@ -222,7 +231,7 @@ Returns:
 ## Validation
 
 - Request bodies are capped at 8 KiB.
-- `peerId`, `creatorPeerId`, and `actor` are length-limited to 128 characters.
+- `gameId`, `peerId`, `creatorPeerId`, and `actor` are length-limited to 128 characters.
 - Supported board types: `rectangular`, `voronoi`, `hat`, `hex`.
 - Supported surfaces: `plane`, `torus`, `mobius`.
 - `hat` and `hex` must use `plane`.

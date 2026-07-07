@@ -112,6 +112,7 @@ function request(method: string, path: string, body?: BodyInit, headers: Headers
 
 function createBody(peerId: string) {
     return {
+        gameId: `game-${peerId}`,
         creatorPeerId: peerId,
         actor: `actor-${peerId}`,
         boardType: 'rectangular',

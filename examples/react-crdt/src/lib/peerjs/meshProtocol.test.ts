@@ -3,9 +3,11 @@ import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from '
 import {jigsawApp} from '../../apps/jigsaw/JigsawApp';
 import {
     artifactManifestForSerializedArtifacts,
+    describeInvalidMeshPeerMessage,
     matchingArtifactsForManifest,
     missingArtifactIds,
     parseMeshPeerMessage,
+    summarizeMeshPeerMessage,
     validateArtifactsForManifest,
 } from './meshProtocol';
 import {PEER_PROTOCOL_VERSION} from './protocol';
@@ -56,6 +58,48 @@ describe('meshProtocol', () => {
                 protocol,
             ),
         ).toBeNull();
+        expect(
+            describeInvalidMeshPeerMessage(
+                {kind: 'hello', version: PEER_PROTOCOL_VERSION, actor: 'actor-a', docId: 'other'},
+                protocol,
+            ),
+        ).toBe('docId mismatch: expected game-1, received other');
+    });
+
+    it('describes invalid mesh messages without logging large payloads', () => {
+        expect(
+            describeInvalidMeshPeerMessage(
+                {
+                    kind: 'members',
+                    version: PEER_PROTOCOL_VERSION,
+                    actor: 'actor-a',
+                    docId: 'game-1',
+                    peers: [{peerId: 'peer-without-actor'}],
+                },
+                protocol,
+            ),
+        ).toBe('members peer list failed validation');
+        expect(
+            summarizeMeshPeerMessage({
+                kind: 'artifact-response',
+                version: PEER_PROTOCOL_VERSION,
+                actor: 'actor-a',
+                docId: 'game-1',
+                requestId: 'request-1',
+                artifacts: [{data: {dataUrl: 'data:image/webp;base64,AAAA'}}],
+            }),
+        ).toEqual({
+            kind: 'artifact-response',
+            version: PEER_PROTOCOL_VERSION,
+            docId: 'game-1',
+            actor: 'actor-a',
+            requestId: 'request-1',
+            batchId: undefined,
+            peerCount: undefined,
+            artifactCount: 1,
+            updateCount: undefined,
+            ephemeralCount: undefined,
+        });
     });
 
     it('parses snapshot manifests and rejects serialized artifact payloads', () => {

@@ -157,7 +157,12 @@ export function JigsawStrangersMeshPlaying({
         },
     });
     const localPeerId = useStore(mesh.localPeerIdStore);
+    const meshState = useStore(mesh.stateStore);
     const [publicExpiresAt, setPublicExpiresAt] = useState(initialSession.publicExpiresAt);
+    const [publicCreateReady, setPublicCreateReady] = useState(
+        source !== 'created-public' || Boolean(initialSession.publicCreatedAt),
+    );
+    const [publicCreateError, setPublicCreateError] = useState<string | null>(null);
     const publicCreateStarted = useRef(false);
 
     useEffect(() => {
@@ -175,24 +180,52 @@ export function JigsawStrangersMeshPlaying({
         if (!localPeerId || publicCreateStarted.current || sessionRef.current.publicCreatedAt) return;
         const publicLobby = sessionRef.current.publicLobby;
         if (!publicLobby) {
-            setPublicLobbyStatus('Public lobby metadata is missing; invite-only.');
+            const message = 'Public lobby metadata is missing.';
+            setPublicCreateError(message);
+            setPublicLobbyStatus(message);
             return;
         }
         publicCreateStarted.current = true;
-        publicLobbyClient().createGame({
+        const requestedGameId = initialSession.gameId;
+        const createRequest = {
+            gameId: requestedGameId,
             creatorPeerId: localPeerId,
             actor: meshMetadata.localActor,
             ...publicLobby,
-        }).then((game) => {
+        };
+        console.info('[Jigsaw public lobby] Creating public game', {
+            gameId: requestedGameId,
+            localPeerId,
+            actor: meshMetadata.localActor,
+            publicLobby,
+        });
+        publicLobbyClient().createGame(createRequest).then((game) => {
+            console.info('[Jigsaw public lobby] Created public game', {
+                requestedGameId,
+                returnedGameId: game.gameId,
+                createdAt: game.createdAt,
+                expiresAt: game.expiresAt,
+            });
+            if (game.gameId !== requestedGameId) {
+                throw new Error(`Lobby returned mismatched game id ${game.gameId}; expected ${requestedGameId}.`);
+            }
             const next = updatePrivateJigsawSessionRef(sessionRef, {
                 publicCreatedAt: game.createdAt,
                 publicExpiresAt: game.expiresAt,
             });
             setPublicExpiresAt(game.expiresAt);
             setPublicLobbyStatus('Listed in public lobby');
-            return saveJigsawGameSession(next);
-        }).catch(() => {
-            setPublicLobbyStatus('Public lobby unavailable; invite-only.');
+            return saveJigsawGameSession(next).then(() => {
+                setPublicCreateReady(true);
+            });
+        }).catch((error) => {
+            const message = errorMessage(error);
+            console.warn('[Jigsaw public lobby] Public create failed', {
+                gameId: requestedGameId,
+                error,
+            });
+            setPublicCreateError(message);
+            setPublicLobbyStatus(`Public lobby setup failed: ${message}`);
         });
     }, [localPeerId, meshMetadata.localActor, sessionRef, setPublicLobbyStatus, source]);
 
@@ -231,6 +264,19 @@ export function JigsawStrangersMeshPlaying({
             .catch(() => setSaveError('Could not save the latest move.'));
     }, [mesh, sessionRef, setSaveError]);
 
+    if (source === 'created-public' && !publicCreateReady) {
+        return (
+            <PublicGameSetupStatus
+                gameId={initialSession.gameId}
+                localPeerId={localPeerId}
+                meshState={meshState}
+                status={publicLobbyStatus}
+                error={publicCreateError}
+                setRoute={setRoute}
+            />
+        );
+    }
+
     return (
         <jigsawCrdtRuntime.Provider
             initial={initialSession.history}
@@ -250,6 +296,74 @@ export function JigsawStrangersMeshPlaying({
             />
         </jigsawCrdtRuntime.Provider>
     );
+}
+
+function PublicGameSetupStatus({
+    gameId,
+    localPeerId,
+    meshState,
+    status,
+    error,
+    setRoute,
+}: {
+    gameId: string;
+    localPeerId: string | null;
+    meshState: PeerMeshState;
+    status: string | null;
+    error: string | null;
+    setRoute(route: JigsawStrangersRoute): void;
+}) {
+    return (
+        <main className="jigsawStrangersScreen">
+            <section className="jigsawStrangersPanel" aria-labelledby="jigsaw-strangers-public-setup-title">
+                <div className="jigsawStrangersTitleRow">
+                    <button type="button" className="jigsawStrangersTextButton" onClick={() => setRoute({kind: 'home'})}>
+                        Cancel
+                    </button>
+                    <h1 id="jigsaw-strangers-public-setup-title">Setting Up Public Game</h1>
+                </div>
+                <dl className="jigsawStrangersFacts">
+                    <div>
+                        <dt>Game</dt>
+                        <dd>{gameId}</dd>
+                    </div>
+                    <div>
+                        <dt>Peer</dt>
+                        <dd>{localPeerId ?? 'Opening...'}</dd>
+                    </div>
+                    <div>
+                        <dt>Status</dt>
+                        <dd>{error ? 'Could not list game' : status ?? publicSetupStatus(meshState, localPeerId)}</dd>
+                    </div>
+                </dl>
+                {error ? (
+                    <p className="jigsawStrangersFormError" role="alert">
+                        {error}
+                    </p>
+                ) : (
+                    <p className="jigsawStrangersFormStatus" role="status">
+                        {status ?? publicSetupStatus(meshState, localPeerId)}
+                    </p>
+                )}
+                {error ? (
+                    <div className="jigsawStrangersActions">
+                        <button type="button" onClick={() => setRoute({kind: 'create', visibility: 'public'})}>
+                            Try again
+                        </button>
+                        <button type="button" onClick={() => setRoute({kind: 'home'})}>
+                            Home
+                        </button>
+                    </div>
+                ) : null}
+            </section>
+        </main>
+    );
+}
+
+function publicSetupStatus(meshState: PeerMeshState, localPeerId: string | null) {
+    if (meshState.kind === 'error') return meshState.message;
+    if (!localPeerId) return 'Opening PeerJS...';
+    return 'Listing game in public lobby...';
 }
 
 export function JigsawStrangersGame({
@@ -460,6 +574,10 @@ function copyInvite(url: string, setInviteCopyStatus: (status: 'idle' | 'copied'
     navigator.clipboard.writeText(url)
         .then(() => setInviteCopyStatus('copied'))
         .catch(() => setInviteCopyStatus('fallback'));
+}
+
+function errorMessage(error: unknown) {
+    return error instanceof Error && error.message ? error.message : String(error);
 }
 
 function artifactsForSave(current: readonly SerializedArtifact[], incoming: readonly SerializedArtifact[]) {

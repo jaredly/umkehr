@@ -16,6 +16,7 @@ describe('SqlitePublicLobbyStore', () => {
     it('creates a game with joinCount 1 and creator peer', async () => {
         const game = await createGame('peer-one', '203.0.113.1');
 
+        expect(game.gameId).toBe('game-peer-one');
         expect(game.joinCount).toBe(1);
         expect(game.maxPlayers).toBe(10);
         expect(await store.listGames(now())).toHaveLength(1);
@@ -108,6 +109,7 @@ describe('SqlitePublicLobbyStore', () => {
 function createGame(peerId: string, ip: string) {
     return store.createGame(
         {
+            gameId: `game-${peerId}`,
             creatorPeerId: peerId,
             actor: `actor-${peerId}`,
             boardType: 'rectangular',

@@ -74,7 +74,7 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
                 throw new LobbyStoreError('rate_limited', 'Create another public game in a minute.');
             }
 
-            const gameId = randomGameId();
+            const gameId = input.gameId;
             const createdAt = iso(now);
             const expiresAt = iso(publicGameExpiresAt(now));
             this.db.query(`
@@ -226,10 +226,6 @@ function rowToPeer(row: PublicPeerRow): PublicGamePeer {
         firstSeenAt: row.first_seen_at,
         lastSeenAt: row.last_seen_at,
     };
-}
-
-function randomGameId() {
-    return crypto.randomUUID();
 }
 
 const schemaSql = `

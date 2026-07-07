@@ -76,6 +76,10 @@ export function JigsawStrangersPublicLobby({
                                     <h2>{boardLabel(game)}</h2>
                                     <dl className="jigsawStrangersSavedFacts">
                                         <div>
+                                            <dt>Game</dt>
+                                            <dd title={game.gameId}>{shortGameId(game.gameId)}</dd>
+                                        </div>
+                                        <div>
                                             <dt>Players</dt>
                                             <dd>{game.joinCount}/{game.maxPlayers}</dd>
                                         </div>
@@ -139,6 +143,10 @@ function timeRemaining(expiresAt: string) {
     const ms = Date.parse(expiresAt) - Date.now();
     if (!Number.isFinite(ms) || ms <= 0) return 'Closing';
     return `${Math.max(1, Math.ceil(ms / 60000))} min`;
+}
+
+function shortGameId(gameId: string) {
+    return gameId.length > 18 ? `${gameId.slice(0, 8)}...${gameId.slice(-6)}` : gameId;
 }
 
 function errorMessage(error: unknown) {

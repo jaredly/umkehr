@@ -20,6 +20,7 @@ export type PublicLobbyPeer = {
 };
 
 export type CreatePublicGameRequest = {
+    gameId: string;
     creatorPeerId: string;
     actor?: string;
     boardType: JigsawGenerationType;
