@@ -1,0 +1,110 @@
+import {describe, expect, it, vi} from 'vitest';
+import {createPublicLobbyClient, PublicLobbyClientError} from './publicLobbyClient';
+
+const game = {
+    gameId: 'game-one',
+    createdAt: '2026-07-04T12:00:00.000Z',
+    expiresAt: '2026-07-04T12:20:00.000Z',
+    joinCount: 1,
+    maxPlayers: 10,
+    boardType: 'rectangular',
+    surface: 'plane',
+    tabs: false,
+    pieceCount: 60,
+};
+
+describe('public lobby client', () => {
+    it('builds list, create, join, peer, and archive URLs', async () => {
+        const fetchImpl = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse({games: []}))
+            .mockResolvedValueOnce(jsonResponse({game}))
+            .mockResolvedValueOnce(jsonResponse({
+                game,
+                bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
+            }))
+            .mockResolvedValueOnce(jsonResponse({
+                peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
+            }))
+            .mockResolvedValueOnce(jsonResponse({ok: true}));
+        const client = createPublicLobbyClient({baseUrl: 'https://example.test/api/', fetchImpl});
+
+        await client.listGames();
+        await client.createGame({
+            creatorPeerId: 'peer-one',
+            boardType: 'rectangular',
+            surface: 'plane',
+            tabs: false,
+            pieceCount: 60,
+        });
+        await client.joinGame('game one');
+        await client.upsertPeer('game one', {peerId: 'peer-two'});
+        await client.archiveGame('game one');
+
+        expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+            'https://example.test/api/games',
+            'https://example.test/api/games',
+            'https://example.test/api/games/game%20one/join',
+            'https://example.test/api/games/game%20one/peers',
+            'https://example.test/api/games/game%20one/archive',
+        ]);
+        expect(fetchImpl.mock.calls[1][1]).toMatchObject({method: 'POST'});
+    });
+
+    it('handles success responses', async () => {
+        const fetchImpl = vi
+            .fn()
+            .mockResolvedValueOnce(jsonResponse({games: [game]}))
+            .mockResolvedValueOnce(jsonResponse({game}))
+            .mockResolvedValueOnce(jsonResponse({
+                game: {...game, joinCount: 2},
+                bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
+            }));
+        const client = createPublicLobbyClient({baseUrl: '/api', fetchImpl});
+
+        expect(await client.listGames()).toEqual([game]);
+        expect(await client.createGame({
+            creatorPeerId: 'peer-one',
+            boardType: 'rectangular',
+            surface: 'plane',
+            tabs: false,
+            pieceCount: 60,
+        })).toEqual(game);
+        expect((await client.joinGame('game-one')).bootstrapPeers[0].peerId).toBe('peer-one');
+    });
+
+    it('throws structured errors', async () => {
+        const fetchImpl = vi.fn(async () =>
+            jsonResponse({error: {code: 'rate_limited', message: 'Wait.'}}, 429),
+        );
+        const client = createPublicLobbyClient({baseUrl: '/api', fetchImpl});
+
+        await expect(client.listGames()).rejects.toMatchObject({
+            code: 'rate_limited',
+            message: 'Wait.',
+            status: 429,
+        });
+    });
+
+    it('rejects image-bearing responses and requests', async () => {
+        const fetchImpl = vi.fn(async () => jsonResponse({games: [{...game, imageUrl: 'hidden'}]}));
+        const client = createPublicLobbyClient({baseUrl: '/api', fetchImpl});
+
+        await expect(client.listGames()).rejects.toBeInstanceOf(PublicLobbyClientError);
+        await expect(client.createGame({
+            creatorPeerId: 'peer-one',
+            boardType: 'rectangular',
+            surface: 'plane',
+            tabs: false,
+            pieceCount: 60,
+            imageUrl: 'nope',
+        } as never)).rejects.toMatchObject({code: 'image_forbidden'});
+    });
+});
+
+function jsonResponse(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: {'content-type': 'application/json'},
+    });
+}

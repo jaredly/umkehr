@@ -13,16 +13,16 @@ import {
 import {privateJigsawSessionFromRemoteSnapshot} from './meshSession';
 import {ensurePrivateJigsawSessionArtifactsLoaded} from './privateGame';
 import {
-    loadPrivateJigsawGameSession,
-    savePrivateJigsawGameSession,
+    loadJigsawGameSession,
+    saveJigsawGameSession,
 } from './privateGamePersistence';
 import {JigsawStrangersGame, jigsawMeshProtocol} from './JigsawStrangersPlaying';
-import type {JigsawStrangersRoute, PrivateJigsawGameSession} from './types';
+import type {JigsawGameSession, JigsawStrangersRoute} from './types';
 
 type JoinInit = {
     kind: 'ready';
     metadata: PrivateJigsawMeshMetadata;
-    savedSession: PrivateJigsawGameSession | null;
+    savedSession: JigsawGameSession | null;
 } | {
     kind: 'error';
     stage: PrivateJoinStage;
@@ -53,7 +53,7 @@ export function JigsawStrangersJoining({
 
     useEffect(() => {
         let cancelled = false;
-        Promise.all([loadPrivateJigsawMeshMetadata(gameId), loadPrivateJigsawGameSession(gameId)])
+        Promise.all([loadPrivateJigsawMeshMetadata(gameId), loadJigsawGameSession(gameId)])
             .then(([metadata, savedSession]) => {
                 if (cancelled) return;
                 if (metadata?.lastLocalPeerId === peerId) {
@@ -115,13 +115,13 @@ function JigsawStrangersJoiningLoaded({
     init: ReadyJoinInit;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
-    const [session, setSession] = useState<PrivateJigsawGameSession | null>(() => init.savedSession);
+    const [session, setSession] = useState<JigsawGameSession | null>(() => init.savedSession);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [inviteCopyStatus, setInviteCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle');
     const [joinStage, setJoinStage] = useState<PrivateJoinStage | null>(() =>
         init.savedSession ? {kind: 'playing'} : null,
     );
-    const sessionRef = useRef<PrivateJigsawGameSession | null>(init.savedSession);
+    const sessionRef = useRef<JigsawGameSession | null>(init.savedSession);
     const initialArtifacts = useMemo(() => init.savedSession?.artifacts ?? [], [init.savedSession]);
 
     const mesh = usePeerJsMeshSync<JigsawState>({
@@ -159,7 +159,7 @@ function JigsawStrangersJoiningLoaded({
                 });
                 ensurePrivateJigsawSessionArtifactsLoaded(nextSession);
                 sessionRef.current = nextSession;
-                savePrivateJigsawGameSession(nextSession)
+                saveJigsawGameSession(nextSession)
                     .then(() => setSaveError(null))
                     .catch(() => setSaveError('Could not save the joined puzzle.'));
                 setSession(nextSession);
@@ -204,16 +204,16 @@ function JigsawStrangersJoiningLoaded({
         savePrivateJigsawMeshMetadata(next).catch(() => {});
     }, [connections, gameId, init.metadata, knownPeers, localPeerId, peerId]);
 
-    const saveHistory = useCallback((history: PrivateJigsawGameSession['history']) => {
+    const saveHistory = useCallback((history: JigsawGameSession['history']) => {
         if (!sessionRef.current) return;
-        const nextSession: PrivateJigsawGameSession = {
+        const nextSession: JigsawGameSession = {
             ...sessionRef.current,
             updatedAt: new Date().toISOString(),
             history,
         };
         sessionRef.current = nextSession;
         mesh.setSnapshotDocument(history.doc);
-        savePrivateJigsawGameSession(nextSession)
+        saveJigsawGameSession(nextSession)
             .then(() => setSaveError(null))
             .catch(() => setSaveError('Could not save the latest move.'));
     }, [mesh]);

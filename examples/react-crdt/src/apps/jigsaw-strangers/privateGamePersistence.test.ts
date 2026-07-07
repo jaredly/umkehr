@@ -2,12 +2,20 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {openDB} from 'idb';
 import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID, jigsawArtifactStore} from '../jigsaw/artifacts';
 import type {JigsawImageArtifact} from '../jigsaw/model';
-import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
 import {
+    createPrivateJigsawGameSession,
+    createPublicJigsawGameSession,
+    defaultPrivateJigsawGameSettings,
+} from './privateGame';
+import {
+    deleteJigsawGame,
     deletePrivateJigsawGame,
+    listSavedJigsawGames,
     listSavedPrivateJigsawGames,
+    loadJigsawGameSession,
     loadPrivateJigsawGameSession,
     resetPrivateGamePersistenceForTests,
+    saveJigsawGameSession,
     savePrivateJigsawGameSession,
 } from './privateGamePersistence';
 import {installFakeIndexedDb} from './testIndexedDb';
@@ -86,6 +94,46 @@ describe('private game persistence', () => {
             },
         });
         expect(loaded?.artifacts).toEqual(session.artifacts);
+    });
+
+    it('saves, lists, loads, and deletes public sessions through generic persistence', async () => {
+        const session = createPublicJigsawGameSession(
+            {...defaultPrivateJigsawGameSettings, pieceCount: 60},
+            {
+                gameId: 'public-game',
+                now: '2026-07-04T12:00:00.000Z',
+                publicCreatedAt: '2026-07-04T12:01:00.000Z',
+                publicExpiresAt: '2026-07-04T12:21:00.000Z',
+            },
+        );
+
+        await saveJigsawGameSession(session);
+
+        expect(await listSavedJigsawGames()).toEqual([
+            {
+                gameId: 'public-game',
+                title: '60 piece Rectangular puzzle',
+                visibility: 'public',
+                createdAt: '2026-07-04T12:00:00.000Z',
+                updatedAt: '2026-07-04T12:00:00.000Z',
+                publicCreatedAt: '2026-07-04T12:01:00.000Z',
+                publicExpiresAt: '2026-07-04T12:21:00.000Z',
+                artifactCount: 1,
+            },
+        ]);
+        expect(await listSavedPrivateJigsawGames()).toEqual([]);
+
+        const loaded = await loadJigsawGameSession('public-game');
+        expect(loaded).toMatchObject({
+            gameId: 'public-game',
+            visibility: 'public',
+            publicCreatedAt: '2026-07-04T12:01:00.000Z',
+            publicExpiresAt: '2026-07-04T12:21:00.000Z',
+        });
+        expect(await loadPrivateJigsawGameSession('public-game')).toBeNull();
+
+        await deleteJigsawGame('public-game');
+        expect(await loadJigsawGameSession('public-game')).toBeNull();
     });
 
     it('loads custom image artifact records intact', async () => {

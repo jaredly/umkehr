@@ -3,7 +3,14 @@ import {loadSerializedArtifacts} from '../../lib/artifacts';
 import {jigsawApp} from '../jigsaw/JigsawApp';
 import {jigsawArtifactStore} from '../jigsaw/model';
 import {isPlaneOnlyJigsawGenerationType} from '../jigsaw/jigsawImageProcessing';
-import type {PrivateJigsawGameSession, PrivateJigsawGameSettings} from './types';
+import type {
+    JigsawGameSession,
+    JigsawGameSettings,
+    JigsawGameVisibility,
+    PrivateJigsawGameSession,
+    PrivateJigsawGameSettings,
+    PublicJigsawGameSession,
+} from './types';
 
 export const defaultPrivateJigsawGameSettings: PrivateJigsawGameSettings = {
     pieceCount: 120,
@@ -12,11 +19,20 @@ export const defaultPrivateJigsawGameSettings: PrivateJigsawGameSettings = {
     tabs: false,
 };
 
-export function createPrivateJigsawGameSession(
-    input: PrivateJigsawGameSettings,
-    options: {gameId?: string; now?: string} = {},
-): PrivateJigsawGameSession {
-    const validated = validatePrivateJigsawGameSettings(input);
+export const defaultJigsawGameSettings: JigsawGameSettings = defaultPrivateJigsawGameSettings;
+
+export function createJigsawGameSession(
+    input: JigsawGameSettings,
+    options: {
+        gameId?: string;
+        now?: string;
+        visibility?: JigsawGameVisibility;
+        publicCreatedAt?: string;
+        publicExpiresAt?: string;
+        publicLobby?: JigsawGameSession['publicLobby'];
+    } = {},
+): JigsawGameSession {
+    const validated = validateJigsawGameSettings(input);
     const now = options.now ?? new Date().toISOString();
     const gameId = options.gameId ?? randomGameId();
     const history = cloneSerializableCrdtLocalHistory(createInitialCrdtHistory(jigsawApp, validated));
@@ -24,19 +40,47 @@ export function createPrivateJigsawGameSession(
     loadSerializedArtifacts(jigsawArtifactStore, artifacts);
     return {
         gameId,
-        title: privateJigsawGameTitle(validated),
+        title: jigsawGameTitle(validated),
+        visibility: options.visibility ?? 'private',
         createdAt: now,
         updatedAt: now,
+        ...(options.publicCreatedAt ? {publicCreatedAt: options.publicCreatedAt} : {}),
+        ...(options.publicExpiresAt ? {publicExpiresAt: options.publicExpiresAt} : {}),
+        ...(options.publicLobby ? {publicLobby: options.publicLobby} : {}),
         history,
         artifacts,
     };
 }
 
-export function ensurePrivateJigsawSessionArtifactsLoaded(session: PrivateJigsawGameSession) {
+export function createPrivateJigsawGameSession(
+    input: PrivateJigsawGameSettings,
+    options: {gameId?: string; now?: string} = {},
+): PrivateJigsawGameSession {
+    return createJigsawGameSession(input, {...options, visibility: 'private'}) as PrivateJigsawGameSession;
+}
+
+export function createPublicJigsawGameSession(
+    input: JigsawGameSettings,
+    options: {
+        gameId?: string;
+        now?: string;
+        publicCreatedAt?: string;
+        publicExpiresAt?: string;
+        publicLobby?: JigsawGameSession['publicLobby'];
+    } = {},
+): PublicJigsawGameSession {
+    return createJigsawGameSession(input, {...options, visibility: 'public'}) as PublicJigsawGameSession;
+}
+
+export function ensureJigsawSessionArtifactsLoaded(session: JigsawGameSession) {
     loadSerializedArtifacts(jigsawArtifactStore, session.artifacts);
 }
 
-function validatePrivateJigsawGameSettings(input: PrivateJigsawGameSettings): PrivateJigsawGameSettings {
+export function ensurePrivateJigsawSessionArtifactsLoaded(session: JigsawGameSession) {
+    ensureJigsawSessionArtifactsLoaded(session);
+}
+
+function validateJigsawGameSettings(input: JigsawGameSettings): JigsawGameSettings {
     const result = jigsawApp.documentInit?.validate(input);
     if (!result?.success) throw new Error(result?.message ?? 'Choose valid private game settings.');
     if (isPlaneOnlyJigsawGenerationType(result.data.type) && result.data.surface !== 'plane') {
@@ -51,7 +95,7 @@ function validatePrivateJigsawGameSettings(input: PrivateJigsawGameSettings): Pr
     };
 }
 
-function privateJigsawGameTitle(settings: PrivateJigsawGameSettings) {
+function jigsawGameTitle(settings: JigsawGameSettings) {
     const imageName = settings.image?.originalName?.trim();
     if (imageName) return `${settings.pieceCount} piece ${imageName} puzzle`;
     const shape = settings.type === 'voronoi' ? 'Voronoi' : settings.type === 'hat' ? 'Hat monotile' : 'Rectangular';

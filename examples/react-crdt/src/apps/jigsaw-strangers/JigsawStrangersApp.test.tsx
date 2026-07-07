@@ -3,13 +3,21 @@ import '../../../../../src/react/test-dom';
 import {cleanup, fireEvent, render, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {maxJigsawUploadBytes} from '../jigsaw/jigsawImageProcessing';
+import {JIGSAW_IMAGE_ARTIFACT_ID} from '../jigsaw/artifacts';
+import type {JigsawImageArtifact} from '../jigsaw/model';
 import {JigsawStrangersApp} from './JigsawStrangersApp';
-import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
+import {setPublicLobbyClientForTests} from './JigsawStrangersPublicLobby';
+import {
+    createPrivateJigsawGameSession,
+    createPublicJigsawGameSession,
+    defaultPrivateJigsawGameSettings,
+} from './privateGame';
 import {
     createMemoryPrivateGamePersistenceDriver,
     loadPrivateJigsawGameSession,
     listSavedPrivateJigsawGames,
     resetPrivateGamePersistenceForTests,
+    saveJigsawGameSession,
     savePrivateJigsawGameSession,
     setPrivateGamePersistenceDriverForTests,
 } from './privateGamePersistence';
@@ -28,10 +36,12 @@ beforeEach(async () => {
     await resetPrivateGamePersistenceForTests();
     await resetPrivateJigsawMeshPersistenceForTests();
     setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());
+    setPublicLobbyClientForTests(null);
 });
 
 afterEach(async () => {
     cleanup();
+    setPublicLobbyClientForTests(null);
     await resetPrivateGamePersistenceForTests();
     await resetPrivateJigsawMeshPersistenceForTests();
 });
@@ -43,6 +53,8 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByRole('heading', {name: 'Puzzles With Strangers'})).toBeTruthy();
         expect(view.queryByText('Host')).toBeNull();
         expect(view.queryByText('Disconnect')).toBeNull();
+        expect(view.getByRole('button', {name: 'Create public game'})).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Public lobby'})).toBeTruthy();
     });
 
     it('opens a valid invite in the joining state', () => {
@@ -107,7 +119,9 @@ describe('JigsawStrangersApp', () => {
         const oversized = new File([new Uint8Array(maxJigsawUploadBytes + 1)], 'huge.png', {type: 'image/png'});
 
         fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
-        fireEvent.change(view.getByLabelText(/Image/), {target: {files: [oversized]}});
+        const fileInput = view.container.querySelector('input[type="file"]');
+        expect(fileInput).toBeTruthy();
+        fireEvent.change(fileInput!, {target: {files: [oversized]}});
 
         expect(view.getByText('Choose an image smaller than 20 MB.')).toBeTruthy();
     });
@@ -134,6 +148,118 @@ describe('JigsawStrangersApp', () => {
         fireEvent.click(view.getByRole('button', {name: 'Saved games'}));
         expect(view.getByRole('heading', {name: 'Saved Games'})).toBeTruthy();
         expect(await view.findByText('No saved games yet.')).toBeTruthy();
+    });
+
+    it('shows empty public lobby state', async () => {
+        setPublicLobbyClientForTests({
+            listGames: async () => [],
+            createGame: async () => {
+                throw new Error('unused');
+            },
+            joinGame: async () => ({
+                game: {
+                    gameId: 'public-game-one',
+                    createdAt: new Date(Date.now()).toISOString(),
+                    expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+                    joinCount: 3,
+                    maxPlayers: 10,
+                    boardType: 'hex',
+                    surface: 'plane',
+                    tabs: true,
+                    pieceCount: 60,
+                },
+                bootstrapPeers: [{peerId: 'peer-one', actor: 'actor-one', firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString()}],
+            }),
+            upsertPeer: async () => {
+                throw new Error('unused');
+            },
+            archiveGame: async () => {},
+        });
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Public lobby'}));
+
+        expect(await view.findByRole('heading', {name: 'Public Lobby'})).toBeTruthy();
+        expect(await view.findByText('No public games are open.')).toBeTruthy();
+    });
+
+    it('lists public lobby games without image metadata and routes join', async () => {
+        setPublicLobbyClientForTests({
+            listGames: async () => [
+                {
+                    gameId: 'public-game-one',
+                    createdAt: new Date(Date.now()).toISOString(),
+                    expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+                    joinCount: 2,
+                    maxPlayers: 10,
+                    boardType: 'hex',
+                    surface: 'plane',
+                    tabs: true,
+                    pieceCount: 60,
+                },
+            ],
+            createGame: async () => {
+                throw new Error('unused');
+            },
+            joinGame: async () => ({
+                game: {
+                    gameId: 'public-game-one',
+                    createdAt: new Date(Date.now()).toISOString(),
+                    expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+                    joinCount: 3,
+                    maxPlayers: 10,
+                    boardType: 'hex',
+                    surface: 'plane',
+                    tabs: true,
+                    pieceCount: 60,
+                },
+                bootstrapPeers: [
+                    {
+                        peerId: 'peer-one',
+                        actor: 'actor-one',
+                        firstSeenAt: new Date().toISOString(),
+                        lastSeenAt: new Date().toISOString(),
+                    },
+                ],
+            }),
+            upsertPeer: async () => {
+                throw new Error('unused');
+            },
+            archiveGame: async () => {},
+        });
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Public lobby'}));
+
+        expect(await view.findByText('60 piece Hexagons')).toBeTruthy();
+        expect(view.getByText('2/10')).toBeTruthy();
+        expect(view.queryByText(/Aurora|NASA|image-only|nasa-iss/)).toBeNull();
+        fireEvent.click(view.getByRole('button', {name: 'Join'}));
+        expect(await view.findByRole('heading', {name: 'Joining Public Game'})).toBeTruthy();
+        expect(await view.findByText('Opening peer connection')).toBeTruthy();
+    });
+
+    it('shows public lobby load errors', async () => {
+        setPublicLobbyClientForTests({
+            listGames: async () => {
+                throw new Error('Lobby offline');
+            },
+            createGame: async () => {
+                throw new Error('unused');
+            },
+            joinGame: async () => {
+                throw new Error('unused');
+            },
+            upsertPeer: async () => {
+                throw new Error('unused');
+            },
+            archiveGame: async () => {},
+        });
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Public lobby'}));
+
+        expect((await view.findByRole('alert')).textContent).toBe('Lobby offline');
     });
 
     it('lists a created game, resumes it, and shows resumed source text', async () => {
@@ -178,6 +304,73 @@ describe('JigsawStrangersApp', () => {
 
         expect(await view.findByText('Resumed locally')).toBeTruthy();
         expect(view.getByText('120 piece Rectangular puzzle')).toBeTruthy();
+    });
+
+    it('lists and resumes a saved public game as a local saved game', async () => {
+        await saveJigsawGameSession(
+            createPublicJigsawGameSession(
+                {...defaultPrivateJigsawGameSettings, pieceCount: 60},
+                {
+                    gameId: 'game-public-saved',
+                    now: '2026-07-05T12:00:00.000Z',
+                    publicCreatedAt: '2026-07-05T12:00:10.000Z',
+                    publicExpiresAt: '2026-07-05T12:20:10.000Z',
+                },
+            ),
+        );
+
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
+        expect(await view.findByText('Saved public game')).toBeTruthy();
+        fireEvent.click(view.getByRole('button', {name: 'Resume'}));
+
+        expect(await view.findByText('Resumed public save')).toBeTruthy();
+        expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
+    });
+
+    it('renders catalog attribution in game for preset images', async () => {
+        const image: JigsawImageArtifact = {
+            id: JIGSAW_IMAGE_ARTIFACT_ID,
+            mimeType: 'image/webp',
+            dataUrl: 'data:image/webp;base64,AAAA',
+            width: 320,
+            height: 240,
+            originalName: 'Aurora Glow',
+            catalogAttribution: {
+                title: 'Aurora Glow',
+                credit: 'NASA',
+                license: 'NASA image use policy',
+                sourceUrl: 'https://www.nasa.gov/international-space-station/desktop-and-mobile-wallpapers/',
+            },
+        };
+        await saveJigsawGameSession(
+            createPublicJigsawGameSession(
+                {...defaultPrivateJigsawGameSettings, pieceCount: 30, image},
+                {gameId: 'game-attribution', now: '2026-07-05T12:00:00.000Z'},
+            ),
+        );
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
+        fireEvent.click(view.getByRole('button', {name: 'Resume'}));
+
+        expect(await view.findByLabelText('Image attribution')).toBeTruthy();
+        expect(view.getByText('Aurora Glow')).toBeTruthy();
+        expect(view.getByText('NASA')).toBeTruthy();
+    });
+
+    it('shows public create preset options without upload controls', async () => {
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Create public game'}));
+        expect(view.getByRole('heading', {name: 'Create Public Game'})).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Start public game'})).toBeTruthy();
+        expect(view.getByLabelText('Image source')).toHaveProperty('value', 'random-catalog');
+        expect(view.container.querySelector('input[type="file"]')).toBeNull();
+
+        fireEvent.change(view.getByLabelText('Image source'), {target: {value: 'catalog'}});
+        expect(view.getByLabelText('Preset')).toBeTruthy();
     });
 
     it('saves local board edits back to the private game', async () => {

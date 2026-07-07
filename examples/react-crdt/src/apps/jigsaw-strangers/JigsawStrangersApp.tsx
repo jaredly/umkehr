@@ -4,8 +4,10 @@ import {JigsawStrangersError} from './JigsawStrangersError';
 import {JigsawStrangersHome} from './JigsawStrangersHome';
 import {JigsawStrangersJoining} from './JigsawStrangersJoining';
 import {JigsawStrangersPlaying} from './JigsawStrangersPlaying';
+import {JigsawStrangersPublicLobby} from './JigsawStrangersPublicLobby';
+import {JigsawStrangersPublicJoining} from './JigsawStrangersPublicJoining';
 import {JigsawStrangersSavedGames} from './JigsawStrangersSavedGames';
-import {listSavedPrivateJigsawGames} from './privateGamePersistence';
+import {listSavedJigsawGames} from './privateGamePersistence';
 import {initialRouteFromUrl} from './routes';
 import type {JigsawStrangersRoute} from './types';
 
@@ -20,7 +22,7 @@ export function JigsawStrangersApp({initialUrl}: {initialUrl?: string | URL} = {
         if (initialSavedGamesCheckStarted.current) return;
         initialSavedGamesCheckStarted.current = true;
         let cancelled = false;
-        listSavedPrivateJigsawGames()
+        listSavedJigsawGames()
             .then((games) => {
                 if (!cancelled && games.length > 0) setRoute({kind: 'saved-games'});
             })
@@ -43,12 +45,18 @@ export function JigsawStrangersRouteView({
     switch (route.kind) {
         case 'home':
             return <JigsawStrangersHome setRoute={setRoute} />;
+        case 'create':
+            return <JigsawStrangersCreate visibility={route.visibility} setRoute={setRoute} />;
         case 'create-private':
-            return <JigsawStrangersCreate setRoute={setRoute} />;
+            return <JigsawStrangersCreate visibility="private" setRoute={setRoute} />;
+        case 'public-lobby':
+            return <JigsawStrangersPublicLobby setRoute={setRoute} />;
         case 'saved-games':
             return <JigsawStrangersSavedGames setRoute={setRoute} />;
         case 'joining':
             return <JigsawStrangersJoining gameId={route.gameId} peerId={route.peerId} setRoute={setRoute} />;
+        case 'joining-public':
+            return <JigsawStrangersPublicJoining gameId={route.gameId} setRoute={setRoute} />;
         case 'playing':
             return <JigsawStrangersPlaying session={route.session} source={route.source} setRoute={setRoute} />;
         case 'error':

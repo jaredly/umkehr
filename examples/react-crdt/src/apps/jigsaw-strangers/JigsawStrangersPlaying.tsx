@@ -16,8 +16,9 @@ import {
     savePrivateJigsawMeshMetadata,
     type PrivateJigsawMeshMetadata,
 } from './meshPersistence';
-import {ensurePrivateJigsawSessionArtifactsLoaded} from './privateGame';
-import {savePrivateJigsawGameSession} from './privateGamePersistence';
+import {ensureJigsawSessionArtifactsLoaded} from './privateGame';
+import {saveJigsawGameSession} from './privateGamePersistence';
+import {publicLobbyClient} from './JigsawStrangersPublicLobby';
 import {
     JigsawStrangersChat,
     JigsawStrangersCursors,
@@ -27,27 +28,28 @@ import {
 import {usePeerJsMeshSync, type PeerJsMeshSync, type PeerMeshState} from '../../lib/peerjs/usePeerJsMeshSync';
 import {useStore} from '../../lib/store';
 import type {SerializedArtifact} from '../../lib/artifacts';
-import type {JigsawState} from '../jigsaw/model';
-import type {JigsawStrangersRoute, PrivateJigsawGameSession} from './types';
+import {currentJigsawImage, type JigsawState} from '../jigsaw/model';
+import type {JigsawGameSession, JigsawGameSource, JigsawStrangersRoute} from './types';
 
 export function JigsawStrangersPlaying({
     session,
     source,
     setRoute,
 }: {
-    session: PrivateJigsawGameSession;
-    source: 'created' | 'resumed' | 'joined';
+    session: JigsawGameSession;
+    source: JigsawGameSource;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const initialSession = useMemo(() => {
-        ensurePrivateJigsawSessionArtifactsLoaded(session);
+        ensureJigsawSessionArtifactsLoaded(session);
         return session;
     }, [session]);
     const sessionRef = useRef(initialSession);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [publicLobbyStatus, setPublicLobbyStatus] = useState<string | null>(null);
     const [inviteCopyStatus, setInviteCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle');
     const [meshMetadata, setMeshMetadata] = useState<PrivateJigsawMeshMetadata | null>(() =>
-        source === 'created'
+        source === 'created' || source === 'created-private' || source === 'created-public'
             ? createPrivateJigsawMeshMetadata({gameId: initialSession.gameId})
             : null,
     );
@@ -57,7 +59,7 @@ export function JigsawStrangersPlaying({
     }, [initialSession]);
 
     useEffect(() => {
-        if (source !== 'created' || !meshMetadata) return;
+        if (!(source === 'created' || source === 'created-private' || source === 'created-public') || !meshMetadata) return;
         savePrivateJigsawMeshMetadata(meshMetadata).catch(() => {});
     }, [meshMetadata, source]);
 
@@ -96,6 +98,8 @@ export function JigsawStrangersPlaying({
             meshMetadata={meshMetadata}
             saveError={saveError}
             setSaveError={setSaveError}
+            publicLobbyStatus={publicLobbyStatus}
+            setPublicLobbyStatus={setPublicLobbyStatus}
             inviteCopyStatus={inviteCopyStatus}
             setInviteCopyStatus={setInviteCopyStatus}
             sessionRef={sessionRef}
@@ -110,19 +114,23 @@ export function JigsawStrangersMeshPlaying({
     meshMetadata,
     saveError,
     setSaveError,
+    publicLobbyStatus,
+    setPublicLobbyStatus,
     inviteCopyStatus,
     setInviteCopyStatus,
     sessionRef,
     setRoute,
 }: {
-    initialSession: PrivateJigsawGameSession;
-    source: 'created' | 'resumed' | 'joined';
+    initialSession: JigsawGameSession;
+    source: JigsawGameSource;
     meshMetadata: PrivateJigsawMeshMetadata;
     saveError: string | null;
     setSaveError(message: string | null): void;
+    publicLobbyStatus: string | null;
+    setPublicLobbyStatus(message: string | null): void;
     inviteCopyStatus: 'idle' | 'copied' | 'fallback';
     setInviteCopyStatus(status: 'idle' | 'copied' | 'fallback'): void;
-    sessionRef: MutableRefObject<PrivateJigsawGameSession>;
+    sessionRef: MutableRefObject<JigsawGameSession>;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const mesh = usePeerJsMeshSync<JigsawState>({
@@ -149,6 +157,8 @@ export function JigsawStrangersMeshPlaying({
         },
     });
     const localPeerId = useStore(mesh.localPeerIdStore);
+    const [publicExpiresAt, setPublicExpiresAt] = useState(initialSession.publicExpiresAt);
+    const publicCreateStarted = useRef(false);
 
     useEffect(() => {
         if (!localPeerId) return;
@@ -160,13 +170,63 @@ export function JigsawStrangersMeshPlaying({
         savePrivateJigsawMeshMetadata(next).catch(() => {});
     }, [initialSession.gameId, localPeerId, meshMetadata]);
 
-    const saveHistory = useCallback((history: PrivateJigsawGameSession['history']) => {
+    useEffect(() => {
+        if (source !== 'created-public') return;
+        if (!localPeerId || publicCreateStarted.current || sessionRef.current.publicCreatedAt) return;
+        const publicLobby = sessionRef.current.publicLobby;
+        if (!publicLobby) {
+            setPublicLobbyStatus('Public lobby metadata is missing; invite-only.');
+            return;
+        }
+        publicCreateStarted.current = true;
+        publicLobbyClient().createGame({
+            creatorPeerId: localPeerId,
+            actor: meshMetadata.localActor,
+            ...publicLobby,
+        }).then((game) => {
+            const next = updatePrivateJigsawSessionRef(sessionRef, {
+                publicCreatedAt: game.createdAt,
+                publicExpiresAt: game.expiresAt,
+            });
+            setPublicExpiresAt(game.expiresAt);
+            setPublicLobbyStatus('Listed in public lobby');
+            return saveJigsawGameSession(next);
+        }).catch(() => {
+            setPublicLobbyStatus('Public lobby unavailable; invite-only.');
+        });
+    }, [localPeerId, meshMetadata.localActor, sessionRef, setPublicLobbyStatus, source]);
+
+    useEffect(() => {
+        if (initialSession.visibility !== 'public' || !localPeerId || !publicExpiresAt) return;
+        if (Date.parse(publicExpiresAt) <= Date.now()) return;
+        let cancelled = false;
+        const heartbeat = () => {
+            if (cancelled || Date.parse(publicExpiresAt) <= Date.now()) return;
+            publicLobbyClient().upsertPeer(initialSession.gameId, {
+                peerId: localPeerId,
+                actor: meshMetadata.localActor,
+            }).catch(() => {});
+        };
+        heartbeat();
+        const interval = window.setInterval(heartbeat, 25_000);
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') heartbeat();
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => {
+            cancelled = true;
+            window.clearInterval(interval);
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
+    }, [initialSession.gameId, initialSession.visibility, localPeerId, meshMetadata.localActor, publicExpiresAt]);
+
+    const saveHistory = useCallback((history: JigsawGameSession['history']) => {
         const nextSession = updatePrivateJigsawSessionRef(sessionRef, {
             updatedAt: new Date().toISOString(),
             history,
         });
         mesh.setSnapshotDocument(history.doc);
-        savePrivateJigsawGameSession(nextSession)
+        saveJigsawGameSession(nextSession)
             .then(() => setSaveError(null))
             .catch(() => setSaveError('Could not save the latest move.'));
     }, [mesh, sessionRef, setSaveError]);
@@ -182,6 +242,7 @@ export function JigsawStrangersMeshPlaying({
                 source={source}
                 mesh={mesh}
                 saveError={saveError}
+                publicLobbyStatus={publicLobbyStatus}
                 inviteCopyStatus={inviteCopyStatus}
                 setInviteCopyStatus={setInviteCopyStatus}
                 localActor={meshMetadata.localActor}
@@ -196,15 +257,17 @@ export function JigsawStrangersGame({
     source,
     mesh,
     saveError,
+    publicLobbyStatus,
     inviteCopyStatus,
     setInviteCopyStatus,
     localActor,
     setRoute,
 }: {
-    session: PrivateJigsawGameSession;
-    source: 'created' | 'resumed' | 'joined';
+    session: JigsawGameSession;
+    source: JigsawGameSource;
     mesh: PeerJsMeshSync<JigsawState>;
     saveError: string | null;
+    publicLobbyStatus?: string | null;
     inviteCopyStatus: 'idle' | 'copied' | 'fallback';
     setInviteCopyStatus(status: 'idle' | 'copied' | 'fallback'): void;
     localActor: string;
@@ -234,6 +297,7 @@ export function JigsawStrangersGame({
         localActor,
         enabled: meshState.kind === 'ready' || meshState.kind === 'joining',
     });
+    const attribution = currentJigsawImage()?.catalogAttribution;
 
     useEffect(() => {
         if (!reconciledSnapshot) return;
@@ -257,6 +321,7 @@ export function JigsawStrangersGame({
                         <span role="status">Copy failed: {inviteUrl}</span>
                     ) : null}
                     {saveError ? <span role="alert">{saveError}</span> : null}
+                    {publicLobbyStatus ? <span role="status">{publicLobbyStatus}</span> : null}
                     {meshState.kind === 'error' ? <span role="alert">{meshState.message}</span> : null}
                 </div>
                 <div className="jigsawStrangersHeaderActions">
@@ -329,6 +394,15 @@ export function JigsawStrangersGame({
                 )}
                 className="jigsawStrangersBoard"
             />
+            {attribution ? (
+                <aside className="jigsawStrangersAttribution" aria-label="Image attribution">
+                    <a href={attribution.sourceUrl} target="_blank" rel="noreferrer">
+                        {attribution.title}
+                    </a>
+                    <span>{attribution.credit}</span>
+                    <span>{attribution.license}</span>
+                </aside>
+            ) : null}
         </main>
     );
 }
@@ -360,9 +434,14 @@ export function privateJigsawBootstrapPeers(meshMetadata: PrivateJigsawMeshMetad
         .map((peer) => ({peerId: peer.peerId, actor: peer.actor!}));
 }
 
-function sourceLabel(source: 'created' | 'resumed' | 'joined') {
+function sourceLabel(source: JigsawGameSource) {
     if (source === 'created') return 'Created locally';
+    if (source === 'created-private') return 'Created privately';
+    if (source === 'created-public') return 'Created public locally';
     if (source === 'resumed') return 'Resumed locally';
+    if (source === 'resumed-private') return 'Resumed private save';
+    if (source === 'resumed-public') return 'Resumed public save';
+    if (source === 'joined-public') return 'Joined public game';
     return 'Joined by invite';
 }
 
@@ -390,8 +469,8 @@ function artifactsForSave(current: readonly SerializedArtifact[], incoming: read
 }
 
 function updatePrivateJigsawSessionRef(
-    sessionRef: MutableRefObject<PrivateJigsawGameSession>,
-    patch: Partial<PrivateJigsawGameSession>,
+    sessionRef: MutableRefObject<JigsawGameSession>,
+    patch: Partial<JigsawGameSession>,
 ) {
     const nextSession = {
         ...sessionRef.current,

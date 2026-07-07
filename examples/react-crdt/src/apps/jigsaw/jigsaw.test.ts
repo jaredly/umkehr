@@ -480,6 +480,27 @@ describe('jigsaw board artifacts', () => {
         expect(isJigsawImageArtifact({...testImageArtifact(), dataUrl: 'data:image/png;base64,aaaa'})).toBe(false);
     });
 
+    it('preserves catalog attribution on image artifacts', () => {
+        const image = {
+            ...testImageArtifact(),
+            catalogAttribution: {
+                title: 'Aurora Glow',
+                credit: 'NASA',
+                license: 'NASA image use policy',
+                sourceUrl: 'https://www.nasa.gov/international-space-station/desktop-and-mobile-wallpapers/',
+            },
+        };
+        jigsawArtifactStore.load({
+            id: JIGSAW_IMAGE_ARTIFACT_ID,
+            kind: JIGSAW_IMAGE_KIND,
+            version: JIGSAW_IMAGE_VERSION,
+            fingerprintHash: artifactFingerprintHash(image),
+            data: image,
+        });
+        expect(currentJigsawImage()).toEqual(image);
+        expect(isJigsawImageArtifact(image)).toBe(true);
+    });
+
     it('loads legacy rectangular artifacts without piece bounds', () => {
         const board = generateJigsawBoard(12);
         const legacyBoard = {

@@ -15,7 +15,20 @@ export async function processJigsawImageFile(
     pieceCount: JigsawPieceCount,
     surface: JigsawSurface | undefined,
 ): Promise<JigsawImageArtifact> {
-    const dataUrl = await readFileAsDataUrl(file);
+    return processJigsawImageDataUrl(await readFileAsDataUrl(file), pieceCount, surface, {
+        originalName: normalizedFileName(file.name),
+    });
+}
+
+export async function processJigsawImageDataUrl(
+    dataUrl: string,
+    pieceCount: JigsawPieceCount,
+    surface: JigsawSurface | undefined,
+    options: {
+        originalName?: string;
+        catalogAttribution?: JigsawImageArtifact['catalogAttribution'];
+    } = {},
+): Promise<JigsawImageArtifact> {
     const image = await loadImage(dataUrl);
     const size = processedJigsawImageSize(
         {
@@ -40,7 +53,8 @@ export async function processJigsawImageFile(
         dataUrl: encoded.dataUrl,
         width: size.width,
         height: size.height,
-        originalName: normalizedFileName(file.name),
+        ...(options.originalName ? {originalName: options.originalName} : {}),
+        ...(options.catalogAttribution ? {catalogAttribution: options.catalogAttribution} : {}),
     };
 }
 

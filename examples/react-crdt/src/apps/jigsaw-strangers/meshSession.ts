@@ -6,15 +6,16 @@ import {
 import {type SerializedArtifact} from '../../lib/artifacts';
 import {jigsawApp} from '../jigsaw/JigsawApp';
 import {type JigsawBoardArtifact, type JigsawImageArtifact, type JigsawState} from '../jigsaw/model';
-import type {PrivateJigsawGameSession} from './types';
+import type {JigsawGameSession, JigsawGameVisibility, PrivateJigsawGameSession} from './types';
 
 export function privateJigsawSessionFromRemoteSnapshot(input: {
     gameId: string;
     document: CrdtDocument<JigsawState>;
     artifacts: SerializedArtifact[];
-    savedSession?: PrivateJigsawGameSession | null;
+    savedSession?: JigsawGameSession | null;
+    visibility?: JigsawGameVisibility;
     now?: string;
-}): PrivateJigsawGameSession {
+}): JigsawGameSession {
     const now = input.now ?? new Date().toISOString();
     const saved = input.savedSession ?? null;
     const history = hydrateCrdtLocalHistoryForApp(
@@ -28,6 +29,7 @@ export function privateJigsawSessionFromRemoteSnapshot(input: {
     return {
         gameId: input.gameId,
         title: saved?.title ?? titleFromArtifacts(input.artifacts),
+        visibility: saved?.visibility ?? input.visibility ?? 'private',
         createdAt: saved?.createdAt ?? now,
         updatedAt: now,
         history,

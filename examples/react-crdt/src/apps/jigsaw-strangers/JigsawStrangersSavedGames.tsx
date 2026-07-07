@@ -1,9 +1,9 @@
 import {useEffect, useState} from 'react';
 import {
-    deletePrivateJigsawGame,
-    listSavedPrivateJigsawGames,
-    loadPrivateJigsawGameSession,
-    type SavedPrivateJigsawGameSummary,
+    deleteJigsawGame,
+    listSavedJigsawGames,
+    loadJigsawGameSession,
+    type SavedJigsawGameSummary,
 } from './privateGamePersistence';
 import type {JigsawStrangersRoute} from './types';
 
@@ -15,15 +15,15 @@ export function JigsawStrangersSavedGames({
     const [state, setState] = useState<
         | {kind: 'loading'}
         | {kind: 'empty'}
-        | {kind: 'ready'; games: SavedPrivateJigsawGameSummary[]}
-        | {kind: 'error'; message: string; games?: SavedPrivateJigsawGameSummary[]}
+        | {kind: 'ready'; games: SavedJigsawGameSummary[]}
+        | {kind: 'error'; message: string; games?: SavedJigsawGameSummary[]}
     >({kind: 'loading'});
     const [busyGameId, setBusyGameId] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
         setState({kind: 'loading'});
-        listSavedPrivateJigsawGames()
+        listSavedJigsawGames()
             .then((games) => {
                 if (cancelled) return;
                 setState(games.length ? {kind: 'ready', games} : {kind: 'empty'});
@@ -38,7 +38,7 @@ export function JigsawStrangersSavedGames({
     }, []);
 
     const refresh = async () => {
-        const games = await listSavedPrivateJigsawGames();
+        const games = await listSavedJigsawGames();
         setState(games.length ? {kind: 'ready', games} : {kind: 'empty'});
         return games;
     };
@@ -46,9 +46,13 @@ export function JigsawStrangersSavedGames({
     const resumeGame = async (gameId: string) => {
         setBusyGameId(gameId);
         try {
-            const session = await loadPrivateJigsawGameSession(gameId);
+            const session = await loadJigsawGameSession(gameId);
             if (!session) throw new Error('That saved game could not be loaded.');
-            setRoute({kind: 'playing', session, source: 'resumed'});
+            setRoute({
+                kind: 'playing',
+                session,
+                source: session.visibility === 'public' ? 'resumed-public' : 'resumed',
+            });
         } catch (error) {
             const games = state.kind === 'ready' || state.kind === 'error' ? state.games : undefined;
             setState({kind: 'error', message: errorMessage(error), games});
@@ -59,7 +63,7 @@ export function JigsawStrangersSavedGames({
     const deleteGame = async (gameId: string) => {
         setBusyGameId(gameId);
         try {
-            await deletePrivateJigsawGame(gameId);
+            await deleteJigsawGame(gameId);
             await refresh();
         } catch (error) {
             const games = state.kind === 'ready' || state.kind === 'error' ? state.games : undefined;
@@ -96,12 +100,16 @@ export function JigsawStrangersSavedGames({
                     </p>
                 ) : null}
                 {games.length ? (
-                    <ul className="jigsawStrangersSavedList" aria-label="Saved private games">
+                    <ul className="jigsawStrangersSavedList" aria-label="Saved local games">
                         {games.map((game) => (
                             <li key={game.gameId} className="jigsawStrangersSavedGame">
                                 <div className="jigsawStrangersSavedGameMain">
                                     <h2>{game.title}</h2>
                                     <dl className="jigsawStrangersSavedFacts">
+                                        <div>
+                                            <dt>Visibility</dt>
+                                            <dd>{game.visibility === 'public' ? 'Saved public game' : 'Private game'}</dd>
+                                        </div>
                                         <div>
                                             <dt>Game</dt>
                                             <dd title={game.gameId}>{shortGameId(game.gameId)}</dd>

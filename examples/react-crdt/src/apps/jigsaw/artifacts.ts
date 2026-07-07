@@ -46,6 +46,12 @@ export type JigsawImageArtifact = {
     width: number;
     height: number;
     originalName?: string;
+    catalogAttribution?: {
+        title: string;
+        credit: string;
+        license: string;
+        sourceUrl: string;
+    };
 };
 
 export type JigsawImageMimeType = 'image/jpeg' | 'image/webp';
@@ -384,6 +390,7 @@ function normalizeJigsawImageArtifact(input: unknown): JigsawImageArtifact | nul
         width: input.width,
         height: input.height,
         ...(input.originalName ? {originalName: input.originalName} : {}),
+        ...(input.catalogAttribution ? {catalogAttribution: input.catalogAttribution} : {}),
     };
 }
 
@@ -400,7 +407,17 @@ export function isJigsawImageArtifact(input: unknown): input is JigsawImageArtif
         typeof input.height === 'number' &&
         Number.isFinite(input.height) &&
         input.height > 0 &&
-        (input.originalName === undefined || typeof input.originalName === 'string')
+        (input.originalName === undefined || typeof input.originalName === 'string') &&
+        (
+            input.catalogAttribution === undefined ||
+            (
+                isRecord(input.catalogAttribution) &&
+                typeof input.catalogAttribution.title === 'string' &&
+                typeof input.catalogAttribution.credit === 'string' &&
+                typeof input.catalogAttribution.license === 'string' &&
+                typeof input.catalogAttribution.sourceUrl === 'string'
+            )
+        )
     );
 }
 

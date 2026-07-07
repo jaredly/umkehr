@@ -10,46 +10,64 @@ import {
 import {schemaFingerprintHash} from '../../lib/local-first/schemaFingerprint';
 import {jigsawApp} from '../jigsaw/JigsawApp';
 import {jigsawArtifactStore} from '../jigsaw/model';
-import type {PrivateJigsawGameSession} from './types';
+import type {JigsawGameSession, JigsawGameVisibility, PrivateJigsawGameSession} from './types';
 
 const DB_NAME = 'umkehr:jigsaw-strangers';
 const DB_VERSION = 1;
+const GAME_KIND = 'umkehr.react-crdt.jigsaw-strangers.game';
 const PRIVATE_GAME_KIND = 'umkehr.react-crdt.jigsaw-strangers.private-game';
+const GAME_RECORD_VERSION = 1;
 const PRIVATE_GAME_RECORD_VERSION = 1;
 const currentSchemaFingerprintHash = schemaFingerprintHash(jigsawApp);
 
-export type SavedPrivateJigsawGameSummary = {
+export type SavedJigsawGameSummary = {
     gameId: string;
     title: string;
+    visibility: JigsawGameVisibility;
     createdAt: string;
     updatedAt: string;
+    publicCreatedAt?: string;
+    publicExpiresAt?: string;
     artifactCount: number;
 };
 
-export type PersistedPrivateGameRecord = {
-    kind: typeof PRIVATE_GAME_KIND;
-    version: typeof PRIVATE_GAME_RECORD_VERSION;
+export type SavedPrivateJigsawGameSummary = Omit<
+    SavedJigsawGameSummary,
+    'visibility' | 'publicCreatedAt' | 'publicExpiresAt'
+>;
+
+export type PersistedGameRecord = {
+    kind: typeof GAME_KIND | typeof PRIVATE_GAME_KIND;
+    version: typeof GAME_RECORD_VERSION | typeof PRIVATE_GAME_RECORD_VERSION;
     gameId: string;
     title: string;
+    visibility?: JigsawGameVisibility;
     createdAt: string;
     updatedAt: string;
+    publicCreatedAt?: string;
+    publicExpiresAt?: string;
+    publicLobby?: JigsawGameSession['publicLobby'];
     schemaVersion: number;
     schemaFingerprintHash: string;
-    history: PrivateJigsawGameSession['history'];
+    history: JigsawGameSession['history'];
     artifactManifest: ArtifactManifestEntry[];
 };
 
-export type PersistedPrivateGameArtifactRecord = {
+export type PersistedPrivateGameRecord = PersistedGameRecord & {visibility?: 'private'};
+
+export type PersistedGameArtifactRecord = {
     key: string;
     gameId: string;
     artifactId: string;
     artifact: SerializedArtifact;
 };
 
+export type PersistedPrivateGameArtifactRecord = PersistedGameArtifactRecord;
+
 type PrivateGamePersistenceDriver = {
     save(
-        game: PersistedPrivateGameRecord,
-        artifacts: PersistedPrivateGameArtifactRecord[],
+        game: PersistedGameRecord,
+        artifacts: PersistedGameArtifactRecord[],
     ): Promise<void>;
     listGames(): Promise<unknown[]>;
     loadGame(gameId: string): Promise<{game: unknown | null; artifacts: unknown[]}>;
@@ -59,27 +77,31 @@ type PrivateGamePersistenceDriver = {
 interface JigsawStrangersDb extends DBSchema {
     games: {
         key: string;
-        value: PersistedPrivateGameRecord;
+        value: PersistedGameRecord;
     };
     artifacts: {
         key: string;
-        value: PersistedPrivateGameArtifactRecord;
+        value: PersistedGameArtifactRecord;
         indexes: {
             gameId: string;
         };
     };
 }
 
-export async function savePrivateJigsawGameSession(session: PrivateJigsawGameSession): Promise<void> {
+export async function saveJigsawGameSession(session: JigsawGameSession): Promise<void> {
     const history = cloneSerializableCrdtLocalHistory(session.history);
     const artifacts = structuredClone(session.artifacts);
-    const game: PersistedPrivateGameRecord = {
-        kind: PRIVATE_GAME_KIND,
-        version: PRIVATE_GAME_RECORD_VERSION,
+    const game: PersistedGameRecord = {
+        kind: GAME_KIND,
+        version: GAME_RECORD_VERSION,
         gameId: session.gameId,
         title: session.title,
+        visibility: session.visibility,
         createdAt: session.createdAt,
         updatedAt: session.updatedAt,
+        ...(session.publicCreatedAt ? {publicCreatedAt: session.publicCreatedAt} : {}),
+        ...(session.publicExpiresAt ? {publicExpiresAt: session.publicExpiresAt} : {}),
+        ...(session.publicLobby ? {publicLobby: session.publicLobby} : {}),
         schemaVersion: jigsawApp.schemaVersion,
         schemaFingerprintHash: currentSchemaFingerprintHash,
         history,
@@ -96,27 +118,39 @@ export async function savePrivateJigsawGameSession(session: PrivateJigsawGameSes
     );
 }
 
-export async function listSavedPrivateJigsawGames(): Promise<SavedPrivateJigsawGameSummary[]> {
+export async function savePrivateJigsawGameSession(session: PrivateJigsawGameSession): Promise<void> {
+    await saveJigsawGameSession({...session, visibility: 'private'});
+}
+
+export async function listSavedJigsawGames(): Promise<SavedJigsawGameSummary[]> {
     const games = await driver().listGames();
     return games
         .map((game) => gameRecordToSummary(game))
-        .filter((summary): summary is SavedPrivateJigsawGameSummary => summary !== null)
+        .filter((summary): summary is SavedJigsawGameSummary => summary !== null)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export async function loadPrivateJigsawGameSession(
-    gameId: string,
-): Promise<PrivateJigsawGameSession | null> {
+export async function listSavedPrivateJigsawGames(): Promise<SavedPrivateJigsawGameSummary[]> {
+    return (await listSavedJigsawGames()).filter(
+        (summary) => summary.visibility === 'private',
+    ).map(({visibility: _visibility, publicCreatedAt: _publicCreatedAt, publicExpiresAt: _publicExpiresAt, ...summary}) => summary);
+}
+
+export async function loadJigsawGameSession(gameId: string): Promise<JigsawGameSession | null> {
     const {game, artifacts} = await driver().loadGame(gameId);
     const record = validatePersistedGameRecord(game);
     if (!record) return null;
     const serializedArtifacts = validateArtifactRecords(record, artifacts);
     if (!serializedArtifacts) return null;
-    const session: PrivateJigsawGameSession = {
+    const session: JigsawGameSession = {
         gameId: record.gameId,
         title: record.title,
+        visibility: record.visibility ?? 'private',
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
+        ...(record.publicCreatedAt ? {publicCreatedAt: record.publicCreatedAt} : {}),
+        ...(record.publicExpiresAt ? {publicExpiresAt: record.publicExpiresAt} : {}),
+        ...(record.publicLobby ? {publicLobby: record.publicLobby} : {}),
         history: hydrateCrdtLocalHistoryForApp(record.history, jigsawApp),
         artifacts: serializedArtifacts,
     };
@@ -124,8 +158,19 @@ export async function loadPrivateJigsawGameSession(
     return session;
 }
 
-export async function deletePrivateJigsawGame(gameId: string): Promise<void> {
+export async function loadPrivateJigsawGameSession(
+    gameId: string,
+): Promise<PrivateJigsawGameSession | null> {
+    const session = await loadJigsawGameSession(gameId);
+    return session?.visibility === 'private' ? (session as PrivateJigsawGameSession) : null;
+}
+
+export async function deleteJigsawGame(gameId: string): Promise<void> {
     await driver().deleteGame(gameId);
+}
+
+export async function deletePrivateJigsawGame(gameId: string): Promise<void> {
+    await deleteJigsawGame(gameId);
 }
 
 export function createMemoryPrivateGamePersistenceDriver(
@@ -189,25 +234,34 @@ export async function resetPrivateGamePersistenceForTests() {
     await deleteDB(DB_NAME);
 }
 
-function gameRecordToSummary(input: unknown): SavedPrivateJigsawGameSummary | null {
+function gameRecordToSummary(input: unknown): SavedJigsawGameSummary | null {
     const record = validatePersistedGameRecord(input);
     if (!record) return null;
     return {
         gameId: record.gameId,
         title: record.title,
+        visibility: record.visibility ?? 'private',
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
+        ...(record.publicCreatedAt ? {publicCreatedAt: record.publicCreatedAt} : {}),
+        ...(record.publicExpiresAt ? {publicExpiresAt: record.publicExpiresAt} : {}),
         artifactCount: record.artifactManifest.length,
     };
 }
 
-function validatePersistedGameRecord(input: unknown): PersistedPrivateGameRecord | null {
+function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null {
     if (!isRecord(input)) return null;
-    if (input.kind !== PRIVATE_GAME_KIND) return null;
-    if (input.version !== PRIVATE_GAME_RECORD_VERSION) return null;
+    if (input.kind !== GAME_KIND && input.kind !== PRIVATE_GAME_KIND) return null;
+    if (input.version !== GAME_RECORD_VERSION && input.version !== PRIVATE_GAME_RECORD_VERSION) return null;
     if (typeof input.gameId !== 'string' || input.gameId.length === 0) return null;
     if (typeof input.title !== 'string' || input.title.length === 0) return null;
+    const visibility = visibilityForPersistedRecord(input);
+    if (!visibility) return null;
     if (!isIsoishString(input.createdAt) || !isIsoishString(input.updatedAt)) return null;
+    if (input.publicCreatedAt !== undefined && !isIsoishString(input.publicCreatedAt)) return null;
+    if (input.publicExpiresAt !== undefined && !isIsoishString(input.publicExpiresAt)) return null;
+    const publicLobby = input.publicLobby === undefined ? undefined : validatePublicLobbyMetadata(input.publicLobby);
+    if (input.publicLobby !== undefined && !publicLobby) return null;
     if (input.schemaVersion !== jigsawApp.schemaVersion) return null;
     if (input.schemaFingerprintHash !== currentSchemaFingerprintHash) return null;
     const history = validateHistory(input.history);
@@ -215,12 +269,16 @@ function validatePersistedGameRecord(input: unknown): PersistedPrivateGameRecord
     const artifactManifest = validateArtifactManifest(input.artifactManifest);
     if (!artifactManifest) return null;
     return {
-        kind: PRIVATE_GAME_KIND,
-        version: PRIVATE_GAME_RECORD_VERSION,
+        kind: input.kind,
+        version: input.version,
         gameId: input.gameId,
         title: input.title,
+        visibility,
         createdAt: input.createdAt,
         updatedAt: input.updatedAt,
+        ...(input.publicCreatedAt ? {publicCreatedAt: input.publicCreatedAt} : {}),
+        ...(input.publicExpiresAt ? {publicExpiresAt: input.publicExpiresAt} : {}),
+        ...(publicLobby ? {publicLobby} : {}),
         schemaVersion: input.schemaVersion,
         schemaFingerprintHash: input.schemaFingerprintHash,
         history,
@@ -228,10 +286,34 @@ function validatePersistedGameRecord(input: unknown): PersistedPrivateGameRecord
     };
 }
 
-function validateHistory(input: unknown): PrivateJigsawGameSession['history'] | null {
+function validatePublicLobbyMetadata(input: unknown): JigsawGameSession['publicLobby'] | null {
+    if (!isRecord(input)) return null;
+    if (
+        (input.boardType !== 'rectangular' && input.boardType !== 'voronoi' && input.boardType !== 'hat' && input.boardType !== 'hex') ||
+        (input.surface !== 'plane' && input.surface !== 'torus' && input.surface !== 'mobius') ||
+        typeof input.tabs !== 'boolean' ||
+        (input.pieceCount !== 9 &&
+            input.pieceCount !== 12 &&
+            input.pieceCount !== 30 &&
+            input.pieceCount !== 60 &&
+            input.pieceCount !== 120 &&
+            input.pieceCount !== 600 &&
+            input.pieceCount !== 1000)
+    ) {
+        return null;
+    }
+    return {
+        boardType: input.boardType,
+        surface: input.surface,
+        tabs: input.tabs,
+        pieceCount: input.pieceCount,
+    };
+}
+
+function validateHistory(input: unknown): JigsawGameSession['history'] | null {
     if (!isRecord(input)) return null;
     if (!isRecord(input.base) || !isRecord(input.doc) || !Array.isArray(input.updates)) return null;
-    const history = input as PrivateJigsawGameSession['history'];
+    const history = input as JigsawGameSession['history'];
     const baseValidation = jigsawApp.validateState(history.base.state);
     const docValidation = jigsawApp.validateState(history.doc.state);
     if (!baseValidation.success || !docValidation.success) return null;
@@ -243,10 +325,10 @@ function validateHistory(input: unknown): PrivateJigsawGameSession['history'] | 
 }
 
 function validateArtifactRecords(
-    game: PersistedPrivateGameRecord,
+    game: PersistedGameRecord,
     input: unknown[],
 ): SerializedArtifact[] | null {
-    const records: PersistedPrivateGameArtifactRecord[] = [];
+    const records: PersistedGameArtifactRecord[] = [];
     const artifactsById = new Map<string, SerializedArtifact>();
     for (const item of input) {
         const record = validateArtifactRecord(game.gameId, item);
@@ -275,7 +357,7 @@ function validateArtifactRecords(
 function validateArtifactRecord(
     gameId: string,
     input: unknown,
-): PersistedPrivateGameArtifactRecord | null {
+): PersistedGameArtifactRecord | null {
     if (!isRecord(input)) return null;
     if (input.gameId !== gameId) return null;
     if (typeof input.key !== 'string' || input.key.length === 0) return null;
@@ -290,6 +372,12 @@ function validateArtifactRecord(
         artifactId: input.artifactId,
         artifact: artifacts[0],
     };
+}
+
+function visibilityForPersistedRecord(input: Record<string, unknown>): JigsawGameVisibility | null {
+    if (input.kind === PRIVATE_GAME_KIND) return 'private';
+    if (input.visibility === 'private' || input.visibility === 'public') return input.visibility;
+    return null;
 }
 
 function manifestEntryForArtifact(artifact: SerializedArtifact): ArtifactManifestEntry {

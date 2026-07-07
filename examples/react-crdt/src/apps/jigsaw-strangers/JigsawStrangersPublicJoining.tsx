@@ -1,0 +1,253 @@
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {jigsawCrdtRuntime} from '../jigsaw/JigsawApp';
+import type {JigsawState} from '../jigsaw/model';
+import {usePeerJsMeshSync, type PeerMeshState} from '../../lib/peerjs/usePeerJsMeshSync';
+import {useStore} from '../../lib/store';
+import {
+    createPrivateJigsawMeshMetadata,
+    loadPrivateJigsawMeshMetadata,
+    mergePrivateJigsawMeshMetadata,
+    savePrivateJigsawMeshMetadata,
+    type PrivateJigsawMeshMetadata,
+} from './meshPersistence';
+import {privateJigsawSessionFromRemoteSnapshot} from './meshSession';
+import {ensureJigsawSessionArtifactsLoaded} from './privateGame';
+import {loadJigsawGameSession, saveJigsawGameSession} from './privateGamePersistence';
+import {JigsawStrangersGame, jigsawMeshProtocol} from './JigsawStrangersPlaying';
+import {publicLobbyClient} from './JigsawStrangersPublicLobby';
+import type {JoinPublicGameResponse} from './publicLobbyTypes';
+import type {JigsawGameSession, JigsawStrangersRoute} from './types';
+
+type PublicJoinInit =
+    | {
+          kind: 'ready';
+          admission: JoinPublicGameResponse;
+          metadata: PrivateJigsawMeshMetadata;
+          savedSession: JigsawGameSession | null;
+      }
+    | {kind: 'error'; message: string};
+
+export function JigsawStrangersPublicJoining({
+    gameId,
+    setRoute,
+}: {
+    gameId: string;
+    setRoute(route: JigsawStrangersRoute): void;
+}) {
+    const [init, setInit] = useState<PublicJoinInit | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        Promise.all([
+            publicLobbyClient().joinGame(gameId),
+            loadPrivateJigsawMeshMetadata(gameId),
+            loadJigsawGameSession(gameId),
+        ]).then(([admission, metadata, savedSession]) => {
+            if (cancelled) return;
+            setInit({
+                kind: 'ready',
+                admission,
+                metadata: metadata ?? createPrivateJigsawMeshMetadata({gameId}),
+                savedSession,
+            });
+        }).catch((error) => {
+            if (!cancelled) setInit({kind: 'error', message: errorMessage(error)});
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [gameId]);
+
+    if (!init) return <PublicJoinStatus gameId={gameId} status="Joining public lobby..." setRoute={setRoute} />;
+    if (init.kind === 'error') {
+        return <PublicJoinStatus gameId={gameId} status={init.message} error setRoute={setRoute} />;
+    }
+    return <JigsawStrangersPublicJoiningLoaded gameId={gameId} init={init} setRoute={setRoute} />;
+}
+
+function JigsawStrangersPublicJoiningLoaded({
+    gameId,
+    init,
+    setRoute,
+}: {
+    gameId: string;
+    init: Extract<PublicJoinInit, {kind: 'ready'}>;
+    setRoute(route: JigsawStrangersRoute): void;
+}) {
+    const [session, setSession] = useState<JigsawGameSession | null>(() => init.savedSession);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [inviteCopyStatus, setInviteCopyStatus] = useState<'idle' | 'copied' | 'fallback'>('idle');
+    const sessionRef = useRef<JigsawGameSession | null>(init.savedSession);
+    const bootstrapPeers = useMemo(
+        () => init.admission.bootstrapPeers
+            .filter((peer) => peer.actor)
+            .map((peer) => ({peerId: peer.peerId, actor: peer.actor!})),
+        [init.admission.bootstrapPeers],
+    );
+    const initialArtifacts = useMemo(() => init.savedSession?.artifacts ?? [], [init.savedSession]);
+
+    const mesh = usePeerJsMeshSync<JigsawState>({
+        actor: init.metadata.localActor,
+        docId: gameId,
+        initialDocument: init.savedSession?.history.doc,
+        initialArtifacts,
+        protocol: jigsawMeshProtocol(gameId),
+        bootstrapPeers,
+        onKnownPeersChange(peers) {
+            const next = mergePrivateJigsawMeshMetadata(init.metadata, {
+                gameId,
+                localActor: init.metadata.localActor,
+                localPeerId: mesh.localPeerIdStore.getSnapshot(),
+                knownPeers: peers.map((peer) => ({...peer, connected: true})),
+            });
+            savePrivateJigsawMeshMetadata(next).catch(() => {});
+        },
+        onArtifacts(artifacts) {
+            if (!artifacts.length || !sessionRef.current) return;
+            sessionRef.current = {
+                ...sessionRef.current,
+                artifacts: artifactsForSave(sessionRef.current.artifacts, artifacts),
+            };
+        },
+        onSnapshotReady(document, artifacts) {
+            try {
+                const nextSession = privateJigsawSessionFromRemoteSnapshot({
+                    gameId,
+                    document,
+                    artifacts,
+                    savedSession: init.savedSession,
+                    visibility: 'public',
+                });
+                const publicSession: JigsawGameSession = {
+                    ...nextSession,
+                    publicCreatedAt: init.admission.game.createdAt,
+                    publicExpiresAt: init.admission.game.expiresAt,
+                    publicLobby: {
+                        boardType: init.admission.game.boardType,
+                        surface: init.admission.game.surface,
+                        tabs: init.admission.game.tabs,
+                        pieceCount: init.admission.game.pieceCount,
+                    },
+                };
+                ensureJigsawSessionArtifactsLoaded(publicSession);
+                sessionRef.current = publicSession;
+                setSession(publicSession);
+                saveJigsawGameSession(publicSession)
+                    .then(() => setSaveError(null))
+                    .catch(() => setSaveError('Could not save the joined public puzzle.'));
+            } catch (error) {
+                setSaveError(`Could not load the public puzzle: ${errorMessage(error)}`);
+            }
+        },
+    });
+    const meshState = useStore(mesh.stateStore);
+    const localPeerId = useStore(mesh.localPeerIdStore);
+
+    useEffect(() => {
+        if (!localPeerId) return;
+        const next = mergePrivateJigsawMeshMetadata(init.metadata, {
+            gameId,
+            localActor: init.metadata.localActor,
+            localPeerId,
+            knownPeers: bootstrapPeers.map((peer) => ({...peer, connected: false})),
+        });
+        savePrivateJigsawMeshMetadata(next).catch(() => {});
+        publicLobbyClient().upsertPeer(gameId, {peerId: localPeerId, actor: init.metadata.localActor}).catch(() => {});
+    }, [bootstrapPeers, gameId, init.metadata, localPeerId]);
+
+    const saveHistory = useCallback((history: JigsawGameSession['history']) => {
+        if (!sessionRef.current) return;
+        const nextSession: JigsawGameSession = {
+            ...sessionRef.current,
+            updatedAt: new Date().toISOString(),
+            history,
+        };
+        sessionRef.current = nextSession;
+        mesh.setSnapshotDocument(history.doc);
+        saveJigsawGameSession(nextSession)
+            .then(() => setSaveError(null))
+            .catch(() => setSaveError('Could not save the latest move.'));
+    }, [mesh]);
+
+    if (!session) {
+        return (
+            <PublicJoinStatus
+                gameId={gameId}
+                status={publicJoinStatus(meshState)}
+                error={Boolean(saveError)}
+                message={saveError ?? undefined}
+                setRoute={setRoute}
+            />
+        );
+    }
+
+    return (
+        <jigsawCrdtRuntime.Provider initial={session.history} transport={mesh.transport} save={saveHistory}>
+            <JigsawStrangersGame
+                session={session}
+                source="joined-public"
+                mesh={mesh}
+                saveError={saveError}
+                inviteCopyStatus={inviteCopyStatus}
+                setInviteCopyStatus={setInviteCopyStatus}
+                localActor={init.metadata.localActor}
+                setRoute={setRoute}
+            />
+        </jigsawCrdtRuntime.Provider>
+    );
+}
+
+function PublicJoinStatus({
+    gameId,
+    status,
+    error,
+    message,
+    setRoute,
+}: {
+    gameId: string;
+    status: string;
+    error?: boolean;
+    message?: string;
+    setRoute(route: JigsawStrangersRoute): void;
+}) {
+    return (
+        <main className="jigsawStrangersScreen">
+            <section className="jigsawStrangersPanel" aria-labelledby="jigsaw-strangers-public-joining-title">
+                <div className="jigsawStrangersTitleRow">
+                    <button type="button" className="jigsawStrangersTextButton" onClick={() => setRoute({kind: 'public-lobby'})}>
+                        Cancel
+                    </button>
+                    <h1 id="jigsaw-strangers-public-joining-title">Joining Public Game</h1>
+                </div>
+                <dl className="jigsawStrangersFacts">
+                    <div>
+                        <dt>Game</dt>
+                        <dd>{gameId}</dd>
+                    </div>
+                    <div>
+                        <dt>Status</dt>
+                        <dd>{status}</dd>
+                    </div>
+                </dl>
+                {error ? <p role="alert">{message ?? status}</p> : null}
+            </section>
+        </main>
+    );
+}
+
+function publicJoinStatus(meshState: PeerMeshState) {
+    if (meshState.kind === 'error') return meshState.message;
+    if (meshState.kind === 'joining') return 'Waiting for public puzzle snapshot';
+    if (meshState.kind === 'ready') return 'Waiting for public puzzle snapshot';
+    return 'Opening peer connection';
+}
+
+function artifactsForSave<T extends {id: string}>(current: readonly T[], incoming: readonly T[]) {
+    const byId = new Map(current.map((artifact) => [artifact.id, artifact]));
+    for (const artifact of incoming) byId.set(artifact.id, artifact);
+    return [...byId.values()];
+}
+
+function errorMessage(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+}

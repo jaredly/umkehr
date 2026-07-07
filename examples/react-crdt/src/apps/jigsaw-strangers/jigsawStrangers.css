@@ -469,6 +469,33 @@
     white-space: nowrap;
 }
 
+.jigsawStrangersAttribution {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    z-index: 18;
+    display: flex;
+    gap: 8px;
+    max-width: min(520px, calc(100vw - 24px));
+    overflow: hidden;
+    border: 1px solid rgb(16 24 40 / 12%);
+    border-radius: 6px;
+    padding: 6px 8px;
+    color: #344054;
+    background: rgb(255 255 255 / 90%);
+    box-shadow: 0 6px 18px rgb(16 24 40 / 12%);
+    font-size: 12px;
+    line-height: 1.2;
+}
+
+.jigsawStrangersAttribution a,
+.jigsawStrangersAttribution span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 @media (max-width: 560px) {
     .jigsawStrangersScreen {
         padding: 10px;
@@ -524,5 +551,14 @@
 
     .jigsawStrangersSavedActions button {
         flex: 1 1 120px;
+    }
+
+    .jigsawStrangersAttribution {
+        right: 8px;
+        bottom: 8px;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        max-width: calc(100vw - 16px);
+        font-size: 11px;
     }
 }

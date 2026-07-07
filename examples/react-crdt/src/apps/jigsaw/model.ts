@@ -11,6 +11,7 @@ import {
 } from './schema';
 import {
     initialJigsawArtifacts,
+    currentJigsawImage,
     isJigsawPieceCount,
     isJigsawImageArtifact,
     isJigsawSurface,
@@ -35,6 +36,7 @@ export {
     jigsawSchema,
     validateJigsawState,
     initialJigsawArtifacts,
+    currentJigsawImage,
     isJigsawPieceCount,
     isJigsawImageArtifact,
     isJigsawSurface,
