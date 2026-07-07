@@ -6,6 +6,7 @@ const game = {
     createdAt: '2026-07-04T12:00:00.000Z',
     expiresAt: '2026-07-04T12:20:00.000Z',
     joinCount: 1,
+    activePeerCount: 1,
     maxPlayers: 10,
     boardType: 'rectangular',
     surface: 'plane',

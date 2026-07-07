@@ -162,6 +162,7 @@ describe('JigsawStrangersApp', () => {
                     createdAt: new Date(Date.now()).toISOString(),
                     expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
                     joinCount: 3,
+                    activePeerCount: 1,
                     maxPlayers: 10,
                     boardType: 'hex',
                     surface: 'plane',
@@ -191,6 +192,7 @@ describe('JigsawStrangersApp', () => {
                     createdAt: new Date(Date.now()).toISOString(),
                     expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
                     joinCount: 2,
+                    activePeerCount: 1,
                     maxPlayers: 10,
                     boardType: 'hex',
                     surface: 'plane',
@@ -207,6 +209,7 @@ describe('JigsawStrangersApp', () => {
                     createdAt: new Date(Date.now()).toISOString(),
                     expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
                     joinCount: 3,
+                    activePeerCount: 1,
                     maxPlayers: 10,
                     boardType: 'hex',
                     surface: 'plane',
@@ -232,6 +235,7 @@ describe('JigsawStrangersApp', () => {
         fireEvent.click(view.getByRole('button', {name: 'Public lobby'}));
 
         expect(await view.findByText('60 piece Hexagons')).toBeTruthy();
+        expect(view.getByText('1')).toBeTruthy();
         expect(view.getByText('2/10')).toBeTruthy();
         expect(view.queryByText(/Aurora|NASA|image-only|nasa-iss/)).toBeNull();
         fireEvent.click(view.getByRole('button', {name: 'Join'}));

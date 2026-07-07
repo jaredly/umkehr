@@ -80,7 +80,11 @@ export function JigsawStrangersPublicLobby({
                                             <dd title={game.gameId}>{shortGameId(game.gameId)}</dd>
                                         </div>
                                         <div>
-                                            <dt>Players</dt>
+                                            <dt>Active</dt>
+                                            <dd>{game.activePeerCount}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Slots</dt>
                                             <dd>{game.joinCount}/{game.maxPlayers}</dd>
                                         </div>
                                         <div>

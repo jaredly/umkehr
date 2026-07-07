@@ -24,6 +24,7 @@ type PublicGameRow = {
     creator_peer_id: string;
     creator_ip: string;
     join_count: number;
+    active_peer_count?: number;
     max_players: number;
     board_type: string;
     surface: string;
@@ -95,24 +96,23 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
                 input.pieceCount,
             );
             this.upsertPeerSync(gameId, {peerId: input.creatorPeerId, actor: input.actor}, now);
-            return rowToLobbyEntry(this.requireGame(gameId));
+            return rowToLobbyEntry(this.requireGame(gameId), 1);
         })();
     }
 
     async listGames(now = new Date()): Promise<PublicGameLobbyEntry[]> {
         const rows = this.db.query(`
-            select g.*
+            select g.*, count(p.peer_id) as active_peer_count
             from public_games g
+            join game_peers p
+              on p.game_id = g.game_id and p.last_seen_at >= ?
             where g.archived_at is null
               and g.expires_at > ?
               and g.join_count < g.max_players
-              and exists (
-                select 1 from game_peers p
-                where p.game_id = g.game_id and p.last_seen_at >= ?
-              )
+            group by g.game_id
             order by g.created_at desc
-        `).all(iso(now), iso(recentPeerCutoff(now))) as PublicGameRow[];
-        return rows.map(rowToLobbyEntry);
+        `).all(iso(recentPeerCutoff(now)), iso(now)) as PublicGameRow[];
+        return rows.map((row) => rowToLobbyEntry(row));
     }
 
     async joinGame(gameId: string, now = new Date()): Promise<JoinPublicGameResult> {
@@ -129,7 +129,7 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
                 where game_id = ?
             `).run(gameId);
             return {
-                game: rowToLobbyEntry({...row, join_count: row.join_count + 1}),
+                game: rowToLobbyEntry({...row, join_count: row.join_count + 1}, peers.length),
                 bootstrapPeers: peers,
             };
         })();
@@ -205,12 +205,13 @@ function assertJoinable(row: PublicGameRow, now: Date) {
     }
 }
 
-function rowToLobbyEntry(row: PublicGameRow): PublicGameLobbyEntry {
+function rowToLobbyEntry(row: PublicGameRow, activePeerCount = row.active_peer_count ?? 0): PublicGameLobbyEntry {
     return {
         gameId: row.game_id,
         createdAt: row.created_at,
         expiresAt: row.expires_at,
         joinCount: row.join_count,
+        activePeerCount,
         maxPlayers: row.max_players,
         boardType: row.board_type as PublicGameLobbyEntry['boardType'],
         surface: row.surface as PublicGameLobbyEntry['surface'],

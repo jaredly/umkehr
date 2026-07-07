@@ -24,6 +24,7 @@ describe('lobby protocol', () => {
         expect(created.status).toBe(201);
         const createdBody = await created.json();
         expect(createdBody.game.joinCount).toBe(1);
+        expect(createdBody.game.activePeerCount).toBe(1);
         expect(JSON.stringify(createdBody)).not.toContain('image');
 
         const listed = await jsonRequest('GET', '/api/games');
@@ -34,6 +35,7 @@ describe('lobby protocol', () => {
         const joined = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/join`, {});
         const joinedBody = await joined.json();
         expect(joinedBody.game.joinCount).toBe(2);
+        expect(joinedBody.game.activePeerCount).toBe(1);
         expect(joinedBody.bootstrapPeers[0].peerId).toBe('peer-one');
         expect(JSON.stringify(joinedBody)).not.toContain('image');
 

@@ -18,6 +18,7 @@ describe('SqlitePublicLobbyStore', () => {
 
         expect(game.gameId).toBe('game-peer-one');
         expect(game.joinCount).toBe(1);
+        expect(game.activePeerCount).toBe(1);
         expect(game.maxPlayers).toBe(10);
         expect(await store.listGames(now())).toHaveLength(1);
     });
@@ -61,6 +62,7 @@ describe('SqlitePublicLobbyStore', () => {
         const joined = await store.joinGame(game.gameId, now());
 
         expect(joined.game.joinCount).toBe(2);
+        expect(joined.game.activePeerCount).toBe(1);
         expect(joined.bootstrapPeers.map((peer) => peer.peerId)).toEqual(['peer-creator']);
     });
 
@@ -93,7 +95,20 @@ describe('SqlitePublicLobbyStore', () => {
         const joined = await store.joinGame(game.gameId, now());
 
         expect(listed[0].joinCount).toBe(1);
+        expect(listed[0].activePeerCount).toBe(2);
         expect(joined.bootstrapPeers.map((peer) => peer.peerId)).toEqual(['peer-creator', 'peer-two']);
+    });
+
+    it('reports active peer count from recent heartbeats rather than consumed join slots', async () => {
+        const game = await createGame('peer-creator', '203.0.113.41');
+        await store.joinGame(game.gameId, now());
+        await store.upsertPeer(game.gameId, {peerId: 'peer-two'}, now());
+
+        await store.upsertPeer(game.gameId, {peerId: 'peer-creator'}, new Date('2026-07-04T12:02:00.000Z'));
+
+        const listed = await store.listGames(new Date('2026-07-04T12:02:00.000Z'));
+        expect(listed[0].joinCount).toBe(2);
+        expect(listed[0].activePeerCount).toBe(1);
     });
 
     it('archive hides game from list and join', async () => {

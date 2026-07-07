@@ -27,11 +27,15 @@ describe('live lobby protocol', () => {
         expect(body).toMatchObject({
             game: {
                 gameId: requestedGameId,
+                activePeerCount: 1,
             },
         });
 
         const listResponse = await fetch(`${baseUrl}/api/games`);
         const listBody = await listResponse.json();
         expect(listBody.games.map((game: {gameId: string}) => game.gameId)).toContain(requestedGameId);
+        expect(listBody.games.find((game: {gameId: string}) => game.gameId === requestedGameId)).toMatchObject({
+            activePeerCount: 1,
+        });
     });
 });

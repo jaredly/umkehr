@@ -72,6 +72,7 @@
   - `examples/jigsaw-strangers-lobby/src/cli.ts`
   - `examples/jigsaw-strangers-lobby/src/store.bun.test.ts`
   - `examples/jigsaw-strangers-lobby/src/protocol.bun.test.ts`
+  - `examples/jigsaw-strangers-lobby/src/protocol.live.bun.test.ts`
 - Added a dedicated Bun/SQLite lobby package with WAL, schema setup, public game create/list/join/peer/archive behavior, request validation, image-field rejection, body-size cap, and local-dev CORS.
 - Store enforces 20-minute expiry, 10 join slots including creator, 60-second peer freshness, 1-create-per-minute IP limit, and 500 active games.
 - Tests run:
@@ -201,3 +202,29 @@
   - Bun lobby runs from `examples/jigsaw-strangers-lobby` and serves `/api` plus `/health`.
   - Production should run the Bun process behind nginx/systemd, route `/api/` to the Bun port, and set a persistent `JIGSAW_LOBBY_DB`.
   - Relevant environment variables: `PORT` or `JIGSAW_LOBBY_PORT`, `JIGSAW_LOBBY_DB`, `JIGSAW_LOBBY_ALLOWED_ORIGIN`, and `NODE_ENV=production`.
+
+## Follow-up: Public Lobby Active User Count
+
+- Files changed:
+  - `examples/jigsaw-strangers-lobby/src/store.ts`
+  - `examples/jigsaw-strangers-lobby/src/store.bun.ts`
+  - `examples/jigsaw-strangers-lobby/src/store.bun.test.ts`
+  - `examples/jigsaw-strangers-lobby/src/protocol.bun.test.ts`
+  - `examples/jigsaw-strangers-lobby/README.md`
+  - `examples/react-crdt/src/apps/jigsaw-strangers/publicLobbyTypes.ts`
+  - `examples/react-crdt/src/apps/jigsaw-strangers/publicLobbyClient.ts`
+  - `examples/react-crdt/src/apps/jigsaw-strangers/publicLobbyClient.test.ts`
+  - `examples/react-crdt/src/apps/jigsaw-strangers/JigsawStrangersPublicLobby.tsx`
+  - `examples/react-crdt/src/apps/jigsaw-strangers/JigsawStrangersApp.test.tsx`
+- Added `activePeerCount` to lobby game responses and frontend validation. `joinCount` remains consumed join slots for capacity; `activePeerCount` is computed from recent peer heartbeats.
+- Public Lobby now displays `Active` separately from `Slots`.
+- Added regression coverage for the observed bug: after a second peer consumes a slot and then stops heartbeating, the game can still have `joinCount: 2` while `activePeerCount: 1`.
+- Tests run:
+  - `cd examples/jigsaw-strangers-lobby && bun run test`
+  - `cd examples/jigsaw-strangers-lobby && bun run typecheck`
+  - `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw-strangers/publicLobbyClient.test.ts examples/react-crdt/src/apps/jigsaw-strangers/JigsawStrangersApp.test.tsx`
+  - `JIGSAW_LOBBY_TEST_URL=http://127.0.0.1:18888 bun run test:live`
+- Result: passed.
+- Issues/workarounds:
+  - Initially used `rows.map(rowToLobbyEntry)` after adding an optional second mapper argument; `Array.map` passed the row index as `activePeerCount`, producing zero for the first listed game. Fixed by wrapping the mapper.
+  - `bun test` without file arguments also runs `protocol.live.bun.test.ts`, which fails unless a live lobby is already running at `JIGSAW_LOBBY_TEST_URL` or `127.0.0.1:8788`.

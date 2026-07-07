@@ -105,6 +105,7 @@ function validateGameEntry(input: unknown): PublicGameLobbyEntry {
         typeof input.createdAt !== 'string' ||
         typeof input.expiresAt !== 'string' ||
         typeof input.joinCount !== 'number' ||
+        typeof input.activePeerCount !== 'number' ||
         typeof input.maxPlayers !== 'number' ||
         !isBoardType(input.boardType) ||
         !isSurface(input.surface) ||

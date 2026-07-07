@@ -102,6 +102,7 @@ Returns:
       "createdAt": "2026-07-07T12:00:00.000Z",
       "expiresAt": "2026-07-07T12:20:00.000Z",
       "joinCount": 1,
+      "activePeerCount": 1,
       "maxPlayers": 10,
       "boardType": "rectangular",
       "surface": "plane",
@@ -141,6 +142,7 @@ Returns `201`:
     "createdAt": "2026-07-07T12:00:00.000Z",
     "expiresAt": "2026-07-07T12:20:00.000Z",
     "joinCount": 1,
+    "activePeerCount": 1,
     "maxPlayers": 10,
     "boardType": "rectangular",
     "surface": "plane",
@@ -153,6 +155,8 @@ Returns `201`:
 ### `POST /api/games/:gameId/join`
 
 Consumes one join slot and returns recent bootstrap peers. A failed PeerJS connection after this response does not release the slot.
+
+`joinCount` is the number of consumed slots, including disconnected joiners. `activePeerCount` is based on peers with a recent heartbeat and can drop while `joinCount` stays the same.
 
 Request body is an empty object:
 
@@ -169,6 +173,7 @@ Returns:
     "createdAt": "2026-07-07T12:00:00.000Z",
     "expiresAt": "2026-07-07T12:20:00.000Z",
     "joinCount": 2,
+    "activePeerCount": 1,
     "maxPlayers": 10,
     "boardType": "rectangular",
     "surface": "plane",

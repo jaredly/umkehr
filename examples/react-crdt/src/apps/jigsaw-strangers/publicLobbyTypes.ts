@@ -5,6 +5,7 @@ export type PublicGameLobbyEntry = {
     createdAt: string;
     expiresAt: string;
     joinCount: number;
+    activePeerCount: number;
     maxPlayers: number;
     boardType: JigsawGenerationType;
     surface: JigsawSurface;
