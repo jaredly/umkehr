@@ -284,22 +284,31 @@ Run the smallest relevant set during development, then broaden before landing:
 - Should inline renderers return real DOM nodes, React elements, or declarative descriptors? The
   current editable-surface renderer directly creates DOM nodes, so React elements may be the wrong
   public contract unless the editable-surface implementation changes first.
+    - DOM nodes is right
 - Should inline rendering use one combined ordered pipeline, or separate hook kinds such as
   `decorate`, `replace`, and `afterRun`? Separate hook kinds better match current behavior and avoid
   ambiguity when marks overlap.
+    - separate hooks sounds good
 - How should replacement conflicts be handled? For example, an inline embed and an inactive math
   preview cannot both replace the same chunk.
+    - have the toplevel config declare an ordering of all plugins that provide inline functionality. if no config is provided, log a warning and sort based on plugin id
 - Are footnote reference numbers part of annotation inline rendering, annotation destination
   rendering, or a small core after-run service? They are inline DOM output, but depend on footer
   numbering data.
+    - good question. seems like there ought to be some separate pass that runs to determine numbers, which then the inline render & the destination render can access
 - Should block style controls remain a core option panel, move to `legacyRichTextUiPlugin`, or move
   to a new neutral style plugin?
+    - if they're defined by the core library, editing should be managed by the core library
 - Should option-panel renderers mutate metadata directly through `updateBlockMeta`, dispatch plugin
   commands, or use a typed patch/updater service that owns timestamping? Direct mutation is fastest
   for this milestone, but command dispatch aligns better with later command extraction.
+    - updateBlockMeta is fine
 - How visible should unsupported block fallback be in production builds? Compatibility checks should
   prevent normal missing-plugin documents, but custom metadata may still need a stable fallback.
+    - we can do something basic
 - Can `InlineRenderFeatures` be removed entirely after annotation body rendering moves to plugin
   dispatch, or does `plugins/annotationRenderer.tsx` still need a temporary compatibility adapter?
+    - you decide. I'm not super worried about backwards compatibility
 - Should `context.slides.measureElement(...)` remain slide-specific until slide option/command
   extraction, or become a generic render layout service now?
+    - this is for determining the available width, right? Seems like we ought to provide 'here's the width available' to a plugin renderer, without needing to do a full 'layout render service' or even measureElement as it's currently implemented.
