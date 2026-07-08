@@ -23,6 +23,7 @@ describe('JigsawBoardCreator', () => {
         expect(view.container.querySelector('#jigsaw-pieces')).toBeTruthy();
         expect(view.container.querySelector('#jigsaw-deduplicated-edges')).toBeNull();
         expect(view.getByText(`${pieceCount.toLocaleString()} pieces`)).toBeTruthy();
+        expect(view.getByLabelText('Tabs')).toHaveProperty('checked', true);
         expect(view.getByRole('button', {name: 'Download'})).toBeTruthy();
     });
 

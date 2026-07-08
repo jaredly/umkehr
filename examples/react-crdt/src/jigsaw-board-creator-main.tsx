@@ -37,12 +37,6 @@ function StockImageControls({
     return (
         <>
             <label className="documentCreateField">
-                <span>Image source</span>
-                <select value="stock" onChange={() => {}}>
-                    <option value="stock">Stock colors</option>
-                </select>
-            </label>
-            <label className="documentCreateField">
                 <span>Width</span>
                 <input
                     type="number"

@@ -86,7 +86,7 @@ export function defaultVoronoiJigsawBoardOptions(
         shapesAcross: 4,
         jitterRatio: 0,
         dropAreaRatio: 0,
-        tabs: false,
+        tabs: true,
         suppressTabsBelowEdgeLengthRatio: 0.2,
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
@@ -102,7 +102,7 @@ export function defaultMonotileJigsawBoardOptions(
         shapesAcross: 5,
         monotileOrigin: {x: 0.5, y: 0.5},
         clipToBoard: true,
-        tabs: false,
+        tabs: true,
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
     };

@@ -71,7 +71,7 @@ describe('createPrivateJigsawGameSession', () => {
         expect(jigsawArtifactStore.serialize(JIGSAW_IMAGE_ARTIFACT_ID)?.data).toEqual(image);
         expect(jigsawArtifactStore.serialize(JIGSAW_BOARD_ARTIFACT_ID)?.data).toMatchObject({
             image: 'artifact:image',
-            title: '30 piece private.webp puzzle',
+            title: '30 piece tabbed private.webp puzzle',
         });
     });
 });

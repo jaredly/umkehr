@@ -21,7 +21,7 @@ describe('privateJigsawSessionFromRemoteSnapshot', () => {
 
         expect(joined).toMatchObject({
             gameId: 'game-join',
-            title: '60 piece torus Voronoi hue puzzle',
+            title: '60 piece tabbed torus Voronoi hue puzzle',
             createdAt: '2026-07-05T12:30:00.000Z',
             updatedAt: '2026-07-05T12:30:00.000Z',
         });

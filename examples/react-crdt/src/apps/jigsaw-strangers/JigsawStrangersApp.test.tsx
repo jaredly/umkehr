@@ -85,7 +85,6 @@ describe('JigsawStrangersApp', () => {
 
         fireEvent.change(view.getByLabelText('Surface'), {target: {value: 'torus'}});
         fireEvent.change(view.getByLabelText('Jitter'), {target: {value: '0.18'}});
-        fireEvent.click(view.getByLabelText('Tabs'));
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
         expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();

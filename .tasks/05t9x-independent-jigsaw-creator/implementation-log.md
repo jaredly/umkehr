@@ -37,6 +37,13 @@
 - Follow-up verification: `npm exec vitest -- run src/jigsaw/index.test.ts` passed after smarter dedup.
 - Follow-up verification: `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/JigsawBoardCreator.test.tsx` passed after smarter dedup.
 - Follow-up verification: `pnpm build:jigsaw-board-creator` passed after smarter dedup.
+- Follow-up default tabs: Changed `defaultVoronoiJigsawBoardOptions()` and `defaultMonotileJigsawBoardOptions()` so new board creator settings start with tabs enabled.
+- Follow-up default tabs: Removed the now-unnecessary Jigsaw Strangers create-form test click that previously turned tabs on.
+- Follow-up default tabs: Updated title expectations for sessions created from default tabbed settings.
+- Follow-up verification: `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw examples/react-crdt/src/apps/jigsaw-strangers` passed after enabling tabs by default.
+- Follow-up verification: `pnpm build:jigsaw-board-creator` passed after enabling tabs by default.
+- Follow-up standalone controls: Removed the single-option `Image source` select from the standalone creator page; width and height controls remain.
+- Follow-up verification: `pnpm build:jigsaw-board-creator` passed after removing the standalone image-source select.
 
 ## Issues / Workarounds / Bugs
 
