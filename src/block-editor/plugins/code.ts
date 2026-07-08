@@ -45,7 +45,7 @@ const codeBlockRenderer = {
     render(node, context) {
         const meta = node.block.block.meta;
         if (meta.type !== 'code') return null;
-        const editor = context.blocks.renderEditableBlock(node);
+        const editor = context.blocks.renderEditableBlock(node, {renderFeatureWrapper: false});
         const renderer = codePreviewRendererForMeta(context.registry, meta);
         if (!renderer) return editor;
         return createElement(PreviewableCodeBlock, {

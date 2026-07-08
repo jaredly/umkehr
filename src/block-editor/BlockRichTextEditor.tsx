@@ -4533,6 +4533,7 @@ type EditableBlockRenderOptions = {
     hideInlineControls?: boolean;
     hideBlockLevelDecoration?: boolean;
     registerBlockRow?: boolean;
+    renderFeatureWrapper?: boolean;
     pollOptions?: PollOptionView[];
     matrixPoll?: MatrixPollView;
     pollEditorMode?: PollEditorMode;
@@ -4565,6 +4566,7 @@ const renderEditableBlock = (
             hideBlockAffordance={options.hideBlockAffordance}
             hideInlineControls={options.hideInlineControls}
             registerBlockRow={options.registerBlockRow}
+            renderFeatureWrapper={options.renderFeatureWrapper}
             pollOptions={options.pollOptions ?? []}
             matrixPoll={options.matrixPoll ?? {rows: [], columns: []}}
             pollEditorMode={options.pollEditorMode}
@@ -5292,6 +5294,7 @@ function EditableBlock({
     hideBlockAffordance = false,
     hideInlineControls = false,
     registerBlockRow = true,
+    renderFeatureWrapper = true,
     isTableCell,
     listNumber,
     previousBlockId,
@@ -5393,6 +5396,7 @@ function EditableBlock({
     hideBlockAffordance?: boolean;
     hideInlineControls?: boolean;
     registerBlockRow?: boolean;
+    renderFeatureWrapper?: boolean;
     isTableCell: boolean;
     listNumber: number | null;
     previousBlockId: string | null;
@@ -5496,6 +5500,7 @@ function EditableBlock({
 }) {
     const meta = block.block.meta;
     const hasBlockRenderFeature = blockRenderFeatures.has(meta.type);
+    const shouldRenderFeatureWrapper = renderFeatureWrapper && hasBlockRenderFeature;
     const tableKeyboardAvailable = registry.commands.has('table:keyboard-navigation');
     const isCodeBlock = meta.type === 'code';
     const codeBlockRenderer = codePreviewRendererForMeta(registry, meta);
@@ -5862,19 +5867,19 @@ function EditableBlock({
                     onToggleTodo={onToggleTodo}
                 />
             )}
-            {meta.type === 'image' && hasBlockRenderFeature ? (
+            {meta.type === 'image' && shouldRenderFeatureWrapper ? (
                 <figure className={`imageBlock imageSize-${meta.size}`}>
                     <ImagePreview attachment={attachment} attachmentId={meta.attachmentId} />
                     <figcaption>{editableSurface}</figcaption>
                 </figure>
-            ) : meta.type === 'preview' && hasBlockRenderFeature ? (
+            ) : meta.type === 'preview' && shouldRenderFeatureWrapper ? (
                 <PreviewBlockCard
                     meta={meta}
                     subtitle={editableSurface}
                     onSetUrl={onSetPreviewUrl}
                     onSetMetadata={onSetPreviewMetadata}
                 />
-            ) : meta.type === 'poll' && hasBlockRenderFeature ? (
+            ) : meta.type === 'poll' && shouldRenderFeatureWrapper ? (
                 <PollBlock
                     meta={meta}
                     userId={userId}
@@ -5886,7 +5891,7 @@ function EditableBlock({
                     onVote={onPollVote}
                     onLongAnswer={onPollLongAnswer}
                 />
-            ) : codeBlockRenderer ? (
+            ) : codeBlockRenderer && shouldRenderFeatureWrapper ? (
                 <PreviewableCodeBlock
                     blockId={block.id}
                     renderer={codeBlockRenderer}

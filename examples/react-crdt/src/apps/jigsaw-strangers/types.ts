@@ -4,6 +4,7 @@ import type {
     JigsawBoardOptions,
     JigsawGenerationType,
     JigsawImageArtifact,
+    JigsawPieceCount,
     JigsawState,
     JigsawSurface,
 } from '../jigsaw/model';
@@ -14,8 +15,15 @@ type JigsawBoardSettings = JigsawBoardOptions extends infer Option
         ? Omit<Option, 'image'>
         : never
     : never;
+type CompactJigsawBoardSettings = {
+    pieceCount: JigsawPieceCount;
+    type?: Exclude<JigsawGenerationType, 'monotile'>;
+    surface?: JigsawSurface;
+    tabs?: boolean;
+    image?: JigsawImageArtifact;
+};
 
-export type JigsawGameSettings = JigsawBoardSettings & {
+export type JigsawGameSettings = (JigsawBoardSettings | CompactJigsawBoardSettings) & {
     imageArtifact?: JigsawImageArtifact;
 };
 

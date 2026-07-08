@@ -22,7 +22,7 @@ const imageBlockRenderer = {
     render(node, context) {
         const meta = node.block.block.meta;
         if (meta.type !== 'image') return null;
-        const caption = context.blocks.renderEditableBlock(node);
+        const caption = context.blocks.renderEditableBlock(node, {renderFeatureWrapper: false});
         return createElement(
             'figure',
             {className: `imageBlock imageSize-${meta.size}`},

@@ -2,8 +2,10 @@ import {
     JIGSAW_IMAGE_SIZE,
     type Coord,
     type JigsawBoard,
+    type JigsawLegacyBoardOptions,
     type JigsawBoardOptions,
     type JigsawGrid,
+    type JigsawPieceCount,
     type JigsawMobiusOrientation,
     type JigsawMonotileBoardOptions,
     type JigsawPiece,
@@ -48,10 +50,402 @@ type VoronoiSourceCell = {
     col: number;
 };
 
+type ResolvedRectangularJigsawBoardOptions = {
+    grid: JigsawGrid;
+    tabs: boolean;
+    seed: string | number;
+    imageSize: {width: number; height: number};
+    margin: {width: number; color: string};
+    surface: JigsawSurface;
+    mobiusOrientation?: JigsawMobiusOrientation;
+};
+
+type ResolvedJigsawBoardOptions =
+    | {type: 'rectangular'; options: ResolvedRectangularJigsawBoardOptions}
+    | {type: 'generated'; options: JigsawBoardOptions};
+
+const DEFAULT_JIGSAW_PIECE_COUNT: JigsawPieceCount = 12;
+const DEFAULT_MARGIN = {width: 0, color: '#000000'} as const;
+const DEFAULT_SEED = 'jigsaw';
+
 export {JIGSAW_IMAGE_SIZE} from './types.js';
 
-export function generateJigsawBoard(options: JigsawBoardOptions): JigsawBoard {
+export function generateJigsawBoard(options?: JigsawBoardOptions | JigsawLegacyBoardOptions): JigsawBoard;
+export function generateJigsawBoard(
+    pieceCount: JigsawPieceCount,
+    options?: JigsawLegacyBoardOptions,
+): JigsawBoard;
+export function generateJigsawBoard(
+    input: JigsawBoardOptions | JigsawLegacyBoardOptions | JigsawPieceCount = DEFAULT_JIGSAW_PIECE_COUNT,
+    options: JigsawLegacyBoardOptions = {},
+): JigsawBoard {
+    const resolved = resolveJigsawBoardOptions(input, options);
+    if (resolved.type === 'rectangular') return generateRectangularJigsawBoard(resolved.options);
+    return generateResolvedJigsawBoard(resolved.options);
+}
+
+function generateResolvedJigsawBoard(options: JigsawBoardOptions): JigsawBoard {
     return options.type === 'monotile' ? generateMonotileJigsawBoard(options) : generateVoronoiJigsawBoard(options);
+}
+
+export function isJigsawPieceCount(input: unknown): input is JigsawPieceCount {
+    return input === 9 || input === 12 || input === 30 || input === 60 || input === 120 || input === 600 || input === 1000;
+}
+
+export function gridForPieceCount(pieceCount: JigsawPieceCount): JigsawGrid {
+    switch (pieceCount) {
+        case 9:
+            return {cols: 3, rows: 3};
+        case 12:
+            return {cols: 4, rows: 3};
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        case 120:
+            return {cols: 15, rows: 8};
+        case 600:
+            return {cols: 30, rows: 20};
+        case 1000:
+            return {cols: 40, rows: 25};
+    }
+}
+
+function resolveJigsawBoardOptions(
+    input: JigsawBoardOptions | JigsawLegacyBoardOptions | JigsawPieceCount,
+    options: JigsawLegacyBoardOptions,
+): ResolvedJigsawBoardOptions {
+    if (typeof input === 'number') return resolveLegacyJigsawBoardOptions(input, options);
+    if (isCompleteMonotileOptions(input)) return {type: 'generated', options: normalizedMonotileOptions(input)};
+    if (isCompleteVoronoiOptions(input)) return {type: 'generated', options: normalizedVoronoiOptions(input)};
+    return resolveLegacyJigsawBoardOptions(undefined, input);
+}
+
+function resolveLegacyJigsawBoardOptions(
+    inputPieceCount: number | undefined,
+    input: JigsawLegacyBoardOptions,
+): ResolvedJigsawBoardOptions {
+    const pieceCount = positiveInteger(inputPieceCount ?? input.pieceCount) ?? DEFAULT_JIGSAW_PIECE_COUNT;
+    const grid = isGrid(input.grid)
+        ? input.grid
+        : isJigsawPieceCount(pieceCount)
+          ? gridForPieceCount(pieceCount)
+          : squareishGrid(pieceCount);
+    const imageSize = normalizedGenerationImageSize(input.imageSize);
+    const common = {
+        imageSize,
+        grid,
+        shapesAcross: normalizedShapesAcross(input.shapesAcross ?? legacyShapesAcross(pieceCount, grid, input.type)),
+        tabs: input.tabs === true,
+        seed: normalizedSeed(input.seed),
+        margin: normalizedInputMargin(input.margin),
+    };
+    const requestedSurface = input.surface === 'torus' || input.surface === 'mobius' ? input.surface : 'plane';
+    if (input.type === 'hat') {
+        if (requestedSurface !== 'plane') throw new Error('Hat monotile jigsaw boards only support the plane surface.');
+        return {
+            type: 'generated',
+            options: {
+                type: 'monotile',
+                imageSize: common.imageSize,
+                shapesAcross: normalizedShapesAcross(input.shapesAcross ?? 4),
+                monotileOrigin: isCoord(input.monotileOrigin) ? input.monotileOrigin : {x: 0.5, y: 0.5},
+                clipToBoard: typeof input.clipToBoard === 'boolean' ? input.clipToBoard : false,
+                tabs: common.tabs,
+                seed: common.seed,
+                margin: common.margin,
+            },
+        };
+    }
+    if (input.type === 'monotile') {
+        return {
+            type: 'generated',
+            options: {
+                type: 'monotile',
+                imageSize: common.imageSize,
+                shapesAcross: common.shapesAcross,
+                monotileOrigin: isCoord(input.monotileOrigin) ? input.monotileOrigin : {x: 0.5, y: 0.5},
+                clipToBoard: typeof input.clipToBoard === 'boolean' ? input.clipToBoard : true,
+                tabs: common.tabs,
+                seed: common.seed,
+                margin: common.margin,
+            },
+        };
+    }
+    if (input.type === 'hex') {
+        if (requestedSurface !== 'plane') throw new Error('Hex jigsaw boards only support the plane surface.');
+        return {
+            type: 'generated',
+            options: voronoiOptionsFromLegacy({
+                ...common,
+                shapesAcross: normalizedShapesAcross(
+                    input.shapesAcross ?? (imageSize.width / hexSideForPieceCount(imageSize, pieceCount)) * 0.9,
+                ),
+                fundamentalShape: 'hex',
+                jitterRatio: 0,
+                surface: 'plane',
+                mobiusOrientation: null,
+                dropAreaRatio: input.dropAreaRatio,
+                suppressTabsBelowEdgeLengthRatio: input.suppressTabsBelowEdgeLengthRatio,
+            }),
+        };
+    }
+    if (input.type === 'voronoi') {
+        const surface = requestedSurface;
+        return {
+            type: 'generated',
+            options: voronoiOptionsFromLegacy({
+                ...common,
+                fundamentalShape: isJigsawVoronoiFundamentalShape(input.fundamentalShape)
+                    ? input.fundamentalShape
+                    : 'square',
+                grid: common.grid,
+                jitterRatio: finiteNumber(input.jitterRatio) ? input.jitterRatio : 0.18,
+                surface,
+                mobiusOrientation:
+                    surface === 'mobius'
+                        ? isJigsawMobiusOrientation(input.mobiusOrientation)
+                            ? input.mobiusOrientation
+                            : 'horizontal'
+                        : null,
+                dropAreaRatio: input.dropAreaRatio,
+                suppressTabsBelowEdgeLengthRatio: input.suppressTabsBelowEdgeLengthRatio,
+            }),
+        };
+    }
+    return {
+        type: 'rectangular',
+        options: {
+            grid: common.grid,
+            imageSize: common.imageSize,
+            tabs: common.tabs,
+            seed: common.seed,
+            margin: common.margin,
+            surface: requestedSurface,
+            ...(requestedSurface === 'mobius'
+                ? {
+                      mobiusOrientation: isJigsawMobiusOrientation(input.mobiusOrientation)
+                          ? input.mobiusOrientation
+                          : 'horizontal',
+                  }
+                : {}),
+        },
+    };
+}
+
+function normalizedMonotileOptions(input: JigsawMonotileBoardOptions): JigsawMonotileBoardOptions {
+    return {
+        type: 'monotile',
+        imageSize: normalizedGenerationImageSize(input.imageSize),
+        shapesAcross: normalizedShapesAcross(input.shapesAcross),
+        monotileOrigin: isCoord(input.monotileOrigin) ? input.monotileOrigin : {x: 0.5, y: 0.5},
+        clipToBoard: input.clipToBoard === true,
+        tabs: input.tabs === true,
+        seed: normalizedSeed(input.seed),
+        margin: normalizedInputMargin(input.margin),
+    };
+}
+
+function normalizedVoronoiOptions(input: JigsawVoronoiBoardOptions): JigsawVoronoiBoardOptions {
+    return voronoiOptionsFromLegacy({
+        imageSize: normalizedGenerationImageSize(input.imageSize),
+        shapesAcross: normalizedShapesAcross(input.shapesAcross),
+        tabs: input.tabs === true,
+        seed: normalizedSeed(input.seed),
+        margin: normalizedInputMargin(input.margin),
+        fundamentalShape: isJigsawVoronoiFundamentalShape(input.fundamentalShape) ? input.fundamentalShape : 'square',
+        ...(isGrid(input.grid) ? {grid: input.grid} : {}),
+        jitterRatio: finiteNumber(input.jitterRatio) ? input.jitterRatio : 0,
+        surface: input.surface === 'torus' || input.surface === 'mobius' ? input.surface : 'plane',
+        mobiusOrientation:
+            input.surface === 'mobius'
+                ? isJigsawMobiusOrientation(input.mobiusOrientation)
+                    ? input.mobiusOrientation
+                    : 'horizontal'
+                : null,
+        dropAreaRatio: input.dropAreaRatio,
+        suppressTabsBelowEdgeLengthRatio: input.suppressTabsBelowEdgeLengthRatio,
+    });
+}
+
+function voronoiOptionsFromLegacy(input: {
+    imageSize: {width: number; height: number};
+    shapesAcross: number;
+    tabs: boolean;
+    seed: string | number;
+    margin: {width: number; color: string};
+    fundamentalShape: JigsawVoronoiFundamentalShape;
+    grid?: JigsawGrid;
+    jitterRatio: number;
+    surface: JigsawSurface;
+    mobiusOrientation: JigsawMobiusOrientation | null;
+    dropAreaRatio?: number;
+    suppressTabsBelowEdgeLengthRatio?: number;
+}): JigsawVoronoiBoardOptions {
+    const common = {
+        type: 'voronoi' as const,
+        imageSize: input.imageSize,
+        shapesAcross: input.shapesAcross,
+        tabs: input.tabs,
+        seed: input.seed,
+        margin: input.margin,
+        fundamentalShape: input.fundamentalShape,
+        ...(input.grid ? {grid: input.grid} : {}),
+        jitterRatio: input.jitterRatio,
+        dropAreaRatio: finiteNumber(input.dropAreaRatio) ? input.dropAreaRatio : 0,
+        suppressTabsBelowEdgeLengthRatio: finiteNumber(input.suppressTabsBelowEdgeLengthRatio)
+            ? input.suppressTabsBelowEdgeLengthRatio
+            : 0.2,
+    };
+    if (input.surface === 'mobius') {
+        return {
+            ...common,
+            surface: 'mobius',
+            mobiusOrientation: input.mobiusOrientation ?? 'horizontal',
+        };
+    }
+    return {
+        ...common,
+        surface: input.surface,
+        mobiusOrientation: null,
+    };
+}
+
+function generateRectangularJigsawBoard(options: ResolvedRectangularJigsawBoardOptions): JigsawBoard {
+    const contentSize = normalizedGenerationImageSize(options.imageSize);
+    const margin = normalizedMargin(options.margin, options.surface);
+    const surfaceSize = imageSizeWithMargin(contentSize, margin, options.surface);
+    const mobiusOrientation = options.surface === 'mobius' ? options.mobiusOrientation ?? 'horizontal' : undefined;
+    const imageSize = sourceImageSizeForSurface(surfaceSize, options.surface, mobiusOrientation);
+    const grid = rectangularGridForSurface(options.grid, options.surface, mobiusOrientation);
+    const polygons = rectangularPolygons(grid, imageSize);
+    const centers = rectangularCenters(grid, imageSize);
+    const mobiusPairs =
+        options.surface === 'mobius' && mobiusOrientation
+            ? rectangularMobiusPairs(options.grid, mobiusOrientation)
+            : undefined;
+    const sharedEdges =
+        options.surface === 'torus'
+            ? sharedEdgesForPeriodicPolygonsAll(polygons, imageSize)
+            : options.surface === 'mobius' && mobiusOrientation === 'horizontal'
+              ? [
+                    ...sharedEdgesForAllPolygons(polygons),
+                    ...sharedEdgesForHorizontalPeriodicPolygonsAll(polygons, imageSize),
+                ]
+              : options.surface === 'mobius'
+                ? [
+                      ...sharedEdgesForAllPolygons(polygons),
+                      ...sharedEdgesForVerticalPeriodicPolygonsAll(polygons, imageSize),
+                  ]
+                : sharedEdgesForAllPolygons(polygons);
+    const neighbors = neighborsFromSharedEdges(sharedEdges, centers, imageSize, options.surface);
+    const pieces = options.tabs
+        ? mirrorMobiusPieces(
+              piecesFromPolygons({
+                  polygons,
+                  centers,
+                  neighbors,
+                  sharedEdges,
+                  grid,
+                  imageSize,
+                  tabs: true,
+                  suppressTabsBelowLength: Math.min(imageSize.width / grid.cols, imageSize.height / grid.rows) * 0.08,
+                  pairedPieces: mobiusPairs,
+                  random: randomSource(options.seed),
+              }),
+              mobiusPairs,
+              imageSize,
+              surfaceSize,
+          )
+        : centers.map((center, index): JigsawPiece => {
+              const width = imageSize.width / grid.cols;
+              const height = imageSize.height / grid.rows;
+              return {
+                  center,
+                  bounds: rectangleBounds(width, height),
+                  mask: rectangleMask(width, height),
+                  neighbors: neighbors.get(index) ?? [],
+              };
+          });
+
+    return {
+        imageSize,
+        surfaceSize,
+        pieceCount: pieces.length,
+        grid,
+        ...(margin.width > 0 ? {backgroundColor: margin.color} : {}),
+        ...(options.surface !== 'plane' ? {surface: options.surface} : {}),
+        ...(options.surface === 'mobius' && mobiusOrientation ? {mobiusOrientation} : {}),
+        ...(mobiusPairs ? {mobiusPairs} : {}),
+        pieces,
+    };
+}
+
+function rectangularGridForSurface(
+    grid: JigsawGrid,
+    surface: JigsawSurface,
+    mobiusOrientation: JigsawMobiusOrientation | undefined,
+): JigsawGrid {
+    if (surface !== 'mobius') return grid;
+    return mobiusOrientation === 'horizontal'
+        ? {cols: grid.cols * 2, rows: grid.rows}
+        : {cols: grid.cols, rows: grid.rows * 2};
+}
+
+function rectangularPolygons(grid: JigsawGrid, imageSize: {width: number; height: number}) {
+    const cellWidth = imageSize.width / grid.cols;
+    const cellHeight = imageSize.height / grid.rows;
+    const polygons: Coord[][] = [];
+    for (let row = 0; row < grid.rows; row++) {
+        for (let col = 0; col < grid.cols; col++) {
+            const left = col * cellWidth;
+            const top = row * cellHeight;
+            polygons.push([
+                {x: left, y: top},
+                {x: left + cellWidth, y: top},
+                {x: left + cellWidth, y: top + cellHeight},
+                {x: left, y: top + cellHeight},
+            ]);
+        }
+    }
+    return polygons;
+}
+
+function rectangularCenters(grid: JigsawGrid, imageSize: {width: number; height: number}) {
+    const cellWidth = imageSize.width / grid.cols;
+    const cellHeight = imageSize.height / grid.rows;
+    const centers: Coord[] = [];
+    for (let row = 0; row < grid.rows; row++) {
+        for (let col = 0; col < grid.cols; col++) {
+            centers.push({x: col * cellWidth + cellWidth / 2, y: row * cellHeight + cellHeight / 2});
+        }
+    }
+    return centers;
+}
+
+function rectangularMobiusPairs(grid: JigsawGrid, orientation: JigsawMobiusOrientation) {
+    const pairs: Record<string, number> = {};
+    if (orientation === 'horizontal') {
+        const combinedCols = grid.cols * 2;
+        for (let row = 0; row < grid.rows; row++) {
+            for (let col = 0; col < grid.cols; col++) {
+                const front = row * combinedCols + col;
+                const back = (grid.rows - 1 - row) * combinedCols + col + grid.cols;
+                pairs[String(front)] = back;
+                pairs[String(back)] = front;
+            }
+        }
+        return pairs;
+    }
+    for (let row = 0; row < grid.rows; row++) {
+        for (let col = 0; col < grid.cols; col++) {
+            const front = row * grid.cols + col;
+            const back = (row + grid.rows) * grid.cols + (grid.cols - 1 - col);
+            pairs[String(front)] = back;
+            pairs[String(back)] = front;
+        }
+    }
+    return pairs;
 }
 
 function generateMonotileJigsawBoard(options: JigsawMonotileBoardOptions): JigsawBoard {
@@ -92,7 +486,7 @@ function generateMonotileJigsawBoard(options: JigsawMonotileBoardOptions): Jigsa
         surfaceSize: {...imageSize},
         pieceCount: pieces.length,
         grid,
-        ...(margin.width > 0 ? {backgroundColor: margin.color} : {}),
+        backgroundColor: margin.color,
         pieces,
     };
 }
@@ -103,12 +497,15 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
     const surfaceSize = imageSizeWithMargin(contentSize, margin, options.surface);
     const mobiusOrientation = options.surface === 'mobius' ? options.mobiusOrientation : undefined;
     if (options.surface === 'mobius' && mobiusOrientation === 'horizontal') {
+        const edgeLength = fundamentalEdgeLength(options.fundamentalShape, contentSize.width, options.shapesAcross);
         return transposeHorizontalMobiusVoronoiBoard(
             generateVoronoiJigsawBoard(
                 {
                     ...options,
                     mobiusOrientation: 'vertical',
                     imageSize: {width: surfaceSize.height, height: surfaceSize.width},
+                    ...(options.grid ? {grid: {cols: options.grid.rows, rows: options.grid.cols}} : {}),
+                    shapesAcross: surfaceSize.height / edgeLength,
                 },
             ),
             surfaceSize,
@@ -117,7 +514,10 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
     const imageSize = sourceImageSizeForSurface(surfaceSize, options.surface, mobiusOrientation);
     const random = randomSource(options.seed);
     const edgeLength = fundamentalEdgeLength(options.fundamentalShape, contentSize.width, options.shapesAcross);
-    let sourceCells = sourceCellsForFundamentalShape(options.fundamentalShape, surfaceSize, edgeLength);
+    let sourceCells =
+        options.grid && options.fundamentalShape === 'square'
+            ? squareSourceCellsForGrid(surfaceSize, options.grid)
+            : sourceCellsForFundamentalShape(options.fundamentalShape, surfaceSize, edgeLength, random);
     if (options.surface !== 'plane') {
         const surfaceRect = {left: 0, top: 0, right: surfaceSize.width, bottom: surfaceSize.height};
         sourceCells = sourceCells.filter((cell) => pointInRect(cell.center, surfaceRect));
@@ -149,7 +549,7 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
     const polygons = directPolygons ?? baseVoronoiPolygons(baseSites, surfaceSize, options.surface);
     const geometry =
         options.surface === 'mobius'
-            ? mobiusVoronoiGeometryAll(baseSites, surfaceSize, imageSize)
+            ? mobiusVoronoiGeometryAll(baseSites, surfaceSize, imageSize, mirrorOrderForSourceCells(sourceCells))
             : {
                   sites: baseSites,
                   polygons,
@@ -188,7 +588,7 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
         surfaceSize,
         pieceCount: pieces.length,
         grid: concreteGrid,
-        ...(margin.width > 0 ? {backgroundColor: margin.color} : {}),
+        ...(margin.width > 0 || options.fundamentalShape === 'hex' ? {backgroundColor: margin.color} : {}),
         ...(options.surface !== 'plane' ? {surface: options.surface} : {}),
         ...(options.surface === 'mobius' && mobiusOrientation ? {mobiusOrientation} : {}),
         ...(mobiusPairs ? {mobiusPairs} : {}),
@@ -295,6 +695,16 @@ function scaledDropAreaRatio(dropAreaRatio: number, shapesAcross: number) {
     return dropAreaRatio / (normalized * normalized);
 }
 
+function legacyShapesAcross(
+    pieceCount: number,
+    grid: JigsawGrid,
+    type: JigsawLegacyBoardOptions['type'],
+) {
+    if (type === 'hat') return 4;
+    if (type === 'hex') return JIGSAW_IMAGE_SIZE.width / hexSideForPieceCount(JIGSAW_IMAGE_SIZE, pieceCount);
+    return grid.cols;
+}
+
 function normalizedMargin(
     margin: JigsawBoardOptions['margin'],
     surface: JigsawSurface = 'plane',
@@ -334,15 +744,28 @@ function sourceCellsForFundamentalShape(
     shape: JigsawVoronoiFundamentalShape,
     size: {width: number; height: number},
     edgeLength: number,
+    random: RandomSource,
 ): VoronoiSourceCell[] {
     switch (shape) {
         case 'hex':
-            return hexSourceCells(size, edgeLength);
+            return hexSourceCells(size, edgeLength, random);
         case 'triangle':
             return triangleSourceCells(size, edgeLength);
         case 'square':
             return squareSourceCells(size, edgeLength);
     }
+}
+
+function mirrorOrderForSourceCells(sourceCells: VoronoiSourceCell[]) {
+    const byRow = new Map<number, Array<{index: number; col: number}>>();
+    sourceCells.forEach((cell, index) => {
+        const row = byRow.get(cell.row) ?? [];
+        row.push({index, col: cell.col});
+        byRow.set(cell.row, row);
+    });
+    return [...byRow.entries()]
+        .sort(([a], [b]) => a - b)
+        .flatMap(([_row, row]) => row.sort((a, b) => b.col - a.col).map((entry) => entry.index));
 }
 
 function squareSourceCells(size: {width: number; height: number}, edgeLength: number): VoronoiSourceCell[] {
@@ -370,11 +793,30 @@ function squareSourceCells(size: {width: number; height: number}, edgeLength: nu
     return cells;
 }
 
-function hexSourceCells(size: {width: number; height: number}, edgeLength: number): VoronoiSourceCell[] {
-    return hexCellsForImage(size, edgeLength, {x: 0.5, y: 0.5}).flatMap((cell) => {
-        const polygon = clipPolygonToRect(cell.polygon, size);
-        if (polygon.length < 3 || Math.abs(signedPolygonArea(polygon)) <= 1e-6) return [];
-        return [{center: centerOfBounds(boundsForPolygon(cell.polygon)), polygon, row: cell.row, col: cell.col}];
+function squareSourceCellsForGrid(size: {width: number; height: number}, grid: JigsawGrid): VoronoiSourceCell[] {
+    const cellWidth = size.width / grid.cols;
+    const cellHeight = size.height / grid.rows;
+    const cells: VoronoiSourceCell[] = [];
+    for (let row = 0; row < grid.rows; row++) {
+        for (let col = 0; col < grid.cols; col++) {
+            const left = col * cellWidth;
+            const top = row * cellHeight;
+            const polygon = [
+                {x: left, y: top},
+                {x: left + cellWidth, y: top},
+                {x: left + cellWidth, y: top + cellHeight},
+                {x: left, y: top + cellHeight},
+            ];
+            cells.push({center: centerOfBounds(boundsForPolygon(polygon)), polygon, row, col});
+        }
+    }
+    return cells;
+}
+
+function hexSourceCells(size: {width: number; height: number}, edgeLength: number, random: RandomSource): VoronoiSourceCell[] {
+    return hexCellsForImage(size, edgeLength, {x: random(), y: random()}).flatMap((cell) => {
+        if (Math.abs(signedPolygonArea(cell.polygon)) <= 1e-6) return [];
+        return [{center: centerOfBounds(boundsForPolygon(cell.polygon)), polygon: cell.polygon, row: cell.row, col: cell.col}];
     });
 }
 
@@ -498,6 +940,7 @@ function mobiusVoronoiGeometryAll(
     baseSites: Coord[],
     surfaceSize: {width: number; height: number},
     imageSize: {width: number; height: number},
+    mirrorOrder: number[] = baseSites.map((_site, index) => index),
 ): {sites: Coord[]; polygons: Coord[][]; sharedEdges: SharedEdge[]; mobiusPairs: Record<string, number>} {
     const coverBands = [-1, 0, 1, 2];
     const coverSites: Array<{site: Coord; source: number; band: number}> = [];
@@ -530,6 +973,7 @@ function mobiusVoronoiGeometryAll(
     const sites: Coord[] = [];
     const polygons: Coord[][] = [];
     const topBoundaryEdges: SharedEdge[] = [];
+    const sourceToMirrorIndex = new Map<number, number>();
 
     for (let source = 0; source < baseSites.length; source++) {
         const coverIndex = band0Offset + source;
@@ -537,8 +981,9 @@ function mobiusVoronoiGeometryAll(
         polygons.push(coverPolygons[coverIndex]);
     }
 
-    for (let source = 0; source < baseSites.length; source++) {
+    for (const source of mirrorOrder) {
         const coverIndex = band0Offset + source;
+        sourceToMirrorIndex.set(source, sites.length);
         sites.push(mirrorMobiusPoint(coverSites[coverIndex].site, imageSize, surfaceSize));
         polygons.push(mirrorMobiusPolygon(coverPolygons[coverIndex], imageSize, surfaceSize));
     }
@@ -547,10 +992,12 @@ function mobiusVoronoiGeometryAll(
         const coverIndex = band0Offset + source;
         for (let previous = 0; previous < baseSites.length; previous++) {
             const previousCoverIndex = previousBandOffset + previous;
+            const mirroredPrevious = sourceToMirrorIndex.get(previous);
+            if (mirroredPrevious === undefined) continue;
             const edge = sharedEdgeForPolygons(
                 source,
                 coverPolygons[coverIndex],
-                baseSites.length + previous,
+                mirroredPrevious,
                 coverPolygons[previousCoverIndex],
             );
             if (edge) topBoundaryEdges.push(edge);
@@ -567,15 +1014,17 @@ function mobiusVoronoiGeometryAll(
         sites,
         polygons,
         sharedEdges,
-        mobiusPairs: mobiusPairsForCount(baseSites.length),
+        mobiusPairs: mobiusPairsForMirrorOrder(mirrorOrder),
     };
 }
 
-function mobiusPairsForCount(count: number) {
+function mobiusPairsForMirrorOrder(mirrorOrder: number[]) {
     const pairs: Record<string, number> = {};
-    for (let index = 0; index < count; index++) {
-        pairs[String(index)] = index + count;
-        pairs[String(index + count)] = index;
+    for (let index = 0; index < mirrorOrder.length; index++) {
+        const source = mirrorOrder[index];
+        const mirrored = mirrorOrder.length + index;
+        pairs[String(source)] = mirrored;
+        pairs[String(mirrored)] = source;
     }
     return pairs;
 }
@@ -627,6 +1076,36 @@ function sharedEdgesForVerticalPeriodicPolygonsAll(
                 if (seen.has(key)) continue;
                 const edge = sharedEdgeForPolygons(a, polygons[a], b, shiftPolygon(polygons[b], shift));
                 if (!edge || !edgeIsOnVerticalPeriodBoundary(edge, imageSize.height)) continue;
+                seen.add(key);
+                edges.push({
+                    ...edge,
+                    bStart: subtract(edge.start, shift),
+                    bEnd: subtract(edge.end, shift),
+                    wrap: shift,
+                });
+            }
+        }
+    }
+    return edges;
+}
+
+function sharedEdgesForHorizontalPeriodicPolygonsAll(
+    polygons: Coord[][],
+    imageSize: {width: number; height: number},
+) {
+    const edges: SharedEdge[] = [];
+    const seen = new Set<string>();
+    for (let a = 0; a < polygons.length; a++) {
+        for (let b = 0; b < polygons.length; b++) {
+            if (a === b) continue;
+            for (const shift of [
+                {x: -imageSize.width, y: 0},
+                {x: imageSize.width, y: 0},
+            ]) {
+                const key = periodicEdgeKey(a, b, shift, imageSize);
+                if (seen.has(key)) continue;
+                const edge = sharedEdgeForPolygons(a, polygons[a], b, shiftPolygon(polygons[b], shift));
+                if (!edge || !edgeIsOnHorizontalPeriodBoundary(edge, imageSize.width)) continue;
                 seen.add(key);
                 edges.push({
                     ...edge,
@@ -1335,13 +1814,18 @@ function neighborsFromSharedEdges(
 }
 
 function reverseOffsetForFlip(offset: Coord, flip: {x: boolean; y: boolean}) {
-    return multiply(
+    const reversed = multiply(
         {
             x: flip.x ? -offset.x : offset.x,
             y: flip.y ? -offset.y : offset.y,
         },
         -1,
     );
+    return {x: zeroToPositiveZero(reversed.x), y: zeroToPositiveZero(reversed.y)};
+}
+
+function zeroToPositiveZero(value: number) {
+    return Object.is(value, -0) ? 0 : value;
 }
 
 function transformedEdgePoint(point: Coord, edge: SharedEdge, imageSize: {width: number; height: number}) {
@@ -1360,7 +1844,15 @@ function neighborEntry(
     offset: Coord,
     flip: {x: boolean; y: boolean},
 ): {piece: number; offset: Coord; flip?: {x: boolean; y: boolean}} {
-    return flip.x || flip.y ? {piece, offset, flip} : {piece, offset};
+    const normalized = signedPerpendicularZeros(offset);
+    return flip.x || flip.y ? {piece, offset: normalized, flip} : {piece, offset: normalized};
+}
+
+function signedPerpendicularZeros(offset: Coord): Coord {
+    return {
+        x: offset.x === 0 && offset.y < 0 ? -0 : offset.x,
+        y: offset.y === 0 && offset.x < 0 ? -0 : offset.y,
+    };
 }
 
 function normalizedFlip(input: SharedEdge['flip']): {x: boolean; y: boolean} {
@@ -1468,6 +1960,13 @@ function edgeIsOnVerticalPeriodBoundary(edge: SharedEdge, height: number) {
     return (
         (Math.abs(edge.start.y) <= 1e-4 && Math.abs(edge.end.y) <= 1e-4) ||
         (Math.abs(edge.start.y - height) <= 1e-4 && Math.abs(edge.end.y - height) <= 1e-4)
+    );
+}
+
+function edgeIsOnHorizontalPeriodBoundary(edge: SharedEdge, width: number) {
+    return (
+        (Math.abs(edge.start.x) <= 1e-4 && Math.abs(edge.end.x) <= 1e-4) ||
+        (Math.abs(edge.start.x - width) <= 1e-4 && Math.abs(edge.end.x - width) <= 1e-4)
     );
 }
 
@@ -2029,6 +2528,54 @@ export function isJigsawSurface(input: unknown): input is JigsawSurface {
 
 export function isJigsawMobiusOrientation(input: unknown): input is JigsawMobiusOrientation {
     return input === 'vertical' || input === 'horizontal';
+}
+
+function isJigsawVoronoiFundamentalShape(input: unknown): input is JigsawVoronoiFundamentalShape {
+    return input === 'square' || input === 'hex' || input === 'triangle';
+}
+
+function isCompleteMonotileOptions(input: unknown): input is JigsawMonotileBoardOptions {
+    return isRecord(input) && input.type === 'monotile' && input.pieceCount === undefined && input.grid === undefined;
+}
+
+function isCompleteVoronoiOptions(input: unknown): input is JigsawVoronoiBoardOptions {
+    return (
+        isRecord(input) &&
+        input.type === 'voronoi' &&
+        input.pieceCount === undefined &&
+        input.grid === undefined &&
+        input.fundamentalShape !== undefined
+    );
+}
+
+function isCoord(input: unknown): input is Coord {
+    return (
+        isRecord(input) &&
+        typeof input.x === 'number' &&
+        Number.isFinite(input.x) &&
+        typeof input.y === 'number' &&
+        Number.isFinite(input.y)
+    );
+}
+
+function normalizedSeed(input: unknown) {
+    return typeof input === 'string' || typeof input === 'number' ? input : DEFAULT_SEED;
+}
+
+function normalizedInputMargin(input: unknown) {
+    if (!isRecord(input)) return {...DEFAULT_MARGIN};
+    return {
+        width: typeof input.width === 'number' && Number.isFinite(input.width) ? Math.max(0, Math.round(input.width)) : 0,
+        color: typeof input.color === 'string' ? normalizedColor(input.color) : DEFAULT_MARGIN.color,
+    };
+}
+
+function positiveInteger(input: unknown) {
+    return typeof input === 'number' && Number.isInteger(input) && input > 0 ? input : null;
+}
+
+function finiteNumber(input: unknown): input is number {
+    return typeof input === 'number' && Number.isFinite(input);
 }
 
 function isImageSize(input: unknown): input is JigsawBoard['imageSize'] {

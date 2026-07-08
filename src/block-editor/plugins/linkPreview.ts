@@ -24,7 +24,7 @@ const linkPreviewBlockRenderer = {
         if (meta.type !== 'preview') return null;
         return createElement(PreviewBlockCard, {
             meta,
-            subtitle: context.blocks.renderEditableBlock(node),
+            subtitle: context.blocks.renderEditableBlock(node, {renderFeatureWrapper: false}),
             onSetUrl: (url) => context.previews.setUrl(node.id, url),
             onSetMetadata: (url, metadata) => context.previews.setMetadata(node.id, url, metadata),
         });

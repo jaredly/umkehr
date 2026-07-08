@@ -1,17 +1,23 @@
 import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
-import {JigsawBoardCreator} from '../jigsaw/JigsawBoardCreator';
 import {
     errorMessage,
     maxJigsawUploadBytes,
     normalizedFileName,
     processJigsawImageFile,
 } from '../jigsaw/jigsawImageProcessing';
-import type {JigsawBoardOptions, JigsawImageArtifact} from '../jigsaw/model';
+import {
+    defaultMonotileJigsawBoardOptions,
+    defaultVoronoiJigsawBoardOptions,
+    stockJigsawImageSize,
+    type JigsawBoardOptions,
+    type JigsawImageArtifact,
+    type JigsawPieceCount,
+    type JigsawSurface,
+} from '../jigsaw/model';
 import {puzzleCatalogImages, randomPuzzleCatalogImage} from './catalogImages';
 import {processPuzzleCatalogImage} from './catalogImageProcessing';
 import {
     createJigsawGameSession,
-    defaultPrivateJigsawGameSettings,
     publicLobbyMetadataForJigsawSettings,
 } from './privateGame';
 import {saveJigsawGameSession} from './privateGamePersistence';
@@ -19,6 +25,9 @@ import type {JigsawGameSettings, JigsawGameVisibility, JigsawStrangersRoute} fro
 
 type ImageStatus = 'idle' | 'loading' | 'ready' | 'error';
 type ImageMode = 'upload' | 'stock' | 'catalog' | 'random-catalog';
+type CompactBoardType = 'rectangular' | 'voronoi' | 'hat' | 'hex';
+
+const pieceCountOptions = [9, 12, 30, 60, 120, 600, 1000] as const satisfies readonly JigsawPieceCount[];
 
 export function JigsawStrangersCreate({
     visibility = 'private',
@@ -27,7 +36,13 @@ export function JigsawStrangersCreate({
     visibility?: JigsawGameVisibility;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
-    const [settings, setSettings] = useState<JigsawBoardOptions>(defaultPrivateJigsawGameSettings);
+    const [pieceCount, setPieceCount] = useState<JigsawPieceCount>(120);
+    const [boardType, setBoardType] = useState<CompactBoardType>('rectangular');
+    const [surface, setSurface] = useState<JigsawSurface>('plane');
+    const [tabs, setTabs] = useState(false);
+    const [settings, setSettings] = useState<JigsawBoardOptions>(() =>
+        boardOptionsForCreateSettings(120, 'rectangular', 'plane', false),
+    );
     const [imageMode, setImageMode] = useState<ImageMode>(visibility === 'public' ? 'random-catalog' : 'upload');
     const [catalogImageId, setCatalogImageId] = useState(puzzleCatalogImages[0]?.id ?? '');
     const [imageFile, setImageFile] = useState<File | null>(null);
@@ -42,6 +57,7 @@ export function JigsawStrangersCreate({
     const isPublic = visibility === 'public';
     const usesUpload = !isPublic && imageMode === 'upload';
     const usesCatalog = imageMode === 'catalog' || imageMode === 'random-catalog';
+    const effectiveSurface = boardType === 'hat' || boardType === 'hex' ? 'plane' : surface;
     const processingSurface = settings.type === 'voronoi' ? settings.surface : 'plane';
     const processingMobiusOrientation =
         settings.type === 'voronoi' && settings.surface === 'mobius' ? settings.mobiusOrientation : null;
@@ -85,8 +101,32 @@ export function JigsawStrangersCreate({
         settings.type,
     ]);
 
-    const updateSettings = (next: JigsawBoardOptions) => {
-        setSettings(next);
+    const updateCreateSettings = (next: {
+        pieceCount?: JigsawPieceCount;
+        boardType?: CompactBoardType;
+        surface?: JigsawSurface;
+        tabs?: boolean;
+    }) => {
+        const nextPieceCount = next.pieceCount ?? pieceCount;
+        const nextBoardType = next.boardType ?? boardType;
+        const nextSurface = nextBoardType === 'hat' || nextBoardType === 'hex'
+            ? 'plane'
+            : next.surface ?? surface;
+        const nextTabs = next.tabs ?? tabs;
+        setPieceCount(nextPieceCount);
+        setBoardType(nextBoardType);
+        setSurface(nextSurface);
+        setTabs(nextTabs);
+        setSettings((current) =>
+            boardOptionsForCreateSettings(
+                nextPieceCount,
+                nextBoardType,
+                nextSurface,
+                nextTabs,
+                current.imageSize,
+                current.imageName,
+            ),
+        );
         setFormError(undefined);
     };
 
@@ -143,7 +183,10 @@ export function JigsawStrangersCreate({
                   ? image
                   : undefined;
             const gameSettings: JigsawGameSettings = {
-                ...settings,
+                pieceCount,
+                type: boardType,
+                surface: effectiveSurface,
+                tabs,
                 ...(selectedImage ? {imageArtifact: selectedImage} : {}),
             };
             const session = createJigsawGameSession(gameSettings, {
@@ -168,68 +211,115 @@ export function JigsawStrangersCreate({
                     <h1 id="jigsaw-strangers-create-title">{createTitle}</h1>
                 </div>
                 <form onSubmit={startGame}>
-                    <JigsawBoardCreator
-                        value={settings}
-                        onChange={updateSettings}
-                        disabled={isProcessingImage || isSaving}
-                        imageControl={
-                            <>
-                                <label className="documentCreateField">
-                                    <span>Image source</span>
+                    <div className="documentJigsawCreate">
+                        <div className="documentJigsawControls">
+                            <label className="documentCreateField">
+                                <span>Pieces</span>
+                                <select
+                                    disabled={isProcessingImage || isSaving}
+                                    value={String(pieceCount)}
+                                    onChange={(event) =>
+                                        updateCreateSettings({pieceCount: Number(event.currentTarget.value) as JigsawPieceCount})
+                                    }
+                                >
+                                    {pieceCountOptions.map((option) => (
+                                        <option key={option} value={option}>
+                                            {option}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="documentCreateField">
+                                <span>Board</span>
+                                <select
+                                    disabled={isProcessingImage || isSaving}
+                                    value={boardType}
+                                    onChange={(event) =>
+                                        updateCreateSettings({boardType: event.currentTarget.value as CompactBoardType})
+                                    }
+                                >
+                                    <option value="rectangular">Rectangular</option>
+                                    <option value="voronoi">Voronoi</option>
+                                    <option value="hat">Hat monotile</option>
+                                    <option value="hex">Hexagons</option>
+                                </select>
+                            </label>
+                            <label className="documentCreateField">
+                                <span>Surface</span>
+                                <select
+                                    disabled={isProcessingImage || isSaving || boardType === 'hat' || boardType === 'hex'}
+                                    value={effectiveSurface}
+                                    onChange={(event) => updateCreateSettings({surface: event.currentTarget.value as JigsawSurface})}
+                                >
+                                    <option value="plane">Plane</option>
+                                    <option value="torus">Torus</option>
+                                    <option value="mobius">Mobius strip</option>
+                                </select>
+                            </label>
+                            <label className="documentCreateField documentCreateFieldInline">
+                                <span>Tabs</span>
+                                <input
+                                    type="checkbox"
+                                    checked={tabs}
+                                    disabled={isProcessingImage || isSaving}
+                                    onChange={(event) => updateCreateSettings({tabs: event.currentTarget.checked})}
+                                />
+                            </label>
+                            <label className="documentCreateField">
+                                <span>Image source</span>
+                                <select
+                                    disabled={isProcessingImage || isSaving}
+                                    value={imageMode}
+                                    onChange={(event) => {
+                                        setImageMode(event.currentTarget.value as ImageMode);
+                                        setFormError(undefined);
+                                    }}
+                                >
+                                    {isPublic ? null : <option value="upload">Upload</option>}
+                                    {isPublic ? null : <option value="stock">Stock colors</option>}
+                                    <option value="catalog">Preset image</option>
+                                    <option value="random-catalog">Random preset</option>
+                                </select>
+                            </label>
+                            {usesCatalog && imageMode === 'catalog' ? (
+                                <label className="documentCreateField documentCreateFieldWide">
+                                    <span>Preset</span>
                                     <select
                                         disabled={isProcessingImage || isSaving}
-                                        value={imageMode}
-                                        onChange={(event) => {
-                                            setImageMode(event.currentTarget.value as ImageMode);
-                                            setFormError(undefined);
-                                        }}
+                                        value={catalogImageId}
+                                        onChange={(event) => setCatalogImageId(event.currentTarget.value)}
                                     >
-                                        {isPublic ? null : <option value="upload">Upload</option>}
-                                        {isPublic ? null : <option value="stock">Stock colors</option>}
-                                        <option value="catalog">Preset image</option>
-                                        <option value="random-catalog">Random preset</option>
+                                        {puzzleCatalogImages.map((option) => (
+                                            <option key={option.id} value={option.id}>
+                                                {option.title}
+                                            </option>
+                                        ))}
                                     </select>
                                 </label>
-                                {usesCatalog && imageMode === 'catalog' ? (
-                                    <label className="documentCreateField documentCreateFieldWide">
-                                        <span>Preset</span>
-                                        <select
-                                            disabled={isProcessingImage || isSaving}
-                                            value={catalogImageId}
-                                            onChange={(event) => setCatalogImageId(event.currentTarget.value)}
-                                        >
-                                            {puzzleCatalogImages.map((option) => (
-                                                <option key={option.id} value={option.id}>
-                                                    {option.title}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                ) : null}
-                                {usesCatalog ? (
-                                    <p className="documentCreateField documentCreateFieldWide jigsawStrangersFormStatus">
-                                        {imageMode === 'random-catalog'
-                                            ? 'A random preset image will be prepared when the game starts.'
-                                            : 'Preset image will be prepared when the game starts.'}
-                                    </p>
-                                ) : null}
-                                {usesUpload ? (
-                                    <label className="documentCreateField documentCreateFieldWide">
-                                        <span>Image</span>
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            disabled={isProcessingImage || isSaving}
-                                            onChange={updateImage}
-                                        />
-                                        <small className={imageStatus === 'error' ? 'jigsawStrangersFieldError' : undefined}>
-                                            {imageStatusText}
-                                        </small>
-                                    </label>
-                                ) : null}
-                            </>
-                        }
-                    />
+                            ) : null}
+                            {usesCatalog ? (
+                                <p className="documentCreateField documentCreateFieldWide jigsawStrangersFormStatus">
+                                    {imageMode === 'random-catalog'
+                                        ? 'A random preset image will be prepared when the game starts.'
+                                        : 'Preset image will be prepared when the game starts.'}
+                                </p>
+                            ) : null}
+                            {usesUpload ? (
+                                <label className="documentCreateField documentCreateFieldWide">
+                                    <span>Image</span>
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        disabled={isProcessingImage || isSaving}
+                                        onChange={updateImage}
+                                    />
+                                    <small className={imageStatus === 'error' ? 'jigsawStrangersFieldError' : undefined}>
+                                        {imageStatusText}
+                                    </small>
+                                </label>
+                            ) : null}
+                        </div>
+                    </div>
                     {formError ? <p className="jigsawStrangersFormError">{formError}</p> : null}
                     {isSaving ? (
                         <p className="jigsawStrangersFormStatus" role="status">
@@ -267,4 +357,61 @@ function contentSizeForProcessedImage(
         width: Math.max(1, image.width - margin * 2),
         height: Math.max(1, image.height - margin * 2),
     };
+}
+
+function boardOptionsForCreateSettings(
+    pieceCount: JigsawPieceCount,
+    boardType: CompactBoardType,
+    surface: JigsawSurface,
+    tabs: boolean,
+    imageSize = stockJigsawImageSize(pieceCount),
+    imageName?: string,
+): JigsawBoardOptions {
+    const grid = gridForCreatePieceCount(pieceCount);
+    const common = {
+        imageSize,
+        shapesAcross: grid.cols,
+        tabs,
+        seed: 'jigsaw',
+        margin: {width: 0, color: '#000000'},
+        ...(imageName ? {imageName} : {}),
+    };
+    if (boardType === 'hat') {
+        return {
+            ...defaultMonotileJigsawBoardOptions(imageSize),
+            ...common,
+            shapesAcross: 4,
+            clipToBoard: false,
+        };
+    }
+    const effectiveSurface = boardType === 'hex' ? 'plane' : surface;
+    return {
+        ...defaultVoronoiJigsawBoardOptions(imageSize),
+        ...common,
+        grid,
+        fundamentalShape: boardType === 'hex' ? 'hex' : 'square',
+        jitterRatio: boardType === 'voronoi' ? 0.18 : 0,
+        dropAreaRatio: 0,
+        surface: effectiveSurface,
+        mobiusOrientation: effectiveSurface === 'mobius' ? 'horizontal' : null,
+    };
+}
+
+function gridForCreatePieceCount(pieceCount: JigsawPieceCount) {
+    switch (pieceCount) {
+        case 9:
+            return {cols: 3, rows: 3};
+        case 12:
+            return {cols: 4, rows: 3};
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        case 120:
+            return {cols: 15, rows: 8};
+        case 600:
+            return {cols: 30, rows: 20};
+        case 1000:
+            return {cols: 40, rows: 25};
+    }
 }

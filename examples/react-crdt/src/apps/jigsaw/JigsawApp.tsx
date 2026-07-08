@@ -5,6 +5,7 @@ import {
     initialJigsawTimestamp,
     initialJigsawArtifacts,
     isJigsawImageArtifact,
+    isJigsawPieceCount,
     isJigsawMobiusOrientation,
     isJigsawSurface,
     JIGSAW_DOC_ID,
@@ -17,8 +18,10 @@ import {
     validateJigsawState,
     type Coord,
     type JigsawBoardOptions,
+    type JigsawGenerationType,
     type JigsawEphemeralData,
     type JigsawImageArtifact,
+    type JigsawPieceCount,
     type JigsawState,
     type JigsawVoronoiFundamentalShape,
 } from './model';
@@ -33,6 +36,18 @@ import {
 import type {ChangeEvent} from 'react';
 
 type JigsawDocumentInitParams = JigsawBoardOptions & {
+    imageArtifact?: JigsawImageArtifact;
+    imageFile?: File;
+    imageStatus?: JigsawImageStatus;
+    imageError?: string;
+};
+
+type CompactJigsawDocumentInitParams = {
+    pieceCount: JigsawPieceCount;
+    type: Exclude<JigsawGenerationType, 'monotile'>;
+    surface: JigsawSurface;
+    tabs: boolean;
+    image?: JigsawImageArtifact;
     imageArtifact?: JigsawImageArtifact;
     imageFile?: File;
     imageStatus?: JigsawImageStatus;
@@ -87,6 +102,26 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
             if (isRecord(input) && input.imageFile !== undefined && !isFile(input.imageFile)) {
                 return {success: false, message: 'Choose a valid image.'};
             }
+            if (isRecord(input) && input.pieceCount !== undefined) {
+                const compact = normalizeCompactJigsawBoardOptions(input);
+                if (!compact.success) return compact;
+                return {
+                    success: true,
+                    data: {
+                        ...compact.data,
+                        ...(isRecord(input) && isFile(input.imageFile)
+                            ? {imageFile: input.imageFile}
+                            : {}),
+                        ...(isRecord(input) && typeof input.imageError === 'string'
+                            ? {imageError: input.imageError}
+                            : {}),
+                        imageStatus:
+                            isRecord(input) && isJigsawImageStatus(input.imageStatus)
+                                ? input.imageStatus
+                                : 'idle',
+                    } as JigsawDocumentInitParams,
+                };
+            }
             const options = normalizeJigsawBoardOptions(input);
             if (!options) return {success: false, message: 'Choose valid jigsaw board settings.'};
             return {
@@ -111,10 +146,13 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
         },
         async prepare(params) {
             if (!params.imageFile) return params;
-            const image = await processJigsawImageFile(params.imageFile, params);
+            const image = isCompactJigsawDocumentInitParams(params)
+                ? await processJigsawImageFile(params.imageFile, params.pieceCount, params.surface)
+                : await processJigsawImageFile(params.imageFile, params);
             return {
                 ...params,
                 imageArtifact: image,
+                ...(isCompactJigsawDocumentInitParams(params) ? {image} : {}),
                 imageFile: undefined,
                 imageStatus: 'ready',
             };
@@ -129,6 +167,14 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                 imageError: _imageError,
                 ...options
             } = params;
+            if (isCompactJigsawDocumentInitParams(options)) {
+                return initialJigsawArtifacts(options.pieceCount, {
+                    type: options.type,
+                    surface: options.surface,
+                    tabs: options.tabs,
+                    imageArtifact: options.imageArtifact ?? options.image,
+                });
+            }
             return initialJigsawArtifacts(options);
         },
     },
@@ -241,6 +287,50 @@ function boardOptionsFromParams(params: JigsawDocumentInitParams): JigsawBoardOp
         ...options
     } = params;
     return options;
+}
+
+function normalizeCompactJigsawBoardOptions(
+    input: Record<string, unknown>,
+): {success: true; data: CompactJigsawDocumentInitParams} | {success: false; message: string} {
+    if (!isJigsawPieceCount(input.pieceCount)) {
+        return {success: false, message: 'Choose a valid jigsaw board type and piece count.'};
+    }
+    const type = compactJigsawType(input.type);
+    if (!type) return {success: false, message: 'Choose a valid jigsaw board type and piece count.'};
+    const surface = input.surface === undefined ? 'plane' : isJigsawSurface(input.surface) ? input.surface : null;
+    if (!surface) return {success: false, message: 'Choose valid jigsaw board settings.'};
+    if ((type === 'hat' || type === 'hex') && surface !== 'plane') {
+        return {success: false, message: 'That board type only supports the plane surface.'};
+    }
+    const image = input.image === undefined ? undefined : input.image;
+    if (image !== undefined && !isJigsawImageArtifact(image)) {
+        return {success: false, message: 'Choose a valid image.'};
+    }
+    const imageArtifact = input.imageArtifact === undefined ? undefined : input.imageArtifact;
+    if (imageArtifact !== undefined && !isJigsawImageArtifact(imageArtifact)) {
+        return {success: false, message: 'Choose a valid image.'};
+    }
+    return {
+        success: true,
+        data: {
+            pieceCount: input.pieceCount,
+            type,
+            surface,
+            tabs: input.tabs === true,
+            ...(image ? {image} : {}),
+            ...(imageArtifact ? {imageArtifact} : {}),
+        },
+    };
+}
+
+function compactJigsawType(input: unknown): CompactJigsawDocumentInitParams['type'] | null {
+    if (input === undefined || input === 'rectangular') return 'rectangular';
+    if (input === 'voronoi' || input === 'hat' || input === 'hex') return input;
+    return null;
+}
+
+function isCompactJigsawDocumentInitParams(input: unknown): input is CompactJigsawDocumentInitParams {
+    return isRecord(input) && isJigsawPieceCount(input.pieceCount) && compactJigsawType(input.type) !== null;
 }
 
 function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null {

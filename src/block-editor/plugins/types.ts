@@ -170,6 +170,14 @@ export type BlockEditorEditableBlockOptions = {
     hideInlineControls?: boolean;
     hideBlockLevelDecoration?: boolean;
     registerBlockRow?: boolean;
+    renderFeatureWrapper?: boolean;
+    pollOptions?: {id: string; label: string; archived?: boolean}[];
+    matrixPoll?: {
+        rows: {id: string; label: string; archived?: boolean}[];
+        columns: {id: string; label: string; archived?: boolean}[];
+    };
+    pollEditorMode?: 'view' | 'edit';
+    onSetPollEditorMode?(mode: 'view' | 'edit'): void;
     onSplit?(): void;
 };
 

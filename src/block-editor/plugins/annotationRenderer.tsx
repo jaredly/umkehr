@@ -164,7 +164,7 @@ function AnnotationSidebar({
                         annotations.map((annotation) => (
                             <section key={annotation.id} className="annotationCard">
                                 <div className="annotationCardHeader">
-                                    <strong>Comment on "{annotation.referenceText}"</strong>
+                                    <strong>Comment on “{annotation.referenceText}”</strong>
                                     <button
                                         type="button"
                                         className="annotationResolveButton"
