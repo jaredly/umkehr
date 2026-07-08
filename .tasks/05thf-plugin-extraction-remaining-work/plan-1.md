@@ -21,8 +21,8 @@ types visually render once their plugins are registered.
 - Replacing central clipboard feature knowledge.
 - Making `RichBlockMeta` generic or moving bundled metadata unions.
 - Renaming `legacyRichText*` internals.
-- Fully finalizing slide measurement ownership if the existing service is still the only practical
-  API for slide renderers.
+- Building a general layout service. Slide renderers only need available width/size information,
+  so avoid expanding this into broad renderer layout infrastructure.
 
 ## Current Source Shape
 
@@ -45,6 +45,33 @@ types visually render once their plugins are registered.
   `optionPanelBlockTypes`.
 - `EditableBlock` still contains central feature-wrapper fallbacks for image, preview, poll, and
   code, even though the corresponding plugin renderers now exist.
+
+## Resolved Decisions
+
+- Inline renderers should use DOM-oriented hooks. The editable-surface renderer already creates
+  DOM nodes directly, so the plugin contract should return DOM nodes or mutate DOM render
+  descriptors rather than returning React elements.
+- Inline rendering should use separate hook kinds, not one ambiguous combined callback:
+  - `decorate` for classes, attributes, and datasets on the normal text span;
+  - `replace` for renderers that replace a chunk with custom DOM, such as inline date embeds or
+    inactive math previews;
+  - `afterRun` for nodes appended after a rendered chunk, such as footnote references.
+- Inline renderer ordering should come from a top-level explicit plugin order for plugins that
+  provide inline behavior. If no order is configured, the registry should warn and use plugin id
+  sorting as the deterministic fallback.
+- Footnote numbering should be a shared pre-render pass. Inline annotation rendering and footer
+  destination rendering should read the same computed numbering data instead of either renderer
+  owning number assignment.
+- Generic block style controls are core-library behavior. Since core defines `block.style`, core
+  should manage editing for those controls; feature plugins should own only their feature metadata
+  option panels.
+- Option panels can use direct `updateBlockMeta(...)` for this milestone.
+- Unsupported block fallback can be basic. Compatibility checks should prevent normal missing
+  bundled plugins, but custom or unsupported metadata should still render a simple stable fallback.
+- `InlineRenderFeatures` does not need to be preserved for compatibility. Prefer removing it once
+  annotation body rendering can use the plugin inline renderer dispatch path.
+- Slide measurement should become an available-size service for plugin renderers, not a general
+  layout render service and not a hook-shaped `measureElement(...)` API if that can be avoided.
 
 ## Phase 0: Baseline And Exit Criteria
 
@@ -74,16 +101,23 @@ Exit criteria:
 
 ## Phase 1: Inline Renderer Contract
 
-The current `BlockEditorInlineRenderer.render(run, context): ReactElement | null` shape is not
-enough for the editable-surface path as implemented. Inline rendering currently creates DOM nodes,
+The current `BlockEditorInlineRenderer.render(run, context): ReactElement | null` shape is the
+wrong execution model for the editable-surface path. Inline rendering currently creates DOM nodes,
 adds offset sentinels, composes several overlapping marks onto the same run, sometimes replaces a
-text run with an interactive node, and sometimes appends nodes after a run.
+text run with an interactive node, and sometimes appends nodes after a run. The plugin contract
+should match that DOM renderer directly.
 
 Refine the inline renderer API before moving feature code.
 
 Work items:
 
 - Replace `InlineRenderFeatures` usage in renderer code with a registry-derived inline render plan.
+- Change inline renderers from the current React-element callback to DOM-oriented hooks:
+  - `decorate(chunk, context)` returns or applies classes, attributes, and dataset entries to the
+    normal text span;
+  - `replace(chunk, context)` returns an `HTMLElement` or `Node` when the renderer owns the whole
+    chunk;
+  - `afterRun(chunk, context)` returns extra `Node[]` to append after the rendered chunk.
 - Extend `BlockEditorInlineRenderContext` with the data the existing central code needs:
   - `blockId`;
   - `startOffset` and `endOffset`;
@@ -91,19 +125,23 @@ Work items:
   - current editor selection;
   - visible block id lookup for dead block links;
   - math renderer access;
-  - popover annotation text and footnote numbering;
+  - popover annotation text;
+  - shared footnote numbering produced by the pre-render annotation numbering pass;
   - rainbow Lamport id setting;
   - core helpers for offset sentinels and retained-selection decorations.
-- Choose an explicit composition model. Recommended shape:
-  - core still chunks runs and inserts retained carets;
-  - ordinary mark renderers contribute classes, attributes, and dataset entries to the current span;
-  - replacement renderers may replace the current chunk with a custom `HTMLElement` for cases like
-    inline date embeds and inactive math preview;
-  - after-run renderers may append nodes for cases like ending footnote references.
-- Keep deterministic ordering from the registry. If multiple renderers want to replace the same
-  chunk, the contract should define whether the first non-null replacement wins or whether this is
-  a registry error.
-- Add registry validation for any new exclusivity rules.
+- Keep core responsible for chunking runs, creating the default text span, inserting retained
+  carets, and applying offset sentinels.
+- Add top-level inline renderer ordering:
+  - accept an explicit order for plugins with inline renderers;
+  - apply that order across `decorate`, `replace`, and `afterRun`;
+  - if no order is configured, log a warning and sort by plugin id for deterministic behavior.
+- Define replacement conflict behavior:
+  - after ordering, the first replacement hook that returns a node wins;
+  - later replacement hooks are skipped for that chunk;
+  - add a development warning when two replacement-capable renderers match the same chunk, because
+    the result is order-dependent.
+- Add registry validation for invalid hook declarations, missing plugin ids, and duplicate renderer
+  ids.
 
 Exit criteria:
 
@@ -111,6 +149,8 @@ Exit criteria:
   hard-coded feature booleans.
 - The contract explicitly handles overlapping marks such as bold plus link, code plus annotation,
   and math plus annotation.
+- Renderer order is explicit for the default preset and deterministic with a warning for custom
+  registries that omit the order.
 
 ## Phase 2: Plugin-Owned Inline Renderers
 
@@ -125,6 +165,8 @@ Target ownership:
 - `inlineDatePlugin`: date inline embed replacement and plain text label behavior.
 - `annotationsPlugin`: annotation classes, sidebar/popover datasets, and footnote reference
   after-run rendering.
+- Shared annotation render data: compute footnote numbers once before inline/destination rendering
+  and expose the result to both paths.
 
 Work items:
 
@@ -136,8 +178,10 @@ Work items:
     embed parsing utilities in core;
   - annotation inline class/dataset/reference rendering into the annotations plugin.
 - Update `renderRunChunkNode(...)` to dispatch through the inline render plan.
+- Update annotation body rendering to use the same plugin inline render plan where practical, then
+  remove `InlineRenderFeatures` rather than preserving a compatibility adapter.
 - Remove `inlineRenderFeaturesFromRegistry(...)`, `inlineRenderFeaturesKey(...)`, and central
-  feature booleans once callers no longer need them.
+  feature booleans.
 - Keep core-owned behavior in core:
   - text chunking;
   - retained caret insertion;
@@ -173,17 +217,15 @@ Work items:
   - calls each matching panel's `render(block, context)` in registry order;
   - renders the common `<details>`, `<summary>`, menu frame, focus/pointer containment, and aria
     label in core;
-  - hides itself if no registered panel returns content and no shared style panel applies.
+  - renders the core block-style controls for blocks that support `block.style`;
+  - hides itself if no registered panel returns content and no core block-style controls apply.
 - Strengthen `BlockEditorOptionPanelRenderContext` enough for transitional panels:
   - `state` and `registry`;
-  - `updateBlockMeta` or a safer `mutateBlockMeta(blockId, updater)` that stamps `ts`;
+  - `updateBlockMeta(blockId, meta)`;
   - `updateBlockStyle`;
   - `dispatch(command)`;
   - `nextTs` if plugins are expected to build full metadata records themselves.
-- Decide where the shared block-style controls live:
-  - keep them as core fallback controls for now; or
-  - register them from `legacyRichTextUiPlugin` as an option panel that applies to all editable
-    block types.
+- Keep shared block-style controls in core because the core library defines `block.style`.
 - During this milestone, either:
   - keep existing central option bodies as transitional renderer functions registered by the
     bundled plugins; or
@@ -201,6 +243,7 @@ Exit criteria:
 
 - `BlockOptions` no longer switches directly on every bundled `meta.type`.
 - Plugin option-panel declarations are execution paths, not only availability gates.
+- Text color, background color, font size, and padding controls remain core-owned.
 - Remaining transitional central option-panel code is isolated and named as temporary.
 
 ## Phase 4: Remove Bundled Block Renderer Fallbacks
@@ -224,8 +267,8 @@ Work items:
 - Keep an intentional core fallback for:
   - paragraph/plain editable blocks;
   - unsupported custom metadata in development or compatibility edge cases.
-- Make unsupported fallback visible and boring. It should not silently mimic bundled feature
-  behavior when the matching plugin is absent.
+- Make unsupported fallback basic and stable. It should render editable text if possible and avoid
+  silently mimicking bundled feature behavior when the matching plugin is absent.
 - Revisit imports after deletion. `BlockRichTextEditor.tsx` should stop importing feature render
   components from `mediaBlocks.tsx` if only plugins use them.
 
@@ -239,20 +282,25 @@ Exit criteria:
 
 ## Phase 5: Slide Measurement Follow-Up
 
-Slide rendering still uses `context.slides.measureElement(...)`. This is acceptable transitional
-plumbing, but this milestone should decide whether to leave it as an explicit service or reshape it.
+Slide rendering still uses `context.slides.measureElement(...)`. The actual need is to give the
+slide renderer the available width/size for scaling. Do not generalize this into a broad layout
+render service.
 
 Work items:
 
-- Audit whether only slide renderers need element measurement.
-- If only slides need it, document `measureElement` as slide-renderer-specific transitional API and
-  leave deeper ownership changes for the slide command/option-panel phase.
-- If other structural renderers need the same pattern, move it to a generic renderer service such
-  as `context.layout.measureElement(...)`.
+- Replace or wrap `measureElement(...)` with a renderer service that exposes available size,
+  preferably as data passed by the core host rather than a plugin-owned measurement hook.
+- Keep the service narrow:
+  - slides need available width/height for viewport scaling;
+  - no generic layout render service;
+  - no new broad measurement namespace unless another renderer has the same concrete need.
+- If the direct replacement is too much churn for this milestone, document `measureElement(...)` as
+  transitional and add a follow-up to replace it with available-size context after command and
+  option-panel extraction.
 
 Exit criteria:
 
-- The service is intentionally named and documented.
+- The service is intentionally named around available size, not generic layout.
 - No broader measurement refactor blocks inline renderer or fallback cleanup.
 
 ## Verification
@@ -279,36 +327,15 @@ Run the smallest relevant set during development, then broaden before landing:
   - block styles;
 - package or default preset smoke test if renderer public types change.
 
-## Open Questions
+## Remaining Implementation Details
 
-- Should inline renderers return real DOM nodes, React elements, or declarative descriptors? The
-  current editable-surface renderer directly creates DOM nodes, so React elements may be the wrong
-  public contract unless the editable-surface implementation changes first.
-    - DOM nodes is right
-- Should inline rendering use one combined ordered pipeline, or separate hook kinds such as
-  `decorate`, `replace`, and `afterRun`? Separate hook kinds better match current behavior and avoid
-  ambiguity when marks overlap.
-    - separate hooks sounds good
-- How should replacement conflicts be handled? For example, an inline embed and an inactive math
-  preview cannot both replace the same chunk.
-    - have the toplevel config declare an ordering of all plugins that provide inline functionality. if no config is provided, log a warning and sort based on plugin id
-- Are footnote reference numbers part of annotation inline rendering, annotation destination
-  rendering, or a small core after-run service? They are inline DOM output, but depend on footer
-  numbering data.
-    - good question. seems like there ought to be some separate pass that runs to determine numbers, which then the inline render & the destination render can access
-- Should block style controls remain a core option panel, move to `legacyRichTextUiPlugin`, or move
-  to a new neutral style plugin?
-    - if they're defined by the core library, editing should be managed by the core library
-- Should option-panel renderers mutate metadata directly through `updateBlockMeta`, dispatch plugin
-  commands, or use a typed patch/updater service that owns timestamping? Direct mutation is fastest
-  for this milestone, but command dispatch aligns better with later command extraction.
-    - updateBlockMeta is fine
-- How visible should unsupported block fallback be in production builds? Compatibility checks should
-  prevent normal missing-plugin documents, but custom metadata may still need a stable fallback.
-    - we can do something basic
-- Can `InlineRenderFeatures` be removed entirely after annotation body rendering moves to plugin
-  dispatch, or does `plugins/annotationRenderer.tsx` still need a temporary compatibility adapter?
-    - you decide. I'm not super worried about backwards compatibility
-- Should `context.slides.measureElement(...)` remain slide-specific until slide option/command
-  extraction, or become a generic render layout service now?
-    - this is for determining the available width, right? Seems like we ought to provide 'here's the width available' to a plugin renderer, without needing to do a full 'layout render service' or even measureElement as it's currently implemented.
+- Pick exact type names for the DOM inline hook contract. The important part is the shape:
+  `decorate`, `replace`, and `afterRun`.
+- Pick where the explicit inline plugin ordering lives. Likely candidates are the default preset
+  builder or registry construction options.
+- Decide how warnings are surfaced in tests. The default preset should provide explicit ordering and
+  should not warn; custom registries without ordering should warn and fall back to plugin id sort.
+- Define the shared annotation numbering pass API. It should compute footnote numbers once and make
+  them available to both inline annotation rendering and destination rendering.
+- Decide whether `updateBlockMeta(...)` stamps timestamps centrally or expects plugin panels to
+  pass metadata with an updated `ts`. Keep the API direct either way.
