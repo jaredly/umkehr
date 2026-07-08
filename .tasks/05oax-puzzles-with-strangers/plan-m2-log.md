@@ -228,3 +228,34 @@
 - Issues/workarounds:
   - Initially used `rows.map(rowToLobbyEntry)` after adding an optional second mapper argument; `Array.map` passed the row index as `activePeerCount`, producing zero for the first listed game. Fixed by wrapping the mapper.
   - `bun test` without file arguments also runs `protocol.live.bun.test.ts`, which fails unless a live lobby is already running at `JIGSAW_LOBBY_TEST_URL` or `127.0.0.1:8788`.
+
+## Superseded Follow-up: Full Games Use Active Peer Count
+
+- Files changed:
+  - `examples/jigsaw-strangers-lobby/src/store.bun.ts`
+  - `examples/jigsaw-strangers-lobby/src/store.bun.test.ts`
+  - `examples/jigsaw-strangers-lobby/README.md`
+- Intermediate change that made full-game checks use recent heartbeat count (`activePeerCount >= maxPlayers`) instead of historical `joinCount >= maxPlayers`.
+- This behavior was superseded by the later distinct-PeerJS-id archive policy below. The durable rule is now: once the lobby records `maxPlayers` distinct peer ids, it archives the game and deletes lobby peer rows.
+- Tests run:
+  - `cd examples/jigsaw-strangers-lobby && bun run test`
+  - `cd examples/jigsaw-strangers-lobby && bun run typecheck`
+  - `JIGSAW_LOBBY_TEST_URL=http://127.0.0.1:18888 bun run test:live`
+- Result: passed.
+- Issues/workarounds:
+  - `joinCount` still increments on every admitted join, so it can exceed `maxPlayers`; this is now intentional accounting rather than capacity enforcement.
+
+## Follow-up: Archive Full Games And Drop Lobby Peer Rows
+
+- Files changed:
+  - `examples/jigsaw-strangers-lobby/src/store.bun.ts`
+  - `examples/jigsaw-strangers-lobby/src/store.bun.test.ts`
+  - `examples/jigsaw-strangers-lobby/README.md`
+- Changed full-game closure to use the number of distinct PeerJS ids recorded in `game_peers`. Once a game reaches `maxPlayers` distinct peer ids, the lobby archives it and deletes its lobby peer rows.
+- Existing browser-to-browser PeerJS mesh connections are intentionally not disconnected by the lobby; the server only stops advertising, admitting, and heartbeating the full game.
+- Tests run:
+  - `cd examples/jigsaw-strangers-lobby && bun run test`
+  - `cd examples/jigsaw-strangers-lobby && bun run typecheck`
+- Result: passed.
+- Issues/workarounds:
+  - Throwing `full` inside the SQLite transaction rolled back the archive and cleanup. Fixed by returning a full sentinel from the transaction, committing cleanup, then throwing the store error after the transaction completes.

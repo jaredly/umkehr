@@ -101,6 +101,7 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
     }
 
     async listGames(now = new Date()): Promise<PublicGameLobbyEntry[]> {
+        this.archiveFullGamesSync(now);
         const rows = this.db.query(`
             select g.*, count(p.peer_id) as active_peer_count
             from public_games g
@@ -108,7 +109,6 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
               on p.game_id = g.game_id and p.last_seen_at >= ?
             where g.archived_at is null
               and g.expires_at > ?
-              and g.join_count < g.max_players
             group by g.game_id
             order by g.created_at desc
         `).all(iso(recentPeerCutoff(now)), iso(now)) as PublicGameRow[];
@@ -116,9 +116,15 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
     }
 
     async joinGame(gameId: string, now = new Date()): Promise<JoinPublicGameResult> {
-        return this.db.transaction(() => {
+        const result = this.db.transaction(():
+            | {kind: 'joined'; result: JoinPublicGameResult}
+            | {kind: 'full'} => {
             const row = this.requireGame(gameId);
-            assertJoinable(row, now);
+            assertOpen(row, now);
+            if (this.peerCount(gameId) >= row.max_players) {
+                this.archiveGameSync(gameId, now);
+                return {kind: 'full'};
+            }
             const peers = this.recentPeers(gameId, now);
             if (peers.length === 0) {
                 throw new LobbyStoreError('no_peers', 'No public peer is currently available.');
@@ -129,10 +135,15 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
                 where game_id = ?
             `).run(gameId);
             return {
-                game: rowToLobbyEntry({...row, join_count: row.join_count + 1}, peers.length),
-                bootstrapPeers: peers,
+                kind: 'joined',
+                result: {
+                    game: rowToLobbyEntry({...row, join_count: row.join_count + 1}, peers.length),
+                    bootstrapPeers: peers,
+                },
             };
         })();
+        if (result.kind === 'full') throw new LobbyStoreError('full', 'That public game is full.');
+        return result.result;
     }
 
     async upsertPeer(
@@ -140,26 +151,30 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
         input: UpsertPublicPeerInput,
         now = new Date(),
     ): Promise<PublicGamePeer> {
-        return this.db.transaction(() => {
+        const result = this.db.transaction(():
+            | {kind: 'peer'; peer: PublicGamePeer}
+            | {kind: 'full'} => {
             const row = this.requireGame(gameId);
             if (row.archived_at) throw new LobbyStoreError('archived', 'That public game is archived.');
             if (dateFromIso(row.expires_at).getTime() <= now.getTime()) {
                 throw new LobbyStoreError('expired', 'That public game has expired.');
             }
             this.upsertPeerSync(gameId, input, now);
+            if (this.peerCount(gameId) >= row.max_players) {
+                this.archiveGameSync(gameId, now);
+                return {kind: 'full'};
+            }
             const peer = this.db.query(`
                 select * from game_peers where game_id = ? and peer_id = ?
             `).get(gameId, input.peerId) as PublicPeerRow;
-            return rowToPeer(peer);
+            return {kind: 'peer', peer: rowToPeer(peer)};
         })();
+        if (result.kind === 'full') throw new LobbyStoreError('full', 'That public game is full.');
+        return result.peer;
     }
 
     async archiveGame(gameId: string, now = new Date()): Promise<void> {
-        const result = this.db.query(`
-            update public_games
-            set archived_at = coalesce(archived_at, ?)
-            where game_id = ?
-        `).run(iso(now), gameId);
+        const result = this.archiveGameSync(gameId, now);
         if (result.changes === 0) throw new LobbyStoreError('not_found', 'Public game not found.');
     }
 
@@ -183,6 +198,50 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
         return rows.map(rowToPeer);
     }
 
+    private peerCount(gameId: string): number {
+        const row = this.db.query(`
+            select count(*) as count
+            from game_peers
+            where game_id = ?
+        `).get(gameId) as {count: number};
+        return row.count;
+    }
+
+    private archiveFullGamesSync(now: Date) {
+        this.db.query(`
+            update public_games
+            set archived_at = coalesce(archived_at, ?)
+            where archived_at is null
+              and max_players <= (
+                select count(*)
+                from game_peers
+                where game_peers.game_id = public_games.game_id
+              )
+        `).run(iso(now));
+        this.purgeArchivedPeerRowsSync();
+    }
+
+    private archiveGameSync(gameId: string, now: Date) {
+        const result = this.db.query(`
+            update public_games
+            set archived_at = coalesce(archived_at, ?)
+            where game_id = ?
+        `).run(iso(now), gameId);
+        if (result.changes > 0) {
+            this.db.query('delete from game_peers where game_id = ?').run(gameId);
+        }
+        return result;
+    }
+
+    private purgeArchivedPeerRowsSync() {
+        this.db.query(`
+            delete from game_peers
+            where game_id in (
+                select game_id from public_games where archived_at is not null
+            )
+        `).run();
+    }
+
     private upsertPeerSync(gameId: string, input: UpsertPublicPeerInput, now: Date) {
         const timestamp = iso(now);
         this.db.query(`
@@ -195,13 +254,10 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
     }
 }
 
-function assertJoinable(row: PublicGameRow, now: Date) {
+function assertOpen(row: PublicGameRow, now: Date) {
     if (row.archived_at) throw new LobbyStoreError('archived', 'That public game is archived.');
     if (dateFromIso(row.expires_at).getTime() <= now.getTime()) {
         throw new LobbyStoreError('expired', 'That public game has expired.');
-    }
-    if (row.join_count >= row.max_players) {
-        throw new LobbyStoreError('full', 'That public game is full.');
     }
 }
 

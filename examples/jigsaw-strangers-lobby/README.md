@@ -8,14 +8,15 @@ The lobby only handles public discovery and admission. It does not store puzzle 
 
 - Store public game metadata needed for lobby display.
 - Store a monotonic consumed join count.
-- Store recent PeerJS bootstrap peers.
+- Store recent PeerJS bootstrap peers until a game is full or archived.
 - Enforce public-game limits:
   - 20 minute join window
-  - 10 consumed join slots, including the creator
+  - 10 distinct PeerJS ids per game, including the creator
   - 1 public game creation per IP per minute
   - 500 active tracked public games
   - 60 second peer heartbeat freshness
-- Hide archived, expired, full, and peerless games from public listings.
+- Hide archived, expired, and peerless games from public listings.
+- Archive a game and delete its lobby peer rows once it reaches the distinct PeerJS id limit. Existing browser-to-browser PeerJS mesh connections are not controlled by the lobby and can continue.
 
 ## Requirements
 
@@ -90,7 +91,7 @@ Returns:
 
 ### `GET /api/games`
 
-Lists active, unexpired, not-full, unarchived games with at least one recent peer.
+Lists active, unexpired, unarchived games with at least one recent peer. A game is archived and removed from listings once the lobby sees `maxPlayers` distinct PeerJS ids.
 
 Returns:
 
@@ -154,9 +155,9 @@ Returns `201`:
 
 ### `POST /api/games/:gameId/join`
 
-Consumes one join slot and returns recent bootstrap peers. A failed PeerJS connection after this response does not release the slot.
+Increments the historical join count and returns recent bootstrap peers. A failed PeerJS connection after this response still leaves `joinCount` incremented.
 
-`joinCount` is the number of consumed slots, including disconnected joiners. `activePeerCount` is based on peers with a recent heartbeat and can drop while `joinCount` stays the same.
+`joinCount` is the number of admitted joins, including disconnected joiners. `activePeerCount` is based on peers with a recent heartbeat and can drop while `joinCount` stays the same. Full-game closure uses distinct PeerJS ids recorded by `/peers`, not `joinCount`.
 
 Request body is an empty object:
 
@@ -193,7 +194,7 @@ Returns:
 
 ### `POST /api/games/:gameId/peers`
 
-Upserts or heartbeats a peer without incrementing join count.
+Upserts or heartbeats a peer without incrementing join count. If this request records the `maxPlayers`th distinct PeerJS id for the game, the lobby archives the game, deletes its lobby peer rows, and returns `409 full`. The existing PeerJS mesh is not disconnected by the lobby.
 
 Request:
 
