@@ -103,6 +103,8 @@ export function defaultMonotileJigsawBoardOptions(
         monotileOrigin: {x: 0.5, y: 0.5},
         clipToBoard: true,
         tabs: true,
+        dropAreaRatio: 0,
+        suppressTabsBelowEdgeLengthRatio: 0.08,
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
     };

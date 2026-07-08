@@ -4,6 +4,7 @@ import {cleanup, fireEvent, render} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {JigsawBoardCreator} from './JigsawBoardCreator';
 import {
+    defaultMonotileJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
     generateJigsawBoard,
 } from './model';
@@ -25,6 +26,20 @@ describe('JigsawBoardCreator', () => {
         expect(view.getByText(`${pieceCount.toLocaleString()} pieces`)).toBeTruthy();
         expect(view.getByLabelText('Tabs')).toHaveProperty('checked', true);
         expect(view.getByRole('button', {name: 'Download'})).toBeTruthy();
+    });
+
+    it('renders monotile small-piece sliders', () => {
+        const options = defaultMonotileJigsawBoardOptions();
+        const unclippedOptions = {...options, clipToBoard: false};
+        const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
+
+        expect(view.getByLabelText(/Drop small pieces/)).toHaveProperty('disabled', false);
+        expect(view.getByLabelText(/Suppress small tabs/)).toHaveProperty('disabled', false);
+
+        view.rerender(<JigsawBoardCreator value={unclippedOptions} onChange={() => {}} />);
+
+        expect(view.getByLabelText(/Drop small pieces/)).toHaveProperty('disabled', true);
+        expect(view.getByLabelText(/Suppress small tabs/)).toHaveProperty('disabled', false);
     });
 
     it('downloads the current SVG preview while controls are disabled', async () => {

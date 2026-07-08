@@ -173,6 +173,26 @@ export function JigsawBoardCreator({
                             disabled={disabled}
                             onChange={(y) => onChange({...value, monotileOrigin: {...value.monotileOrigin, y}})}
                         />
+                        <SliderField
+                            label="Drop small pieces"
+                            value={value.dropAreaRatio}
+                            min={0}
+                            max={1}
+                            step={0.001}
+                            disabled={disabled || !value.clipToBoard}
+                            onChange={(dropAreaRatio) => onChange({...value, dropAreaRatio})}
+                        />
+                        <SliderField
+                            label="Suppress small tabs"
+                            value={value.suppressTabsBelowEdgeLengthRatio}
+                            min={0}
+                            max={1}
+                            step={0.01}
+                            disabled={disabled}
+                            onChange={(suppressTabsBelowEdgeLengthRatio) =>
+                                onChange({...value, suppressTabsBelowEdgeLengthRatio})
+                            }
+                        />
                     </>
                 )}
 
@@ -284,13 +304,15 @@ function SliderField({
     disabled?: boolean;
     onChange(value: number): void;
 }) {
+    const inputId = useId();
     return (
-        <label className="documentCreateField documentCreateSlider">
+        <div className="documentCreateField documentCreateSlider">
             <span>
-                {label}
+                <label htmlFor={inputId}>{label}</label>
                 <output style={{width: '2em'}}>{formatSliderValue(value, step)}</output>
             </span>
             <input
+                id={inputId}
                 type="range"
                 min={min}
                 max={max}
@@ -299,7 +321,7 @@ function SliderField({
                 disabled={disabled}
                 onChange={(event) => onChange(Number(event.currentTarget.value))}
             />
-        </label>
+        </div>
     );
 }
 

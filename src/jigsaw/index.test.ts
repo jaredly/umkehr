@@ -53,6 +53,8 @@ function monotileOptions(overrides: Partial<JigsawMonotileBoardOptions> = {}): J
         monotileOrigin: {x: 0.5, y: 0.5},
         clipToBoard: true,
         tabs: false,
+        dropAreaRatio: 0,
+        suppressTabsBelowEdgeLengthRatio: 0.08,
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
         ...overrides,
@@ -316,6 +318,37 @@ describe('jigsaw board generation', () => {
             shortContact,
             'expected at least one below-threshold monotile contact to remain visually straight',
         ).toBeTruthy();
+    });
+
+    it('uses the monotile tab suppression ratio', () => {
+        const options = monotileOptions({tabs: true, seed: 'monotile-tabs'});
+        const defaultTabs = generateJigsawBoard(options);
+        const suppressed = generateJigsawBoard({...options, suppressTabsBelowEdgeLengthRatio: 1});
+
+        expect(countCurvedPieces(defaultTabs)).toBeGreaterThan(0);
+        expect(countCurvedPieces(suppressed)).toBeLessThan(countCurvedPieces(defaultTabs));
+    });
+
+    it('joins small clipped monotile pieces into random neighbors', () => {
+        const options = monotileOptions({clipToBoard: true, seed: 'monotile-small-drops'});
+        const base = generateJigsawBoard(options);
+        const dropped = generateJigsawBoard({...options, dropAreaRatio: 1});
+
+        expect(dropped.pieceCount).toBeLessThan(base.pieceCount);
+        expect(
+            Math.abs(totalImageIntersectionArea(dropped) - dropped.imageSize.width * dropped.imageSize.height),
+        ).toBeLessThan(2);
+        dropped.pieces.forEach((piece, index) => {
+            expectFinitePieceGeometry(piece);
+            expect(piece.mask.length).toBeGreaterThanOrEqual(3);
+            expect(maskFitsBounds(piece)).toBe(true);
+            expectReciprocalNeighbors(dropped, index);
+        });
+    });
+
+    it('ignores monotile small-piece dropping when clipping is disabled', () => {
+        const options = monotileOptions({clipToBoard: false, seed: 'monotile-small-drops'});
+        expect(generateJigsawBoard({...options, dropAreaRatio: 1})).toEqual(generateJigsawBoard(options));
     });
 
     it('uses a seed for reproducible monotile crop and tabs', () => {
@@ -898,7 +931,7 @@ function segmentPoints(segment: DrawableSegment) {
 }
 
 function monotileSuppressedTabLength(options: JigsawMonotileBoardOptions) {
-    return (options.imageSize.width / options.shapesAcross) * 0.08;
+    return (options.imageSize.width / options.shapesAcross) * options.suppressTabsBelowEdgeLengthRatio;
 }
 
 function contactMessage(contact: SharedLineContact, piece: number) {
@@ -979,6 +1012,10 @@ function expectFinitePieceGeometry(piece: JigsawPiece) {
 
 function hasCurvedSegment(mask: PathSegment[]) {
     return mask.some((segment) => segment.type === 'Cubic' || segment.type === 'Quadratic');
+}
+
+function countCurvedPieces(board: ReturnType<typeof generateJigsawBoard>) {
+    return board.pieces.filter((piece) => hasCurvedSegment(piece.mask)).length;
 }
 
 function maxTabProtrusionBeyondCell(board: ReturnType<typeof generateJigsawBoard>, cellSize: number) {

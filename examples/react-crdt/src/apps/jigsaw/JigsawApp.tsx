@@ -292,19 +292,33 @@ function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null 
 }
 
 function normalizeCommonBoardOptions(input: Record<string, unknown>) {
+    const dropAreaRatio = isFiniteNumber(input.dropAreaRatio)
+        ? input.dropAreaRatio
+        : input.type === 'monotile'
+          ? 0
+          : null;
+    const suppressTabsBelowEdgeLengthRatio = isFiniteNumber(input.suppressTabsBelowEdgeLengthRatio)
+        ? input.suppressTabsBelowEdgeLengthRatio
+        : input.type === 'monotile'
+          ? 0.08
+          : null;
     if (
         !isImageSize(input.imageSize) ||
         !isFiniteNumber(input.shapesAcross) ||
         input.shapesAcross <= 0 ||
         typeof input.tabs !== 'boolean' ||
         !(typeof input.seed === 'string' || typeof input.seed === 'number') ||
-        !isMargin(input.margin)
+        !isMargin(input.margin) ||
+        dropAreaRatio === null ||
+        suppressTabsBelowEdgeLengthRatio === null
     ) {
         return null;
     }
     return {
         imageSize: input.imageSize,
         shapesAcross: input.shapesAcross,
+        dropAreaRatio,
+        suppressTabsBelowEdgeLengthRatio,
         tabs: input.tabs,
         seed: input.seed,
         margin: input.margin,

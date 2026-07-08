@@ -61,6 +61,8 @@ export type JigsawCommonBoardOptions = {
     imageSize: {width: number; height: number};
     margin: {width: number; color: string};
     shapesAcross: number;
+    dropAreaRatio: number;
+    suppressTabsBelowEdgeLengthRatio: number;
 };
 
 export type JigsawMonotileBoardOptions = JigsawCommonBoardOptions & {
@@ -73,8 +75,6 @@ export type JigsawVoronoiCommonBoardOptions = JigsawCommonBoardOptions & {
     type: 'voronoi';
     fundamentalShape: JigsawVoronoiFundamentalShape;
     jitterRatio: number;
-    dropAreaRatio: number;
-    suppressTabsBelowEdgeLengthRatio: number;
 };
 
 export type JigsawVoronoiBoardOptions = JigsawVoronoiCommonBoardOptions &

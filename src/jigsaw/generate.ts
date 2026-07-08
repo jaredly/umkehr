@@ -37,6 +37,12 @@ type TabSpec = {
     outwardPiece: number;
 };
 
+type BoundaryFragment = {
+    from: Coord;
+    to: Coord;
+    source: number;
+};
+
 type HexCell = {
     col: number;
     row: number;
@@ -69,6 +75,10 @@ function normalizedMonotileOptions(input: JigsawMonotileBoardOptions): JigsawMon
         monotileOrigin: isCoord(input.monotileOrigin) ? input.monotileOrigin : {x: 0.5, y: 0.5},
         clipToBoard: input.clipToBoard === true,
         tabs: input.tabs === true,
+        dropAreaRatio: finiteNumber(input.dropAreaRatio) ? input.dropAreaRatio : 0,
+        suppressTabsBelowEdgeLengthRatio: finiteNumber(input.suppressTabsBelowEdgeLengthRatio)
+            ? input.suppressTabsBelowEdgeLengthRatio
+            : 0.08,
         seed: normalizedSeed(input.seed),
         margin: normalizedMargin(input.margin),
     };
@@ -119,6 +129,7 @@ function generateMonotileJigsawBoard(options: JigsawMonotileBoardOptions): Jigsa
             .map((polygon) => clipPolygonToRect(polygon, imageSize))
             .map(simplifyCollinearPolygon)
             .filter((polygon) => polygon.length >= 3 && Math.abs(signedPolygonArea(polygon)) > 1e-6);
+        polygons = joinSmallMonotilePolygons(polygons, imageSize, options.dropAreaRatio, options.shapesAcross, random);
     } else {
         polygons = polygons.map(simplifyCollinearPolygon);
     }
@@ -135,7 +146,7 @@ function generateMonotileJigsawBoard(options: JigsawMonotileBoardOptions): Jigsa
         grid,
         imageSize,
         tabs: options.tabs,
-        suppressTabsBelowLength: referenceLength * 0.08,
+        suppressTabsBelowLength: referenceLength * options.suppressTabsBelowEdgeLengthRatio,
         random,
     });
 
@@ -718,6 +729,157 @@ function clipPolygonToRect(polygon: Coord[], size: {width: number; height: numbe
         clipBottom(clipLeft(clipTop(polygon, 0), 0), size.height),
         size.width,
     );
+}
+
+function joinSmallMonotilePolygons(
+    input: Coord[][],
+    imageSize: {width: number; height: number},
+    dropAreaRatio: number,
+    shapesAcross: number,
+    random: RandomSource,
+) {
+    const effectiveDropAreaRatio = scaledDropAreaRatio(dropAreaRatio, shapesAcross);
+    if (effectiveDropAreaRatio <= 0 || input.length < 2) return input;
+    const minArea = imageSize.width * imageSize.height * effectiveDropAreaRatio;
+    let polygons = input;
+    const failedPairs = new Set<string>();
+
+    for (let attempt = 0; attempt < input.length * 4 && polygons.length > 1; attempt++) {
+        const sharedEdges = sharedEdgesForAllPolygons(polygons);
+        const neighbors = polygonNeighborsFromSharedEdges(sharedEdges, polygons.length);
+        const candidates = polygons
+            .map((polygon, index) => ({
+                index,
+                area: Math.abs(signedPolygonArea(polygon)),
+                neighbors: [...(neighbors.get(index) ?? [])].sort((a, b) => a - b),
+            }))
+            .filter(
+                (candidate) =>
+                    candidate.area < minArea &&
+                    candidate.neighbors.some((neighbor) => !failedPairs.has(edgeKey(candidate.index, neighbor))),
+            );
+        if (!candidates.length) break;
+
+        const candidate = candidates[randomIndex(candidates.length, random)];
+        const availableNeighbors = candidate.neighbors.filter(
+            (neighbor) => !failedPairs.has(edgeKey(candidate.index, neighbor)),
+        );
+        const neighbor = availableNeighbors[randomIndex(availableNeighbors.length, random)];
+        const merged = mergeAdjacentPolygons(polygons[candidate.index], polygons[neighbor]);
+        if (!merged) {
+            failedPairs.add(edgeKey(candidate.index, neighbor));
+            continue;
+        }
+        polygons = replaceMergedPolygons(polygons, candidate.index, neighbor, merged);
+        failedPairs.clear();
+    }
+
+    return polygons;
+}
+
+function randomIndex(length: number, random: RandomSource) {
+    return Math.min(length - 1, Math.floor(random() * length));
+}
+
+function polygonNeighborsFromSharedEdges(sharedEdges: SharedEdge[], pieceCount: number) {
+    const neighbors = new Map<number, Set<number>>();
+    for (let index = 0; index < pieceCount; index++) neighbors.set(index, new Set<number>());
+    for (const edge of sharedEdges) {
+        neighbors.get(edge.a)?.add(edge.b);
+        neighbors.get(edge.b)?.add(edge.a);
+    }
+    return neighbors;
+}
+
+function mergeAdjacentPolygons(a: Coord[], b: Coord[]) {
+    const fragments = [
+        ...splitPolygonBoundaryFragments(a, b, 0),
+        ...splitPolygonBoundaryFragments(b, a, 1),
+    ];
+    const grouped = new Map<string, BoundaryFragment[]>();
+    for (const fragment of fragments) {
+        const key = undirectedFragmentKey(fragment);
+        const group = grouped.get(key) ?? [];
+        group.push(fragment);
+        grouped.set(key, group);
+    }
+
+    const boundary = fragments.filter((fragment) => {
+        const group = grouped.get(undirectedFragmentKey(fragment)) ?? [];
+        const sources = new Set(group.map((entry) => entry.source));
+        return sources.size < 2;
+    });
+    return stitchBoundaryFragments(boundary);
+}
+
+function splitPolygonBoundaryFragments(polygon: Coord[], other: Coord[], source: number): BoundaryFragment[] {
+    const fragments: BoundaryFragment[] = [];
+    for (let index = 0; index < polygon.length; index++) {
+        const from = polygon[index];
+        const to = polygon[(index + 1) % polygon.length];
+        const points = [from, to];
+        for (let otherIndex = 0; otherIndex < other.length; otherIndex++) {
+            const overlap = segmentOverlap(from, to, other[otherIndex], other[(otherIndex + 1) % other.length]);
+            if (!overlap) continue;
+            points.push(overlap.start, overlap.end);
+        }
+        const sorted = dedupePolygon(
+            points.sort((left, right) => segmentParameter(from, to, left) - segmentParameter(from, to, right)),
+        );
+        for (let pointIndex = 0; pointIndex < sorted.length - 1; pointIndex++) {
+            const fragment = {from: sorted[pointIndex], to: sorted[pointIndex + 1], source};
+            if (distance(fragment.from, fragment.to) > 1e-5) fragments.push(fragment);
+        }
+    }
+    return fragments;
+}
+
+function stitchBoundaryFragments(fragments: BoundaryFragment[]) {
+    const unused = new Set(fragments.map((_fragment, index) => index));
+    const rings: Coord[][] = [];
+
+    while (unused.size) {
+        const firstIndex = unused.values().next().value as number | undefined;
+        if (firstIndex === undefined) break;
+        unused.delete(firstIndex);
+        const first = fragments[firstIndex];
+        const ring = [first.from, first.to];
+        const startKey = coordKey(first.from);
+        let currentKey = coordKey(first.to);
+
+        for (let guard = 0; guard < fragments.length && currentKey !== startKey; guard++) {
+            const nextIndex = [...unused].find((index) => coordKey(fragments[index].from) === currentKey);
+            if (nextIndex === undefined) break;
+            unused.delete(nextIndex);
+            const next = fragments[nextIndex];
+            ring.push(next.to);
+            currentKey = coordKey(next.to);
+        }
+
+        if (currentKey !== startKey) return null;
+        ring.pop();
+        const simplified = simplifyCollinearPolygon(dedupePolygon(ring));
+        if (simplified.length >= 3 && Math.abs(signedPolygonArea(simplified)) > 1e-6) rings.push(simplified);
+    }
+
+    if (!rings.length) return null;
+    return rings.sort((a, b) => Math.abs(signedPolygonArea(b)) - Math.abs(signedPolygonArea(a)))[0];
+}
+
+function replaceMergedPolygons(polygons: Coord[][], a: number, b: number, merged: Coord[]) {
+    const target = Math.min(a, b);
+    const removed = Math.max(a, b);
+    return polygons.flatMap((polygon, index) => {
+        if (index === target) return [merged];
+        if (index === removed) return [];
+        return [polygon];
+    });
+}
+
+function undirectedFragmentKey(fragment: BoundaryFragment) {
+    return comparePoints(fragment.from, fragment.to) <= 0
+        ? `${coordKey(fragment.from)}:${coordKey(fragment.to)}`
+        : `${coordKey(fragment.to)}:${coordKey(fragment.from)}`;
 }
 
 function clipTop(polygon: Coord[], top: number) {
