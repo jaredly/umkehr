@@ -162,7 +162,7 @@ function isRecord(input: unknown): input is Record<string, unknown> {
 }
 
 function isBoardType(input: unknown) {
-    return input === 'rectangular' || input === 'voronoi' || input === 'hat' || input === 'hex';
+    return input === 'voronoi' || input === 'monotile';
 }
 
 function isSurface(input: unknown) {

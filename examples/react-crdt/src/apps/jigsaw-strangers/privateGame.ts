@@ -2,6 +2,7 @@ import {cloneSerializableCrdtLocalHistory, createInitialCrdtHistory, initialArti
 import {loadSerializedArtifacts} from '../../lib/artifacts';
 import {jigsawApp} from '../jigsaw/JigsawApp';
 import {
+    defaultVoronoiJigsawBoardOptions,
     generateJigsawBoard,
     jigsawArtifactStore,
     type JigsawBoardOptions,
@@ -16,10 +17,7 @@ import type {
 } from './types';
 
 export const defaultPrivateJigsawGameSettings: PrivateJigsawGameSettings = {
-    pieceCount: 120,
-    type: 'rectangular',
-    surface: 'plane',
-    tabs: false,
+    ...defaultVoronoiJigsawBoardOptions(),
 };
 
 export const defaultJigsawGameSettings: JigsawGameSettings = defaultPrivateJigsawGameSettings;
@@ -93,9 +91,9 @@ function validateJigsawGameSettings(input: JigsawGameSettings): JigsawGameSettin
 }
 
 function jigsawGameTitle(settings: JigsawGameSettings) {
-    const imageName = (settings.imageArtifact ?? ('image' in settings ? settings.image : undefined))?.originalName?.trim();
+    const imageName = settings.imageArtifact?.originalName?.trim();
     const boardOptions = boardOptionsForSettings(settings);
-    const pieceCount = 'pieceCount' in settings ? settings.pieceCount : generateJigsawBoard(boardOptions).pieceCount;
+    const pieceCount = generateJigsawBoard(boardOptions).pieceCount;
     if (imageName) return `${pieceCount} piece ${imageName} puzzle`;
     const shape = boardShapeTitle(boardOptions);
     return `${pieceCount} piece ${shape} puzzle`;
@@ -124,21 +122,10 @@ function boardOptionsForSettings(settings: JigsawGameSettings): JigsawBoardOptio
 }
 
 function lobbyBoardType(settings: JigsawBoardOptions): NonNullable<JigsawGameSession['publicLobby']>['boardType'] {
-    if ('pieceCount' in settings) return settings.type ?? 'rectangular';
-    if (settings.type === 'monotile') return 'hat';
-    if (settings.fundamentalShape === 'hex' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'hex';
-    if (settings.fundamentalShape === 'square' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'rectangular';
-    return 'voronoi';
+    return settings.type;
 }
 
 function boardShapeTitle(settings: JigsawBoardOptions) {
-    if ('pieceCount' in settings) {
-        const type = settings.type ?? 'rectangular';
-        if (type === 'rectangular') return 'Rectangular';
-        if (type === 'hat') return 'Hat monotile';
-        if (type === 'hex') return 'Hexagons';
-        return 'Voronoi';
-    }
     if (settings.type === 'monotile') return 'Hat monotile';
     if (settings.fundamentalShape === 'hex' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'Hexagons';
     if (settings.fundamentalShape === 'square' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'Rectangular';

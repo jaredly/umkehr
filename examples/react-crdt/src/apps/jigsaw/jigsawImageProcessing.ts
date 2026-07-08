@@ -1,11 +1,7 @@
 import {
-    DEFAULT_JIGSAW_PIECE_COUNT,
     processedJigsawImageSize,
     type JigsawBoardOptions,
-    type JigsawGenerationType,
     type JigsawImageArtifact,
-    type JigsawPieceCount,
-    type JigsawSurface,
 } from './model';
 
 export const maxJigsawUploadBytes = 20 * 1024 * 1024;
@@ -14,40 +10,31 @@ const processedImageQuality = 0.78;
 
 export async function processJigsawImageFile(
     file: File,
-    optionsOrPieceCount: JigsawBoardOptions | JigsawPieceCount,
-    surface?: JigsawSurface,
+    options: JigsawBoardOptions,
 ): Promise<JigsawImageArtifact> {
-    return processJigsawImageDataUrl(await readFileAsDataUrl(file), optionsOrPieceCount, surface, {
+    return processJigsawImageDataUrl(await readFileAsDataUrl(file), options, {
         originalName: normalizedFileName(file.name),
     });
 }
 
 export async function processJigsawImageDataUrl(
     dataUrl: string,
-    optionsOrPieceCount: JigsawBoardOptions | JigsawPieceCount,
-    surface?: JigsawSurface,
+    boardOptions: JigsawBoardOptions,
     options: {
         originalName?: string;
         catalogAttribution?: JigsawImageArtifact['catalogAttribution'];
     } = {},
 ): Promise<JigsawImageArtifact> {
     const image = await loadImage(dataUrl);
-    const boardOptions = typeof optionsOrPieceCount === 'number' ? null : optionsOrPieceCount;
-    const effectiveSurface =
-        typeof optionsOrPieceCount === 'number'
-            ? surface
-            : optionsOrPieceCount.type === 'voronoi'
-              ? optionsOrPieceCount.surface
-              : 'plane';
+    const effectiveSurface = boardOptions.type === 'voronoi' ? boardOptions.surface : 'plane';
     const size = processedJigsawImageSize(
         {
             width: image.naturalWidth || image.width,
             height: image.naturalHeight || image.height,
         },
-        typeof optionsOrPieceCount === 'number' ? optionsOrPieceCount : DEFAULT_JIGSAW_PIECE_COUNT,
         effectiveSurface,
     );
-    const margin = boardOptions && effectiveSurface !== 'torus'
+    const margin = effectiveSurface !== 'torus'
         ? Math.max(0, Math.round(boardOptions.margin.width))
         : 0;
     const canvasSize = processedCanvasSize(size, margin, boardOptions);
@@ -127,14 +114,6 @@ export function errorMessage(error: unknown) {
 export function normalizedFileName(name: string) {
     const clean = name.split(/[\\/]/).pop()?.trim();
     return clean || undefined;
-}
-
-export function isJigsawGenerationType(input: unknown): input is JigsawGenerationType {
-    return input === 'rectangular' || input === 'voronoi' || input === 'hat' || input === 'hex';
-}
-
-export function isPlaneOnlyJigsawGenerationType(input: unknown) {
-    return input === 'hat' || input === 'hex';
 }
 
 export function isFile(input: unknown): input is File {

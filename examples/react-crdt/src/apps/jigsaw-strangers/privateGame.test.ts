@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID, jigsawArtifactStore} from '../jigsaw/artifacts';
-import {initialJigsawState, type JigsawImageArtifact} from '../jigsaw/model';
+import {defaultVoronoiJigsawBoardOptions, initialJigsawState, type JigsawBoardOptions, type JigsawImageArtifact} from '../jigsaw/model';
 import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
 
 describe('createPrivateJigsawGameSession', () => {
@@ -12,7 +12,7 @@ describe('createPrivateJigsawGameSession', () => {
 
         expect(session).toMatchObject({
             gameId: 'game-test',
-            title: '120 piece Rectangular puzzle',
+            title: '12 piece Rectangular puzzle',
             createdAt: '2026-07-04T12:00:00.000Z',
             updatedAt: '2026-07-04T12:00:00.000Z',
         });
@@ -24,12 +24,11 @@ describe('createPrivateJigsawGameSession', () => {
 
     it('uses supplied settings to create board artifacts', () => {
         const session = createPrivateJigsawGameSession(
-            {
-                pieceCount: 60,
-                type: 'voronoi',
+            testVoronoiOptions(60, {
                 surface: 'torus',
                 tabs: true,
-            },
+                jitterRatio: 0.18,
+            }),
             {gameId: 'game-voronoi', now: '2026-07-04T12:00:00.000Z'},
         );
 
@@ -43,21 +42,8 @@ describe('createPrivateJigsawGameSession', () => {
 
     it('rejects invalid settings', () => {
         expect(() =>
-            createPrivateJigsawGameSession({
-                pieceCount: 60,
-                type: 'hat',
-                surface: 'mobius',
-                tabs: false,
-            }),
-        ).toThrow('That board type only supports the plane surface.');
-        expect(() =>
-            createPrivateJigsawGameSession({
-                pieceCount: 11 as 60,
-                type: 'rectangular',
-                surface: 'plane',
-                tabs: false,
-            }),
-        ).toThrow('Choose a valid jigsaw board type and piece count.');
+            createPrivateJigsawGameSession({...testVoronoiOptions(60), surface: 'sphere'} as never),
+        ).toThrow('Choose valid jigsaw board settings.');
     });
 
     it('loads custom image artifacts without resetting them to the stock board', () => {
@@ -72,11 +58,8 @@ describe('createPrivateJigsawGameSession', () => {
 
         const session = createPrivateJigsawGameSession(
             {
-                pieceCount: 30,
-                type: 'rectangular',
-                surface: 'plane',
-                tabs: false,
-                image,
+                ...testVoronoiOptions(30),
+                imageArtifact: image,
             },
             {gameId: 'game-image', now: '2026-07-04T12:00:00.000Z'},
         );
@@ -92,3 +75,24 @@ describe('createPrivateJigsawGameSession', () => {
         });
     });
 });
+
+function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {
+    const grid = gridForTestPieceCount(pieceCount);
+    const edgeLength = 720 / grid.cols;
+    return {
+        ...defaultVoronoiJigsawBoardOptions({width: 720, height: edgeLength * grid.rows}),
+        shapesAcross: grid.cols,
+        ...overrides,
+    };
+}
+
+function gridForTestPieceCount(pieceCount: number) {
+    switch (pieceCount) {
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        default:
+            return {cols: 4, rows: 3};
+    }
+}

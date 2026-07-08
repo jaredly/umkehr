@@ -4,7 +4,7 @@ export const PUBLIC_PEER_HEARTBEAT_TTL_MS = 60 * 1000;
 export const PUBLIC_CREATE_RATE_LIMIT_MS = 60 * 1000;
 export const PUBLIC_ACTIVE_GAME_LIMIT = 500;
 
-export type JigsawBoardType = 'rectangular' | 'voronoi' | 'hat' | 'hex';
+export type JigsawBoardType = 'voronoi' | 'monotile';
 export type JigsawSurface = 'plane' | 'torus' | 'mobius';
 
 export type PublicGameLobbyEntry = {

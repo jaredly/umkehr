@@ -174,7 +174,7 @@ function createGame(peerId: string, ip: string) {
             gameId: `game-${peerId}`,
             creatorPeerId: peerId,
             actor: `actor-${peerId}`,
-            boardType: 'rectangular',
+            boardType: 'voronoi',
             surface: 'plane',
             tabs: false,
             pieceCount: 60,

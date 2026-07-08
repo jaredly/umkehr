@@ -4,7 +4,7 @@ import {cleanup, fireEvent, render, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {maxJigsawUploadBytes} from '../jigsaw/jigsawImageProcessing';
 import {JIGSAW_IMAGE_ARTIFACT_ID} from '../jigsaw/artifacts';
-import type {JigsawImageArtifact} from '../jigsaw/model';
+import {defaultVoronoiJigsawBoardOptions, type JigsawBoardOptions, type JigsawImageArtifact} from '../jigsaw/model';
 import {JigsawStrangersApp, JigsawStrangersRouteView} from './JigsawStrangersApp';
 import {setPublicLobbyClientForTests} from './JigsawStrangersPublicLobby';
 import {
@@ -83,13 +83,12 @@ describe('JigsawStrangersApp', () => {
         fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
         expect(view.getByRole('heading', {name: 'Create Private Game'})).toBeTruthy();
 
-        fireEvent.change(view.getByLabelText('Pieces'), {target: {value: '60'}});
-        fireEvent.change(view.getByLabelText('Board'), {target: {value: 'voronoi'}});
         fireEvent.change(view.getByLabelText('Surface'), {target: {value: 'torus'}});
+        fireEvent.change(view.getByLabelText('Jitter'), {target: {value: '0.18'}});
         fireEvent.click(view.getByLabelText('Tabs'));
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
-        expect(view.getByText('60 piece Voronoi puzzle')).toBeTruthy();
+        expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();
         expect(view.getByText('Created locally')).toBeTruthy();
         expect(view.getByRole('button', {name: 'Show preview'})).toBeTruthy();
         expect(view.getByRole('button', {name: 'Reshuffle'})).toBeTruthy();
@@ -100,32 +99,28 @@ describe('JigsawStrangersApp', () => {
         expect(await listSavedPrivateJigsawGames()).toHaveLength(1);
     });
 
-    it('forces hat boards to the plane surface', async () => {
+    it('creates private monotile boards through the Strangers create form', async () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
-        fireEvent.change(view.getByLabelText('Surface'), {target: {value: 'mobius'}});
-        fireEvent.change(view.getByLabelText('Board'), {target: {value: 'hat'}});
+        fireEvent.change(view.getByLabelText('Board type'), {target: {value: 'monotile'}});
 
-        expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
-        expect(view.getByLabelText('Surface')).toHaveProperty('disabled', true);
+        expect(view.queryByLabelText('Surface')).toBeNull();
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
-        expect(await view.findByText('120 piece Hat monotile puzzle')).toBeTruthy();
+        expect(await view.findByText(/piece Hat monotile puzzle/)).toBeTruthy();
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
     });
 
-    it('creates private hex boards through the Strangers create form', async () => {
+    it('creates private hexagonal Voronoi boards through the Strangers create form', async () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
-        fireEvent.change(view.getByLabelText('Surface'), {target: {value: 'mobius'}});
-        fireEvent.change(view.getByLabelText('Board'), {target: {value: 'hex'}});
+        fireEvent.change(view.getByLabelText('Shape'), {target: {value: 'hex'}});
 
         expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
-        expect(view.getByLabelText('Surface')).toHaveProperty('disabled', true);
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
 
-        expect(await view.findByText('120 piece Hexagons puzzle')).toBeTruthy();
+        expect(await view.findByText(/piece Hexagons puzzle/)).toBeTruthy();
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
     });
 
@@ -179,7 +174,7 @@ describe('JigsawStrangersApp', () => {
                     joinCount: 3,
                     activePeerCount: 1,
                     maxPlayers: 10,
-                    boardType: 'hex',
+                    boardType: 'voronoi',
                     surface: 'plane',
                     tabs: true,
                     pieceCount: 60,
@@ -209,7 +204,7 @@ describe('JigsawStrangersApp', () => {
                     joinCount: 2,
                     activePeerCount: 1,
                     maxPlayers: 10,
-                    boardType: 'hex',
+                    boardType: 'voronoi',
                     surface: 'plane',
                     tabs: true,
                     pieceCount: 60,
@@ -226,7 +221,7 @@ describe('JigsawStrangersApp', () => {
                     joinCount: 3,
                     activePeerCount: 1,
                     maxPlayers: 10,
-                    boardType: 'hex',
+                    boardType: 'voronoi',
                     surface: 'plane',
                     tabs: true,
                     pieceCount: 60,
@@ -249,7 +244,7 @@ describe('JigsawStrangersApp', () => {
 
         fireEvent.click(view.getByRole('button', {name: 'Public lobby'}));
 
-        expect(await view.findByText('60 piece Hexagons')).toBeTruthy();
+        expect(await view.findByText('60 piece Voronoi')).toBeTruthy();
         expect(view.getByText('1')).toBeTruthy();
         expect(view.getByText('2/10')).toBeTruthy();
         expect(view.queryByText(/Aurora|NASA|image-only|nasa-iss/)).toBeNull();
@@ -285,14 +280,13 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
-        fireEvent.change(view.getByLabelText('Pieces'), {target: {value: '60'}});
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         expect(await view.findByText('Created locally')).toBeTruthy();
 
         fireEvent.click(view.getByRole('button', {name: 'Home'}));
         fireEvent.click(view.getByRole('button', {name: 'Saved games'}));
         expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
-        expect(await view.findByText('60 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
 
         fireEvent.click(view.getByRole('button', {name: 'Resume'}));
         expect(await view.findByText('Resumed locally')).toBeTruthy();
@@ -308,7 +302,7 @@ describe('JigsawStrangersApp', () => {
         );
         await savePrivateJigsawGameSession(
             createPrivateJigsawGameSession(
-                {...defaultPrivateJigsawGameSettings, pieceCount: 60, type: 'voronoi'},
+                testVoronoiOptions(60, {jitterRatio: 0.18}),
                 {gameId: 'game-newer', now: '2026-07-05T12:00:00.000Z'},
             ),
         );
@@ -317,18 +311,18 @@ describe('JigsawStrangersApp', () => {
 
         expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
         expect(await view.findByText('60 piece Voronoi puzzle')).toBeTruthy();
-        expect(view.getByText('120 piece Rectangular puzzle')).toBeTruthy();
+        expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();
 
         fireEvent.click(view.getAllByRole('button', {name: 'Resume'})[1]);
 
         expect(await view.findByText('Resumed locally')).toBeTruthy();
-        expect(view.getByText('120 piece Rectangular puzzle')).toBeTruthy();
+        expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();
     });
 
     it('lists and resumes a saved public game as a local saved game', async () => {
         await saveJigsawGameSession(
             createPublicJigsawGameSession(
-                {...defaultPrivateJigsawGameSettings, pieceCount: 60},
+                testVoronoiOptions(60),
                 {
                     gameId: 'game-public-saved',
                     now: '2026-07-05T12:00:00.000Z',
@@ -365,7 +359,7 @@ describe('JigsawStrangersApp', () => {
         };
         await saveJigsawGameSession(
             createPublicJigsawGameSession(
-                {...defaultPrivateJigsawGameSettings, pieceCount: 30, image},
+                {...testVoronoiOptions(30), imageArtifact: image},
                 {gameId: 'game-attribution', now: '2026-07-05T12:00:00.000Z'},
             ),
         );
@@ -388,10 +382,9 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByLabelText('Image source')).toHaveProperty('value', 'random-catalog');
         expect(view.container.querySelector('input[type="file"]')).toBeNull();
 
-        fireEvent.change(view.getByLabelText('Board'), {target: {value: 'hex'}});
-        expect(view.getByLabelText('Board')).toHaveProperty('value', 'hex');
+        fireEvent.change(view.getByLabelText('Shape'), {target: {value: 'hex'}});
+        expect(view.getByLabelText('Shape')).toHaveProperty('value', 'hex');
         expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
-        expect(view.getByLabelText('Surface')).toHaveProperty('disabled', true);
 
         fireEvent.change(view.getByLabelText('Image source'), {target: {value: 'catalog'}});
         expect(view.getByLabelText('Preset')).toBeTruthy();
@@ -402,10 +395,10 @@ describe('JigsawStrangersApp', () => {
             gameId: 'public-setup-game',
             now: '2026-07-05T12:00:00.000Z',
             publicLobby: {
-                boardType: 'rectangular',
+                boardType: 'voronoi',
                 surface: 'plane',
                 tabs: false,
-                pieceCount: 120,
+                pieceCount: 12,
             },
         });
         const view = render(
@@ -423,7 +416,6 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
-        fireEvent.change(view.getByLabelText('Pieces'), {target: {value: '9'}});
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
         const [summary] = await listSavedPrivateJigsawGames();
@@ -449,7 +441,7 @@ describe('JigsawStrangersApp', () => {
         );
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
         expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
-        expect(await view.findByText('120 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
 
         fireEvent.click(view.getByRole('button', {name: 'Delete'}));
 
@@ -468,7 +460,7 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         expect(await view.findByRole('heading', {name: 'Saved Games'})).toBeTruthy();
-        expect(await view.findByText('120 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
     });
 
     it('keeps a valid invite in joining even when saved games exist', async () => {
@@ -504,3 +496,24 @@ describe('JigsawStrangersApp', () => {
         expect(view.queryByTestId('jigsaw-viewport')).toBeNull();
     });
 });
+
+function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {
+    const grid = gridForTestPieceCount(pieceCount);
+    const edgeLength = 720 / grid.cols;
+    return {
+        ...defaultVoronoiJigsawBoardOptions({width: 720, height: edgeLength * grid.rows}),
+        shapesAcross: grid.cols,
+        ...overrides,
+    };
+}
+
+function gridForTestPieceCount(pieceCount: number) {
+    switch (pieceCount) {
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        default:
+            return {cols: 4, rows: 3};
+    }
+}

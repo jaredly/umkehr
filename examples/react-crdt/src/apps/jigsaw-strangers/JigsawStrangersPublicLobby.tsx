@@ -126,14 +126,7 @@ export function publicLobbyClient() {
 }
 
 function boardLabel(game: PublicGameLobbyEntry) {
-    const shape =
-        game.boardType === 'voronoi'
-            ? 'Voronoi'
-            : game.boardType === 'hat'
-              ? 'Hat monotile'
-              : game.boardType === 'hex'
-                ? 'Hexagons'
-                : 'Rectangular';
+    const shape = game.boardType === 'monotile' ? 'Monotile' : 'Voronoi';
     return `${game.pieceCount} piece ${shape}`;
 }
 

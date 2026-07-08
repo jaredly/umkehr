@@ -30,10 +30,19 @@ jigsaw-board-svg '{"pieceCount":12,"tabs":true,"seed":"readme","stroke":"#0f172a
 ```ts
 import {generateJigsawBoard, jigsawBoardToSvg} from 'umkehr/jigsaw';
 
-const board = generateJigsawBoard(30, {
+const board = generateJigsawBoard({
     type: 'voronoi',
+    fundamentalShape: 'square',
+    surface: 'plane',
+    mobiusOrientation: null,
+    imageSize: {width: 720, height: 540},
+    shapesAcross: 6,
+    jitterRatio: 0.18,
+    dropAreaRatio: 0,
     tabs: true,
+    suppressTabsBelowEdgeLengthRatio: 0.2,
     seed: 'example',
+    margin: {width: 0, color: '#000000'},
 });
 
 const svg = jigsawBoardToSvg(board, {

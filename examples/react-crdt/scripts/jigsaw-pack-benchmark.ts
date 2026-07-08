@@ -4,8 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {writeFileSync} from 'node:fs';
 import {
     generateJigsawBoard,
-    type JigsawGenerationType,
-    type JigsawPieceCount,
+    type JigsawBoardOptions,
 } from '../src/apps/jigsaw/artifacts';
 import {
     arrangeUnplacedPiecesBestFirstGridWithStats,
@@ -16,8 +15,8 @@ import {
 
 type BenchmarkRow = {
     algorithm: string;
-    count: JigsawPieceCount;
-    type: JigsawGenerationType;
+    count: number;
+    type: BenchmarkBoardVariant;
     tabs: boolean;
     seed: number;
     subset: string;
@@ -31,6 +30,8 @@ type BenchmarkRow = {
     outsideViolations: number;
     attempts: number | null;
 };
+
+type BenchmarkBoardVariant = 'square-voronoi' | 'jittered-voronoi' | 'hex-voronoi';
 
 type Algorithm = {
     name: string;
@@ -73,26 +74,22 @@ function main() {
     const outputPath = optionValue('--output') ?? defaultOutputPath;
     const config = quick
         ? {
-              counts: [120, 600, 1000] satisfies JigsawPieceCount[],
+              counts: [120, 600, 1000] satisfies number[],
               seeds: [1],
               subsets: [1],
           }
         : {
-              counts: [12, 30, 60, 120, 600, 1000] satisfies JigsawPieceCount[],
+              counts: [12, 30, 60, 120, 600, 1000] satisfies number[],
               seeds: Array.from({length: 20}, (_value, index) => index + 1),
               subsets: [1, 0.75, 0.5],
           };
 
     const rows: BenchmarkRow[] = [];
     for (const count of config.counts) {
-        for (const type of ['rectangular', 'voronoi', 'hex'] satisfies JigsawGenerationType[]) {
+        for (const type of ['square-voronoi', 'jittered-voronoi', 'hex-voronoi'] satisfies BenchmarkBoardVariant[]) {
             for (const tabs of [false, true]) {
                 for (const seed of config.seeds) {
-                    const board = generateJigsawBoard(count, {
-                        type,
-                        tabs,
-                        seed: `bench-board-${seed}`,
-                    });
+                    const board = generateJigsawBoard(benchmarkBoardOptions(count, type, tabs, `bench-board-${seed}`));
                     for (const subsetRatio of config.subsets) {
                         const pieces = subsetPieces(board.pieces.length, subsetRatio, seed);
                         for (const algorithm of algorithms) {
@@ -117,8 +114,53 @@ function main() {
                                 outsideViolations: metrics.outsideViolations,
                                 attempts,
                             });
-                        }
-                    }
+    }
+}
+
+function benchmarkBoardOptions(
+    count: number,
+    variant: BenchmarkBoardVariant,
+    tabs: boolean,
+    seed: string,
+): JigsawBoardOptions {
+    const grid = gridForBenchmarkCount(count);
+    const edgeLength = 720 / grid.cols;
+    return {
+        type: 'voronoi',
+        fundamentalShape: variant === 'hex-voronoi' ? 'hex' : 'square',
+        surface: 'plane',
+        mobiusOrientation: null,
+        imageSize: {width: 720, height: edgeLength * grid.rows},
+        shapesAcross: grid.cols,
+        jitterRatio: variant === 'jittered-voronoi' ? 0.18 : 0,
+        dropAreaRatio: 0,
+        tabs,
+        suppressTabsBelowEdgeLengthRatio: 0.2,
+        seed,
+        margin: {width: 0, color: '#000000'},
+    };
+}
+
+function gridForBenchmarkCount(count: number) {
+    switch (count) {
+        case 12:
+            return {cols: 4, rows: 3};
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        case 120:
+            return {cols: 15, rows: 8};
+        case 600:
+            return {cols: 30, rows: 20};
+        case 1000:
+            return {cols: 40, rows: 25};
+        default: {
+            const cols = Math.max(1, Math.ceil(Math.sqrt((count * 4) / 3)));
+            return {cols, rows: Math.max(1, Math.ceil(count / cols))};
+        }
+    }
+}
                 }
             }
         }

@@ -17,7 +17,7 @@ export async function processPuzzleCatalogImage(
     if (!blob.type.startsWith('image/')) {
         throw new Error(`Catalog image ${image.title} did not return an image.`);
     }
-    return processJigsawImageDataUrl(await blobToDataUrl(blob), options, undefined, {
+    return processJigsawImageDataUrl(await blobToDataUrl(blob), options, {
         originalName: image.title,
         catalogAttribution: {
             title: image.title,

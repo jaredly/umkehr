@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {openDB} from 'idb';
 import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID, jigsawArtifactStore} from '../jigsaw/artifacts';
-import type {JigsawImageArtifact} from '../jigsaw/model';
+import {defaultVoronoiJigsawBoardOptions, type JigsawBoardOptions, type JigsawImageArtifact} from '../jigsaw/model';
 import {
     createPrivateJigsawGameSession,
     createPublicJigsawGameSession,
@@ -42,7 +42,7 @@ describe('private game persistence', () => {
         expect(await listSavedPrivateJigsawGames()).toEqual([
             {
                 gameId: 'game-one',
-                title: '120 piece Rectangular puzzle',
+                title: '12 piece Rectangular puzzle',
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
                 artifactCount: 1,
@@ -59,7 +59,7 @@ describe('private game persistence', () => {
         );
         await savePrivateJigsawGameSession(
             createPrivateJigsawGameSession(
-                {...defaultPrivateJigsawGameSettings, pieceCount: 60},
+                testVoronoiOptions(60),
                 {gameId: 'game-new', now: '2026-07-05T12:00:00.000Z'},
             ),
         );
@@ -72,12 +72,11 @@ describe('private game persistence', () => {
 
     it('loads a saved game with history and artifacts intact', async () => {
         const session = createPrivateJigsawGameSession(
-            {
-                pieceCount: 60,
-                type: 'voronoi',
+            testVoronoiOptions(60, {
                 surface: 'torus',
                 tabs: true,
-            },
+                jitterRatio: 0.18,
+            }),
             {gameId: 'game-load', now: '2026-07-04T12:00:00.000Z'},
         );
 
@@ -98,7 +97,7 @@ describe('private game persistence', () => {
 
     it('saves, lists, loads, and deletes public sessions through generic persistence', async () => {
         const session = createPublicJigsawGameSession(
-            {...defaultPrivateJigsawGameSettings, pieceCount: 60},
+            testVoronoiOptions(60),
             {
                 gameId: 'public-game',
                 now: '2026-07-04T12:00:00.000Z',
@@ -147,11 +146,8 @@ describe('private game persistence', () => {
         };
         const session = createPrivateJigsawGameSession(
             {
-                pieceCount: 30,
-                type: 'rectangular',
-                surface: 'plane',
-                tabs: false,
-                image,
+                ...testVoronoiOptions(30),
+                imageArtifact: image,
             },
             {gameId: 'game-image', now: '2026-07-04T12:00:00.000Z'},
         );
@@ -230,11 +226,8 @@ describe('private game persistence', () => {
         };
         const session = createPrivateJigsawGameSession(
             {
-                pieceCount: 30,
-                type: 'rectangular',
-                surface: 'plane',
-                tabs: false,
-                image,
+                ...testVoronoiOptions(30),
+                imageArtifact: image,
             },
             {gameId: 'game-no-regen', now: '2026-07-04T12:00:00.000Z'},
         );
@@ -262,11 +255,8 @@ describe('private game persistence', () => {
         };
         const session = createPrivateJigsawGameSession(
             {
-                pieceCount: 30,
-                type: 'rectangular',
-                surface: 'plane',
-                tabs: false,
-                image,
+                ...testVoronoiOptions(30),
+                imageArtifact: image,
             },
             {gameId: 'game-stable-image', now: '2026-07-04T12:00:00.000Z'},
         );
@@ -315,4 +305,25 @@ async function rawArtifactsForGame(gameId: string) {
 
 function openRawDb() {
     return openDB('umkehr:jigsaw-strangers', 1);
+}
+
+function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {
+    const grid = gridForTestPieceCount(pieceCount);
+    const edgeLength = 720 / grid.cols;
+    return {
+        ...defaultVoronoiJigsawBoardOptions({width: 720, height: edgeLength * grid.rows}),
+        shapesAcross: grid.cols,
+        ...overrides,
+    };
+}
+
+function gridForTestPieceCount(pieceCount: number) {
+    switch (pieceCount) {
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        default:
+            return {cols: 4, rows: 3};
+    }
 }

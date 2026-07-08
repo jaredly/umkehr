@@ -32,29 +32,100 @@ function main() {
         process.exit(json ? 0 : 1);
     }
 
-    const options = parseOptions(json);
-    const board = generateJigsawBoard(options);
-    const svg = jigsawBoardToSvg(board, {
-        stroke: typeof options.stroke === 'string' ? options.stroke : '#111827',
-        strokeWidth:
-            typeof options.strokeWidth === 'number' && Number.isFinite(options.strokeWidth) && options.strokeWidth > 0
-                ? options.strokeWidth
-                : 1,
-        showBounds: options.showBounds === true,
-        title: titleForBoard(board.pieceCount, options),
-    });
+    try {
+        const options = parseOptions(json);
+        const board = generateJigsawBoard(options);
+        const svg = jigsawBoardToSvg(board, {
+            stroke: typeof options.stroke === 'string' ? options.stroke : '#111827',
+            strokeWidth:
+                typeof options.strokeWidth === 'number' && Number.isFinite(options.strokeWidth) && options.strokeWidth > 0
+                    ? options.strokeWidth
+                    : 1,
+            showBounds: options.showBounds === true,
+            title: titleForBoard(board.pieceCount, options),
+        });
 
-    if (outputPath) {
-        writeFileSync(outputPath, svg);
-    } else {
-        process.stdout.write(svg);
+        if (outputPath) {
+            writeFileSync(outputPath, svg);
+        } else {
+            process.stdout.write(svg);
+        }
+    } catch (error) {
+        process.stderr.write(`${error instanceof Error ? error.message : 'Could not generate jigsaw SVG.'}\n`);
+        process.exit(1);
     }
 }
 
 function parseOptions(json: string): SvgOptions {
     const parsed = JSON.parse(json) as unknown;
     if (!isRecord(parsed)) throw new Error('Options JSON must decode to an object.');
+    assertSvgOptions(parsed);
     return parsed as SvgOptions;
+}
+
+function assertSvgOptions(input: Record<string, unknown>): asserts input is SvgOptions {
+    if (input.stroke !== undefined && typeof input.stroke !== 'string') {
+        throw new Error('Options field "stroke" must be a string when provided.');
+    }
+    if (input.strokeWidth !== undefined && !isPositiveNumber(input.strokeWidth)) {
+        throw new Error('Options field "strokeWidth" must be a positive number when provided.');
+    }
+    if (input.showBounds !== undefined && typeof input.showBounds !== 'boolean') {
+        throw new Error('Options field "showBounds" must be a boolean when provided.');
+    }
+    assertJigsawBoardOptions(input);
+}
+
+function assertJigsawBoardOptions(input: Record<string, unknown>): asserts input is JigsawBoardOptions {
+    assertCommonOptions(input);
+    if (input.type === 'monotile') {
+        if (!isCoord(input.monotileOrigin)) {
+            throw new Error('Monotile options require "monotileOrigin" with numeric x and y fields.');
+        }
+        if (typeof input.clipToBoard !== 'boolean') {
+            throw new Error('Monotile options require boolean "clipToBoard".');
+        }
+        return;
+    }
+    if (input.type !== 'voronoi') {
+        throw new Error('Options field "type" must be "voronoi" or "monotile".');
+    }
+    if (!isVoronoiFundamentalShape(input.fundamentalShape)) {
+        throw new Error('Voronoi options require "fundamentalShape" of "square", "hex", or "triangle".');
+    }
+    assertFiniteNumber(input.jitterRatio, 'jitterRatio');
+    assertFiniteNumber(input.dropAreaRatio, 'dropAreaRatio');
+    assertFiniteNumber(input.suppressTabsBelowEdgeLengthRatio, 'suppressTabsBelowEdgeLengthRatio');
+    if (input.surface === 'plane' || input.surface === 'torus') {
+        if (input.mobiusOrientation !== null) {
+            throw new Error('Plane and torus Voronoi options require "mobiusOrientation": null.');
+        }
+        return;
+    }
+    if (input.surface === 'mobius') {
+        if (!isMobiusOrientation(input.mobiusOrientation)) {
+            throw new Error('Mobius Voronoi options require "mobiusOrientation" of "vertical" or "horizontal".');
+        }
+        return;
+    }
+    throw new Error('Voronoi options require "surface" of "plane", "torus", or "mobius".');
+}
+
+function assertCommonOptions(input: Record<string, unknown>) {
+    if (input.type !== 'voronoi' && input.type !== 'monotile') {
+        throw new Error('Options field "type" must be "voronoi" or "monotile".');
+    }
+    if (typeof input.tabs !== 'boolean') throw new Error('Options require boolean field "tabs".');
+    if (typeof input.seed !== 'string' && typeof input.seed !== 'number') {
+        throw new Error('Options require "seed" as a string or number.');
+    }
+    if (!isImageSize(input.imageSize)) {
+        throw new Error('Options require "imageSize" with positive numeric width and height.');
+    }
+    if (!isMargin(input.margin)) {
+        throw new Error('Options require "margin" with numeric width and hex color.');
+    }
+    assertFiniteNumber(input.shapesAcross, 'shapesAcross');
 }
 
 function titleForBoard(pieceCount: number, options: SvgOptions) {
@@ -69,6 +140,43 @@ function titleForBoard(pieceCount: number, options: SvgOptions) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isImageSize(value: unknown): value is {width: number; height: number} {
+    return isRecord(value) && isPositiveNumber(value.width) && isPositiveNumber(value.height);
+}
+
+function isMargin(value: unknown): value is {width: number; color: string} {
+    return (
+        isRecord(value) &&
+        typeof value.width === 'number' &&
+        Number.isFinite(value.width) &&
+        value.width >= 0 &&
+        typeof value.color === 'string' &&
+        /^#[0-9a-f]{6}$/i.test(value.color)
+    );
+}
+
+function isCoord(value: unknown): value is {x: number; y: number} {
+    return isRecord(value) && typeof value.x === 'number' && Number.isFinite(value.x) && typeof value.y === 'number' && Number.isFinite(value.y);
+}
+
+function isVoronoiFundamentalShape(value: unknown) {
+    return value === 'square' || value === 'hex' || value === 'triangle';
+}
+
+function isMobiusOrientation(value: unknown) {
+    return value === 'vertical' || value === 'horizontal';
+}
+
+function isPositiveNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function assertFiniteNumber(value: unknown, field: string): asserts value is number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw new Error(`Options require numeric field "${field}".`);
+    }
 }
 
 main();

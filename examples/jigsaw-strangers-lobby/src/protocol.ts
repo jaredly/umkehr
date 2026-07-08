@@ -8,7 +8,7 @@ import {
 } from './store';
 
 const MAX_BODY_BYTES = 8192;
-const allowedBoardTypes = new Set<JigsawBoardType>(['rectangular', 'voronoi', 'hat', 'hex']);
+const allowedBoardTypes = new Set<JigsawBoardType>(['voronoi', 'monotile']);
 const allowedSurfaces = new Set<JigsawSurface>(['plane', 'torus', 'mobius']);
 const forbiddenImageKeys = new Set(['image', 'imageUrl', 'imageId', 'imageData', 'dataUrl', 'attribution']);
 
@@ -97,9 +97,6 @@ function validateCreateBody(input: unknown): CreatePublicGameInput {
     const actor = validateOptionalActor(input.actor);
     const boardType = validateBoardType(input.boardType);
     const surface = validateSurface(input.surface);
-    if ((boardType === 'hat' || boardType === 'hex') && surface !== 'plane') {
-        throw new ProtocolError('bad_request', 'That board type only supports the plane surface.');
-    }
     const tabs = validateBoolean(input.tabs, 'tabs');
     const pieceCount = validatePieceCount(input.pieceCount);
     return {gameId, creatorPeerId, ...(actor ? {actor} : {}), boardType, surface, tabs, pieceCount};

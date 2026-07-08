@@ -199,7 +199,7 @@ describe('JigsawStrangersPlaying host flow', () => {
             gameId: 'public-create-failure',
             now: '2026-07-05T12:00:00.000Z',
             publicLobby: {
-                boardType: 'rectangular',
+                boardType: 'voronoi',
                 surface: 'plane',
                 tabs: false,
                 pieceCount: 120,

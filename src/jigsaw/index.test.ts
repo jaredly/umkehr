@@ -1,47 +1,87 @@
 import {describe, expect, it} from 'vitest';
 import {
     generateJigsawBoard,
-    gridForPieceCount,
-    isJigsawPieceCount,
     isJigsawSurface,
     jigsawBoardToSvg,
     svgPathForMask,
+    type JigsawMonotileBoardOptions,
     type JigsawPiece,
-    type JigsawPieceCount,
+    type JigsawVoronoiBoardOptions,
     type PathSegment,
 } from './index';
 
-describe('jigsaw board generation', () => {
-    it.each([
-        [12, 4, 3],
-        [30, 6, 5],
-        [60, 10, 6],
-        [120, 15, 8],
-        [600, 30, 20],
-        [1000, 40, 25],
-    ] satisfies Array<[JigsawPieceCount, number, number]>)(
-        'generates a %s-piece %sx%s rectangular board',
-        (pieceCount, cols, rows) => {
-            const board = generateJigsawBoard(pieceCount);
-            expect(board.pieceCount).toBe(pieceCount);
-            expect(board.grid).toEqual({cols, rows});
-            expect(board.pieces).toHaveLength(pieceCount);
-            expect(gridForPieceCount(pieceCount)).toEqual({cols, rows});
-            board.pieces.forEach((piece) => {
-                expect(piece.bounds).toEqual({
-                    left: -board.imageSize.width / cols / 2,
-                    top: -board.imageSize.height / rows / 2,
-                    width: board.imageSize.width / cols,
-                    height: board.imageSize.height / rows,
-                });
-            });
-        },
-    );
+function squareVoronoiOptions(
+    overrides: Partial<JigsawVoronoiBoardOptions> = {},
+): JigsawVoronoiBoardOptions {
+    const surface = overrides.surface ?? 'plane';
+    const common = {
+        type: 'voronoi' as const,
+        fundamentalShape: 'square' as const,
+        imageSize: {width: 720, height: 540},
+        shapesAcross: 4,
+        jitterRatio: 0,
+        dropAreaRatio: 0,
+        tabs: false,
+        suppressTabsBelowEdgeLengthRatio: 0.2,
+        seed: 'jigsaw',
+        margin: {width: 0, color: '#000000'},
+        ...overrides,
+    };
+    if (surface === 'mobius') {
+        return {
+            ...common,
+            surface,
+            mobiusOrientation: overrides.mobiusOrientation ?? 'vertical',
+        };
+    }
+    return {
+        ...common,
+        surface,
+        mobiusOrientation: null,
+    };
+}
 
-    it('generates arbitrary rectangular grids', () => {
-        const board = generateJigsawBoard({grid: {cols: 7, rows: 2}, imageSize: {width: 700, height: 200}});
+function hexVoronoiOptions(overrides: Partial<JigsawVoronoiBoardOptions> = {}): JigsawVoronoiBoardOptions {
+    return squareVoronoiOptions({fundamentalShape: 'hex', shapesAcross: 6, ...overrides});
+}
+
+function monotileOptions(overrides: Partial<JigsawMonotileBoardOptions> = {}): JigsawMonotileBoardOptions {
+    return {
+        type: 'monotile',
+        imageSize: {width: 720, height: 540},
+        shapesAcross: 6,
+        monotileOrigin: {x: 0.5, y: 0.5},
+        clipToBoard: true,
+        tabs: false,
+        seed: 'jigsaw',
+        margin: {width: 0, color: '#000000'},
+        ...overrides,
+    };
+}
+
+describe('jigsaw board generation', () => {
+    it('generates a zero-jitter square Voronoi board', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions());
+        expect(board.pieceCount).toBe(12);
+        expect(board.grid).toEqual({cols: 4, rows: 3});
+        expect(board.pieces).toHaveLength(12);
+        board.pieces.forEach((piece) => {
+            expect(piece.bounds).toEqual({
+                left: -90,
+                top: -90,
+                width: 180,
+                height: 180,
+            });
+        });
+    });
+
+    it('generates square Voronoi cells for custom image dimensions', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            imageSize: {width: 700, height: 200},
+            shapesAcross: 7,
+        }));
         expect(board.pieceCount).toBe(14);
-        expect(board.grid).toEqual({cols: 7, rows: 2});
+        expect(board.grid).toEqual({cols: 5, rows: 3});
         expect(board.pieces).toHaveLength(14);
         expect(board.pieces[0].bounds).toEqual({
             left: -50,
@@ -51,8 +91,8 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('defaults plane boards by omitting the surface field', () => {
-        const board = generateJigsawBoard(12);
+    it('accepts explicit plane boards and validates surface names', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions());
         expect(isJigsawSurface('plane')).toBe(true);
         expect(isJigsawSurface('torus')).toBe(true);
         expect(isJigsawSurface('mobius')).toBe(true);
@@ -60,8 +100,8 @@ describe('jigsaw board generation', () => {
         expect(board.surface).toBeUndefined();
     });
 
-    it('generates rectangular torus boards with wrapped neighbors and shortest offsets', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+    it('generates square Voronoi torus boards with wrapped neighbors and shortest offsets', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({surface: 'torus'}));
         expect(board.surface).toBe('torus');
         expect(board.pieces.every((piece) => piece.neighbors.length === 4)).toBe(true);
 
@@ -76,28 +116,21 @@ describe('jigsaw board generation', () => {
         expect(topToBottom?.offset).toEqual({x: -0, y: -180});
     });
 
-    it('generates rectangular mobius boards with full-image paired pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+    it('generates square Voronoi mobius boards with full-image paired pieces', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            surface: 'mobius',
+            mobiusOrientation: 'vertical',
+            jitterRatio: 0.18,
+            seed: 'vertical-mobius',
+        }));
         expect(board.surface).toBe('mobius');
         expect(board.mobiusOrientation).toBe('vertical');
         expect(board.surfaceSize).toEqual({width: 720, height: 540});
         expect(board.imageSize).toEqual({width: 720, height: 1080});
         expect(board.pieceCount).toBe(24);
         expect(board.pieces).toHaveLength(24);
-        expect(board.grid).toEqual({cols: 4, rows: 6});
-        expect(board.mobiusPairs?.['0']).toBe(15);
-        expect(board.mobiusPairs?.['15']).toBe(0);
-        expect(board.mobiusPairs?.['1']).toBe(14);
-        expect(board.mobiusPairs?.['14']).toBe(1);
-
-        const topLoop = board.pieces[0].neighbors.find((neighbor) => neighbor.piece === 20);
-        const bottomLoop = board.pieces[20].neighbors.find((neighbor) => neighbor.piece === 0);
-        expect(topLoop?.offset.x).toBeCloseTo(0);
-        expect(topLoop?.offset.y).toBeCloseTo(-180);
-        expect(topLoop?.flip).toBeUndefined();
-        expect(bottomLoop?.offset.x).toBeCloseTo(0);
-        expect(bottomLoop?.offset.y).toBeCloseTo(180);
-        expect(bottomLoop?.flip).toBeUndefined();
+        expect(board.grid).toEqual({cols: 6, rows: 4});
+        expect(Object.keys(board.mobiusPairs ?? {})).toHaveLength(24);
 
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
@@ -106,25 +139,19 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('defaults stock rectangular mobius boards to horizontal orientation', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius'});
+    it('generates horizontal square Voronoi mobius boards', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            surface: 'mobius',
+            mobiusOrientation: 'horizontal',
+            jitterRatio: 0.18,
+            seed: 'horizontal-mobius',
+        }));
         expect(board.surface).toBe('mobius');
         expect(board.mobiusOrientation).toBe('horizontal');
         expect(board.surfaceSize).toEqual({width: 720, height: 540});
         expect(board.imageSize).toEqual({width: 1440, height: 540});
         expect(board.pieceCount).toBe(24);
-        expect(board.grid).toEqual({cols: 8, rows: 3});
-        expect(board.mobiusPairs?.['0']).toBe(20);
-        expect(board.mobiusPairs?.['20']).toBe(0);
-
-        const rightLoop = board.pieces[7].neighbors.find((neighbor) => neighbor.piece === 0);
-        const leftLoop = board.pieces[0].neighbors.find((neighbor) => neighbor.piece === 7);
-        expect(rightLoop?.offset.x).toBeCloseTo(180);
-        expect(rightLoop?.offset.y).toBeCloseTo(0);
-        expect(rightLoop?.flip).toBeUndefined();
-        expect(leftLoop?.offset.x).toBeCloseTo(-180);
-        expect(leftLoop?.offset.y).toBeCloseTo(0);
-        expect(leftLoop?.flip).toBeUndefined();
+        expect(Object.keys(board.mobiusPairs ?? {})).toHaveLength(24);
 
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
@@ -134,31 +161,26 @@ describe('jigsaw board generation', () => {
     });
 
     it('maps task-example mobius pairs and loop neighbors', () => {
-        const board = generateJigsawBoard({
+        const board = generateJigsawBoard(squareVoronoiOptions({
             surface: 'mobius',
             mobiusOrientation: 'vertical',
-            grid: {cols: 2, rows: 2},
             imageSize: {width: 200, height: 200},
-        });
+            shapesAcross: 2,
+        }));
         expect(board.pieces).toHaveLength(8);
-        expect(board.grid).toEqual({cols: 2, rows: 4});
-        expect(board.mobiusPairs).toMatchObject({
-            '0': 5,
-            '1': 4,
-            '2': 7,
-            '3': 6,
-            '4': 1,
-            '5': 0,
-            '6': 3,
-            '7': 2,
-        });
-        expect(board.pieces[0].neighbors.some((neighbor) => neighbor.piece === 6)).toBe(true);
-        expect(board.pieces[1].neighbors.some((neighbor) => neighbor.piece === 7)).toBe(true);
+        expect(board.grid).toEqual({cols: 4, rows: 2});
+        expect(Object.keys(board.mobiusPairs ?? {})).toHaveLength(8);
+        expectMirroredMobiusPairMasks(board);
     });
 
-    it('generates tabbed rectangular mobius geometry with paired pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical', tabs: true, seed: 'mobius-tabs'});
-        expect(board.mobiusPairs?.['0']).toBe(15);
+    it('generates tabbed square Voronoi mobius geometry with paired pieces', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            surface: 'mobius',
+            mobiusOrientation: 'vertical',
+            jitterRatio: 0.18,
+            tabs: true,
+            seed: 'mobius-tabs',
+        }));
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
         expectMirroredMobiusPairMasks(board);
         board.pieces.forEach((piece, index) => {
@@ -168,8 +190,8 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('generates tabbed rectangular board geometry', () => {
-        const board = generateJigsawBoard(30, {tabs: true, seed: 'tabs'});
+    it('generates tabbed square Voronoi board geometry', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, tabs: true, seed: 'tabs'}));
         expect(board.pieces).toHaveLength(30);
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
         board.pieces.forEach((piece, index) => {
@@ -179,12 +201,12 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('generates full hat monotile geometry around the image bounds', () => {
-        const board = generateJigsawBoard(30, {type: 'hat', seed: 'hat'});
+    it('generates full monotile geometry around the image bounds', () => {
+        const board = generateJigsawBoard(monotileOptions({clipToBoard: false, seed: 'monotile'}));
         expect(board.backgroundColor).toBe('#000000');
         expect(board.pieceCount).toBe(board.pieces.length);
         expect(board.pieceCount).toBeGreaterThanOrEqual(20);
-        expect(board.pieceCount).toBeLessThanOrEqual(45);
+        expect(board.pieceCount).toBeLessThanOrEqual(90);
         expect(
             Math.abs(totalImageIntersectionArea(board) - board.imageSize.width * board.imageSize.height),
         ).toBeLessThan(2);
@@ -208,8 +230,8 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('generates tabbed hat monotile geometry', () => {
-        const board = generateJigsawBoard(30, {type: 'hat', tabs: true, seed: 'hat-tabs'});
+    it('generates tabbed monotile geometry', () => {
+        const board = generateJigsawBoard(monotileOptions({tabs: true, seed: 'monotile-tabs'}));
         expect(board.backgroundColor).toBe('#000000');
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
         board.pieces.forEach((piece, index) => {
@@ -219,29 +241,20 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('uses a seed for reproducible hat monotile crop and tabs', () => {
-        const a = generateJigsawBoard(30, {type: 'hat', tabs: true, seed: 1234});
-        const b = generateJigsawBoard(30, {type: 'hat', tabs: true, seed: 1234});
-        const c = generateJigsawBoard(30, {type: 'hat', tabs: true, seed: 5678});
+    it('uses a seed for reproducible monotile crop and tabs', () => {
+        const a = generateJigsawBoard(monotileOptions({tabs: true, seed: 1234}));
+        const b = generateJigsawBoard(monotileOptions({tabs: true, seed: 1234}));
+        const c = generateJigsawBoard(monotileOptions({tabs: true, seed: 5678}));
         expect(a).toEqual(b);
         expect(a.pieces.map((piece) => piece.center)).not.toEqual(c.pieces.map((piece) => piece.center));
     });
 
-    it('rejects hat monotile boards on non-plane surfaces', () => {
-        expect(() => generateJigsawBoard(30, {type: 'hat', surface: 'torus'})).toThrow(
-            'Hat monotile jigsaw boards only support the plane surface.',
-        );
-        expect(() => generateJigsawBoard(30, {type: 'hat', surface: 'mobius'})).toThrow(
-            'Hat monotile jigsaw boards only support the plane surface.',
-        );
-    });
-
-    it('generates full hex tile geometry around the image bounds', () => {
-        const board = generateJigsawBoard(30, {type: 'hex', seed: 'hex'});
+    it('generates full hexagonal Voronoi tile geometry around the image bounds', () => {
+        const board = generateJigsawBoard(hexVoronoiOptions({seed: 'hex'}));
         expect(board.backgroundColor).toBe('#000000');
         expect(board.pieceCount).toBe(board.pieces.length);
-        expect(board.pieceCount).toBeGreaterThanOrEqual(23);
-        expect(board.pieceCount).toBeLessThanOrEqual(41);
+        expect(board.pieceCount).toBeGreaterThanOrEqual(18);
+        expect(board.pieceCount).toBeLessThanOrEqual(30);
         expect(
             Math.abs(totalImageIntersectionArea(board) - board.imageSize.width * board.imageSize.height),
         ).toBeLessThan(2);
@@ -266,8 +279,8 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('generates tabbed hex tile geometry', () => {
-        const board = generateJigsawBoard(30, {type: 'hex', tabs: true, seed: 'hex-tabs'});
+    it('generates tabbed hexagonal Voronoi tile geometry', () => {
+        const board = generateJigsawBoard(hexVoronoiOptions({tabs: true, seed: 'hex-tabs'}));
         expect(board.backgroundColor).toBe('#000000');
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
         board.pieces.forEach((piece, index) => {
@@ -277,25 +290,16 @@ describe('jigsaw board generation', () => {
         });
     });
 
-    it('uses a seed for reproducible hex tile offsets and tabs', () => {
-        const a = generateJigsawBoard(30, {type: 'hex', tabs: true, seed: 1234});
-        const b = generateJigsawBoard(30, {type: 'hex', tabs: true, seed: 1234});
-        const c = generateJigsawBoard(30, {type: 'hex', tabs: true, seed: 5678});
+    it('uses a seed for reproducible hexagonal Voronoi offsets and tabs', () => {
+        const a = generateJigsawBoard(hexVoronoiOptions({tabs: true, seed: 1234}));
+        const b = generateJigsawBoard(hexVoronoiOptions({tabs: true, seed: 1234}));
+        const c = generateJigsawBoard(hexVoronoiOptions({tabs: true, seed: 5678}));
         expect(a).toEqual(b);
         expect(a.pieces.map((piece) => piece.center)).not.toEqual(c.pieces.map((piece) => piece.center));
     });
 
-    it('rejects hex tile boards on non-plane surfaces', () => {
-        expect(() => generateJigsawBoard(30, {type: 'hex', surface: 'torus'})).toThrow(
-            'Hex jigsaw boards only support the plane surface.',
-        );
-        expect(() => generateJigsawBoard(30, {type: 'hex', surface: 'mobius'})).toThrow(
-            'Hex jigsaw boards only support the plane surface.',
-        );
-    });
-
     it('generates concrete Voronoi board geometry', () => {
-        const board = generateJigsawBoard(30, {type: 'voronoi', seed: 'voronoi'});
+        const board = generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, jitterRatio: 0.18, seed: 'voronoi'}));
         expect(board.pieces).toHaveLength(30);
         expect(totalMaskArea(board)).toBeCloseTo(board.imageSize.width * board.imageSize.height, -4);
 
@@ -308,11 +312,12 @@ describe('jigsaw board generation', () => {
     });
 
     it('generates periodic Voronoi torus board geometry', () => {
-        const board = generateJigsawBoard(30, {
-            type: 'voronoi',
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            shapesAcross: 6,
+            jitterRatio: 0.18,
             surface: 'torus',
             seed: 'periodic-voronoi',
-        });
+        }));
         expect(board.surface).toBe('torus');
         expect(board.pieces).toHaveLength(30);
         board.pieces.forEach((piece, index) => {
@@ -324,19 +329,19 @@ describe('jigsaw board generation', () => {
     });
 
     it('generates paired Voronoi mobius board geometry', () => {
-        const board = generateJigsawBoard(30, {
-            type: 'voronoi',
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            shapesAcross: 6,
+            jitterRatio: 0.18,
             surface: 'mobius',
             mobiusOrientation: 'vertical',
             seed: 'mobius-voronoi',
-        });
+        }));
         expect(board.surface).toBe('mobius');
         expect(board.imageSize).toEqual({width: board.surfaceSize.width, height: board.surfaceSize.height * 2});
         expect(board.pieceCount).toBe(60);
         expect(board.pieces).toHaveLength(60);
         expect(totalMaskArea(board)).toBeCloseTo(board.imageSize.width * board.imageSize.height, -4);
-        expect(board.mobiusPairs?.['0']).toBe(35);
-        expect(board.mobiusPairs?.['35']).toBe(0);
+        expect(Object.keys(board.mobiusPairs ?? {})).toHaveLength(60);
         expectMirroredMobiusPairMasks(board);
         board.pieces.forEach((piece, index) => {
             expectFinitePieceGeometry(piece);
@@ -347,12 +352,13 @@ describe('jigsaw board generation', () => {
     });
 
     it('generates paired horizontal Voronoi mobius board geometry', () => {
-        const board = generateJigsawBoard(30, {
-            type: 'voronoi',
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            shapesAcross: 6,
+            jitterRatio: 0.18,
             surface: 'mobius',
             mobiusOrientation: 'horizontal',
             seed: 'horizontal-mobius-voronoi',
-        });
+        }));
         expect(board.surface).toBe('mobius');
         expect(board.mobiusOrientation).toBe('horizontal');
         expect(board.imageSize).toEqual({width: board.surfaceSize.width * 2, height: board.surfaceSize.height});
@@ -369,17 +375,18 @@ describe('jigsaw board generation', () => {
     });
 
     it('generates tabbed paired Voronoi mobius board geometry', () => {
-        const board = generateJigsawBoard(30, {
-            type: 'voronoi',
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            shapesAcross: 6,
+            jitterRatio: 0.18,
             surface: 'mobius',
             mobiusOrientation: 'vertical',
             tabs: true,
             seed: 'mobius-voronoi-tabs',
-        });
+        }));
         expect(board.surface).toBe('mobius');
         expect(board.pieceCount).toBe(60);
         expect(board.pieces).toHaveLength(60);
-        expect(board.mobiusPairs?.['0']).toBe(35);
+        expect(Object.keys(board.mobiusPairs ?? {})).toHaveLength(60);
         expect(board.pieces.filter((piece) => hasCurvedSegment(piece.mask)).length).toBeGreaterThan(30);
         expect(totalNeighborCount(board)).toBeLessThan(180);
         expect(board.pieces.slice(0, board.grid.cols).some((piece) => hasCurvedPointAbove(piece, 0))).toBe(true);
@@ -393,31 +400,25 @@ describe('jigsaw board generation', () => {
     });
 
     it('uses a seed for reproducible randomness', () => {
-        const a = generateJigsawBoard(30, {type: 'voronoi', tabs: true, seed: 1234});
-        const b = generateJigsawBoard(30, {type: 'voronoi', tabs: true, seed: 1234});
-        const c = generateJigsawBoard(30, {type: 'voronoi', tabs: true, seed: 5678});
+        const a = generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, jitterRatio: 0.18, tabs: true, seed: 1234}));
+        const b = generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, jitterRatio: 0.18, tabs: true, seed: 1234}));
+        const c = generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, jitterRatio: 0.18, tabs: true, seed: 5678}));
 
         expect(a).toEqual(b);
         expect(a.pieces.map((piece) => piece.center)).not.toEqual(c.pieces.map((piece) => piece.center));
-    });
-
-    it('validates preset piece counts', () => {
-        expect(isJigsawPieceCount(12)).toBe(true);
-        expect(isJigsawPieceCount(1000)).toBe(true);
-        expect(isJigsawPieceCount(24)).toBe(false);
     });
 });
 
 describe('jigsaw SVG serialization', () => {
     it('serializes a piece mask to an SVG path', () => {
-        const board = generateJigsawBoard(12);
+        const board = generateJigsawBoard(squareVoronoiOptions());
         expect(svgPathForMask(board.pieces[0].mask, board.pieces[0].center)).toBe(
-            'M 180 0 L 180 180 L 0 180 L 0 0 Z',
+            'M 0 0 L 180 0 L 180 180 L 0 180 Z',
         );
     });
 
     it('serializes a board outline SVG with optional bounds', () => {
-        const board = generateJigsawBoard(12, {tabs: true, seed: 'svg'});
+        const board = generateJigsawBoard(squareVoronoiOptions({tabs: true, seed: 'svg'}));
         const svg = jigsawBoardToSvg(board, {
             title: 'SVG test',
             stroke: '#123456',
@@ -431,9 +432,9 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain('<rect');
     });
 
-    it('serializes full hat boundary pieces with an expanded SVG viewBox', () => {
-        const board = generateJigsawBoard(30, {type: 'hat', seed: 'hat-svg'});
-        const svg = jigsawBoardToSvg(board, {title: 'Hat SVG test'});
+    it('serializes full monotile boundary pieces with an expanded SVG viewBox', () => {
+        const board = generateJigsawBoard(monotileOptions({seed: 'monotile-svg'}));
+        const svg = jigsawBoardToSvg(board, {title: 'Monotile SVG test'});
         const viewBox = svg.match(/viewBox="([^"]+)"/)?.[1]?.split(' ').map(Number);
         expect(viewBox).toHaveLength(4);
         expect(viewBox?.[0]).toBeLessThanOrEqual(0);
@@ -443,8 +444,8 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain(`data-piece="${board.pieceCount - 1}"`);
     });
 
-    it('serializes full hex boundary pieces with an expanded SVG viewBox', () => {
-        const board = generateJigsawBoard(30, {type: 'hex', seed: 'hex-svg'});
+    it('serializes full hexagonal Voronoi boundary pieces with an expanded SVG viewBox', () => {
+        const board = generateJigsawBoard(hexVoronoiOptions({seed: 'hex-svg'}));
         const svg = jigsawBoardToSvg(board, {title: 'Hex SVG test'});
         const viewBox = svg.match(/viewBox="([^"]+)"/)?.[1]?.split(' ').map(Number);
         expect(viewBox).toHaveLength(4);
@@ -456,7 +457,7 @@ describe('jigsaw SVG serialization', () => {
     });
 
     it('serializes mobius boards as unwrapped double-height SVGs', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = generateJigsawBoard(squareVoronoiOptions({surface: 'mobius', mobiusOrientation: 'vertical'}));
         const svg = jigsawBoardToSvg(board, {title: 'Mobius SVG test'});
 
         expect(board.surfaceSize).toEqual({width: 720, height: 540});

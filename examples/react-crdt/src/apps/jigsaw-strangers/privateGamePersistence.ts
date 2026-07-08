@@ -289,7 +289,7 @@ function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null
 function validatePublicLobbyMetadata(input: unknown): JigsawGameSession['publicLobby'] | null {
     if (!isRecord(input)) return null;
     if (
-        (input.boardType !== 'rectangular' && input.boardType !== 'voronoi' && input.boardType !== 'hat' && input.boardType !== 'hex') ||
+        (input.boardType !== 'voronoi' && input.boardType !== 'monotile') ||
         (input.surface !== 'plane' && input.surface !== 'torus' && input.surface !== 'mobius') ||
         typeof input.tabs !== 'boolean' ||
         typeof input.pieceCount !== 'number' ||

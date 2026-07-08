@@ -1,4 +1,6 @@
-import type {JigsawGenerationType, JigsawSurface} from '../jigsaw/model';
+import type {JigsawSurface} from '../jigsaw/model';
+
+export type PublicJigsawBoardType = 'voronoi' | 'monotile';
 
 export type PublicGameLobbyEntry = {
     gameId: string;
@@ -7,7 +9,7 @@ export type PublicGameLobbyEntry = {
     joinCount: number;
     activePeerCount: number;
     maxPlayers: number;
-    boardType: JigsawGenerationType;
+    boardType: PublicJigsawBoardType;
     surface: JigsawSurface;
     tabs: boolean;
     pieceCount: number;
@@ -24,7 +26,7 @@ export type CreatePublicGameRequest = {
     gameId: string;
     creatorPeerId: string;
     actor?: string;
-    boardType: JigsawGenerationType;
+    boardType: PublicJigsawBoardType;
     surface: JigsawSurface;
     tabs: boolean;
     pieceCount: number;

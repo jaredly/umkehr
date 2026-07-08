@@ -2,7 +2,6 @@ import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 import {artifactFingerprintHash} from '../../lib/artifacts';
 import {
-    DEFAULT_JIGSAW_PIECE_COUNT,
     JIGSAW_ARTIFACT_IMAGE_REF,
     JIGSAW_BOARD_ARTIFACT_ID,
     JIGSAW_BOARD_KIND,
@@ -13,18 +12,17 @@ import {
     currentJigsawBoard,
     currentJigsawImage,
     generateJigsawBoard,
-    gridForPieceCount,
     initialJigsawArtifacts,
     isJigsawImageArtifact,
-    isJigsawPieceCount,
     isJigsawSurface,
     jigsawArtifactStore,
     processedJigsawImageSize,
-    stockJigsawImageSize,
     type Coord,
+    type JigsawBoardOptions,
     type JigsawBoardArtifact,
     type JigsawImageArtifact,
-    type JigsawPieceCount,
+    type JigsawMobiusOrientation,
+    type JigsawSurface,
 } from './artifacts';
 import {jigsawApp} from './JigsawApp';
 import type {JigsawState} from './schema';
@@ -97,6 +95,84 @@ type JigsawStateSnapshot = {
     positionVersions?: Record<string, string>;
 };
 
+type TestVoronoiOverrides = Partial<Omit<Extract<JigsawBoardOptions, {type: 'voronoi'}>, 'type' | 'surface' | 'mobiusOrientation'>> & {
+    type?: 'voronoi';
+    surface?: JigsawSurface;
+    mobiusOrientation?: JigsawMobiusOrientation;
+};
+
+function testSquareVoronoiOptions(
+    pieceCount = 12,
+    overrides: TestVoronoiOverrides = {},
+): JigsawBoardOptions {
+    const grid = gridForTestPieceCount(pieceCount);
+    const edgeLength = 720 / grid.cols;
+    const imageSize = overrides.imageSize ?? {width: 720, height: edgeLength * grid.rows};
+    const surface = overrides.surface ?? 'plane';
+    const common = {
+        type: 'voronoi' as const,
+        fundamentalShape: 'square' as const,
+        imageSize,
+        shapesAcross: grid.cols,
+        jitterRatio: 0,
+        dropAreaRatio: 0,
+        tabs: false,
+        suppressTabsBelowEdgeLengthRatio: 0.2,
+        seed: 'jigsaw',
+        margin: {width: 0, color: '#000000'},
+        ...overrides,
+    };
+    if (surface === 'mobius') {
+        return {
+            ...common,
+            surface,
+            mobiusOrientation: overrides.mobiusOrientation ?? 'vertical',
+        };
+    }
+    return {
+        ...common,
+        surface,
+        mobiusOrientation: null,
+    };
+}
+
+function testSquareVoronoiBoard(pieceCount = 12, overrides: TestVoronoiOverrides = {}) {
+    return generateJigsawBoard(testSquareVoronoiOptions(pieceCount, overrides));
+}
+
+function testInitialJigsawArtifacts(
+    pieceCount = 12,
+    input: TestVoronoiOverrides & {imageArtifact?: JigsawImageArtifact} = {},
+) {
+    return initialJigsawArtifacts({
+        ...testSquareVoronoiOptions(pieceCount, input),
+        ...(input.imageArtifact ? {imageArtifact: input.imageArtifact} : {}),
+    });
+}
+
+function gridForTestPieceCount(pieceCount: number) {
+    switch (pieceCount) {
+        case 9:
+            return {cols: 3, rows: 3};
+        case 12:
+            return {cols: 4, rows: 3};
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        case 120:
+            return {cols: 15, rows: 8};
+        case 600:
+            return {cols: 30, rows: 20};
+        case 1000:
+            return {cols: 40, rows: 25};
+        default: {
+            const cols = Math.max(1, Math.ceil(Math.sqrt((pieceCount * 4) / 3)));
+            return {cols, rows: Math.max(1, Math.ceil(pieceCount / cols))};
+        }
+    }
+}
+
 describe('jigsaw board artifacts', () => {
     it.each([
         [12, 4, 3],
@@ -105,10 +181,10 @@ describe('jigsaw board artifacts', () => {
         [120, 15, 8],
         [600, 30, 20],
         [1000, 40, 25],
-    ] satisfies Array<[JigsawPieceCount, number, number]>)(
-        'generates a %s-piece %sx%s rectangular board',
+    ] satisfies Array<[number, number, number]>)(
+        'generates a %s-piece %sx%s square Voronoi board',
         (pieceCount, cols, rows) => {
-            const board = generateJigsawBoard(pieceCount);
+            const board = testSquareVoronoiBoard(pieceCount);
             expect(board.id).toBe(JIGSAW_BOARD_ARTIFACT_ID);
             expect(board.image).toBe('stock:hue');
             expect(board.pieces).toHaveLength(pieceCount);
@@ -128,16 +204,16 @@ describe('jigsaw board artifacts', () => {
     );
 
     it('defaults plane boards by omitting the surface field', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         expect(isJigsawSurface('plane')).toBe(true);
         expect(isJigsawSurface('torus')).toBe(true);
         expect(isJigsawSurface('sphere')).toBe(false);
         expect(board.surface).toBeUndefined();
-        expect(initialJigsawArtifacts(12, {surface: 'plane'})[0].data).not.toHaveProperty('surface');
+        expect(testInitialJigsawArtifacts(12, {surface: 'plane'})[0].data).not.toHaveProperty('surface');
     });
 
-    it('generates rectangular torus boards with wrapped neighbors and shortest offsets', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+    it('generates square Voronoi torus boards with wrapped neighbors and shortest offsets', () => {
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         expect(board.surface).toBe('torus');
         expect(board.title).toBe('12 piece torus hue puzzle');
         expect(board.pieces.every((piece) => piece.neighbors.length === 4)).toBe(true);
@@ -158,8 +234,8 @@ describe('jigsaw board artifacts', () => {
         ]);
     });
 
-    it('generates tabbed rectangular torus seam geometry', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus', tabs: true, seed: 'torus-tabs'});
+    it('generates tabbed square Voronoi torus seam geometry', () => {
+        const board = testSquareVoronoiBoard(12, {surface: 'torus', tabs: true, seed: 'torus-tabs'});
         expect(board.surface).toBe('torus');
         expect(board.pieces.every((piece) => piece.neighbors.length === 4)).toBe(true);
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
@@ -176,7 +252,7 @@ describe('jigsaw board artifacts', () => {
     });
 
     it('generates concrete Voronoi board geometry', () => {
-        const board = generateJigsawBoard(30, {type: 'voronoi'});
+        const board = testSquareVoronoiBoard(30, {type: 'voronoi', jitterRatio: 0.18, seed: 'voronoi'});
         expect(board.id).toBe(JIGSAW_BOARD_ARTIFACT_ID);
         expect(board.image).toBe('stock:hue');
         expect(board.pieces).toHaveLength(30);
@@ -199,40 +275,42 @@ describe('jigsaw board artifacts', () => {
         });
     });
 
-    it('generates rectangular board geometry for an uploaded image size', () => {
-        const board = generateJigsawBoard(30, {
+    it('generates square Voronoi board geometry for an uploaded image size', () => {
+        const board = testSquareVoronoiBoard(30, {
             image: JIGSAW_ARTIFACT_IMAGE_REF,
             imageSize: {width: 640, height: 360},
             imageName: 'lake.jpg',
         });
         expect(board.image).toBe(JIGSAW_ARTIFACT_IMAGE_REF);
         expect(board.imageSize).toEqual({width: 640, height: 360});
-        expect(board.title).toBe('30 piece lake.jpg puzzle');
-        expect(estimatedPieceSize(board)).toEqual({width: 640 / 6, height: 360 / 5});
+        expect(board.title).toBe('24 piece lake.jpg puzzle');
+        expect(estimatedPieceSize(board).width).toBeCloseTo(640 / 6);
+        expect(estimatedPieceSize(board).height).toBeCloseTo(640 / 6);
         expect(board.pieces[0].bounds).toEqual({
             left: -640 / 6 / 2,
-            top: -360 / 5 / 2,
+            top: -640 / 6 / 2,
             width: 640 / 6,
-            height: 360 / 5,
+            height: 640 / 6,
         });
     });
 
     it('generates Voronoi board geometry for an uploaded image size', () => {
-        const board = generateJigsawBoard(30, {
+        const board = testSquareVoronoiBoard(30, {
             type: 'voronoi',
+            jitterRatio: 0.18,
             image: JIGSAW_ARTIFACT_IMAGE_REF,
             imageSize: {width: 360, height: 640},
             imageName: 'portrait.webp',
         });
         expect(board.image).toBe(JIGSAW_ARTIFACT_IMAGE_REF);
         expect(board.imageSize).toEqual({width: 360, height: 640});
-        expect(board.title).toBe('30 piece Voronoi portrait.webp puzzle');
-        expect(board.pieces).toHaveLength(30);
+        expect(board.title).toBe('66 piece Voronoi portrait.webp puzzle');
+        expect(board.pieces).toHaveLength(66);
         expect(totalMaskArea(board)).toBeCloseTo(360 * 640, -4);
     });
 
-    it('generates tabbed rectangular board geometry', () => {
-        const board = generateJigsawBoard(30, {tabs: true});
+    it('generates tabbed square Voronoi board geometry', () => {
+        const board = testSquareVoronoiBoard(30, {tabs: true});
         expect(board.pieces).toHaveLength(30);
         expect(board.title).toBe('30 piece tabbed hue puzzle');
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
@@ -251,7 +329,7 @@ describe('jigsaw board artifacts', () => {
     });
 
     it('generates tabbed Voronoi board geometry', () => {
-        const board = generateJigsawBoard(30, {type: 'voronoi', tabs: true});
+        const board = testSquareVoronoiBoard(30, {type: 'voronoi', jitterRatio: 0.18, tabs: true});
         expect(board.pieces).toHaveLength(30);
         expect(board.title).toContain('tabbed Voronoi');
         expect(board.pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
@@ -270,8 +348,9 @@ describe('jigsaw board artifacts', () => {
     });
 
     it('generates periodic Voronoi torus board geometry', () => {
-        const board = generateJigsawBoard(30, {
+        const board = testSquareVoronoiBoard(30, {
             type: 'voronoi',
+            jitterRatio: 0.18,
             surface: 'torus',
             seed: 'periodic-voronoi',
         });
@@ -304,7 +383,7 @@ describe('jigsaw board artifacts', () => {
     });
 
     it('generates tabbed periodic Voronoi torus board geometry', () => {
-        const board = generateJigsawBoard(30, {
+        const board = testSquareVoronoiBoard(30, {
             type: 'voronoi',
             surface: 'torus',
             tabs: true,
@@ -325,26 +404,26 @@ describe('jigsaw board artifacts', () => {
         });
     });
 
-    it('uses a seed for reproducible tabbed rectangular randomness', () => {
-        const a = generateJigsawBoard(30, {tabs: true, seed: 'tabs-a'});
-        const b = generateJigsawBoard(30, {tabs: true, seed: 'tabs-a'});
-        const c = generateJigsawBoard(30, {tabs: true, seed: 'tabs-b'});
+    it('uses a seed for reproducible tabbed square Voronoi randomness', () => {
+        const a = testSquareVoronoiBoard(30, {tabs: true, seed: 'tabs-a'});
+        const b = testSquareVoronoiBoard(30, {tabs: true, seed: 'tabs-a'});
+        const c = testSquareVoronoiBoard(30, {tabs: true, seed: 'tabs-b'});
 
         expect(a).toEqual(b);
         expect(a.pieces.map((piece) => piece.mask)).not.toEqual(c.pieces.map((piece) => piece.mask));
     });
 
     it('uses a seed for reproducible Voronoi site and tab randomness', () => {
-        const a = generateJigsawBoard(30, {type: 'voronoi', tabs: true, seed: 1234});
-        const b = generateJigsawBoard(30, {type: 'voronoi', tabs: true, seed: 1234});
-        const c = generateJigsawBoard(30, {type: 'voronoi', tabs: true, seed: 5678});
+        const a = testSquareVoronoiBoard(30, {type: 'voronoi', jitterRatio: 0.18, tabs: true, seed: 1234});
+        const b = testSquareVoronoiBoard(30, {type: 'voronoi', jitterRatio: 0.18, tabs: true, seed: 1234});
+        const c = testSquareVoronoiBoard(30, {type: 'voronoi', jitterRatio: 0.18, tabs: true, seed: 5678});
 
         expect(a).toEqual(b);
         expect(a.pieces.map((piece) => piece.center)).not.toEqual(c.pieces.map((piece) => piece.center));
     });
 
     it('uses Voronoi neighbor geometry for connection validation', () => {
-        const board = generateJigsawBoard(30, {type: 'voronoi'});
+        const board = testSquareVoronoiBoard(30, {type: 'voronoi'});
         const neighbor = board.pieces[0].neighbors[0];
         expect(validConnections(board, {[connectionKey(0, neighbor.piece)]: 1})).toEqual([
             {key: connectionKey(0, neighbor.piece), from: 0, to: neighbor.piece, strength: 1},
@@ -360,10 +439,14 @@ describe('jigsaw board artifacts', () => {
     it.each([
         [600, [0, 17, 29, 300, 570, 599]],
         [1000, [0, 23, 39, 500, 960, 999]],
-    ] satisfies Array<[JigsawPieceCount, number[]]>)(
+    ] satisfies Array<[number, number[]]>)(
         'generates viable %s-piece Voronoi board geometry',
         (pieceCount, sampleIndexes) => {
-        const board = generateJigsawBoard(pieceCount, {type: 'voronoi', seed: `viable-${pieceCount}`});
+        const board = testSquareVoronoiBoard(pieceCount, {
+            type: 'voronoi',
+            jitterRatio: 0.18,
+            seed: `viable-${pieceCount}`,
+        });
         expect(board.id).toBe(JIGSAW_BOARD_ARTIFACT_ID);
         expect(board.image).toBe('stock:hue');
         expect(board.pieces).toHaveLength(pieceCount);
@@ -397,8 +480,8 @@ describe('jigsaw board artifacts', () => {
         },
     );
 
-    it.each([12, 600, 1000] satisfies JigsawPieceCount[])('generates reciprocal neighbor offsets for %s pieces', (pieceCount) => {
-        const board = generateJigsawBoard(pieceCount);
+    it.each([12, 600, 1000])('generates reciprocal neighbor offsets for %s pieces', (pieceCount) => {
+        const board = testSquareVoronoiBoard(pieceCount);
         board.pieces.forEach((piece, index) => {
             piece.neighbors.forEach((neighbor) => {
                 const reverse = board.pieces[neighbor.piece].neighbors.find((entry) => entry.piece === index);
@@ -421,7 +504,7 @@ describe('jigsaw board artifacts', () => {
         const serialized = jigsawArtifactStore.serialize(JIGSAW_BOARD_ARTIFACT_ID);
         expect(serialized?.data).toEqual(currentJigsawBoard());
         expect(jigsawArtifactStore.createInitial?.()[0].data).toMatchObject({
-            pieceCount: DEFAULT_JIGSAW_PIECE_COUNT,
+            pieceCount: 12,
         });
         if (serialized) jigsawArtifactStore.load(serialized);
         expect(currentJigsawBoard()).toEqual(serialized?.data);
@@ -429,7 +512,7 @@ describe('jigsaw board artifacts', () => {
 
     it('serializes, manifests, and loads uploaded image artifacts', () => {
         const image = testImageArtifact();
-        const artifacts = initialJigsawArtifacts(60, {type: 'voronoi', imageArtifact: image});
+        const artifacts = testInitialJigsawArtifacts(60, {type: 'voronoi', imageArtifact: image});
         expect(artifacts).toHaveLength(2);
         expect(artifacts[0]).toMatchObject({
             id: JIGSAW_BOARD_ARTIFACT_ID,
@@ -460,7 +543,7 @@ describe('jigsaw board artifacts', () => {
         expect(currentJigsawBoard().image).toBe(JIGSAW_ARTIFACT_IMAGE_REF);
         expect(currentJigsawImage()).toEqual(image);
 
-        const stock = initialJigsawArtifacts(12)[0];
+        const stock = testInitialJigsawArtifacts(12)[0];
         jigsawArtifactStore.load(stock);
         expect(currentJigsawBoard().image).toBe('stock:hue');
         expect(currentJigsawImage()).toBeNull();
@@ -502,7 +585,7 @@ describe('jigsaw board artifacts', () => {
     });
 
     it('loads legacy rectangular artifacts without piece bounds', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const legacyBoard = {
             ...board,
             pieces: board.pieces.map(({bounds: _bounds, ...piece}) => piece),
@@ -519,7 +602,7 @@ describe('jigsaw board artifacts', () => {
     });
 
     it('normalizes legacy mobius artifacts without orientation as vertical', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const {mobiusOrientation: _mobiusOrientation, ...legacyBoard} = board;
         jigsawArtifactStore.load({
             id: JIGSAW_BOARD_ARTIFACT_ID,
@@ -533,7 +616,7 @@ describe('jigsaw board artifacts', () => {
     });
 
     it('loads explicit plane surfaces as the default and rejects invalid surface values', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const explicitPlane = {...board, surface: 'plane'};
         jigsawArtifactStore.load({
             id: JIGSAW_BOARD_ARTIFACT_ID,
@@ -556,97 +639,43 @@ describe('jigsaw board artifacts', () => {
         expect(currentJigsawBoard()).toBe(before);
     });
 
-    it('validates creation piece counts and creates matching initial artifacts', () => {
-        expect(isJigsawPieceCount(12)).toBe(true);
-        expect(isJigsawPieceCount(30)).toBe(true);
-        expect(isJigsawPieceCount(60)).toBe(true);
-        expect(isJigsawPieceCount(120)).toBe(true);
-        expect(isJigsawPieceCount(600)).toBe(true);
-        expect(isJigsawPieceCount(1000)).toBe(true);
-        expect(isJigsawPieceCount(24)).toBe(false);
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30})).toEqual({
+    it('validates full board creation options and creates matching initial artifacts', () => {
+        const options = testSquareVoronoiOptions(30, {jitterRatio: 0.18, tabs: true, seed: 'document-init'});
+        expect(jigsawApp.documentInit?.validate(options)).toEqual({
             success: true,
-            data: {pieceCount: 30, type: 'rectangular', surface: 'plane', tabs: false, imageStatus: 'idle'},
+            data: {...options, imageStatus: 'idle'},
         });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi'})).toEqual({
+        expect(jigsawApp.documentInit?.validate({...options, imageArtifact: testImageArtifact()})).toEqual({
             success: true,
-            data: {pieceCount: 30, type: 'voronoi', surface: 'plane', tabs: false, imageStatus: 'idle'},
+            data: {...options, imageArtifact: testImageArtifact(), imageStatus: 'idle'},
         });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi', tabs: true})).toEqual({
-            success: true,
-            data: {pieceCount: 30, type: 'voronoi', surface: 'plane', tabs: true, imageStatus: 'idle'},
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat'})).toEqual({
-            success: true,
-            data: {pieceCount: 30, type: 'hat', surface: 'plane', tabs: false, imageStatus: 'idle'},
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat', tabs: true})).toEqual({
-            success: true,
-            data: {pieceCount: 30, type: 'hat', surface: 'plane', tabs: true, imageStatus: 'idle'},
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat', surface: 'torus'})).toEqual({
-            success: false,
-            message: 'That board type only supports the plane surface.',
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hat', surface: 'mobius'})).toEqual({
-            success: false,
-            message: 'That board type only supports the plane surface.',
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hex'})).toEqual({
-            success: true,
-            data: {pieceCount: 30, type: 'hex', surface: 'plane', tabs: false, imageStatus: 'idle'},
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hex', tabs: true})).toEqual({
-            success: true,
-            data: {pieceCount: 30, type: 'hex', surface: 'plane', tabs: true, imageStatus: 'idle'},
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hex', surface: 'torus'})).toEqual({
-            success: false,
-            message: 'That board type only supports the plane surface.',
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'hex', surface: 'mobius'})).toEqual({
-            success: false,
-            message: 'That board type only supports the plane surface.',
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi', surface: 'torus'})).toEqual({
-            success: true,
-            data: {pieceCount: 30, type: 'voronoi', surface: 'torus', tabs: false, imageStatus: 'idle'},
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi', surface: 'mobius'})).toEqual({
-            success: true,
-            data: {pieceCount: 30, type: 'voronoi', surface: 'mobius', tabs: false, imageStatus: 'idle'},
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'voronoi', image: testImageArtifact()})).toEqual({
-            success: true,
-            data: {pieceCount: 30, type: 'voronoi', surface: 'plane', tabs: false, image: testImageArtifact(), imageStatus: 'idle'},
-        });
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, imageStatus: 'loading'}).success).toBe(false);
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, imageStatus: 'error'}).success).toBe(false);
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, image: {id: 'image'}}).success).toBe(false);
-        expect(jigsawApp.documentInit?.validate({pieceCount: 24}).success).toBe(false);
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, type: 'spiral'}).success).toBe(false);
-        expect(jigsawApp.documentInit?.validate({pieceCount: 30, surface: 'sphere'}).success).toBe(false);
-        expect(initialJigsawArtifacts(60)[0].data).toMatchObject({pieceCount: 60});
-        expect(initialJigsawArtifacts(60, {surface: 'torus'})[0].data).toMatchObject({
+        expect(jigsawApp.documentInit?.validate({pieceCount: 30}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, imageStatus: 'loading'}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, imageStatus: 'error'}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, imageArtifact: {id: 'image'}}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, type: 'spiral'}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, surface: 'sphere'}).success).toBe(false);
+        expect(testInitialJigsawArtifacts(60)[0].data).toMatchObject({pieceCount: 60});
+        expect(testInitialJigsawArtifacts(60, {surface: 'torus'})[0].data).toMatchObject({
             pieceCount: 60,
             surface: 'torus',
         });
-        expect(initialJigsawArtifacts(60, {surface: 'mobius'})[0].data).toMatchObject({
+        expect(testInitialJigsawArtifacts(60, {surface: 'mobius', mobiusOrientation: 'horizontal'})[0].data).toMatchObject({
             pieceCount: 120,
             surface: 'mobius',
             mobiusOrientation: 'horizontal',
-            surfaceSize: {width: 720, height: 540},
-            imageSize: {width: 1440, height: 540},
+            surfaceSize: {width: 720, height: 432},
+            imageSize: {width: 1440, height: 432},
         });
-        expect(initialJigsawArtifacts(60, {surface: 'mobius', mobiusOrientation: 'vertical'})[0].data).toMatchObject({
+        expect(testInitialJigsawArtifacts(60, {surface: 'mobius', mobiusOrientation: 'vertical'})[0].data).toMatchObject({
             pieceCount: 120,
             surface: 'mobius',
             mobiusOrientation: 'vertical',
-            surfaceSize: {width: 720, height: 540},
-            imageSize: {width: 720, height: 1080},
+            surfaceSize: {width: 720, height: 432},
+            imageSize: {width: 720, height: 864},
         });
         expect(
-            initialJigsawArtifacts(30, {
+            testInitialJigsawArtifacts(30, {
                 surface: 'mobius',
                 imageArtifact: testImageArtifact({width: 200, height: 400}),
             })[0].data,
@@ -658,7 +687,7 @@ describe('jigsaw board artifacts', () => {
             imageSize: {width: 200, height: 400},
         });
         expect(
-            initialJigsawArtifacts(30, {
+            testInitialJigsawArtifacts(30, {
                 surface: 'mobius',
                 imageArtifact: testImageArtifact({width: 400, height: 200}),
             })[0].data,
@@ -670,7 +699,7 @@ describe('jigsaw board artifacts', () => {
             imageSize: {width: 400, height: 200},
         });
         expect(
-            initialJigsawArtifacts(30, {
+            testInitialJigsawArtifacts(30, {
                 surface: 'mobius',
                 imageArtifact: testImageArtifact({width: 200, height: 200}),
             })[0].data,
@@ -681,80 +710,45 @@ describe('jigsaw board artifacts', () => {
             surfaceSize: {width: 100, height: 200},
             imageSize: {width: 200, height: 200},
         });
-        expect(initialJigsawArtifacts(60, {type: 'voronoi'})[0].data).toMatchObject({
+        expect(testInitialJigsawArtifacts(60, {type: 'voronoi', jitterRatio: 0.18})[0].data).toMatchObject({
             pieceCount: 60,
             title: expect.stringContaining('Voronoi'),
         });
-        expect(initialJigsawArtifacts(60, {type: 'voronoi', tabs: true})[0].data).toMatchObject({
+        expect(testInitialJigsawArtifacts(60, {type: 'voronoi', jitterRatio: 0.18, tabs: true})[0].data).toMatchObject({
             pieceCount: 60,
             title: expect.stringContaining('tabbed Voronoi'),
         });
-        expect(initialJigsawArtifacts(30, {type: 'hat'})[0].data).toMatchObject({
-            title: expect.stringContaining('Hat monotile'),
-            backgroundColor: '#000000',
-            surfaceSize: {width: 720, height: 540},
-            imageSize: {width: 720, height: 540},
-        });
-        const tabbedHat = initialJigsawArtifacts(30, {type: 'hat', tabs: true})[0].data;
-        expect(tabbedHat).toMatchObject({
-            title: expect.stringContaining('tabbed Hat monotile'),
-            backgroundColor: '#000000',
-        });
-        expect((tabbedHat as JigsawBoardArtifact).pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
-        const hex = initialJigsawArtifacts(30, {type: 'hex'})[0].data as JigsawBoardArtifact;
-        expect(hex).toMatchObject({
-            title: expect.stringContaining('Hexagons'),
-            backgroundColor: '#000000',
-            surfaceSize: {width: 720, height: 540},
-            imageSize: {width: 720, height: 540},
-        });
-        expect(hex.pieceCount).toBeGreaterThanOrEqual(23);
-        expect(hex.pieceCount).toBeLessThanOrEqual(41);
-        const tabbedHex = initialJigsawArtifacts(30, {type: 'hex', tabs: true})[0].data;
-        expect(tabbedHex).toMatchObject({
-            title: expect.stringContaining('tabbed Hexagons'),
-            backgroundColor: '#000000',
-        });
-        expect((tabbedHex as JigsawBoardArtifact).pieces.some((piece) => hasCurvedSegment(piece.mask))).toBe(true);
-        expect(stockJigsawImageSize(120)).toEqual({width: 1440, height: 1080});
-        expect(stockJigsawImageSize(600)).toEqual({width: 2160, height: 1620});
-        expect(stockJigsawImageSize(1000)).toEqual({width: 2880, height: 2160});
-        expect(initialJigsawArtifacts(600)[0].data).toMatchObject({
+        expect(testInitialJigsawArtifacts(600)[0].data).toMatchObject({
             pieceCount: 600,
-            imageSize: {width: 2160, height: 1620},
+            imageSize: {width: 720, height: 480},
         });
-        expect(initialJigsawArtifacts(1000)[0].data).toMatchObject({
+        expect(testInitialJigsawArtifacts(1000)[0].data).toMatchObject({
             pieceCount: 1000,
-            imageSize: {width: 2880, height: 2160},
+            imageSize: {width: 720, height: 450},
         });
-        const appArtifacts = jigsawApp.documentInit?.initialArtifacts?.({pieceCount: 120, type: 'voronoi', tabs: true});
+        const appArtifacts = jigsawApp.documentInit?.initialArtifacts?.(testSquareVoronoiOptions(120, {
+            jitterRatio: 0.18,
+            tabs: true,
+        }));
         expect(appArtifacts?.[0].data).toMatchObject({
             pieceCount: 120,
-            imageSize: {width: 1440, height: 1080},
+            imageSize: {width: 720, height: 384},
             title: expect.stringContaining('tabbed Voronoi'),
         });
     });
 
-    it('sizes processed upload images by piece count without upscaling', () => {
-        expect(processedJigsawImageSize({width: 4000, height: 3000}, 120, 'plane')).toEqual({
-            width: 1440,
-            height: 1080,
+    it('sizes processed upload images by board options without upscaling', () => {
+        expect(processedJigsawImageSize({width: 4000, height: 3000}, 'plane')).toEqual({
+            width: 720,
+            height: 540,
         });
-        expect(processedJigsawImageSize({width: 4000, height: 3000}, 600, 'plane')).toEqual({
-            width: 2160,
-            height: 1620,
-        });
-        expect(processedJigsawImageSize({width: 4000, height: 3000}, 1000, 'plane')).toEqual({
-            width: 2880,
-            height: 2160,
-        });
-        expect(processedJigsawImageSize({width: 640, height: 360}, 1000, 'plane')).toEqual({
+        expect(processedJigsawImageSize({width: 640, height: 360}, 'plane')).toEqual({
             width: 640,
             height: 360,
         });
-        expect(processedJigsawImageSize({width: 2001, height: 1001}, 120, 'mobius')).toEqual({
-            width: 1440,
-            height: 720,
+        expect(processedJigsawImageSize({width: 2001, height: 1001}, 'mobius')).toEqual({
+            width: 720,
+            height: 360,
         });
     });
 });
@@ -772,7 +766,7 @@ function testImageArtifact(size: {width: number; height: number} = {width: 640, 
 
 describe('jigsaw placement logic', () => {
     it('filters invalid connections', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         expect(
             validConnections(board, {
                 [connectionKey(0, 1)]: 1,
@@ -785,7 +779,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('computes weighted depths through merges and cycles', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const connections = validConnections(board, {
             [connectionKey(0, 1)]: 1,
             [connectionKey(1, 2)]: 4,
@@ -808,7 +802,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('chooses anchors by greatest weighted depth and largest index tie-break', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const connections = validConnections(board, {
             [connectionKey(0, 1)]: 1,
             [connectionKey(1, 2)]: 1,
@@ -834,8 +828,8 @@ describe('jigsaw placement logic', () => {
     });
 
     it('classifies optional outer positions by board surface', () => {
-        const plane = generateJigsawBoard(12);
-        const torus = generateJigsawBoard(12, {surface: 'torus'});
+        const plane = testSquareVoronoiBoard(12);
+        const torus = testSquareVoronoiBoard(12, {surface: 'torus'});
         const plain = {x: 10, y: 20};
         const outer = {x: -10, y: 40, outer: true};
 
@@ -851,7 +845,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('derives component positions from the selected anchor and ignores stale non-anchor positions', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const state: JigsawState = {
             positions: {
                 '0': {x: 999, y: 999},
@@ -872,7 +866,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('tracks torus surface and outer component layout spaces', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         const surfaceState: JigsawState = {
             positions: {'3': {x: 630, y: 90}},
             connections: {[connectionKey(3, 0)]: 1},
@@ -897,7 +891,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('creates all eligible correct-neighbor snap candidates with destination-winning strength', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const state: JigsawState = {
             positions: {
                 '0': {x: 0, y: 0},
@@ -938,7 +932,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('creates a clue from locally staged plane pieces', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const neighbor = board.pieces[0].neighbors[0];
         expect(neighbor).toBeTruthy();
         if (!neighbor) return;
@@ -974,7 +968,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('adds only a connection clue for already persisted components', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const neighbor = board.pieces[0].neighbors[0];
         expect(neighbor).toBeTruthy();
         if (!neighbor) return;
@@ -996,7 +990,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('skips existing and same-component clue connections', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const neighbor = board.pieces[0].neighbors[0];
         expect(neighbor).toBeTruthy();
         if (!neighbor) return;
@@ -1018,7 +1012,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('returns no clue for a fully connected board', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const positions = Object.fromEntries(
             board.pieces.map((piece, index) => [String(index), piece.center]),
         );
@@ -1040,7 +1034,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('stores local-only torus clues in outer space', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         const neighbor = board.pieces[0].neighbors[0];
         expect(neighbor).toBeTruthy();
         if (!neighbor) return;
@@ -1067,7 +1061,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses canonical mobius clue connection keys', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const result = jigsawCluePatch({
             board,
             state: {positions: {}, connections: {}},
@@ -1084,8 +1078,8 @@ describe('jigsaw placement logic', () => {
         expect([connectionKey(0, 1), connectionKey(1, 0)]).toContain(result?.connection.key);
     });
 
-    it('creates snap candidates across rectangular torus seams', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+    it('creates snap candidates across square Voronoi torus seams', () => {
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         const state: JigsawState = {
             positions: {
                 '3': {x: 630, y: 90},
@@ -1112,8 +1106,8 @@ describe('jigsaw placement logic', () => {
         ).toEqual([{from: 3, to: 0, key: connectionKey(3, 0), strength: 1}]);
     });
 
-    it('lays out rectangular torus seam components as an unwrapped embedding', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+    it('lays out square Voronoi torus seam components as an unwrapped embedding', () => {
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         const state: JigsawState = {
             positions: {'3': {x: 630, y: 90}},
             connections: {[connectionKey(3, 0)]: 1},
@@ -1125,7 +1119,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('derives mobius paired positions from a concrete authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
             connections: {},
@@ -1140,7 +1134,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('derives horizontal mobius paired positions and canonical surface points', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
         const surfaceSize = surfaceSizeForBoard(board);
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
@@ -1149,16 +1143,16 @@ describe('jigsaw placement logic', () => {
         const layout = buildPuzzleLayout(board, state);
 
         expect(board.mobiusOrientation).toBe('horizontal');
-        expect(pairedPiece(board, 0)).toBe(20);
+        expect(pairedPiece(board, 0)).toBe(14);
         expect(mobiusPairPosition(board, 0, {x: 90, y: 90})).toEqual({x: 810, y: 450});
         expect(layout.positions.get(0)).toEqual({x: 90, y: 90});
-        expect(layout.positions.get(20)).toEqual({x: 810, y: 450});
+        expect(layout.positions.get(14)).toEqual({x: 810, y: 450});
         expect(canonicalMobiusPoint({x: 1500, y: -10}, surfaceSize, 'horizontal')).toEqual({x: 60, y: 0});
         expect(mobiusDistance({x: 730, y: 100}, {x: 10, y: 440}, surfaceSize, 'horizontal')).toBeCloseTo(0);
     });
 
     it('derives paired mobius positions from the paired side as authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'15': {x: 630, y: 630}},
             connections: {},
@@ -1170,7 +1164,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('derives virtual mobius paired connections without reversing direction', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const explicit = validConnections(board, {[connectionKey(0, 1)]: 1});
         const effective = effectiveConnections(board, explicit);
 
@@ -1181,7 +1175,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('lays out mobius paired components from canonical connections', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {
             positions: {'0': {x: 90, y: 90}},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1194,7 +1188,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('horizontally locks mobius components that traverse the full loop', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {
             positions: {'0': {x: 120, y: 90}},
             connections: {
@@ -1212,7 +1206,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps full-loop mobius drag positions horizontally locked while preserving y movement', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const locked = horizontallyLockedMobiusLoopPositions(
             board,
             new Map([
@@ -1228,7 +1222,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('projects paired mobius surface drag positions and dragged pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const projection = projectJigsawDrag({
             board,
             connections: [],
@@ -1247,7 +1241,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('projects outer drags without adding hidden mobius paired pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const projection = projectJigsawDrag({
             board,
             connections: [],
@@ -1266,7 +1260,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('chooses mirrored mobius drop authority when a mirrored snap wins', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
 
         expect(
             dropAuthorityPiece({
@@ -1281,7 +1275,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('renders outer paired mobius pieces when both sides are in the same component', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 120, y: -80})},
             connections: {
@@ -1305,7 +1299,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps a dropped outer mobius full-loop column visually connected', () => {
-        const board = generateJigsawBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'1': outerPosition({x: 300, y: -120})},
             connections: {
@@ -1337,7 +1331,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('snaps a dropped 3x3 mobius middle column to its derived paired side', () => {
-        const board = generateJigsawBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'1': outerPosition({x: 300, y: -120})},
             connections: {
@@ -1372,7 +1366,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps a dragged mobius mirror until the source piece is fully outside the board', () => {
-        const board = generateJigsawBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(9, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const surfaceSize = surfaceSizeForBoard(board);
         const draggedPieces = new Set([1]);
 
@@ -1398,7 +1392,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('renders connected outer mobius pieces without rendering their paired counterpart outside', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1416,14 +1410,14 @@ describe('jigsaw placement logic', () => {
     });
 
     it('canonicalizes mobius paired connection keys', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
 
         expect(canonicalMobiusConnectionKey(board, 0, 1)).toBe(connectionKey(0, 1));
         expect(canonicalMobiusConnectionKey(board, 15, 14)).toBe(connectionKey(0, 1));
     });
 
     it('suppresses mobius paired render positions when the authority is outer', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {},
@@ -1435,7 +1429,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('only stages one unplaced mobius representative per pair', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const unplaced = unplacedPieces(board, layout);
 
@@ -1445,7 +1439,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('chooses local display sides for unplaced mobius pairs', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const representatives = unplacedPieces(board, layout);
         const displayed = localUnplacedDisplayPieces(board, representatives, 1);
@@ -1466,7 +1460,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('varies local mobius display sides by shuffle seed', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const representatives = unplacedPieces(board, buildPuzzleLayout(board, {positions: {}, connections: {}}));
         const choices = new Set(
             Array.from({length: 8}, (_value, seed) =>
@@ -1475,11 +1469,11 @@ describe('jigsaw placement logic', () => {
         );
 
         expect(choices.size).toBeGreaterThan(1);
-        expect(localUnplacedDisplayPieces(generateJigsawBoard(12), [0, 1, 2], 3)).toEqual([0, 1, 2]);
+        expect(localUnplacedDisplayPieces(testSquareVoronoiBoard(12), [0, 1, 2], 3)).toEqual([0, 1, 2]);
     });
 
     it('treats paired-side local mobius pieces as unplaced render targets', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const [representative] = unplacedPieces(board, layout);
         const paired = pairedPiece(board, representative);
@@ -1500,7 +1494,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('does not stage a paired mobius mate when either side is placed outer', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {},
@@ -1514,7 +1508,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses position versions to choose mobius pair authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(
             board,
             {
@@ -1537,7 +1531,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('renders a surface mobius authority and its derived pair at rest', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
             connections: {},
@@ -1551,7 +1545,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('renders the older mobius paired side from the newer surface authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -1572,7 +1566,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('ignores the stale paired position after moving the mirror side across the top border', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const mirrorMovedPosition = {x: 630, y: 20};
         const staleOriginalPosition = {x: 90, y: 90};
         const state: JigsawState = {
@@ -1590,7 +1584,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses connected component versions to choose mobius pair authority', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -1616,7 +1610,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses newer outer mobius pair authority to suppress the paired piece', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -1638,7 +1632,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps visible mobius surface pieces available to surface snap search', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
             connections: {},
@@ -1659,7 +1653,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps visible mobius outer component pieces available to outer snap search', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1680,7 +1674,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('does not snap to suppressed mobius paired mates', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1701,7 +1695,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('keeps local unplaced surface-board pieces available to snap search', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         const state: JigsawState = {positions: {}, connections: {}};
         const layout = buildPuzzleLayout(board, state);
         const localPositions = new Map([[0, {x: -80, y: 120}]]);
@@ -1727,7 +1721,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('projects render and snap positions from the same visible pieces', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': outerPosition({x: 200, y: -80})},
             connections: {[connectionKey(0, 1)]: 1},
@@ -1743,7 +1737,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('projects mobius surface mates as both visible and snappable', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {'0': {x: 90, y: 90}},
             connections: {},
@@ -1756,7 +1750,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('does not use unconnected physical torus neighbors when laying out a component', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         const state: JigsawState = {
             positions: {'3': {x: 630, y: 90}},
             connections: {
@@ -1785,7 +1779,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('canonicalizes mobius paired snap candidates from the paired side', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '15': {x: 630, y: 630},
@@ -1813,7 +1807,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('deduplicates mobius snap candidates with the same canonical paired key', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const draggedPositions = new Map([
             [0, {x: 90, y: 90}],
@@ -1839,7 +1833,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('checks mirrored drag positions for mobius snap candidates', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const layout = buildPuzzleLayout(board, {positions: {}, connections: {}});
         const draggedPositions = new Map([
             [0, {x: 90, y: 90}],
@@ -1864,7 +1858,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses ordinary offsets for paired mobius snap candidates', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -1892,10 +1886,10 @@ describe('jigsaw placement logic', () => {
     });
 
     it.each([
-        ['rectangular', generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'})],
-        ['tabbed rectangular', generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical', tabs: true, seed: 'mobius-seams'})],
+        ['square Voronoi', testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'})],
+        ['tabbed square Voronoi', testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical', tabs: true, seed: 'mobius-seams'})],
     ])('connects all top/bottom %s mobius loop pairs in both directions', (_name, board) => {
-        const visible = gridForPieceCount(12);
+        const visible = gridForTestPieceCount(12);
         const bottomRow = visible.rows * 2 - 1;
 
         for (let col = 0; col < visible.cols; col++) {
@@ -1908,7 +1902,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('generates paired Voronoi mobius metadata without flipped seam dependencies', () => {
-        const board = generateJigsawBoard(30, {
+        const board = testSquareVoronoiBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
             mobiusOrientation: 'vertical',
@@ -1926,7 +1920,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('lays out Voronoi mobius paired positions from either side', () => {
-        const board = generateJigsawBoard(30, {
+        const board = testSquareVoronoiBoard(30, {
             type: 'voronoi',
             surface: 'mobius',
             mobiusOrientation: 'vertical',
@@ -1946,7 +1940,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('snaps paired-side mobius pieces to the canonical front-side connection', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const draggedPositions = new Map([[15, {x: 630, y: 630}]]);
         const allPositions = new Map([
             [15, {x: 630, y: 630}],
@@ -2137,7 +2131,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('computes filtered torus render copies around edges and corners', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
 
         expect(
             torusPieceCopies({
@@ -2213,7 +2207,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('can compare torus snap candidates with wrapped distance', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         const state: JigsawState = {
             positions: {
                 '3': {x: 630, y: 90},
@@ -2242,7 +2236,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('snaps first-time torus drops after converting visual sub-canvas coordinates through pan', () => {
-        const board = generateJigsawBoard(12, {surface: 'torus'});
+        const board = testSquareVoronoiBoard(12, {surface: 'torus'});
         const state: JigsawState = {
             positions: {
                 '0': {x: 90, y: 90},
@@ -2277,7 +2271,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('arranges unplaced pieces deterministically around the stage border', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         expect(arrangeUnplacedPieces(board, [0, 1, 2], {width: 720, height: 540}, 123)).toEqual(
             arrangeUnplacedPieces(board, [0, 1, 2], {width: 720, height: 540}, 123),
         );
@@ -2303,7 +2297,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('reflects asymmetric piece bounds when rendering mirrored mobius copies', () => {
-        const board = generateJigsawBoard(30, {surface: 'mobius', mobiusOrientation: 'vertical', tabs: true, seed: 'mirrored-bounds'});
+        const board = testSquareVoronoiBoard(30, {surface: 'mobius', mobiusOrientation: 'vertical', tabs: true, seed: 'mirrored-bounds'});
         const piece = board.pieces.findIndex(({bounds}) => Math.abs(bounds.left * 2 + bounds.width) > 1);
         expect(piece).toBeGreaterThanOrEqual(0);
         const position = {x: 300, y: 180};
@@ -2318,7 +2312,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses the half-height mobius display period when a vertical pan wraps upward', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const surfaceSize = surfaceSizeForBoard(board);
         const [copy] = mobiusPieceCopiesForRender({
             board,
@@ -2337,7 +2331,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('reports back-side mobius copies as the odd half-height period', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
         const surfaceSize = surfaceSizeForBoard(board);
         const [copy] = mobiusPieceCopiesForRender({
             board,
@@ -2356,7 +2350,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses the half-width mobius display period when a horizontal pan wraps leftward', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
         const surfaceSize = surfaceSizeForBoard(board);
         const [copy] = mobiusPieceCopiesForRender({
             board,
@@ -2375,7 +2369,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('reports horizontal back-side mobius copies as the odd half-width period', () => {
-        const board = generateJigsawBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
+        const board = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'horizontal'});
         const surfaceSize = surfaceSizeForBoard(board);
         const [copy] = mobiusPieceCopiesForRender({
             board,
@@ -2436,14 +2430,14 @@ describe('jigsaw placement logic', () => {
     });
 
     it('checks whether placed pieces remain outside the image rectangle', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         expect(isPlacedPieceOutsideStage(board, 0, {x: 90, y: -90}, board.imageSize)).toBe(true);
         expect(isPlacedPieceOutsideStage(board, 0, {x: 90, y: -89}, board.imageSize)).toBe(false);
         expect(pieceBorderDistanceFromStage(board, 0, {x: 90, y: -100}, board.imageSize)).toBeCloseTo(10);
     });
 
     it('converts tabbed masks to collision polygons using only segment endpoints', () => {
-        const board = generateJigsawBoard(30, {tabs: true, seed: 'packing-endpoints'});
+        const board = testSquareVoronoiBoard(30, {tabs: true, seed: 'packing-endpoints'});
         const pieceIndex = board.pieces.findIndex((piece) => piece.mask.some((segment) => segment.type === 'Cubic'));
         expect(pieceIndex).toBeGreaterThanOrEqual(0);
         const piece = board.pieces[pieceIndex];
@@ -2452,7 +2446,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('summarizes packing metrics for placed pieces', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const positions = new Map([
             [0, {x: 90, y: -90}],
             [1, {x: 270, y: -90}],
@@ -2468,23 +2462,23 @@ describe('jigsaw placement logic', () => {
     });
 
     it('uses grid packing for small boards and perimeter shelves for 120 pieces and above', () => {
-        const smallBoard = generateJigsawBoard(60);
+        const smallBoard = testSquareVoronoiBoard(60);
         const smallPieces = smallBoard.pieces.map((_piece, index) => index);
         expect(arrangeUnplacedPieces(smallBoard, smallPieces, smallBoard.imageSize, 42)).toEqual(
             arrangeUnplacedPiecesBestFirstGrid(smallBoard, smallPieces, smallBoard.imageSize, 42),
         );
 
-        const largeBoard = generateJigsawBoard(120);
+        const largeBoard = testSquareVoronoiBoard(120);
         const largePieces = largeBoard.pieces.map((_piece, index) => index);
         expect(arrangeUnplacedPieces(largeBoard, largePieces, largeBoard.imageSize, 42)).toEqual(
             arrangeUnplacedPiecesPerimeterShelves(largeBoard, largePieces, largeBoard.imageSize, 42),
         );
     });
 
-    it.each([12, 30, 60, 120] satisfies JigsawPieceCount[])(
-        'arranges all %s rectangular pieces within packing constraints',
+    it.each([12, 30, 60, 120])(
+        'arranges all %s square Voronoi pieces within packing constraints',
         (pieceCount) => {
-            const board = generateJigsawBoard(pieceCount);
+            const board = testSquareVoronoiBoard(pieceCount);
             const pieces = board.pieces.map((_piece, index) => index);
             const positions = arrangeUnplacedPieces(board, pieces, board.imageSize, 42);
             const metrics = packingMetricsForPositions(board, positions, board.imageSize);
@@ -2497,7 +2491,7 @@ describe('jigsaw placement logic', () => {
     );
 
     it('packs shuffled pieces outside the board with bounded border distance', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         const positions = arrangeUnplacedPieces(
             board,
             board.pieces.map((_piece, index) => index),
@@ -2512,7 +2506,7 @@ describe('jigsaw placement logic', () => {
     });
 
     it('arranges Voronoi pieces within packing constraints', () => {
-        const board = generateJigsawBoard(30, {type: 'voronoi'});
+        const board = testSquareVoronoiBoard(30, {type: 'voronoi'});
         const pieces = board.pieces.map((_piece, index) => index);
         const positions = arrangeUnplacedPieces(board, pieces, board.imageSize, 42);
         const metrics = packingMetricsForPositions(board, positions, board.imageSize);
@@ -2524,8 +2518,8 @@ describe('jigsaw placement logic', () => {
     });
 
     it.each([
-        ['rectangular', generateJigsawBoard(30, {tabs: true})],
-        ['Voronoi', generateJigsawBoard(30, {type: 'voronoi', tabs: true})],
+        ['square Voronoi', testSquareVoronoiBoard(30, {tabs: true})],
+        ['jittered Voronoi', testSquareVoronoiBoard(30, {type: 'voronoi', jitterRatio: 0.18, tabs: true})],
     ])('arranges tabbed %s pieces within packing constraints', (_name, board) => {
         const pieces = board.pieces.map((_piece, index) => index);
         const positions = arrangeUnplacedPieces(board, pieces, board.imageSize, 42);
@@ -2538,13 +2532,16 @@ describe('jigsaw placement logic', () => {
     });
 
     it.each([
-        [600, 'rectangular', false],
-        [1000, 'rectangular', false],
-        [1000, 'voronoi', true],
-    ] satisfies Array<[JigsawPieceCount, 'rectangular' | 'voronoi', boolean]>)(
-        'packs %s-piece %s boards outside the image rectangle',
-        (pieceCount, type, tabs) => {
-            const board = generateJigsawBoard(pieceCount, {type, tabs, seed: `packing-${pieceCount}-${type}-${tabs}`});
+        [600, false],
+        [1000, false],
+        [1000, true],
+    ] satisfies Array<[number, boolean]>)(
+        'packs %s-piece square Voronoi boards outside the image rectangle',
+        (pieceCount, tabs) => {
+            const board = testSquareVoronoiBoard(pieceCount, {
+                tabs,
+                seed: `packing-${pieceCount}-${tabs}`,
+            });
             const pieces = board.pieces.map((_piece, index) => index);
             const positions = arrangeUnplacedPieces(board, pieces, board.imageSize, 42);
             const metrics = packingMetricsForPositions(board, positions, board.imageSize);
@@ -2558,7 +2555,7 @@ describe('jigsaw placement logic', () => {
     );
 
     it('returns no unplaced positions for empty input or invalid stages', () => {
-        const board = generateJigsawBoard(12);
+        const board = testSquareVoronoiBoard(12);
         expect(arrangeUnplacedPieces(board, [], board.imageSize, 1).size).toBe(0);
         expect(arrangeUnplacedPieces(board, [0, 1], {width: 0, height: 540}, 1).size).toBe(0);
         expect(arrangeUnplacedPieces(board, [0, 1], {width: 720, height: 0}, 1).size).toBe(0);

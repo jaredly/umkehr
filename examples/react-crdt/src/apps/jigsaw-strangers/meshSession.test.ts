@@ -1,14 +1,14 @@
 import {describe, expect, it} from 'vitest';
 import {artifactFingerprintHash, type SerializedArtifact} from '../../lib/artifacts';
 import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_BOARD_KIND, JIGSAW_BOARD_VERSION, JIGSAW_IMAGE_ARTIFACT_ID} from '../jigsaw/artifacts';
-import type {JigsawImageArtifact} from '../jigsaw/model';
+import {defaultVoronoiJigsawBoardOptions, type JigsawBoardOptions, type JigsawImageArtifact} from '../jigsaw/model';
 import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
 import {privateJigsawSessionFromRemoteSnapshot} from './meshSession';
 
 describe('privateJigsawSessionFromRemoteSnapshot', () => {
     it('builds a joined session from the remote snapshot without saved state', () => {
         const remote = createPrivateJigsawGameSession(
-            {...defaultPrivateJigsawGameSettings, pieceCount: 60, type: 'voronoi', surface: 'torus'},
+            testVoronoiOptions(60, {surface: 'torus', jitterRatio: 0.18}),
             {gameId: 'game-join', now: '2026-07-05T12:00:00.000Z'},
         );
 
@@ -31,11 +31,11 @@ describe('privateJigsawSessionFromRemoteSnapshot', () => {
 
     it('preserves saved display metadata but uses the remote snapshot document', () => {
         const saved = createPrivateJigsawGameSession(
-            {...defaultPrivateJigsawGameSettings, pieceCount: 30},
+            testVoronoiOptions(30),
             {gameId: 'game-saved', now: '2026-07-04T12:00:00.000Z'},
         );
         const remote = createPrivateJigsawGameSession(
-            {...defaultPrivateJigsawGameSettings, pieceCount: 120},
+            testVoronoiOptions(120),
             {gameId: 'game-saved', now: '2026-07-05T12:00:00.000Z'},
         );
         const savedWithDisplayMetadata = {
@@ -58,7 +58,7 @@ describe('privateJigsawSessionFromRemoteSnapshot', () => {
 
     it('derives fallback title from board artifacts', () => {
         const remote = createPrivateJigsawGameSession(
-            {...defaultPrivateJigsawGameSettings, pieceCount: 9, tabs: true},
+            testVoronoiOptions(9, {tabs: true}),
             {gameId: 'game-board-fallback', now: '2026-07-05T12:00:00.000Z'},
         );
 
@@ -82,7 +82,7 @@ describe('privateJigsawSessionFromRemoteSnapshot', () => {
             originalName: 'private.webp',
         };
         const remote = createPrivateJigsawGameSession(
-            {...defaultPrivateJigsawGameSettings, pieceCount: 30, image},
+            {...testVoronoiOptions(30), imageArtifact: image},
             {gameId: 'game-image-fallback', now: '2026-07-05T12:00:00.000Z'},
         );
         const artifacts = [
@@ -126,4 +126,29 @@ function serializedBoardArtifact(data: unknown): SerializedArtifact {
         fingerprintHash: artifactFingerprintHash(data),
         data,
     };
+}
+
+function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {
+    const grid = gridForTestPieceCount(pieceCount);
+    const edgeLength = 720 / grid.cols;
+    return {
+        ...defaultVoronoiJigsawBoardOptions({width: 720, height: edgeLength * grid.rows}),
+        shapesAcross: grid.cols,
+        ...overrides,
+    };
+}
+
+function gridForTestPieceCount(pieceCount: number) {
+    switch (pieceCount) {
+        case 9:
+            return {cols: 3, rows: 3};
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        case 120:
+            return {cols: 15, rows: 8};
+        default:
+            return {cols: 4, rows: 3};
+    }
 }

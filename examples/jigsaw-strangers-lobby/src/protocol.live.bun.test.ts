@@ -15,7 +15,7 @@ describe('live lobby protocol', () => {
                 gameId: requestedGameId,
                 creatorPeerId: `live-peer-${crypto.randomUUID()}`,
                 actor: `live-actor-${crypto.randomUUID()}`,
-                boardType: 'rectangular',
+                boardType: 'voronoi',
                 surface: 'plane',
                 tabs: false,
                 pieceCount: 60,

@@ -8,7 +8,7 @@ const game = {
     joinCount: 1,
     activePeerCount: 1,
     maxPlayers: 10,
-    boardType: 'rectangular',
+    boardType: 'voronoi',
     surface: 'plane',
     tabs: false,
     pieceCount: 60,
@@ -34,7 +34,7 @@ describe('public lobby client', () => {
         await client.createGame({
             gameId: 'game-one',
             creatorPeerId: 'peer-one',
-            boardType: 'rectangular',
+            boardType: 'voronoi',
             surface: 'plane',
             tabs: false,
             pieceCount: 60,
@@ -68,7 +68,7 @@ describe('public lobby client', () => {
         expect(await client.createGame({
             gameId: 'game-one',
             creatorPeerId: 'peer-one',
-            boardType: 'rectangular',
+            boardType: 'voronoi',
             surface: 'plane',
             tabs: false,
             pieceCount: 60,
@@ -97,7 +97,7 @@ describe('public lobby client', () => {
         await expect(client.createGame({
             gameId: 'game-one',
             creatorPeerId: 'peer-one',
-            boardType: 'rectangular',
+            boardType: 'voronoi',
             surface: 'plane',
             tabs: false,
             pieceCount: 60,
