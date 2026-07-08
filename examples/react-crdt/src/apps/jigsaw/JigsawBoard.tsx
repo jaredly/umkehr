@@ -903,7 +903,7 @@ export function JigsawBoard({
         if (readOnly) return;
         const latest = editor.latest();
         if (!subBoardsForState(latest)[id]) return;
-        editor.dispatch(renameSubBoardPatch(id, name.trim() || 'Untitled board'));
+        editor.dispatch(renameSubBoardPatch(id, name));
     }
 
     function deleteSubBoard(id: string) {
