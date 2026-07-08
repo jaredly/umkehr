@@ -1,0 +1,1 @@
+examples/react-crdt: for the jigsaw board creator in monotile mode, I want sliders for 'drop small pieces' and 'suppress small tabs'. Dropping small pieces for monotile mode would mean 'pick a random neighbor and join with it'.

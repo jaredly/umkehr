@@ -1,4 +1,4 @@
-import {useMemo, type ReactNode} from 'react';
+import {useId, useMemo, type ReactNode} from 'react';
 import {
     defaultMonotileJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
@@ -38,6 +38,7 @@ export function JigsawBoardCreator({
         }
     }, [value]);
     const surface = value.type === 'voronoi' ? value.surface : 'plane';
+    const seedInputId = useId();
     const updateCommon = (patch: Partial<JigsawBoardOptions>) =>
         onChange({...value, ...patch} as JigsawBoardOptions);
 
@@ -197,15 +198,28 @@ export function JigsawBoardCreator({
                     </label>
                 ) : null}
 
-                <label className="documentCreateField">
-                    <span>Seed</span>
-                    <input
-                        type="text"
-                        value={String(value.seed)}
-                        disabled={disabled}
-                        onChange={(event) => updateCommon({seed: event.currentTarget.value})}
-                    />
-                </label>
+                <div className="documentCreateField">
+                    <label htmlFor={seedInputId}>Seed</label>
+                    <div className="documentCreateSeedControl">
+                        <input
+                            id={seedInputId}
+                            type="text"
+                            value={String(value.seed)}
+                            disabled={disabled}
+                            onChange={(event) => updateCommon({seed: event.currentTarget.value})}
+                        />
+                        <button
+                            type="button"
+                            className="documentCreateSeedRefresh"
+                            disabled={disabled}
+                            onClick={() => updateCommon({seed: Math.random().toString(36).slice(2)})}
+                            aria-label="Randomize seed"
+                            title="Randomize seed"
+                        >
+                            <RefreshIcon />
+                        </button>
+                    </div>
+                </div>
 
                 <SliderField
                     label={surface === 'torus' ? 'Margin disabled' : 'Margin'}
@@ -286,6 +300,17 @@ function SliderField({
                 onChange={(event) => onChange(Number(event.currentTarget.value))}
             />
         </label>
+    );
+}
+
+function RefreshIcon() {
+    return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20 11a8.1 8.1 0 0 0-15.5-2" />
+            <path d="M4 4v5h5" />
+            <path d="M4 13a8.1 8.1 0 0 0 15.5 2" />
+            <path d="M20 20v-5h-5" />
+        </svg>
     );
 }
 

@@ -37,8 +37,6 @@ type TabSpec = {
     outwardPiece: number;
 };
 
-type TabRadiusSpacing = 'all-contacts' | 'same-line-tabbable-contacts';
-
 type HexCell = {
     col: number;
     row: number;
@@ -138,7 +136,6 @@ function generateMonotileJigsawBoard(options: JigsawMonotileBoardOptions): Jigsa
         imageSize,
         tabs: options.tabs,
         suppressTabsBelowLength: referenceLength * 0.08,
-        tabRadiusSpacing: 'same-line-tabbable-contacts',
         random,
     });
 
@@ -1188,7 +1185,6 @@ function piecesFromPolygons({
     imageSize,
     tabs,
     suppressTabsBelowLength,
-    tabRadiusSpacing = 'all-contacts',
     pairedPieces,
     random,
 }: {
@@ -1200,20 +1196,11 @@ function piecesFromPolygons({
     imageSize: {width: number; height: number};
     tabs: boolean;
     suppressTabsBelowLength: number;
-    tabRadiusSpacing?: TabRadiusSpacing;
     pairedPieces?: Record<string, number>;
     random: RandomSource;
 }) {
     const tabSpecs = tabs
-        ? tabSpecsForSharedEdges(
-              sharedEdges,
-              imageSize,
-              grid,
-              random,
-              suppressTabsBelowLength,
-              pairedPieces,
-              tabRadiusSpacing,
-          )
+        ? tabSpecsForSharedEdges(sharedEdges, imageSize, grid, random, suppressTabsBelowLength, pairedPieces)
         : new Map<string, TabSpec>();
     return polygons.map((polygon, index): JigsawPiece => {
         const center = centers[index];
@@ -1843,7 +1830,6 @@ function tabSpecsForSharedEdges(
     random: RandomSource,
     suppressTabsBelowLength: number,
     pairedPieces?: Record<string, number>,
-    radiusSpacing: TabRadiusSpacing = 'all-contacts',
 ) {
     const cellSize = Math.min(imageSize.width / grid.cols, imageSize.height / grid.rows);
     const margin = cellSize / 10;
@@ -1870,11 +1856,15 @@ function tabSpecsForSharedEdges(
         let radius = edgeLength * 0.48;
         for (let other = 0; other < centers.length; other++) {
             if (other === index) continue;
-            if (radiusSpacing === 'same-line-tabbable-contacts') {
-                if (!tabbableEdgeIndexes.has(other)) continue;
-                if (edgeLines[index]?.key !== edgeLines[other]?.key) continue;
-            }
-            radius = Math.min(radius, (distance(centers[index], centers[other]) - margin) / 2);
+            if (!tabbableEdgeIndexes.has(other)) continue;
+            const spacingMargin = tabSpacingMargin(
+                sharedEdges[index],
+                sharedEdges[other],
+                edgeLines[index],
+                edgeLines[other],
+                margin,
+            );
+            radius = Math.min(radius, (distance(centers[index], centers[other]) - spacingMargin) / 2);
         }
         return radius;
     };
@@ -1932,6 +1922,32 @@ function pairedEdgeIndex(
 function pairedPieceIndex(pairedPieces: Record<string, number> | undefined, piece: number) {
     const paired = pairedPieces?.[String(piece)];
     return typeof paired === 'number' && Number.isInteger(paired) ? paired : null;
+}
+
+function tabSpacingMargin(
+    edge: SharedEdge,
+    other: SharedEdge,
+    line: EdgeLine | null,
+    otherLine: EdgeLine | null,
+    margin: number,
+) {
+    if (
+        edgeKey(edge.a, edge.b) === edgeKey(other.a, other.b) &&
+        line?.key !== otherLine?.key &&
+        sharedEdgesTouch(edge, other)
+    ) {
+        return 0;
+    }
+    return margin;
+}
+
+function sharedEdgesTouch(a: SharedEdge, b: SharedEdge) {
+    return (
+        distance(a.start, b.start) <= 1e-4 ||
+        distance(a.start, b.end) <= 1e-4 ||
+        distance(a.end, b.start) <= 1e-4 ||
+        distance(a.end, b.end) <= 1e-4
+    );
 }
 
 function randomSource(seed: string | number | undefined): RandomSource {

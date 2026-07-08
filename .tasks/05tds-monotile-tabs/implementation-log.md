@@ -1,0 +1,43 @@
+# Implementation Log: Monotile Tabs
+
+## 2026-07-08
+
+- Started implementation from `plan.md`.
+- Confirmed scope: visual tab matching only. No snap/state schema changes, no `JigsawNeighbor` contact ids.
+- Baseline issue in `src/jigsaw/generate.ts`: shared edges and tab specs are keyed by unordered piece pair, and tab emission only matches whole polygon sides.
+- Implemented internal shared-contact handling in `src/jigsaw/generate.ts`:
+  - monotile polygons now drop redundant collinear vertices before contact detection
+  - ordinary polygon-pair contact collection now returns all overlapping spans instead of the first one
+  - neighbor generation still dedupes to one piece-pair relation for existing snap/layout behavior
+  - tab specs are keyed by contact geometry instead of unordered piece pair
+  - tab emission can draw tabs on subsegments of a polygon side
+- Ran `npm exec tsc -- --noEmit --pretty false -p tsconfig.json`: passed.
+- Ran `npm exec vitest -- src/jigsaw/index.test.ts` before adding new regressions: passed.
+- Added generator regressions for:
+  - long split-side monotile contacts
+  - multiple long contacts between the same piece pair
+  - below-threshold monotile contacts that remain visually straight
+- Issue found: below-threshold contacts were still counted when computing tab radius spacing, which suppressed adjacent long contacts. Fixed by excluding below-threshold contacts from spacing.
+- Issue found: global center-spacing also suppressed long contacts that meet at a corner but are not collinear. Fixed by applying radius crowding only to contacts on the same line.
+- Test workaround: the short-contact visual detector can see unrelated nearby curves on tiny contacts, especially near merged/boundary fragments. The regression now looks for a below-threshold contact that is not mergeable with a longer same-pair run and remains visually straight.
+- Tooling note: `npm exec esbuild -- ...` failed with an invalid-token error from the local esbuild binary under the current Node runtime, so temporary source probes used `tsc` output in `/tmp/umkehr-jigsaw-build` instead.
+- Final verification:
+  - `npm exec tsc -- --noEmit --pretty false -p tsconfig.json`: passed
+  - `npm exec vitest -- src/jigsaw/index.test.ts`: passed, 32 tests
+  - `npm exec vitest -- examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts`: passed, 130 tests
+- Follow-up fix: the relaxed same-line tab radius spacing accidentally applied to Voronoi boards too, making Voronoi tabs larger. Fixed by adding an internal radius-spacing mode:
+  - Voronoi/default tab generation uses the original all-contact spacing.
+  - Monotile opts into same-line/threshold-aware spacing for split contacts.
+- Added a square Voronoi regression that keeps tab protrusion below the old all-contact-spacing bound.
+- Follow-up verification:
+  - `npm exec tsc -- --noEmit --pretty false -p tsconfig.json`: passed
+  - `npm exec vitest -- src/jigsaw/index.test.ts`: passed, 33 tests
+  - `npm exec vitest -- examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts`: passed, 130 tests
+- Follow-up correction: same-line-only spacing was too weak because monotile tabs can collide with nearby non-collinear tabs in the same shape. Removed the board-type radius mode and switched to one shared rule:
+  - all above-threshold contacts constrain tab radius
+  - below-threshold contacts do not constrain tab radius
+  - same-piece-pair non-collinear contacts that touch at an endpoint are still considered, but without the extra center-spacing margin, so adjacent corner contacts do not incorrectly suppress each other
+- Follow-up verification:
+  - `npm exec tsc -- --noEmit --pretty false -p tsconfig.json`: passed
+  - `npm exec vitest -- src/jigsaw/index.test.ts`: passed, 33 tests
+  - `npm exec vitest -- examples/react-crdt/src/apps/jigsaw/jigsaw.test.ts`: passed, 130 tests
