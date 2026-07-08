@@ -11,11 +11,12 @@ import {
     type RefObject,
     type PointerEvent,
 } from 'react';
+import type {DraftPatch} from 'umkehr';
 import {useValue} from 'umkehr/react';
 import type {AppEditorContext} from '../../lib/crdtApp';
 import type {CrdtMeta} from 'umkehr/crdt';
 import {currentJigsawBoard, currentJigsawImage, type JigsawBoardArtifact, type PieceBounds} from './artifacts';
-import type {Coord, JigsawEphemeralData, JigsawState, PathSegment} from './model';
+import type {Coord, JigsawEphemeralData, JigsawState, JigsawSubBoard, PathSegment} from './model';
 import {
     add,
     arrangeUnplacedPieces,
@@ -36,6 +37,7 @@ import {
     pairedPiece,
     nearestEquivalentPoint,
     positionPatch,
+    positionPoint,
     projectedPositions,
     projectJigsawDrag,
     projectJigsawBoard,
@@ -45,12 +47,18 @@ import {
     snapDistanceForBoard,
     snapThreshold,
     subtract,
+    sortedSubBoardEntries,
     surfacePosition,
     surfaceSizeForBoard,
+    subBoardPosition,
+    subBoardsForState,
     torusPieceCopies,
     unplacedPieces,
     validConnections,
     type ComponentPlacementSpace,
+    type JigsawDragSpace,
+    type ProjectedPiece,
+    type ProjectionRenderSpace,
     type SnapDiagnostic,
 } from './jigsaw';
 import {JigsawMinimap, type JigsawBoardSpace, type JigsawViewport} from './JigsawMinimap';
@@ -64,11 +72,17 @@ type DragState = {
     currentPointer: Coord;
     pointerOffset: Coord;
     pieceOffsets: Map<number, Coord>;
-    originSpace: DragSpace;
-    previewSpace: DragSpace;
+    originTarget: PlacementTarget;
+    previewTarget: PlacementTarget;
 };
 
-type DragSpace = 'outer' | 'surface';
+type PlacementTarget =
+    | {kind: 'plane'}
+    | {kind: 'surface'}
+    | {kind: 'outer'}
+    | {kind: 'subBoard'; id: string};
+
+type DragSpace = JigsawDragSpace;
 
 type PanState = {
     pointerId: number;
@@ -97,12 +111,19 @@ export type JigsawBoardLocalLayout = {
     positions: Map<number, Coord>;
 };
 
+export type JigsawSubBoardLocalState = {
+    openIds: string[];
+    height: number;
+};
+
 export type JigsawBoardProps = {
     editor: AppEditorContext<JigsawState, 'type', JigsawEphemeralData>;
     readOnly?: boolean;
     showPreviewImage: boolean;
     localLayout: JigsawBoardLocalLayout;
     onLocalLayoutChange(next: JigsawBoardLocalLayout): void;
+    subBoardLocalState: JigsawSubBoardLocalState;
+    onSubBoardLocalStateChange(next: JigsawSubBoardLocalState): void;
     clueRequestId?: number;
     onClueApplied?(): void;
     onStatsChange?(stats: JigsawBoardStats): void;
@@ -138,6 +159,10 @@ const wheelZoomOutFactor = 0.92;
 const remoteMoveAnimationMs = 240;
 const maxCanvasBackingScale = 4;
 const initialLocalLayoutSeed = 1;
+const defaultSubBoardHeight = 220;
+const minSubBoardHeight = 140;
+const maxSubBoardHeight = 420;
+const maxOpenSubBoards = 2;
 
 type EditorWithCrdtMeta = AppEditorContext<JigsawState, 'type', JigsawEphemeralData> & {
     useCrdtMeta(node: unknown): CrdtMeta | undefined;
@@ -223,6 +248,8 @@ export function JigsawBoard({
     showPreviewImage,
     localLayout,
     onLocalLayoutChange,
+    subBoardLocalState,
+    onSubBoardLocalStateChange,
     clueRequestId = 0,
     onClueApplied,
     onStatsChange,
@@ -233,6 +260,7 @@ export function JigsawBoard({
     const board = currentJigsawBoard();
     const positions = useValue(editor.$.positions);
     const connections = useValue(editor.$.connections);
+    const subBoards = useValue(editor.$.subBoards);
     const sourceImage = useJigsawSourceCanvas(board);
     const pieceBackgroundColor = useMemo(() => backgroundColorForPieces(board), [board]);
     const isTorusBoard = board.surface === 'torus';
@@ -241,7 +269,12 @@ export function JigsawBoard({
     const isHorizontalMobius = isMobiusBoard && mobiusOrientation === 'horizontal';
     const isSurfaceBoard = isTorusBoard || isMobiusBoard;
     const surfaceSize = useMemo(() => surfaceSizeForBoard(board), [board]);
-    const state = useMemo(() => ({positions, connections}), [connections, positions]);
+    const state = useMemo(
+        () => ({positions, connections, ...(subBoards === undefined ? {} : {subBoards})}),
+        [connections, positions, subBoards],
+    );
+    const sortedSubBoards = useMemo(() => sortedSubBoardEntries(state), [state]);
+    const subBoardIds = useMemo(() => new Set(sortedSubBoards.map(([id]) => id)), [sortedSubBoards]);
     const positionVersions = useJigsawPositionVersions(editor);
     const layout = useMemo(
         () => buildPuzzleLayout(board, state, {positionVersions}),
@@ -251,6 +284,7 @@ export function JigsawBoard({
     const boardGeometry = useMemo(() => boardSpaceFor(surfaceSize, pieceSize), [pieceSize, surfaceSize]);
     const threshold = useMemo(() => snapThreshold(board), [board]);
     const viewportRef = useRef<HTMLDivElement | null>(null);
+    const subBoardSurfaceRefs = useRef(new Map<string, HTMLElement>());
     const pieceRefs = useRef(new Map<number, HTMLElement>());
     const pieceElementRefs = useMemo(
         () =>
@@ -275,6 +309,13 @@ export function JigsawBoard({
     const [snapPulse, setSnapPulse] = useState<SnapPulse | null>(null);
     const [localMoveAnimationNonce, setLocalMoveAnimationNonce] = useState(0);
     const localPositions = localLayout.positions;
+
+    useEffect(() => {
+        const openIds = subBoardLocalState.openIds.filter((id) => subBoardIds.has(id));
+        if (openIds.length !== subBoardLocalState.openIds.length) {
+            onSubBoardLocalStateChange({...subBoardLocalState, openIds});
+        }
+    }, [onSubBoardLocalStateChange, subBoardIds, subBoardLocalState]);
 
     useEffect(() => {
         setTorusViewport({panX: 0, panY: 0});
@@ -391,7 +432,8 @@ export function JigsawBoard({
         return () => window.clearTimeout(timeout);
     }, [snapPulse]);
 
-    const dragRenderSpace = drag ? jigsawDragRenderSpace(drag.originSpace, drag.previewSpace) : null;
+    const dragRenderTarget = drag ? dragRenderTargetFor(drag.originTarget, drag.previewTarget) : null;
+    const dragRenderSpace = dragRenderTarget ? dragSpaceForTarget(dragRenderTarget) : null;
     const dragPositions = useMemo(
         () =>
             drag
@@ -403,16 +445,17 @@ export function JigsawBoard({
                       pointer: drag.currentPointer,
                       pointerOffset: drag.pointerOffset,
                       pieceOffsets: drag.pieceOffsets,
-                      space: jigsawDragRenderSpace(drag.originSpace, drag.previewSpace),
+                      space: dragRenderSpace ?? 'outer',
+                      subBoardId: dragRenderTarget?.kind === 'subBoard' ? dragRenderTarget.id : undefined,
                   }).positions
                 : null,
-        [drag],
+        [drag, dragRenderSpace, dragRenderTarget],
     );
     const activeComponent = useMemo(() => {
         const active = new Set(drag?.component ?? []);
         if (
             drag &&
-            drag.originSpace === 'surface' &&
+            drag.originTarget.kind === 'surface' &&
             dragRenderSpace === 'outer' &&
             dragPositions
         ) {
@@ -429,9 +472,10 @@ export function JigsawBoard({
                 localPositions,
                 activePieces: activeComponent,
                 activePositions: dragPositions ?? undefined,
-                activeRenderSpace: dragRenderSpace,
+                activeRenderSpace: projectionRenderSpaceForDrag(dragRenderTarget),
+                activeSubBoardId: dragRenderTarget?.kind === 'subBoard' ? dragRenderTarget.id : undefined,
             }),
-        [activeComponent, board, dragPositions, dragRenderSpace, localPositions, positionVersions, state],
+        [activeComponent, board, dragPositions, dragRenderTarget, localPositions, positionVersions, state],
     );
     const renderedSurfacePlacedPositions = useMemo(
         () => projectedPositions(projection.render.surface),
@@ -445,12 +489,17 @@ export function JigsawBoard({
         () => projectedPositions(projection.render.unplaced),
         [projection.render.unplaced],
     );
-    const renderedPositions = useMemo(
+    const renderedSubBoardPositions = projection.render.subBoards;
+    const renderedAllPositions = useMemo(
         () => projectedPositions(projection.render.all),
         [projection.render.all],
     );
+    const renderedMainBoardPositions = useMemo(
+        () => projectedPositions(projectedMainBoardPieces(projection.render.all)),
+        [projection.render.all],
+    );
     const minimapPositions = projection.minimap;
-    usePieceMoveAnimation(renderedPositions, pieceRefs, {
+    usePieceMoveAnimation(renderedMainBoardPositions, pieceRefs, {
         disabled: Boolean(drag) || isSurfaceBoard,
         durationMs: remoteMoveAnimationMs,
         localMoveAnimationNonce,
@@ -459,7 +508,7 @@ export function JigsawBoard({
         () =>
             new Set(
                 Array.from(projection.render.all.values())
-                    .filter((piece) => piece.space !== 'unplaced')
+                    .filter((piece) => piece.space !== 'unplaced' && piece.space !== 'subBoard')
                     .map((piece) => piece.piece),
             ),
         [projection.render.all],
@@ -564,23 +613,22 @@ export function JigsawBoard({
         event.preventDefault();
         event.stopPropagation();
         const placed = layout.positions.has(piece);
-        const originSpace: DragSpace =
-            isSurfaceBoard && placed && layout.pieceSpaces.get(piece) === 'surface' ? 'surface' : 'outer';
+        const originTarget = targetForPiece(piece, placed);
         const componentIndex = layout.pieceToComponent.get(piece);
         const component = componentIndex === undefined ? [piece] : layout.components[componentIndex] ?? [piece];
         const anchor = componentIndex === undefined ? piece : layout.anchors.get(componentIndex) ?? piece;
         const initialPositions = new Map<number, Coord>();
         for (const componentPiece of component) {
-            const position = renderedPositions.get(componentPiece);
+            const position = renderedAllPositions.get(componentPiece);
             if (position) initialPositions.set(componentPiece, position);
         }
         if (!initialPositions.has(anchor)) {
-            const fallback = renderedPositions.get(piece);
+            const fallback = renderedAllPositions.get(piece);
             if (fallback) initialPositions.set(anchor, fallback);
         }
         const anchorPosition = initialPositions.get(anchor);
         if (!anchorPosition) return;
-        const pointer = pointerForDragSpace(event, originSpace, anchorPosition);
+        const pointer = pointerForTarget(event, originTarget, anchorPosition);
         if (!pointer) return;
         const pieceOffsets = new Map<number, Coord>();
         for (const [componentPiece, position] of initialPositions) {
@@ -596,8 +644,8 @@ export function JigsawBoard({
             currentPointer: pointer,
             pointerOffset: subtract(pointer, anchorPosition),
             pieceOffsets,
-            originSpace,
-            previewSpace: originSpace,
+            originTarget,
+            previewTarget: originTarget,
         });
     };
     const startDragRef = useRef(startDrag);
@@ -642,14 +690,14 @@ export function JigsawBoard({
         }
         if (!drag || event.pointerId !== drag.pointerId) return;
         event.preventDefault();
-        const previewSpace = torusPointerIsInside(event) ? 'surface' : 'outer';
-        const renderSpace = drag.originSpace === 'outer' ? 'outer' : previewSpace;
-        const pointer = pointerForDragSpace(event, renderSpace, drag.currentPointer);
+        const previewTarget = targetForPointer(event);
+        const renderTarget = dragRenderTargetFor(drag.originTarget, previewTarget);
+        const pointer = pointerForTarget(event, renderTarget, drag.currentPointer);
         if (!pointer) return;
         setDrag({
             ...drag,
             currentPointer: pointer,
-            previewSpace,
+            previewTarget,
         });
     };
 
@@ -663,9 +711,9 @@ export function JigsawBoard({
         if (!drag || event.pointerId !== drag.pointerId) return;
         event.preventDefault();
         releasePointerCapture(event);
-        const torusDropInside = torusPointerIsInside(event);
-        const dropSpace: DragSpace = torusDropInside ? 'surface' : 'outer';
-        const dropPointer = pointerForDragSpace(event, dropSpace, drag.currentPointer);
+        const dropTarget = targetForPointer(event);
+        const dropSpace = dragSpaceForTarget(dropTarget);
+        const dropPointer = pointerForTarget(event, dropTarget, drag.currentPointer);
         const dragProjection = projectJigsawDrag({
             board: drag.board,
             connections: drag.connections,
@@ -675,6 +723,7 @@ export function JigsawBoard({
             pointerOffset: drag.pointerOffset,
             pieceOffsets: drag.pieceOffsets,
             space: dropSpace,
+            subBoardId: dropTarget.kind === 'subBoard' ? dropTarget.id : undefined,
         });
         const draggedPositions = dragProjection.positions;
         const draggedPieces = dragProjection.draggedPieces;
@@ -690,10 +739,11 @@ export function JigsawBoard({
             localPositions,
             activePieces: draggedPieces,
             activePositions: draggedPositions,
-            activeRenderSpace: dropSpace,
+            activeRenderSpace: projectionRenderSpaceForTarget(dropTarget),
+            activeSubBoardId: dropTarget.kind === 'subBoard' ? dropTarget.id : undefined,
         });
         const latestLayout = latestProjection.layout;
-        const allPositions = new Map(latestProjection.snap[snapSpace]);
+        const allPositions = snapPositionsForTarget(latestProjection, snapSpace, dropTarget);
         const latestSurfacePlacedPositions = projectedPositions(latestProjection.render.surface);
         const latestOuterPlacedPositions = projectedPositions(latestProjection.render.outerPlaced);
         const latestUnplacedPositions = projectedPositions(latestProjection.render.unplaced);
@@ -716,7 +766,7 @@ export function JigsawBoard({
             board,
             drag,
             layout: latestLayout,
-            dropSpace,
+            dropTarget,
             snapSpace,
             threshold,
             draggedPieces,
@@ -740,21 +790,28 @@ export function JigsawBoard({
             return;
         }
         const storedAnchorPosition = isSurfaceBoard
-            ? dropSpace === 'surface'
+            ? dropTarget.kind === 'subBoard'
+                ? subBoardPosition(dropTarget.id, authorityPosition)
+                : dropSpace === 'surface'
                 ? surfacePosition(
                       isMobiusBoard
                           ? canonicalMobiusPoint(authorityPosition, surfaceSize, mobiusOrientation)
                           : canonicalTorusPoint(authorityPosition, surfaceSize),
                   )
                 : outerPosition(authorityPosition)
-            : authorityPosition;
+            : dropTarget.kind === 'subBoard'
+              ? subBoardPosition(dropTarget.id, authorityPosition)
+              : authorityPosition;
         const patches = [
             positionPatch(latest, authorityPiece, storedAnchorPosition),
             ...newConnections.map(connectionPatch),
         ];
         suppressLocalMoveAnimation();
         editor.dispatch(patches);
-        if (drag.originSpace === 'outer' && dropSpace === 'surface') {
+        if (
+            (drag.originTarget.kind === 'outer' || drag.originTarget.kind === 'plane') &&
+            (dropSpace === 'surface' || dropSpace === 'subBoard')
+        ) {
             updateLocalLayout((current) => removeLocalPositions(current, draggedPieces));
         }
         if (newConnections.length) {
@@ -801,6 +858,62 @@ export function JigsawBoard({
         }));
     };
 
+    function updateSubBoardLocalState(
+        updater: (current: JigsawSubBoardLocalState) => JigsawSubBoardLocalState,
+    ) {
+        onSubBoardLocalStateChange(updater(subBoardLocalState));
+    }
+
+    function openSubBoard(id: string) {
+        updateSubBoardLocalState((current) => {
+            const withoutId = current.openIds.filter((openId) => openId !== id);
+            return {
+                ...current,
+                openIds: [...withoutId, id].slice(-maxOpenSubBoards),
+            };
+        });
+    }
+
+    function closeSubBoard(id: string) {
+        updateSubBoardLocalState((current) => ({
+            ...current,
+            openIds: current.openIds.filter((openId) => openId !== id),
+        }));
+    }
+
+    function setSubBoardHeight(height: number) {
+        updateSubBoardLocalState((current) => ({
+            ...current,
+            height: clampSubBoardHeight(height),
+        }));
+    }
+
+    function createSubBoard() {
+        if (readOnly) return;
+        const latest = editor.latest();
+        const existing = sortedSubBoardEntries(latest);
+        const id = `sub-${randomId()}`;
+        editor.dispatch(addSubBoardPatch(latest, id, {
+            name: `Board ${existing.length + 1}`,
+            createdAt: new Date().toISOString(),
+        }));
+    }
+
+    function renameSubBoard(id: string, name: string) {
+        if (readOnly) return;
+        const latest = editor.latest();
+        if (!subBoardsForState(latest)[id]) return;
+        editor.dispatch(renameSubBoardPatch(id, name.trim() || 'Untitled board'));
+    }
+
+    function deleteSubBoard(id: string) {
+        if (readOnly) return;
+        const latest = editor.latest();
+        if (!subBoardsForState(latest)[id]) return;
+        editor.dispatch(deleteSubBoardPatch(id));
+        closeSubBoard(id);
+    }
+
     const renderPiece = ({
         index,
         position,
@@ -816,7 +929,7 @@ export function JigsawBoard({
         index: number;
         position: Coord;
         placed: boolean;
-        layer: 'outer' | 'torus';
+        layer: 'outer' | 'torus' | 'panel';
         keyPrefix: string;
         copyKey?: string;
         copyPrimary?: boolean;
@@ -826,7 +939,7 @@ export function JigsawBoard({
     }) => {
         const piece = board.pieces[index];
         if (!piece) return null;
-        const canvasPosition = layer === 'outer' ? imageToCanvas(position, boardGeometry.imageOffset) : position;
+        const canvasPosition = layer === 'outer' ? imageToCanvas(position, boardGeometry.imageOffset) : positionPoint(position);
         const componentIndex = layout.pieceToComponent.get(index);
         const component =
             componentIndex === undefined
@@ -876,12 +989,15 @@ export function JigsawBoard({
     return (
             <div
                 ref={viewportRef}
-                className={className ? `jigsawViewport ${className}` : 'jigsawViewport'}
+                className={`${className ? `jigsawViewport ${className}` : 'jigsawViewport'} ${
+                    subBoardLocalState.openIds.length ? 'hasOpenSubBoards' : ''
+                }`}
                 data-testid="jigsaw-viewport"
                 style={
                     {
                         '--jigsaw-outer-grid-x': `${viewport.panX}px`,
                         '--jigsaw-outer-grid-y': `${viewport.panY}px`,
+                        '--jigsaw-sub-board-height': `${clampSubBoardHeight(subBoardLocalState.height)}px`,
                     } as CSSProperties
                 }
                 onPointerDown={startPan}
@@ -1015,7 +1131,7 @@ export function JigsawBoard({
                                 <SolvedImageCanvas source={sourceImage} offset={boardGeometry.imageOffset} />
                             ) : null}
                             {board.pieces.map((_piece, index) => {
-                                const position = renderedPositions.get(index);
+                                const position = renderedMainBoardPositions.get(index);
                                 if (!position) return null;
                                 return renderPiece({
                                     index,
@@ -1028,6 +1144,28 @@ export function JigsawBoard({
                         </>
                     )}
                 </div>
+                <JigsawSubBoardDock
+                    subBoards={sortedSubBoards}
+                    renderedSubBoards={renderedSubBoardPositions}
+                    localState={subBoardLocalState}
+                    readOnly={readOnly}
+                    renderPiece={(projected) =>
+                        renderPiece({
+                            index: projected.piece,
+                            position: projected.position,
+                            placed: projected.space !== 'unplaced',
+                            layer: 'panel',
+                            keyPrefix: `sub-board-${projected.subBoardId ?? 'unknown'}`,
+                        })
+                    }
+                    setSurfaceElement={setSubBoardSurfaceElement}
+                    createSubBoard={createSubBoard}
+                    openSubBoard={openSubBoard}
+                    closeSubBoard={closeSubBoard}
+                    renameSubBoard={renameSubBoard}
+                    deleteSubBoard={deleteSubBoard}
+                    setHeight={setSubBoardHeight}
+                />
                 <JigsawMinimap
                     board={board}
                     boardSpace={boardGeometry.boardSpace}
@@ -1135,12 +1273,100 @@ export function JigsawBoard({
         return local ? isInsideTorusViewport(local, surfaceSize) : false;
     }
 
-    function pointerForDragSpace(
+    function pointerToSubBoard(event: PointerEvent<HTMLElement>, id: string): Coord | null {
+        const element = subBoardSurfaceRefs.current.get(id);
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return null;
+        return {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
+        };
+    }
+
+    function targetForPiece(piece: number, placed: boolean): PlacementTarget {
+        if (placed && layout.pieceSpaces.get(piece) === 'subBoard') {
+            const id = layout.pieceSubBoardIds.get(piece);
+            if (id) return {kind: 'subBoard', id};
+        }
+        if (isSurfaceBoard && placed && layout.pieceSpaces.get(piece) === 'surface') {
+            return {kind: 'surface'};
+        }
+        return isSurfaceBoard ? {kind: 'outer'} : {kind: 'plane'};
+    }
+
+    function targetForPointer(event: PointerEvent<HTMLElement>): PlacementTarget {
+        for (const id of [...subBoardLocalState.openIds].reverse()) {
+            const element = subBoardSurfaceRefs.current.get(id);
+            if (!element) continue;
+            const rect = element.getBoundingClientRect();
+            if (
+                event.clientX >= rect.left &&
+                event.clientX <= rect.right &&
+                event.clientY >= rect.top &&
+                event.clientY <= rect.bottom
+            ) {
+                return {kind: 'subBoard', id};
+            }
+        }
+        if (torusPointerIsInside(event)) return {kind: 'surface'};
+        return isSurfaceBoard ? {kind: 'outer'} : {kind: 'plane'};
+    }
+
+    function pointerForTarget(
         event: PointerEvent<HTMLElement>,
-        space: DragSpace,
+        target: PlacementTarget,
         reference?: Coord,
     ) {
-        return space === 'surface' ? pointerToTorusImage(event, reference) : pointerToBoard(event);
+        if (target.kind === 'surface') return pointerToTorusImage(event, reference);
+        if (target.kind === 'subBoard') return pointerToSubBoard(event, target.id);
+        return pointerToBoard(event);
+    }
+
+    function dragSpaceForTarget(target: PlacementTarget): DragSpace {
+        if (target.kind === 'surface') return 'surface';
+        if (target.kind === 'subBoard') return 'subBoard';
+        return 'outer';
+    }
+
+    function dragRenderTargetFor(origin: PlacementTarget, preview: PlacementTarget): PlacementTarget {
+        const originSpace = dragSpaceForTarget(origin);
+        const previewSpace = dragSpaceForTarget(preview);
+        const renderSpace = jigsawDragRenderSpace(originSpace, previewSpace);
+        if (renderSpace === 'subBoard' && preview.kind === 'subBoard') return preview;
+        if (renderSpace === 'surface') return {kind: 'surface'};
+        return isSurfaceBoard ? {kind: 'outer'} : {kind: 'plane'};
+    }
+
+    function projectionRenderSpaceForTarget(target: PlacementTarget): ProjectionRenderSpace {
+        return target.kind === 'surface' ? 'surface' : target.kind === 'subBoard' ? 'subBoard' : 'outer';
+    }
+
+    function projectionRenderSpaceForDrag(target: PlacementTarget | null): ProjectionRenderSpace | null {
+        return target ? projectionRenderSpaceForTarget(target) : null;
+    }
+
+    function snapPositionsForTarget(
+        boardProjection: ReturnType<typeof projectJigsawBoard>,
+        space: ComponentPlacementSpace,
+        target: PlacementTarget,
+    ): Map<number, Coord> {
+        if (space === 'subBoard') {
+            return target.kind === 'subBoard'
+                ? new Map<number, Coord>(boardProjection.snap.subBoards.get(target.id) ?? [])
+                : new Map<number, Coord>();
+        }
+        if (space === 'surface') return new Map(boardProjection.snap.surface);
+        if (space === 'outer') return new Map(boardProjection.snap.outer);
+        return new Map(boardProjection.snap.plane);
+    }
+
+    function setSubBoardSurfaceElement(id: string, element: HTMLElement | null) {
+        if (element) {
+            subBoardSurfaceRefs.current.set(id, element);
+            return;
+        }
+        subBoardSurfaceRefs.current.delete(id);
     }
 
     function pieceZIndex({
@@ -1164,6 +1390,215 @@ export function JigsawBoard({
     function suppressLocalMoveAnimation() {
         setLocalMoveAnimationNonce((current) => current + 1);
     }
+}
+
+function JigsawSubBoardDock({
+    subBoards,
+    renderedSubBoards,
+    localState,
+    readOnly,
+    renderPiece,
+    setSurfaceElement,
+    createSubBoard,
+    openSubBoard,
+    closeSubBoard,
+    renameSubBoard,
+    deleteSubBoard,
+    setHeight,
+}: {
+    subBoards: Array<[string, JigsawSubBoard]>;
+    renderedSubBoards: Map<string, Map<number, ProjectedPiece>>;
+    localState: JigsawSubBoardLocalState;
+    readOnly: boolean;
+    renderPiece(projected: ProjectedPiece): ReactNode;
+    setSurfaceElement(id: string, element: HTMLElement | null): void;
+    createSubBoard(): void;
+    openSubBoard(id: string): void;
+    closeSubBoard(id: string): void;
+    renameSubBoard(id: string, name: string): void;
+    deleteSubBoard(id: string): void;
+    setHeight(height: number): void;
+}) {
+    const subBoardById = new Map(subBoards);
+    const openEntries = localState.openIds
+        .filter((id) => subBoardById.has(id))
+        .map((id): [string, JigsawSubBoard] => [id, subBoardById.get(id)!]);
+    const height = clampSubBoardHeight(localState.height);
+
+    const startResize = (event: PointerEvent<HTMLDivElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const startY = event.clientY;
+        const startHeight = height;
+        const pointerId = event.pointerId;
+        const onMove = (moveEvent: globalThis.PointerEvent) => {
+            if (moveEvent.pointerId !== pointerId) return;
+            setHeight(startHeight + startY - moveEvent.clientY);
+        };
+        const onEnd = (endEvent: globalThis.PointerEvent) => {
+            if (endEvent.pointerId !== pointerId) return;
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onEnd);
+            window.removeEventListener('pointercancel', onEnd);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onEnd);
+        window.addEventListener('pointercancel', onEnd);
+    };
+
+    return (
+        <div
+            className={`jigsawSubBoardDock ${openEntries.length ? 'expanded' : 'collapsed'} ${
+                openEntries.length === 2 ? 'twoOpen' : 'oneOpen'
+            }`}
+            style={{'--jigsaw-sub-board-height': `${height}px`} as CSSProperties}
+            onPointerDown={(event) => event.stopPropagation()}
+        >
+            {openEntries.length ? (
+                <div
+                    className="jigsawSubBoardResize"
+                    role="separator"
+                    aria-orientation="horizontal"
+                    onPointerDown={startResize}
+                />
+            ) : null}
+            {openEntries.length ? (
+                <div className="jigsawSubBoardPanels">
+                    {openEntries.map(([id, subBoard]) => {
+                        const pieces = sortedProjectedPieces(renderedSubBoards.get(id));
+                        return (
+                            <section className="jigsawSubBoardPanel" key={id}>
+                                <header className="jigsawSubBoardHeader">
+                                    <input
+                                        type="text"
+                                        value={subBoard.name}
+                                        disabled={readOnly}
+                                        aria-label="Sub-board name"
+                                        onChange={(event) => renameSubBoard(id, event.currentTarget.value)}
+                                    />
+                                    <span>{pieces.length}</span>
+                                    <button type="button" onClick={() => closeSubBoard(id)} aria-label="Close sub-board">
+                                        Close
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="jigsawSubBoardDelete"
+                                        disabled={readOnly}
+                                        onClick={() => deleteSubBoard(id)}
+                                        aria-label="Delete sub-board"
+                                    >
+                                        Delete
+                                    </button>
+                                </header>
+                                <div
+                                    ref={(element) => setSurfaceElement(id, element)}
+                                    className="jigsawSubBoardSurface"
+                                    data-sub-board-id={id}
+                                >
+                                    {pieces.map(renderPiece)}
+                                </div>
+                            </section>
+                        );
+                    })}
+                </div>
+            ) : null}
+            <div className="jigsawSubBoardTabs">
+                <button type="button" disabled={readOnly} onClick={createSubBoard}>
+                    New board
+                </button>
+                {subBoards.map(([id, subBoard]) => {
+                    const open = openEntries.some(([openId]) => openId === id);
+                    const count = renderedSubBoards.get(id)?.size ?? 0;
+                    return (
+                        <button
+                            type="button"
+                            key={id}
+                            className={open ? 'active' : undefined}
+                            aria-pressed={open}
+                            title={`${subBoard.name} (${count})`}
+                            onClick={() => (open ? closeSubBoard(id) : openSubBoard(id))}
+                        >
+                            <span>{subBoard.name}</span>
+                            <small>{count}</small>
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+function sortedProjectedPieces(pieces: Map<number, ProjectedPiece> | undefined) {
+    return Array.from(pieces?.values() ?? []).sort((left, right) => left.piece - right.piece);
+}
+
+function projectedMainBoardPieces(pieces: Map<number, ProjectedPiece>): Map<number, ProjectedPiece> {
+    const result = new Map<number, ProjectedPiece>();
+    for (const [piece, projected] of pieces) {
+        if (projected.space !== 'subBoard') result.set(piece, projected);
+    }
+    return result;
+}
+
+export function createInitialJigsawSubBoardLocalState(): JigsawSubBoardLocalState {
+    return {
+        openIds: [],
+        height: defaultSubBoardHeight,
+    };
+}
+
+function clampSubBoardHeight(height: number) {
+    if (!Number.isFinite(height)) return defaultSubBoardHeight;
+    return Math.max(minSubBoardHeight, Math.min(maxSubBoardHeight, Math.round(height)));
+}
+
+function randomId() {
+    return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function addSubBoardPatch(
+    state: JigsawState,
+    id: string,
+    subBoard: JigsawSubBoard,
+): DraftPatch<JigsawState> {
+    if (!state.subBoards) {
+        return {
+            op: 'add',
+            path: [{type: 'key', key: 'subBoards'}],
+            value: {[id]: subBoard},
+        };
+    }
+    return {
+        op: state.subBoards[id] ? 'replace' : 'add',
+        path: [
+            {type: 'key', key: 'subBoards'},
+            {type: 'key', key: id},
+        ],
+        value: subBoard,
+    };
+}
+
+function renameSubBoardPatch(id: string, name: string): DraftPatch<JigsawState> {
+    return {
+        op: 'replace',
+        path: [
+            {type: 'key', key: 'subBoards'},
+            {type: 'key', key: id},
+            {type: 'key', key: 'name'},
+        ],
+        value: name,
+    };
+}
+
+function deleteSubBoardPatch(id: string): DraftPatch<JigsawState> {
+    return {
+        op: 'remove',
+        path: [
+            {type: 'key', key: 'subBoards'},
+            {type: 'key', key: id},
+        ],
+    };
 }
 
 function usePieceMoveAnimation(
@@ -1218,7 +1653,7 @@ function logJigsawSnapDiagnostics({
     board,
     drag,
     layout,
-    dropSpace,
+    dropTarget,
     snapSpace,
     threshold,
     draggedPieces,
@@ -1234,7 +1669,7 @@ function logJigsawSnapDiagnostics({
     board: JigsawBoardArtifact;
     drag: DragState;
     layout: ReturnType<typeof buildPuzzleLayout>;
-    dropSpace: DragSpace;
+    dropTarget: PlacementTarget;
     snapSpace: ComponentPlacementSpace;
     threshold: number;
     draggedPieces: Set<number>;
@@ -1265,7 +1700,7 @@ function logJigsawSnapDiagnostics({
         : 'no new snap';
 
     console.groupCollapsed(
-        `[jigsaw snap] ${label} | ${board.title} | drop=${dropSpace} snap=${snapSpace}`,
+        `[jigsaw snap] ${label} | ${board.title} | drop=${placementTargetLabel(dropTarget)} snap=${snapSpace}`,
     );
     console.log({
         board: {
@@ -1274,8 +1709,8 @@ function logJigsawSnapDiagnostics({
             pieceCount: board.pieceCount,
         },
         drag: {
-            originSpace: drag.originSpace,
-            previewSpace: drag.previewSpace,
+            originTarget: placementTargetLabel(drag.originTarget),
+            previewTarget: placementTargetLabel(drag.previewTarget),
             anchor: drag.anchor,
             component: drag.component,
             draggedPieces: Array.from(draggedPieces).sort((a, b) => a - b),
@@ -1365,6 +1800,10 @@ function logJigsawSnapDiagnostics({
         );
     }
     console.groupEnd();
+}
+
+function placementTargetLabel(target: PlacementTarget) {
+    return target.kind === 'subBoard' ? `subBoard:${target.id}` : target.kind;
 }
 
 export function downloadJigsawStateSnapshot(

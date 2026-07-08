@@ -25,7 +25,7 @@ import {
     type JigsawSurface,
 } from './artifacts';
 import {jigsawApp} from './JigsawApp';
-import type {JigsawState} from './schema';
+import {initialJigsawState, validateJigsawState, type JigsawState} from './schema';
 import {
     anchorPieceForComponent,
     arrangeUnplacedPieces,
@@ -79,8 +79,11 @@ import {
     snapDistanceForBoard,
     snapStrength,
     snapThreshold,
+    sortedSubBoardEntries,
     surfacePosition,
     surfaceSizeForBoard,
+    subBoardPosition,
+    subBoardsForState,
     torusLogicalDropPosition,
     torusPieceCopies,
     unplacedPieceIsAvailable,
@@ -843,16 +846,180 @@ describe('jigsaw placement logic', () => {
         const torus = testSquareVoronoiBoard(12, {surface: 'torus'});
         const plain = {x: 10, y: 20};
         const outer = {x: -10, y: 40, outer: true};
+        const subBoardState: JigsawState = {
+            positions: {},
+            connections: {},
+            subBoards: {'sub-a': {name: 'Board A', createdAt: '2026-07-08T10:00:00.000Z'}},
+        };
 
         expect(placementSpaceForPosition(plane, outer)).toBe('plane');
         expect(isOuterPosition(plane, outer)).toBe(false);
         expect(placementSpaceForPosition(torus, plain)).toBe('surface');
         expect(placementSpaceForPosition(torus, {...plain, outer: false})).toBe('surface');
         expect(placementSpaceForPosition(torus, outer)).toBe('outer');
+        expect(placementSpaceForPosition(torus, {...outer, subBoardId: 'sub-a'}, subBoardState)).toBe('subBoard');
+        expect(placementSpaceForPosition(torus, {...outer, subBoardId: 'deleted'}, subBoardState)).toBe('outer');
         expect(isOuterPosition(torus, outer)).toBe(true);
         expect(positionPoint(outer)).toEqual({x: -10, y: 40});
         expect(surfacePosition(outer)).toEqual({x: -10, y: 40});
         expect(outerPosition(plain)).toEqual({x: 10, y: 20, outer: true});
+    });
+
+    it('validates optional shared sub-board state and sorts sub-boards deterministically', () => {
+        expect(initialJigsawState.subBoards).toEqual({});
+        expect(validateJigsawState({positions: {}, connections: {}}).success).toBe(true);
+        expect(
+            validateJigsawState({
+                positions: {'0': {x: 10, y: 20, subBoardId: 'sub-a'}},
+                connections: {},
+                subBoards: {'sub-a': {name: 'Board A', createdAt: '2026-07-08T10:00:00.000Z'}},
+            }).success,
+        ).toBe(true);
+
+        const state: JigsawState = {
+            positions: {},
+            connections: {},
+            subBoards: {
+                'sub-c': {name: 'C', createdAt: '2026-07-08T10:00:01.000Z'},
+                'sub-b': {name: 'B', createdAt: '2026-07-08T10:00:00.000Z'},
+                'sub-a': {name: 'A', createdAt: '2026-07-08T10:00:00.000Z'},
+            },
+        };
+
+        expect(subBoardsForState({positions: {}, connections: {}})).toEqual({});
+        expect(sortedSubBoardEntries(state).map(([id]) => id)).toEqual(['sub-a', 'sub-b', 'sub-c']);
+    });
+
+    it('classifies valid sub-board positions and treats deleted-sub-board positions as unplaced', () => {
+        const board = testSquareVoronoiBoard(12);
+        const state: JigsawState = {
+            positions: {
+                '0': subBoardPosition('sub-a', {x: 24, y: 32}),
+                '1': subBoardPosition('deleted', {x: 180, y: 32}),
+            },
+            connections: {},
+            subBoards: {'sub-a': {name: 'Board A', createdAt: '2026-07-08T10:00:00.000Z'}},
+        };
+
+        const layout = buildPuzzleLayout(board, state);
+        const projection = projectJigsawBoard(board, state);
+
+        expect(placementSpaceForPosition(board, state.positions['0'], state)).toBe('subBoard');
+        expect(layout.positions.get(0)).toEqual({x: 24, y: 32});
+        expect(layout.pieceSpaces.get(0)).toBe('subBoard');
+        expect(layout.pieceSubBoardIds.get(0)).toBe('sub-a');
+        expect(layout.positions.has(1)).toBe(false);
+        expect(unplacedPieces(board, layout)).toContain(1);
+        expect(unplacedPieces(board, layout)).not.toContain(0);
+        expect(projection.render.subBoards.get('sub-a')?.get(0)?.subBoardId).toBe('sub-a');
+        expect(projection.render.all.has(0)).toBe(true);
+        expect(projection.minimap.has(0)).toBe(false);
+    });
+
+    it('derives connected component positions inside the same sub-board', () => {
+        const board = testSquareVoronoiBoard(12);
+        const state: JigsawState = {
+            positions: {'0': subBoardPosition('sub-a', {x: 20, y: 30})},
+            connections: {[connectionKey(0, 1)]: 1},
+            subBoards: {'sub-a': {name: 'Board A', createdAt: '2026-07-08T10:00:00.000Z'}},
+        };
+
+        const layout = buildPuzzleLayout(board, state);
+
+        expect(layout.positions.get(0)).toEqual({x: 20, y: 30});
+        expect(layout.positions.get(1)).toEqual({x: 200, y: 30});
+        expect(layout.pieceSubBoardIds.get(0)).toBe('sub-a');
+        expect(layout.pieceSubBoardIds.get(1)).toBe('sub-a');
+    });
+
+    it('snaps within a sub-board but not across sub-boards', () => {
+        const board = testSquareVoronoiBoard(12);
+        const sameBoardState: JigsawState = {
+            positions: {
+                '0': subBoardPosition('sub-a', {x: 20, y: 30}),
+                '1': subBoardPosition('sub-a', {x: 200, y: 30}),
+            },
+            connections: {},
+            subBoards: {'sub-a': {name: 'Board A', createdAt: '2026-07-08T10:00:00.000Z'}},
+        };
+        const crossBoardState: JigsawState = {
+            positions: {
+                '0': subBoardPosition('sub-a', {x: 20, y: 30}),
+                '1': subBoardPosition('sub-b', {x: 200, y: 30}),
+            },
+            connections: {},
+            subBoards: {
+                'sub-a': {name: 'Board A', createdAt: '2026-07-08T10:00:00.000Z'},
+                'sub-b': {name: 'Board B', createdAt: '2026-07-08T10:00:01.000Z'},
+            },
+        };
+
+        const sameProjection = projectJigsawBoard(board, sameBoardState);
+        const crossProjection = projectJigsawBoard(board, crossBoardState);
+
+        expect(
+            snapCandidates({
+                board,
+                layout: sameProjection.layout,
+                draggedPieces: new Set([0]),
+                draggedPositions: new Map([[0, {x: 20, y: 30}]]),
+                allPositions: sameProjection.snap.subBoards.get('sub-a') ?? new Map(),
+                snapThreshold: 2,
+            }),
+        ).toEqual([{from: 0, to: 1, key: connectionKey(0, 1), strength: 1}]);
+        expect(
+            snapCandidates({
+                board,
+                layout: crossProjection.layout,
+                draggedPieces: new Set([0]),
+                draggedPositions: new Map([[0, {x: 20, y: 30}]]),
+                allPositions: crossProjection.snap.subBoards.get('sub-a') ?? new Map(),
+                snapThreshold: 2,
+            }),
+        ).toEqual([]);
+    });
+
+    it('allows a sub-board piece dropped onto the main board to use main-board snap candidates', () => {
+        const board = testSquareVoronoiBoard(12);
+        const state: JigsawState = {
+            positions: {
+                '0': subBoardPosition('sub-a', {x: 20, y: 30}),
+                '1': {x: 200, y: 30},
+            },
+            connections: {},
+            subBoards: {'sub-a': {name: 'Board A', createdAt: '2026-07-08T10:00:00.000Z'}},
+        };
+        const projection = projectJigsawBoard(board, state, {
+            activePieces: new Set([0]),
+            activePositions: new Map([[0, {x: 20, y: 30}]]),
+            activeRenderSpace: 'outer',
+        });
+
+        expect(projection.snap.plane.get(1)).toEqual({x: 200, y: 30});
+        expect(
+            snapCandidates({
+                board,
+                layout: projection.layout,
+                draggedPieces: new Set([0]),
+                draggedPositions: new Map([[0, {x: 20, y: 30}]]),
+                allPositions: projection.snap.plane,
+                snapThreshold: 2,
+            }),
+        ).toEqual([{from: 0, to: 1, key: connectionKey(0, 1), strength: 1}]);
+    });
+
+    it('ignores sub-board-only pieces when creating clues', () => {
+        const board = testSquareVoronoiBoard(12);
+        const state: JigsawState = {
+            positions: {
+                '0': subBoardPosition('sub-a', {x: 20, y: 30}),
+                '1': subBoardPosition('sub-a', {x: 200, y: 30}),
+            },
+            connections: {},
+            subBoards: {'sub-a': {name: 'Board A', createdAt: '2026-07-08T10:00:00.000Z'}},
+        };
+
+        expect(jigsawCluePatch({board, state, localPositions: new Map(), rng: () => 0})).toBe(null);
     });
 
     it('derives component positions from the selected anchor and ignores stale non-anchor positions', () => {

@@ -3,11 +3,13 @@ import type {AppEditorContext, GridSlot} from '../../lib/crdtApp';
 import type {JigsawEphemeralData, JigsawState} from './model';
 import {
     createInitialJigsawBoardLocalLayout,
+    createInitialJigsawSubBoardLocalState,
     downloadJigsawStateSnapshot,
     JigsawBoard,
     reshuffleJigsawBoardLocalLayout,
     type JigsawBoardLocalLayout,
     type JigsawBoardStats,
+    type JigsawSubBoardLocalState,
 } from './JigsawBoard';
 
 export function JigsawPanel({
@@ -25,6 +27,9 @@ export function JigsawPanel({
     const [showPreviewImage, setShowPreviewImage] = useState(false);
     const [localLayout, setLocalLayout] = useState<JigsawBoardLocalLayout>(() =>
         createInitialJigsawBoardLocalLayout(),
+    );
+    const [subBoardLocalState, setSubBoardLocalState] = useState<JigsawSubBoardLocalState>(() =>
+        createInitialJigsawSubBoardLocalState(),
     );
     const [stats, setStats] = useState<JigsawBoardStats | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
@@ -87,6 +92,8 @@ export function JigsawPanel({
                 showPreviewImage={showPreviewImage}
                 localLayout={localLayout}
                 onLocalLayoutChange={setLocalLayout}
+                subBoardLocalState={subBoardLocalState}
+                onSubBoardLocalStateChange={setSubBoardLocalState}
                 clueRequestId={clueRequestId}
                 onStatsChange={setStats}
             />

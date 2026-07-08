@@ -7,6 +7,7 @@ import type {
     BlockEditorToolbarItemSpec,
 } from './types.js';
 import {bundledPluginStyle} from './pluginStyles.js';
+import {booleanMarkToggleCommand} from './inlineCommandHandlers.js';
 
 export const basicMarkIds = ['bold', 'italic', 'strikethrough', 'underline'] as const;
 
@@ -57,6 +58,7 @@ export const basicMarksPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'basic-marks',
     marks: basicMarkSpecs,
     toolbarItems: basicMarkToolbarItems,
+    commands: basicMarkIds.map((id) => booleanMarkToggleCommand(`mark:${id}`, id)),
     inlineRenderers: basicMarkRenderers,
     styles: [bundledPluginStyle('basic-marks', 'basicMarks.css', 10)],
 };

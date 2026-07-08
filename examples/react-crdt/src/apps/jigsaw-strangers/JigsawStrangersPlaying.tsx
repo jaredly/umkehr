@@ -1,10 +1,12 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject} from 'react';
 import {
     createInitialJigsawBoardLocalLayout,
+    createInitialJigsawSubBoardLocalState,
     JigsawBoard,
     reshuffleJigsawBoardLocalLayout,
     type JigsawBoardLocalLayout,
     type JigsawBoardStats,
+    type JigsawSubBoardLocalState,
 } from '../jigsaw/JigsawBoard';
 import {jigsawCrdtRuntime} from '../jigsaw/JigsawApp';
 import {jigsawApp} from '../jigsaw/JigsawApp';
@@ -403,6 +405,9 @@ export function JigsawStrangersGame({
     const [localLayout, setLocalLayout] = useState<JigsawBoardLocalLayout>(() =>
         createInitialJigsawBoardLocalLayout(),
     );
+    const [subBoardLocalState, setSubBoardLocalState] = useState<JigsawSubBoardLocalState>(() =>
+        createInitialJigsawSubBoardLocalState(),
+    );
     const [stats, setStats] = useState<JigsawBoardStats | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
     const inviteUrl = createInviteUrl(
@@ -504,6 +509,8 @@ export function JigsawStrangersGame({
                 showPreviewImage={showPreviewImage}
                 localLayout={localLayout}
                 onLocalLayoutChange={setLocalLayout}
+                subBoardLocalState={subBoardLocalState}
+                onSubBoardLocalStateChange={setSubBoardLocalState}
                 clueRequestId={clueRequestId}
                 onStatsChange={setStats}
                 onBoardPointerMove={social.sendCursor}

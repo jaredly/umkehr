@@ -436,7 +436,7 @@
 .jigsawStrangersCursors {
     position: absolute;
     inset: 0;
-    z-index: 12;
+    z-index: 7600;
     pointer-events: none;
 }
 

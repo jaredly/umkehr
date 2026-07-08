@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {createBlockEditorRegistry} from './registry';
 import {styleImportsFromRegistry, styleTextFromRegistry} from './pluginStyles';
-import {BlockEditorPluginRegistryError, type BlockEditorPlugin} from './types';
+import {BlockEditorPluginRegistryError, type BlockEditorCommandContext, type BlockEditorPlugin, type BlockEditorRegistry} from './types';
 
 type TestMeta =
     | {type: 'paragraph'; ts: string}
@@ -10,6 +10,32 @@ type TestMeta =
     | {type: 'card'; title: string; ts: string};
 
 const plugin = (input: BlockEditorPlugin<TestMeta>): BlockEditorPlugin<TestMeta> => input;
+
+const commandContext = (
+    state: BlockEditorCommandContext<TestMeta>['state'],
+    selection: BlockEditorCommandContext<TestMeta>['selection'],
+    registry: BlockEditorRegistry<TestMeta>,
+): BlockEditorCommandContext<TestMeta> => ({
+    state,
+    selection,
+    clock: {actor: 'test', nextTs: () => '1:test'},
+    registry,
+    selectionServices: {
+        live: () => selection,
+        resolve: () => ({primaryId: selection.primaryId, entries: []}),
+        primary: () => ({type: 'caret', point: {blockId: 'missing', offset: 0}}),
+        replacePrimary: () => selection,
+        restoreEffect: (nextSelection) => ({type: 'restore-selection', selection: nextSelection}),
+    },
+    inlineMarks: {pending: {}, retained: {}},
+    host: {
+        activeAnnotationBodySelection: null,
+        linkPopoverPosition: null,
+        codePopoverPosition: null,
+        inlineEmbedPopoverPosition: null,
+    },
+    user: {id: 'test'},
+});
 
 describe('createBlockEditorRegistry', () => {
     it('orders plugins by dependency graph with deterministic independent ties', () => {
@@ -197,11 +223,8 @@ describe('createBlockEditorRegistry', () => {
             }),
         ]);
 
-        expect(registry.commands.get('custom')?.handle({id: 'custom'}, {
-            state,
-            selection,
-            dispatch: () => {},
-        })).toEqual({state, ops: [], selection});
+        expect(registry.commands.get('custom')?.handle({id: 'custom'}, commandContext(state, selection, registry)))
+            .toEqual({state, ops: [], selection});
     });
 
     it('rejects duplicate block renderers for a block type', () => {

@@ -10,7 +10,7 @@ import type {
     Op,
     TimestampedBlockMeta,
 } from '../../block-crdt/types.js';
-import type {RetainedSelectionSet} from '../selectionSet.js';
+import type {EditorSelectionSet, RetainedSelectionSet} from '../selectionSet.js';
 import type {
     BlockPoint,
     EditorSelection,
@@ -25,12 +25,13 @@ import type {
     SlideTransition,
 } from '../blockMeta.js';
 import type {MoveTarget, TableCellSlotTarget} from '../blockCommands.js';
-import type {CommandContext, CommandResult} from '../blockCommands.js';
+import type {CommandContext, CommandResult, RetainedInlineMarkSession} from '../blockCommands.js';
 import type {TableCellRectangle} from '../tableSelectionPlugin.js';
 import type {AnnotationPresentation, RenderedAnnotation} from '../annotations.js';
 import type {CodeTargetRange, LinkTargetRange} from '../inlineMarks.js';
 import type {MathRenderer} from '../mathRendering.js';
 import type {ActivePopover, PopoverPointerTransition} from '../useAnnotationPopoverController.js';
+import type {PollVoteCommandData} from '../pollBlocks.js';
 
 export type BlockEditorPluginId = string;
 export type BlockEditorContributionId = string;
@@ -121,30 +122,139 @@ export type BlockEditorMarkdownShortcutSpec<Meta extends TimestampedBlockMeta = 
     }): null | {length: number; meta: Meta; kind?: string};
 };
 
-export type BlockEditorCommandContext<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+export type BlockEditorCommandContext<
+    Meta extends TimestampedBlockMeta = TimestampedBlockMeta,
+    Effect extends BlockEditorCommandHostEffect = BlockEditorCommandHostEffect,
+    HistoryMetadata = BlockEditorDefaultCommandHistoryMetadata,
+> = {
     state: CachedState<Meta>;
     selection: RetainedSelectionSet;
-    dispatch(command: BlockEditorCommand): void;
+    clock: BlockEditorCommandClock;
+    registry: BlockEditorRegistry<Meta>;
+    selectionServices: BlockEditorCommandSelectionServices<Meta>;
+    inlineMarks: BlockEditorInlineMarkCommandState;
+    host: BlockEditorCommandHostSnapshot;
+    user: BlockEditorCommandUserSnapshot;
 };
 
-export type BlockEditorCommand = {
+export type BlockEditorCommand<
+    Id extends string = string,
+    Payload = JsonValue | undefined,
+> = undefined extends Payload
+    ? {id: Id; payload?: Exclude<Payload, undefined>}
+    : {id: Id; payload: Payload};
+
+export type BlockEditorAnyCommand = BlockEditorCommand<string, unknown>;
+
+export type BlockEditorPopoverPosition = {
+    top: number;
+    left: number;
+};
+
+export type BlockEditorPollVoteHistoryMetadata = {
+    type: 'poll-vote';
+    pollVote: PollVoteCommandData;
+};
+
+export type BlockEditorDefaultCommandHistoryMetadata = BlockEditorPollVoteHistoryMetadata;
+
+export type BlockEditorCommandHistory<Metadata = BlockEditorDefaultCommandHistoryMetadata> = {
+    label?: string;
+    metadata?: Metadata;
+};
+
+export type BlockEditorCommandSubmitOptions = {
+    constrainFullscreenSlideSelection?: boolean;
+};
+
+export type BlockEditorCommandClock = {
+    actor: string;
+    nextTs(): string;
+};
+
+export type BlockEditorCommandSelectionServices<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    live(): RetainedSelectionSet;
+    resolve(selection?: RetainedSelectionSet): EditorSelectionSet;
+    primary(selection?: RetainedSelectionSet): EditorSelection;
+    replacePrimary(selection: RetainedSelectionSet, nextPrimary: EditorSelection): RetainedSelectionSet;
+    restoreEffect(selection: EditorSelection): BlockEditorCommandHostEffect;
+};
+
+export type BlockEditorRetainedInlineMarkSessions = Readonly<
+    Record<string, readonly RetainedInlineMarkSession[]>
+>;
+
+export type BlockEditorInlineMarkCommandState = {
+    pending: Readonly<Record<string, boolean | undefined>>;
+    retained: BlockEditorRetainedInlineMarkSessions;
+};
+
+export type BlockEditorCommandHostSnapshot = {
+    activeAnnotationBodySelection: EditorSelection | null;
+    linkPopoverPosition: BlockEditorPopoverPosition | null;
+    codePopoverPosition: BlockEditorPopoverPosition | null;
+    inlineEmbedPopoverPosition: BlockEditorPopoverPosition | null;
+};
+
+export type BlockEditorCommandUserSnapshot = {
     id: string;
-    payload?: JsonValue;
 };
 
-export type BlockEditorCommandResult<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+export type BlockEditorCommandHostEffect =
+    | {type: 'clear-vertical-caret-intent'}
+    | {type: 'restore-selection'; selection: EditorSelection}
+    | {type: 'focus-selection-target'; selection: EditorSelection | null}
+    | {type: 'clear-pending-inline-marks'}
+    | {type: 'set-pending-inline-mark'; markType: string; active: boolean}
+    | {type: 'set-retained-inline-marks'; retained: BlockEditorRetainedInlineMarkSessions}
+    | {type: 'open-link-popover'; ranges: readonly LinkTargetRange[]; href: string; position: BlockEditorPopoverPosition}
+    | {type: 'close-link-popover'}
+    | {type: 'open-code-popover'; ranges: readonly CodeTargetRange[]; language: string; position: BlockEditorPopoverPosition}
+    | {type: 'close-code-popover'}
+    | {
+          type: 'open-inline-embed-popover';
+          charId: string;
+          embedType: string;
+          value: string;
+          position: BlockEditorPopoverPosition;
+      }
+    | {type: 'close-inline-embed-popover'}
+    | {type: 'request-image-upload'; selection: RetainedSelectionSet}
+    | {type: 'set-poll-mode'; blockId: string; mode: string}
+    | {type: 'set-slide-deck-current-slide'; deckId: string; slideId: string | null}
+    | {type: 'open-annotation-sidebar'}
+    | {type: 'focus-annotation-body'; blockId: string | null; selection?: EditorSelection}
+    | {type: 'record-annotation-body-activity'; annotationId: string; bodyBlockId: string};
+
+export type BlockEditorCommandResult<
+    Meta extends TimestampedBlockMeta = TimestampedBlockMeta,
+    Effect extends BlockEditorCommandHostEffect = BlockEditorCommandHostEffect,
+    HistoryMetadata = BlockEditorDefaultCommandHistoryMetadata,
+    FollowUpCommand extends BlockEditorAnyCommand = BlockEditorAnyCommand,
+> = {
     state: CachedState<Meta>;
     ops: Array<Op<Meta>>;
     selection?: RetainedSelectionSet;
+    effects?: readonly Effect[];
+    followUpCommands?: readonly FollowUpCommand[];
+    history?: BlockEditorCommandHistory<HistoryMetadata>;
+    submit?: BlockEditorCommandSubmitOptions;
 };
 
-export type BlockEditorCommandSpec<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
-    id: string;
+export type BlockEditorCommandSpec<
+    Meta extends TimestampedBlockMeta = TimestampedBlockMeta,
+    Command extends BlockEditorAnyCommand = BlockEditorAnyCommand,
+    Effect extends BlockEditorCommandHostEffect = BlockEditorCommandHostEffect,
+    HistoryMetadata = BlockEditorDefaultCommandHistoryMetadata,
+> = {
+    id: Command['id'];
     pluginId?: BlockEditorPluginId;
-    handle(
-        command: BlockEditorCommand,
-        context: BlockEditorCommandContext<Meta>,
-    ): BlockEditorCommandResult<Meta> | void;
+    handle: {
+        bivarianceHack(
+            command: Command,
+            context: BlockEditorCommandContext<Meta, Effect, HistoryMetadata>,
+        ): BlockEditorCommandResult<Meta, Effect, HistoryMetadata> | void;
+    }['bivarianceHack'];
 };
 
 export type BlockEditorRenderContext<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {

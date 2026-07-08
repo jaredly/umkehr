@@ -7,6 +7,7 @@ import {
     jigsawSchema,
     validateJigsawState,
     type Coord,
+    type JigsawSubBoard,
     type JigsawState,
 } from './schema';
 import {
@@ -49,6 +50,7 @@ export {
     jigsawArtifactStore,
     processedJigsawImageSize,
     type Coord,
+    type JigsawSubBoard,
     type JigsawBoardOptions,
     type JigsawBoardArtifact,
     type JigsawImageArtifact,

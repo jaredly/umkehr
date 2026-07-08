@@ -3,6 +3,7 @@ import type {RichBlockMeta} from '../blockMeta.js';
 import type {MathRenderer} from '../mathRendering.js';
 
 import type {BlockEditorPlugin} from './types.js';
+import {mathMarkToggleCommand} from './inlineCommandHandlers.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 const mathInlineRenderer = {
@@ -37,6 +38,10 @@ const mathInlineRenderer = {
 export const mathPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'math',
     marks: [{id: MATH_MARK, label: 'Math'}],
+    commands: [
+        mathMarkToggleCommand('mark:math', 'inline'),
+        mathMarkToggleCommand('mark:display-math', 'display'),
+    ],
     inlineRenderers: [mathInlineRenderer],
     toolbarItems: [
         {id: 'mark:math', group: 'Inline marks', label: 'Math', commandId: 'mark:math', order: 7},

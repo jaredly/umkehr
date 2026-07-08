@@ -22,7 +22,6 @@ import {
     formattedMarkValues,
     isDeleted,
     materializeFormattedBlocks,
-    materializedBlockParent,
     orderedCharIdsForBlock,
     visibleBlockChildren,
     visibleRangesForMark,
@@ -31,20 +30,10 @@ import type {FormattedBlock} from '../block-crdt/index.js';
 import type {BlockOrderTs, BlockStyle, CachedState, CharParentTs, HLC, Op, State} from '../block-crdt/types.js';
 import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
 import {
-    addTableColumn,
-    addTableRow,
-    addSlide,
     advanceFromTableCellEnd,
-    clearCodeLanguage,
     commandApplied,
-    convertBlockToColumns,
-    convertBlockToSlide,
-    convertBlockToSlideDeck,
-    convertBlockToTable,
-    createMissingTableCell,
     deleteEmptyTableRowBackward,
     deleteTableRowHeaderBackward,
-    deleteTableCellSelection,
     exitEmptyLastTableRow,
     insertInlineEmbed,
     insertPreviewBlock,
@@ -52,18 +41,8 @@ import {
     insertTextWithRetainedMarks,
     moveBlock,
     moveBlockToTableCellSlot,
-    moveCellRectangleOutToNewTable,
     moveTableSelectionByArrow,
-    removeCodeMark,
-    moveTableCell,
-    moveTableCellRectangleContents,
-    moveTableCellByTab,
-    moveTableCellsOutAsBlocks,
-    moveTableCellsToNewRow,
-    setCodeMark,
-    setInlineEmbedDataByCharId,
     setBlockMeta,
-    setPreviewBlockData,
     updateBlockStyle,
     slideChildren,
     slideDeckForSlide,
@@ -91,14 +70,11 @@ import {
     type RenderedAnnotation,
 } from './annotations.js';
 import {
-    normalizeSlideDeckSize,
     paragraphMeta,
     richBlockStyleValue,
     type PollChoiceMode,
     type PollDisplayMode,
-    type PollMeta,
     type PollRatingPresentation,
-    type PollVote,
     type ColumnsDisplayMode,
     type ImagePresentationSize,
     type PreviewMetadata,
@@ -109,7 +85,6 @@ import {
     type SlideTransition,
 } from './blockMeta.js';
 import {
-    codeMetaWithPreviewForRegistry,
     codePreviewRendererForLanguage,
     isPreviewableCodeMetaFromRegistry,
 } from './codePreviewRegistry.js';
@@ -156,8 +131,6 @@ import {
     moveSelectionsVertically,
     pastePlainTextWithMarkdownShortcutsEverywhere,
     pasteRichClipboardEverywhere,
-    insertImageBlockEverywhere,
-    removeLinkMarkEverywhere,
     setLinkMarkEverywhere,
     setBlockTypeEverywhere,
     splitBlockEverywhere,
@@ -289,11 +262,7 @@ import {
     tableCellRectangleSelectionForTextSelection,
     tableCellSelectionForCell,
 } from './tableRenderHelpers.js';
-import {
-    normalizeUserId,
-    pollMetaWithChoiceMode,
-    type PollVoteCommandData,
-} from './pollBlocks.js';
+import type {PollVoteCommandData} from './pollBlocks.js';
 import {
     beforeInputLabel,
     editorSelectionKey,
@@ -329,7 +298,12 @@ import {
     createBlockEditorRegistry,
     type BlockEditorAnnotationFocusRequest,
     type BlockEditorAnnotationRenderServices,
+    type BlockEditorAnyCommand,
     type BlockEditorBlockRenderContext,
+    type BlockEditorCommand,
+    type BlockEditorCommandContext,
+    type BlockEditorCommandHostEffect,
+    type BlockEditorCommandResult,
     type BlockEditorDestinationRenderContext,
     type BlockEditorInlineRenderer,
     type BlockEditorInlineRenderChunk,
@@ -350,6 +324,7 @@ type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
 type CommentFocusRequest = BlockEditorAnnotationFocusRequest;
 type PollEditorMode = 'view' | 'edit';
 type SubmitCommandOptions = {constrainFullscreenSlideSelection?: boolean};
+type SubmittedCommandResult = MultiCommandResult & {submit?: SubmitCommandOptions};
 
 export type BlockRichTextEditorProps = {
     replica: Replica;
@@ -754,10 +729,11 @@ export function BlockRichTextEditor({
     }, [registry, replica.state]);
 
     const submitCommand = useCallback(
-        (command: (replica: Replica) => MultiCommandResult, options: SubmitCommandOptions = {}) => {
+        (command: (replica: Replica) => SubmittedCommandResult, options: SubmitCommandOptions = {}) => {
             onCommand((current) => {
                 const result = command(current);
-                if (options.constrainFullscreenSlideSelection === false) return result;
+                const resultOptions = {...options, ...result.submit};
+                if (resultOptions.constrainFullscreenSlideSelection === false) return result;
                 if (!blockRenderFeatures.has('slide_deck')) return result;
                 const constrained = constrainSelectionToFullscreenSlide(
                     result.state,
@@ -1413,6 +1389,259 @@ export function BlockRichTextEditor({
         [liveSelectionSet, registry, resetVerticalCaretIntent, scheduleSelectionRestore, submitCommand],
     );
 
+    const makePluginCommandContext = useCallback(
+        (
+            current: Replica,
+            selection: RetainedSelectionSet = current.selection,
+        ): BlockEditorCommandContext<RichBlockMeta> => {
+            const resolve = (target: RetainedSelectionSet = selection) =>
+                resolveSelectionSetFromRegistry(registry, current.state, target);
+            return {
+                state: current.state,
+                selection,
+                clock: {
+                    actor: current.actor,
+                    nextTs: () => nextReplicaTs(current),
+                },
+                registry,
+                selectionServices: {
+                    live: () => liveSelectionSet(current),
+                    resolve,
+                    primary: (target) => primarySelection(resolve(target)),
+                    replacePrimary: (target, nextPrimary) =>
+                        replacePrimarySelectionFromRegistry(registry, current.state, target, nextPrimary),
+                    restoreEffect: (nextSelection) => ({type: 'restore-selection', selection: nextSelection}),
+                },
+                inlineMarks: {
+                    pending: pendingInlineMarks,
+                    retained: retainedInlineMarks,
+                },
+                host: {
+                    activeAnnotationBodySelection,
+                    linkPopoverPosition: rootRef.current
+                        ? linkPopoverPositionFromSelection(rootRef.current)
+                        : null,
+                    codePopoverPosition: rootRef.current
+                        ? linkPopoverPositionFromSelection(rootRef.current)
+                        : null,
+                    inlineEmbedPopoverPosition: rootRef.current
+                        ? linkPopoverPositionFromSelection(rootRef.current)
+                        : null,
+                },
+                user: {id: userId},
+            };
+        },
+        [
+            activeAnnotationBodySelection,
+            liveSelectionSet,
+            pendingInlineMarks,
+            registry,
+            retainedInlineMarks,
+            userId,
+        ],
+    );
+
+    const applyCommandEffects = useCallback(
+        (effects: readonly BlockEditorCommandHostEffect[] = []) => {
+            for (const effect of effects) {
+                switch (effect.type) {
+                    case 'clear-vertical-caret-intent':
+                        resetVerticalCaretIntent();
+                        break;
+                    case 'restore-selection':
+                        scheduleSelectionRestore(effect.selection);
+                        break;
+                    case 'focus-selection-target':
+                        focusBlockSelectionTarget(effect.selection);
+                        break;
+                    case 'clear-pending-inline-marks':
+                        clearPendingInlineMarks();
+                        break;
+                    case 'set-pending-inline-mark':
+                        setPendingInlineMarks((currentMarks) => ({
+                            ...currentMarks,
+                            [effect.markType]: effect.active,
+                        }));
+                        break;
+                    case 'set-retained-inline-marks': {
+                        const retained: RetainedInlineMarkSessionMap = {};
+                        for (const [markType, sessions] of Object.entries(effect.retained)) {
+                            retained[markType] = [...sessions];
+                        }
+                        setRetainedInlineMarks(retained);
+                        break;
+                    }
+                    case 'open-link-popover':
+                        setLinkPopover({
+                            ranges: [...effect.ranges],
+                            href: effect.href,
+                            ...effect.position,
+                        });
+                        break;
+                    case 'close-link-popover':
+                        setLinkPopover(null);
+                        break;
+                    case 'open-code-popover':
+                        setCodePopover({
+                            ranges: [...effect.ranges],
+                            language: effect.language,
+                            ...effect.position,
+                        });
+                        break;
+                    case 'close-code-popover':
+                        setCodePopover(null);
+                        break;
+                    case 'open-inline-embed-popover':
+                        setEmbedPopover({
+                            charId: effect.charId,
+                            type: effect.embedType,
+                            value: effect.value,
+                            ...effect.position,
+                        });
+                        break;
+                    case 'close-inline-embed-popover':
+                        setEmbedPopover(null);
+                        break;
+                    case 'request-image-upload':
+                        pendingImageUploadSelectionRef.current = effect.selection;
+                        break;
+                    case 'set-poll-mode':
+                        if (effect.mode === 'view' || effect.mode === 'edit') {
+                            const mode: PollEditorMode = effect.mode;
+                            setPollModesByBlockId((current) => ({
+                                ...current,
+                                [effect.blockId]: mode,
+                            }));
+                        }
+                        break;
+                    case 'set-slide-deck-current-slide':
+                        setSlideDeckUiByBlockId((ui) => ({
+                            ...ui,
+                            [effect.deckId]: {
+                                mode: ui[effect.deckId]?.mode ?? 'overview',
+                                currentSlideId: effect.slideId,
+                                fullScreen: ui[effect.deckId]?.fullScreen ?? false,
+                            },
+                        }));
+                        break;
+                    case 'open-annotation-sidebar':
+                        setCommentsOpen(true);
+                        break;
+                    case 'focus-annotation-body':
+                        requestCommentFocus(effect.blockId, effect.selection);
+                        break;
+                    case 'record-annotation-body-activity':
+                        recordCommentBodyActivity(effect.annotationId, effect.bodyBlockId);
+                        break;
+                }
+            }
+        },
+        [
+            clearPendingInlineMarks,
+            focusBlockSelectionTarget,
+            recordCommentBodyActivity,
+            requestCommentFocus,
+            resetVerticalCaretIntent,
+            scheduleSelectionRestore,
+        ],
+    );
+
+    const runPluginCommandInTransaction = useCallback(
+        (
+            current: Replica,
+            command: BlockEditorAnyCommand,
+            initialSelection: RetainedSelectionSet = current.selection,
+            initialState: CachedState<RichBlockMeta> = current.state,
+        ): MultiCommandResult & {effects: BlockEditorCommandHostEffect[]; submit?: SubmitCommandOptions} => {
+            const effects: BlockEditorCommandHostEffect[] = [];
+            const ops: Array<Op<RichBlockMeta>> = [];
+            const queue: BlockEditorAnyCommand[] = [command];
+            const workingReplica: Replica = {
+                ...current,
+                state: initialState,
+                selection: initialSelection,
+            };
+            let workingSelection = initialSelection;
+            let commandLabel: string | undefined;
+            let pollVote: PollVoteCommandData | undefined;
+            let submitOptions: SubmitCommandOptions | undefined;
+
+            while (queue.length) {
+                const nextCommand = queue.shift()!;
+                const handler = registry.commands.get(nextCommand.id);
+                if (!handler) continue;
+
+                const handled = handler.handle(
+                    nextCommand,
+                    makePluginCommandContext(workingReplica, workingSelection),
+                ) as BlockEditorCommandResult<RichBlockMeta> | void;
+                if (!handled) continue;
+
+                workingReplica.state = handled.state;
+                ops.push(...handled.ops);
+                workingSelection = handled.selection ?? workingSelection;
+                workingReplica.selection = workingSelection;
+                effects.push(...(handled.effects ?? []));
+                if (handled.history?.label) commandLabel = handled.history.label;
+                if (handled.history?.metadata?.type === 'poll-vote') {
+                    pollVote = handled.history.metadata.pollVote;
+                }
+                submitOptions = {...submitOptions, ...handled.submit};
+                if (handled.followUpCommands?.length) {
+                    queue.unshift(...[...handled.followUpCommands].reverse());
+                }
+            }
+
+            current.clock = workingReplica.clock;
+            return {
+                state: workingReplica.state,
+                ops,
+                selection: workingSelection,
+                ...(commandLabel ? {commandLabel} : {}),
+                ...(pollVote ? {pollVote} : {}),
+                effects,
+                ...(submitOptions ? {submit: submitOptions} : {}),
+            };
+        },
+        [makePluginCommandContext, registry],
+    );
+
+    const runRegistryCommand = useCallback(
+        (command: BlockEditorAnyCommand) => {
+            if (command.id === 'history:undo') {
+                onUndo();
+                return;
+            }
+            if (command.id === 'history:redo') {
+                onRedo();
+                return;
+            }
+            if (!registry.commands.has(command.id)) return;
+
+            submitCommand((current) => {
+                const retainedSelection = current.selection;
+                const currentPrimary = primarySelection(
+                    resolveSelectionSetFromRegistry(registry, current.state, retainedSelection),
+                );
+                const selection = isBlockLevelSelection(currentPrimary)
+                    ? retainedSelection
+                    : liveSelectionSet(current);
+                const result = runPluginCommandInTransaction(current, command, selection);
+                applyCommandEffects(result.effects);
+                return result;
+            });
+        },
+        [
+            applyCommandEffects,
+            liveSelectionSet,
+            onRedo,
+            onUndo,
+            registry,
+            runPluginCommandInTransaction,
+            submitCommand,
+        ],
+    );
+
     const currentClipboardPayload = useCallback((): RichClipboardPayload | null => {
             const currentPrimary = primarySelection(resolvedSelectionSet);
             const selection = isBlockLevelSelection(currentPrimary)
@@ -1471,30 +1700,17 @@ export function BlockRichTextEditor({
                 selectionSnapshot ?? pendingImageUploadSelectionRef.current ?? liveSelectionSet(replica);
             pendingImageUploadSelectionRef.current = null;
             const attachment = await onCreateImageAttachment(file);
-            submitCommand((current) => {
-                resetVerticalCaretIntent();
-                const result = insertImageBlockEverywhere(
-                    current.state,
-                    retainedSelection,
-                    attachment.id,
-                    'medium',
-                    makeCommandContext(current),
-                );
-                const primaryResultSelection = primarySelection(
-                    resolveSelectionSet(result.state, result.selection),
-                );
-                scheduleSelectionRestore(primaryResultSelection);
-                return result;
+            runRegistryCommand({
+                id: 'image:insert-uploaded',
+                payload: {attachmentId: attachment.id, size: 'medium', selection: retainedSelection},
             });
         },
         [
             liveSelectionSet,
-            submitCommand,
             onCreateImageAttachment,
             replica,
-            resetVerticalCaretIntent,
-            scheduleSelectionRestore,
             isEditorCommandAvailable,
+            runRegistryCommand,
         ],
     );
 
@@ -1855,31 +2071,6 @@ export function BlockRichTextEditor({
         kind: BlockTypeMenuValue,
         context: CommandContext,
     ): MultiCommandResult => {
-        if (kind === 'table') {
-            return runSelectionCommandEverywhere(state, selection, (working, entry) =>
-                convertBlockToTable(working, resolveSelection(working, entry.selection), context),
-            );
-        }
-        if (kind === 'columns' || kind === 'card-columns') {
-            return runSelectionCommandEverywhere(state, selection, (working, entry) =>
-                convertBlockToColumns(
-                    working,
-                    resolveSelection(working, entry.selection),
-                    context,
-                    kind === 'card-columns' ? 'cards' : 'blocks',
-                ),
-            );
-        }
-        if (kind === 'slide-deck') {
-            return runSelectionCommandEverywhere(state, selection, (working, entry) =>
-                convertBlockToSlideDeck(working, resolveSelection(working, entry.selection), context),
-            );
-        }
-        if (kind === 'slide') {
-            return runSelectionCommandEverywhere(state, selection, (working, entry) =>
-                convertBlockToSlide(working, resolveSelection(working, entry.selection), context),
-            );
-        }
         if (kind === 'preview') {
             return runSelectionCommandEverywhere(state, selection, (working, entry) =>
                 insertPreviewBlock(working, resolveSelection(working, entry.selection), '', context),
@@ -1901,18 +2092,23 @@ export function BlockRichTextEditor({
                 const context = makeCommandContext(current);
                 const deleted = deleteSlashTriggers(current.state, menu, context);
                 let result: MultiCommandResult;
-                if (command.commandId === 'inline-embed:date') {
-                    result = runSelectionCommandEverywhere(
-                        deleted.state,
+                if (
+                    command.commandId.startsWith('block-type:') &&
+                    command.type === 'block' &&
+                    registry.commands.has(command.commandId)
+                ) {
+                    const routed = runPluginCommandInTransaction(
+                        current,
+                        {id: command.commandId},
                         deleted.selection,
-                        (working, entry) =>
-                            insertInlineEmbed(
-                                working,
-                                resolveSelection(working, entry.selection),
-                                DEFAULT_DATE_EMBED_DATA,
-                                context,
-                            ),
+                        deleted.state,
                     );
+                    applyCommandEffects(routed.effects);
+                    result = {
+                        state: routed.state,
+                        ops: routed.ops,
+                        selection: routed.selection,
+                    };
                 } else if (command.commandId.startsWith('block-type:') && command.type === 'block') {
                     result = runBlockTypeCommandEverywhere(
                         deleted.state,
@@ -1921,22 +2117,18 @@ export function BlockRichTextEditor({
                         context,
                     );
                 } else {
-                    const handler = registry.commands.get(command.commandId);
-                    const handled = handler?.handle(
+                    const routed = runPluginCommandInTransaction(
+                        current,
                         {id: command.commandId},
-                        {
-                            state: deleted.state,
-                            selection: deleted.selection,
-                            dispatch: (next) => runToolbarCommand(next.id),
-                        },
+                        deleted.selection,
+                        deleted.state,
                     );
-                    result = handled
-                        ? {
-                              state: handled.state,
-                              ops: handled.ops,
-                              selection: handled.selection ?? deleted.selection,
-                          }
-                        : {state: deleted.state, ops: [], selection: deleted.selection};
+                    applyCommandEffects(routed.effects);
+                    result = {
+                        state: routed.state,
+                        ops: routed.ops,
+                        selection: routed.selection,
+                    };
                 }
                 const primary = primarySelection(resolveSelectionSet(result.state, result.selection));
                 scheduleSelectionRestore(primary);
@@ -1947,7 +2139,15 @@ export function BlockRichTextEditor({
                 };
             });
         },
-        [resetVerticalCaretIntent, scheduleSelectionRestore, slashMenu, submitCommand],
+        [
+            applyCommandEffects,
+            registry,
+            resetVerticalCaretIntent,
+            runPluginCommandInTransaction,
+            scheduleSelectionRestore,
+            slashMenu,
+            submitCommand,
+        ],
     );
 
     const runBlockControlCommand = useCallback(
@@ -2062,34 +2262,6 @@ export function BlockRichTextEditor({
         [],
     );
 
-    const addSlideToDeck = useCallback(
-        (deckId: string, afterSlideId?: string) => {
-            runBlockControlCommand((current) => {
-                const result = addSlide(
-                    current.state,
-                    deckId,
-                    makeCommandContext(current),
-                    afterSlideId ? {type: 'after', slideId: afterSlideId} : {type: 'end'},
-                );
-                const nextSlideId = focusPoint(result.selection).blockId;
-                setSlideDeckUiByBlockId((ui) => ({
-                    ...ui,
-                    [deckId]: {
-                        mode: ui[deckId]?.mode ?? 'overview',
-                        currentSlideId: nextSlideId,
-                        fullScreen: ui[deckId]?.fullScreen ?? false,
-                    },
-                }));
-                return {
-                    state: result.state,
-                    ops: result.ops,
-                    selection: replacePrimarySelection(result.state, current.selection, result.selection),
-                };
-            });
-        },
-        [runBlockControlCommand],
-    );
-
     const selectBlockFromHandle = useCallback(
         (blockId: string) => {
             submitCommand((current) => {
@@ -2148,18 +2320,15 @@ export function BlockRichTextEditor({
             );
             const context = makeCommandContext(current);
             if (activeSelection.type === 'table-cells') {
-                const result = deleteTableCellSelection(current.state, activeSelection, context);
-                if (!result) return {state: current.state, ops: [], selection: current.selection};
-                scheduleSelectionRestore(result.selection);
-                return {
-                    state: result.state,
-                    ops: result.ops,
-                    selection: replaceSelectionSet(
-                        result.state,
-                        result.selection,
-                        current.selection.primaryId,
-                    ),
-                };
+                if (!registry.commands.has('table:delete-selection')) {
+                    return {state: current.state, ops: [], selection: current.selection};
+                }
+                const result = runPluginCommandInTransaction(current, {
+                    id: 'table:delete-selection',
+                    payload: {selection: activeSelection},
+                });
+                applyCommandEffects(result.effects);
+                return result;
             }
             const resolved = resolveSelectionSet(current.state, current.selection);
             const blockIds = selectedTopLevelBlockIdsForSelectionSetFromRegistry(registry, current.state, resolved);
@@ -2188,7 +2357,7 @@ export function BlockRichTextEditor({
                 selection: replaceSelectionSet(working, fallback, current.selection.primaryId),
             };
         },
-        [registry, scheduleSelectionRestore],
+        [applyCommandEffects, registry, runPluginCommandInTransaction, scheduleSelectionRestore],
     );
 
     const cutRichSelection = useCallback(
@@ -2385,100 +2554,12 @@ export function BlockRichTextEditor({
             const target = embedPopover;
             setEmbedPopover(null);
             if (!target) return;
-            runBlockControlCommand((current) => {
-                const result = setInlineEmbedDataByCharId(
-                    current.state,
-                    target.charId,
-                    {type: target.type, value},
-                    makeCommandContext(current),
-                );
-                if (!commandApplied(result)) return {state: current.state, ops: [], selection: current.selection};
-                return {state: result.state, ops: result.ops, selection: current.selection};
+            runRegistryCommand({
+                id: 'inline-embed:update',
+                payload: {charId: target.charId, embedType: target.type, value},
             });
         },
-        [embedPopover, runBlockControlCommand],
-    );
-
-    const applyLinkToRanges = useCallback(
-        (ranges: LinkTargetRange[], href: string) => {
-            runBlockControlCommand((current) => {
-                const rangeSelection = retainedSelectionSetForRanges(current.state, ranges, 'link');
-                const result = setLinkMarkEverywhere(
-                    current.state,
-                    rangeSelection,
-                    href,
-                    makeCommandContext(current),
-                );
-                return {state: result.state, ops: result.ops, selection: current.selection};
-            });
-        },
-        [runBlockControlCommand],
-    );
-
-    const removeLinkFromRanges = useCallback(
-        (ranges: LinkTargetRange[]) => {
-            runBlockControlCommand((current) => {
-                const rangeSelection = retainedSelectionSetForRanges(current.state, ranges, 'link');
-                const result = removeLinkMarkEverywhere(
-                    current.state,
-                    rangeSelection,
-                    makeCommandContext(current),
-                );
-                return {state: result.state, ops: result.ops, selection: current.selection};
-            });
-        },
-        [runBlockControlCommand],
-    );
-
-    const applyCodeLanguageToRanges = useCallback(
-        (ranges: CodeTargetRange[], language: string) => {
-            runBlockControlCommand((current) => {
-                const context = makeCommandContext(current);
-                let working = current.state;
-                const ops: CommandResult['ops'] = [];
-                for (const range of ranges) {
-                    const result = setCodeMark(working, rangeSelectionFromRange(range), language, context);
-                    working = result.state;
-                    ops.push(...result.ops);
-                }
-                return {state: working, ops, selection: current.selection};
-            });
-        },
-        [runBlockControlCommand],
-    );
-
-    const clearCodeLanguageFromRanges = useCallback(
-        (ranges: CodeTargetRange[]) => {
-            runBlockControlCommand((current) => {
-                const context = makeCommandContext(current);
-                let working = current.state;
-                const ops: CommandResult['ops'] = [];
-                for (const range of ranges) {
-                    const result = clearCodeLanguage(working, rangeSelectionFromRange(range), context);
-                    working = result.state;
-                    ops.push(...result.ops);
-                }
-                return {state: working, ops, selection: current.selection};
-            });
-        },
-        [runBlockControlCommand],
-    );
-
-    const removeCodeFromRanges = useCallback(
-        (ranges: CodeTargetRange[]) => {
-            runBlockControlCommand((current) => {
-                const context = makeCommandContext(current);
-                let working = current.state;
-                const ops: CommandResult['ops'] = [];
-                for (const range of ranges) {
-                    const result = removeCodeMark(working, rangeSelectionFromRange(range), context);
-                    working = result.state;
-                    ops.push(...result.ops);
-                }
-                return {state: working, ops, selection: current.selection};
-            });
-        },
-        [runBlockControlCommand],
+        [embedPopover, runRegistryCommand],
     );
 
     const openLinkPopoverForRanges = useCallback(
@@ -2611,19 +2692,19 @@ export function BlockRichTextEditor({
             if (!ranges.length) return;
             const value = href.trim();
             if (value) {
-                applyLinkToRanges(ranges, value);
+                runRegistryCommand({id: 'link:apply', payload: {ranges, href: value}});
             } else {
-                removeLinkFromRanges(ranges);
+                runRegistryCommand({id: 'link:remove', payload: {ranges}});
             }
         },
-        [applyLinkToRanges, linkPopover?.ranges, removeLinkFromRanges],
+        [linkPopover?.ranges, runRegistryCommand],
     );
 
     const removeLinkPopover = useCallback(() => {
         const ranges = linkPopover?.ranges ?? [];
         setLinkPopover(null);
-        if (ranges.length) removeLinkFromRanges(ranges);
-    }, [linkPopover?.ranges, removeLinkFromRanges]);
+        if (ranges.length) runRegistryCommand({id: 'link:remove', payload: {ranges}});
+    }, [linkPopover?.ranges, runRegistryCommand]);
 
     const applyCodePopover = useCallback(
         (language: string, ranges: CodeTargetRange[]) => {
@@ -2631,23 +2712,23 @@ export function BlockRichTextEditor({
             if (!ranges.length) return;
             const value = language.trim();
             if (value) {
-                applyCodeLanguageToRanges(ranges, value);
+                runRegistryCommand({id: 'mark:code-set-language', payload: {ranges, language: value}});
             } else {
-                clearCodeLanguageFromRanges(ranges);
+                runRegistryCommand({id: 'mark:code-clear-language', payload: {ranges}});
             }
         },
-        [applyCodeLanguageToRanges, clearCodeLanguageFromRanges],
+        [runRegistryCommand],
     );
 
     const clearCodePopoverLanguage = useCallback((ranges: CodeTargetRange[]) => {
         setCodePopover(null);
-        if (ranges.length) clearCodeLanguageFromRanges(ranges);
-    }, [clearCodeLanguageFromRanges]);
+        if (ranges.length) runRegistryCommand({id: 'mark:code-clear-language', payload: {ranges}});
+    }, [runRegistryCommand]);
 
     const removeCodePopover = useCallback((ranges: CodeTargetRange[]) => {
         setCodePopover(null);
-        if (ranges.length) removeCodeFromRanges(ranges);
-    }, [removeCodeFromRanges]);
+        if (ranges.length) runRegistryCommand({id: 'mark:code-remove', payload: {ranges}});
+    }, [runRegistryCommand]);
 
     const runAnnotationBodyCommand = useCallback(
         (
@@ -3023,6 +3104,11 @@ export function BlockRichTextEditor({
     };
 
     const runToolbarBlockTypeCommand = (kind: BlockTypeMenuValue) => {
+        const commandId = `block-type:${kind}`;
+        if (registry.commands.has(commandId)) {
+            runRegistryCommand({id: commandId});
+            return;
+        }
         runEditCommand((current, selection) => {
             return runBlockTypeCommandEverywhere(current.state, selection, kind, makeCommandContext(current));
         });
@@ -3042,16 +3128,10 @@ export function BlockRichTextEditor({
                 onRedo();
                 return;
             case 'mark:bold':
-                runInlineMarkToggle('bold');
-                return;
             case 'mark:italic':
-                runInlineMarkToggle('italic');
-                return;
             case 'mark:strikethrough':
-                runInlineMarkToggle('strikethrough');
-                return;
             case 'mark:underline':
-                runInlineMarkToggle('underline');
+                runRegistryCommand({id: commandId});
                 return;
             case 'mark:code':
                 if (activeAnnotationBodySelection) {
@@ -3059,23 +3139,23 @@ export function BlockRichTextEditor({
                         toggleAnnotationBodyCodeMark(current.state, activeAnnotationBodySelection, context),
                     );
                 } else {
-                    runCodeToggle();
+                    runRegistryCommand({id: commandId});
                 }
                 return;
             case 'mark:math':
-                if (!activeAnnotationBodySelection) runMathToggle('inline');
+                if (!activeAnnotationBodySelection) runRegistryCommand({id: commandId});
                 return;
             case 'mark:display-math':
-                if (!activeAnnotationBodySelection) runMathToggle('display');
+                if (!activeAnnotationBodySelection) runRegistryCommand({id: commandId});
                 return;
             case 'link:edit':
-                openLinkFromCurrentSelection();
+                runRegistryCommand({id: commandId});
                 return;
             case 'inline-embed:date':
-                insertDateEmbedFromCurrentSelection();
+                runRegistryCommand({id: commandId});
                 return;
             case 'image:upload':
-                captureImageUploadSelection();
+                runRegistryCommand({id: commandId});
                 return;
             case 'annotation:sidebar':
                 runToolbarAnnotationCommand('sidebar');
@@ -3087,25 +3167,7 @@ export function BlockRichTextEditor({
                 runToolbarAnnotationCommand('popover');
                 return;
             default:
-                const handler = registry.commands.get(commandId);
-                if (!handler) return;
-                runBlockControlCommand((current) => {
-                    const handled = handler.handle(
-                        {id: commandId},
-                        {
-                            state: current.state,
-                            selection: current.selection,
-                            dispatch: (command) => runToolbarCommand(command.id),
-                        },
-                    );
-                    return handled
-                        ? {
-                              state: handled.state,
-                              ops: handled.ops,
-                              selection: handled.selection ?? current.selection,
-                          }
-                        : {state: current.state, ops: [], selection: current.selection};
-                });
+                runRegistryCommand({id: commandId});
         }
     };
 
@@ -3294,95 +3356,7 @@ export function BlockRichTextEditor({
                               return {state: result.state, ops: result.ops, selection};
                           })
                 }
-                onBlockType={(kind) =>
-                    runEditCommand((current, selection) => {
-                        if (kind === 'table') {
-                            const result = convertBlockToTable(
-                                current.state,
-                                primarySelection(resolveSelectionSet(current.state, selection)),
-                                makeCommandContext(current),
-                            );
-                            return {
-                                state: result.state,
-                                ops: result.ops,
-                                selection: replacePrimarySelection(
-                                    result.state,
-                                    current.selection,
-                                    result.selection,
-                                ),
-                            };
-                        }
-                        if (kind === 'columns' || kind === 'card-columns') {
-                            const result = convertBlockToColumns(
-                                current.state,
-                                primarySelection(resolveSelectionSet(current.state, selection)),
-                                makeCommandContext(current),
-                                kind === 'card-columns' ? 'cards' : 'blocks',
-                            );
-                            return {
-                                state: result.state,
-                                ops: result.ops,
-                                selection: replacePrimarySelection(
-                                    result.state,
-                                    current.selection,
-                                    result.selection,
-                                ),
-                            };
-                        }
-                        if (kind === 'slide-deck') {
-                            const result = convertBlockToSlideDeck(
-                                current.state,
-                                primarySelection(resolveSelectionSet(current.state, selection)),
-                                makeCommandContext(current),
-                            );
-                            return {
-                                state: result.state,
-                                ops: result.ops,
-                                selection: replacePrimarySelection(
-                                    result.state,
-                                    current.selection,
-                                    result.selection,
-                                ),
-                            };
-                        }
-                        if (kind === 'slide') {
-                            const result = convertBlockToSlide(
-                                current.state,
-                                primarySelection(resolveSelectionSet(current.state, selection)),
-                                makeCommandContext(current),
-                            );
-                            return {
-                                state: result.state,
-                                ops: result.ops,
-                                selection: replacePrimarySelection(
-                                    result.state,
-                                    current.selection,
-                                    result.selection,
-                                ),
-                            };
-                        }
-                        if (kind === 'preview') {
-                            const result = insertPreviewBlock(
-                                current.state,
-                                primarySelection(resolveSelectionSet(current.state, selection)),
-                                '',
-                                makeCommandContext(current),
-                            );
-                            return {
-                                state: result.state,
-                                ops: result.ops,
-                                selection: replacePrimarySelection(
-                                    result.state,
-                                    current.selection,
-                                    result.selection,
-                                ),
-                            };
-                        }
-                        return setBlockTypeEverywhere(current.state, selection, (_blockId, meta) =>
-                            blockTypeMetaFromRegistry(registry, kind, meta, nextReplicaTs(current)) ?? meta,
-                        );
-                    })
-                }
+                onBlockType={runToolbarBlockTypeCommand}
             />
             {undoStatus || undoState.undoReason || undoState.redoReason ? (
                 <p className="editorUndoStatus">
@@ -3476,55 +3450,13 @@ export function BlockRichTextEditor({
                                     if (!isToolbarCommandAvailable('mark:code')) return;
                                     runCodeToggle();
                                 },
-                                createMissingTableCell: (tableId, rowId, columnIndex) =>
-                                    runBlockControlCommand((current) => {
-                                        const result = createMissingTableCell(
-                                            current.state,
-                                            rowId,
-                                            columnIndex,
-                                            makeCommandContext(current),
-                                        );
-                                        return {
-                                            state: result.state,
-                                            ops: result.ops,
-                                            selection: current.selection,
-                                        };
-                                    }),
-                                addTableRow: (tableId, afterRowId) =>
-                                    runBlockControlCommand((current) => {
-                                        const result = addTableRow(
-                                            current.state,
-                                            tableId,
-                                            makeCommandContext(current),
-                                            afterRowId,
-                                        );
-                                        return {
-                                            state: result.state,
-                                            ops: result.ops,
-                                            selection: current.selection,
-                                        };
-                                    }),
-                                addTableColumn: (tableId, columnIndex) =>
-                                    runBlockControlCommand((current) => {
-                                        const result = addTableColumn(
-                                            current.state,
-                                            tableId,
-                                            makeCommandContext(current),
-                                            columnIndex,
-                                        );
-                                        return {
-                                            state: result.state,
-                                            ops: result.ops,
-                                            selection: current.selection,
-                                        };
-                                }),
+                                runCommand: runRegistryCommand,
                                 pollModeForBlock,
                                 setPollModeForBlock,
                                 slideDeckUiForBlock,
                                 setSlideDeckUiForBlock,
                                 orphanSlideModeForBlock,
                                 setOrphanSlideModeForBlock,
-                                addSlideToDeck,
                                 runEditCommand,
                                 runBlockControlCommand,
                                 focusBlockSelectionTarget,
@@ -3640,6 +3572,44 @@ const runSelectionCommandEverywhere = (
     };
 };
 
+const staticPluginCommandContext = (
+    state: CachedState<RichBlockMeta>,
+    selection: RetainedSelectionSet,
+    registry: BlockEditorRegistry<RichBlockMeta>,
+    actor = 'host',
+): BlockEditorCommandContext<RichBlockMeta> => {
+    const resolve = (target: RetainedSelectionSet = selection) =>
+        resolveSelectionSetFromRegistry(registry, state, target);
+    return {
+        state,
+        selection,
+        clock: {
+            actor,
+            nextTs: () => hlc.pack(hlc.init(actor, Date.now())),
+        },
+        registry,
+        selectionServices: {
+            live: () => selection,
+            resolve,
+            primary: (target) => primarySelection(resolve(target)),
+            replacePrimary: (target, nextPrimary) =>
+                replacePrimarySelectionFromRegistry(registry, state, target, nextPrimary),
+            restoreEffect: (nextSelection) => ({type: 'restore-selection', selection: nextSelection}),
+        },
+        inlineMarks: {
+            pending: {},
+            retained: {},
+        },
+        host: {
+            activeAnnotationBodySelection: null,
+            linkPopoverPosition: null,
+            codePopoverPosition: null,
+            inlineEmbedPopoverPosition: null,
+        },
+        user: {id: actor},
+    };
+};
+
 type RenderBlockContext = {
     blocks: RichFormattedBlock[];
     state: Replica['state'];
@@ -3680,6 +3650,7 @@ type RenderBlockContext = {
         command: (current: Replica) => MultiCommandResult,
         options?: SubmitCommandOptions,
     ): void;
+    runCommand(command: BlockEditorAnyCommand): void;
     focusBlockSelectionTarget(selection?: EditorSelection | null): void;
     startBlockDragFromHandle(blockId: string, event: PointerEvent<HTMLElement>): void;
     onCopy(event: ClipboardEvent<HTMLElement>): void;
@@ -3719,16 +3690,12 @@ type RenderBlockContext = {
     showCodeHoverFromRange(range: CodeTargetRange & {language: string}, element: HTMLElement): void;
     hideCodeHover(): void;
     openInlineEmbed(charId: string, element: HTMLElement): void;
-    createMissingTableCell(tableId: string, rowId: string, columnIndex: number): void;
-    addTableRow(tableId: string, afterRowId?: string): void;
-    addTableColumn(tableId: string, columnIndex?: number): void;
     pollModeForBlock(blockId: string): PollEditorMode;
     setPollModeForBlock(blockId: string, mode: PollEditorMode): void;
     slideDeckUiForBlock(blockId: string): SlideDeckUiState;
     setSlideDeckUiForBlock(blockId: string, update: (current: SlideDeckUiState) => SlideDeckUiState): void;
     orphanSlideModeForBlock(blockId: string): OrphanSlideDisplayMode;
     setOrphanSlideModeForBlock(blockId: string, mode: OrphanSlideDisplayMode): void;
-    addSlideToDeck(deckId: string, afterSlideId?: string): void;
     onUndo(): void;
     onRedo(): void;
     onKeystroke(blockId: string, event: KeyboardEvent<HTMLElement>): void;
@@ -3780,11 +3747,10 @@ const pluginBlockRenderContext = (
     selection: {
         focus: context.focusBlockSelectionTarget,
         dispatch: (command) => {
-            context.registry.commands.get(command.id)?.handle(command, {
-                state: context.state,
-                selection: singleRetainedSelectionSet(context.state, context.selection),
-                dispatch: () => undefined,
-            });
+            const selection = singleRetainedSelectionSet(context.state, context.selection);
+            context.registry.commands
+                .get(command.id)
+                ?.handle(command, staticPluginCommandContext(context.state, selection, context.registry, context.userId));
         },
     },
     attachments: {
@@ -3792,35 +3758,12 @@ const pluginBlockRenderContext = (
     },
     previews: {
         setUrl: (blockId, url) => {
-            context.runBlockControlCommand((current) => {
-                const block = current.state.state.blocks[blockId];
-                if (!block || block.meta.type !== 'preview') {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                const result = setPreviewBlockData(
-                    current.state,
-                    blockId,
-                    url,
-                    null,
-                    makeCommandContext(current),
-                );
-                return {state: result.state, ops: result.ops, selection: current.selection};
-            });
+            context.runCommand({id: 'preview:set-url', payload: {blockId, url}});
         },
         setMetadata: (blockId, url, metadata) => {
-            context.runBlockControlCommand((current) => {
-                const block = current.state.state.blocks[blockId];
-                if (!block || block.meta.type !== 'preview' || block.meta.url !== url) {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                const result = setPreviewBlockData(
-                    current.state,
-                    blockId,
-                    url,
-                    metadata as PreviewMetadata | null,
-                    makeCommandContext(current),
-                );
-                return {state: result.state, ops: result.ops, selection: current.selection};
+            context.runCommand({
+                id: 'preview:set-metadata',
+                payload: {blockId, url, metadata: metadata as PreviewMetadata | null},
             });
         },
     },
@@ -3854,9 +3797,30 @@ const pluginBlockRenderContext = (
         cellsForRow: (rowId) => tableCellsForSelection(context.state, rowId),
         blockLevelDecoration: (blockId) => context.blockLevelDecorationsByBlock.get(blockId) ?? null,
         dropTarget: () => context.dropTarget,
-        createMissingCell: context.createMissingTableCell,
-        addRow: context.addTableRow,
-        addColumn: context.addTableColumn,
+        createMissingCell: (tableId, rowId, columnIndex) => {
+            context.runCommand({
+                id: 'table:create-missing-cell',
+                payload: {tableId, rowId, columnIndex},
+            });
+        },
+        addRow: (tableId, afterRowId) => {
+            context.runCommand({
+                id: 'table:add-row',
+                payload: {
+                    tableId,
+                    ...(afterRowId ? {afterRowId} : {}),
+                },
+            });
+        },
+        addColumn: (tableId, columnIndex) => {
+            context.runCommand({
+                id: 'table:add-column',
+                payload: {
+                    tableId,
+                    ...(columnIndex === undefined ? {} : {columnIndex}),
+                },
+            });
+        },
         selectCells: (selection) => {
             context.runBlockControlCommand((current) => ({
                 state: current.state,
@@ -3865,114 +3829,51 @@ const pluginBlockRenderContext = (
             }));
         },
         moveCellsToNewRow: (cellIds, target) => {
-            context.runBlockControlCommand((current) => {
-                const result = moveTableCellsToNewRow(
-                    current.state,
+            context.runCommand({
+                id: 'table:drag-drop',
+                payload: {
+                    type: 'move-cells-to-new-row',
                     cellIds,
                     target,
-                    makeCommandContext(current),
-                );
-                return {
-                    state: result.state,
-                    ops: result.ops,
-                    selection: replaceSelectionSet(
-                        result.state,
-                        result.selection,
-                        current.selection.primaryId,
-                    ),
-                };
+                },
             });
         },
         moveCellsOutAsBlocks: (cellIds, dropCommand) => {
-            context.runBlockControlCommand((current) => {
-                const result = moveTableCellsOutAsBlocks(
-                    current.state,
+            context.runCommand({
+                id: 'table:drag-drop',
+                payload: {
+                    type: 'move-cells-out-as-blocks',
                     cellIds,
                     dropCommand,
-                    makeCommandContext(current),
-                );
-                return {
-                    state: result.state,
-                    ops: result.ops,
-                    selection: replaceSelectionSet(
-                        result.state,
-                        result.selection,
-                        current.selection.primaryId,
-                    ),
-                };
+                },
             });
         },
         moveRectangleOutToNewTable: (selection, dropCommand) => {
-            context.runBlockControlCommand((current) => {
-                const result = moveCellRectangleOutToNewTable(
-                    current.state,
+            context.runCommand({
+                id: 'table:drag-drop',
+                payload: {
+                    type: 'move-rectangle-out-to-new-table',
                     selection,
                     dropCommand,
-                    makeCommandContext(current),
-                );
-                return result
-                    ? {
-                          state: result.state,
-                          ops: result.ops,
-                          selection: replaceSelectionSet(
-                              result.state,
-                              result.selection,
-                              current.selection.primaryId,
-                          ),
-                      }
-                    : {state: current.state, ops: [], selection: current.selection};
+                },
             });
         },
         moveCellRectangleContents: (selection, target) => {
-            context.runBlockControlCommand((current) => {
-                const result = moveTableCellRectangleContents(
-                    current.state,
-                    selection,
-                    target,
-                    makeCommandContext(current),
-                );
-                return result
-                    ? {
-                          state: result.state,
-                          ops: result.ops,
-                          selection: replaceSelectionSet(
-                              result.state,
-                              result.selection,
-                              current.selection.primaryId,
-                          ),
-                      }
-                    : {state: current.state, ops: [], selection: current.selection};
+            context.runCommand({
+                id: 'table:move-cell-rectangle',
+                payload: {selection, target},
             });
         },
         moveCell: (cellId, target) => {
-            context.runBlockControlCommand((current) => {
-                const result = moveTableCell(
-                    current.state,
-                    cellId,
-                    target,
-                    makeCommandContext(current),
-                );
-                return {state: result.state, ops: result.ops, selection: current.selection};
+            context.runCommand({
+                id: 'table:move-cell',
+                payload: {cellId, target},
             });
         },
         moveColumnCells: (cellIds, targetColumnIndex) => {
-            context.runBlockControlCommand((current) => {
-                let working = current.state;
-                const ops: Array<Op<RichBlockMeta>> = [];
-                for (const cellId of cellIds) {
-                    const rowId = lamportToString(
-                        materializedBlockParent(working, cellId, annotationVirtualParents(working)),
-                    );
-                    const result = moveTableCell(
-                        working,
-                        cellId,
-                        {rowId, index: targetColumnIndex},
-                        makeCommandContext(current),
-                    );
-                    working = result.state;
-                    ops.push(...result.ops);
-                }
-                return {state: working, ops, selection: current.selection};
+            context.runCommand({
+                id: 'table:drag-drop',
+                payload: {type: 'move-column-cells', cellIds, targetColumnIndex},
             });
         },
         setCellDragBlockDropTarget: context.setCellDragBlockDropTarget,
@@ -3997,7 +3898,15 @@ const pluginBlockRenderContext = (
         orphanModeForBlock: context.orphanSlideModeForBlock,
         setOrphanModeForBlock: context.setOrphanSlideModeForBlock,
         deckForSlide: (slideId) => slideDeckForSlide(context.state, slideId),
-        addSlideToDeck: context.addSlideToDeck,
+        addSlideToDeck: (deckId, afterSlideId) => {
+            context.runCommand({
+                id: 'slides:add-slide',
+                payload: {
+                    deckId,
+                    ...(afterSlideId ? {afterSlideId} : {}),
+                },
+            });
+        },
         selectSlideBlock: (slideId, options) => {
             if (!slideId) return;
             const selection = {
@@ -4022,40 +3931,10 @@ const pluginBlockRenderContext = (
         isEditableSurfaceEventTarget: eventFromEditableSurface,
         registerSlideViewport: context.registerRow,
         setSlideTitleVisibility: (blockId, showTitle) => {
-            context.runBlockControlCommand((current) => {
-                const currentBlock = current.state.state.blocks[blockId];
-                if (
-                    !currentBlock ||
-                    currentBlock.meta.type !== 'slide' ||
-                    !context.registry.optionPanels.has('slide')
-                ) {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                const result = setBlockMeta(current.state, blockId, {
-                    ...currentBlock.meta,
-                    showTitle,
-                    ts: nextReplicaTs(current),
-                });
-                return {state: result.state, ops: result.ops, selection: current.selection};
-            });
+            context.runCommand({id: 'slides:set-title-visibility', payload: {blockId, showTitle}});
         },
         setSlideTransition: (blockId, transition) => {
-            context.runBlockControlCommand((current) => {
-                const currentBlock = current.state.state.blocks[blockId];
-                if (
-                    !currentBlock ||
-                    currentBlock.meta.type !== 'slide' ||
-                    !context.registry.optionPanels.has('slide')
-                ) {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                const result = setBlockMeta(current.state, blockId, {
-                    ...currentBlock.meta,
-                    transition,
-                    ts: nextReplicaTs(current),
-                });
-                return {state: result.state, ops: result.ops, selection: current.selection};
-            });
+            context.runCommand({id: 'slides:set-transition', payload: {blockId, transition}});
         },
         setBlockStyle: (blockId, attribute, value) => {
             context.runBlockControlCommand((current) => {
@@ -4081,112 +3960,19 @@ const pluginBlockRenderContext = (
             if (mode === 'view' || mode === 'edit') context.setPollModeForBlock(blockId, mode);
         },
         vote: (blockId, optionId, rowId) => {
-            context.runEditCommand((current) => {
-                const currentBlock = current.state.state.blocks[blockId];
-                if (
-                    !context.userId ||
-                    !currentBlock ||
-                    currentBlock.meta.type !== 'poll' ||
-                    !context.registry.optionPanels.has('poll') ||
-                    (
-                        currentBlock.meta.kind !== 'rating' &&
-                        currentBlock.meta.kind !== 'children' &&
-                        currentBlock.meta.kind !== 'matrix'
-                    )
-                ) {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                if (currentBlock.meta.kind === 'matrix' && !rowId) {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                const previous = currentBlock.meta.votes[context.userId];
-                if (previous && !previous.deleted && !currentBlock.meta.allowChange) {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                const voteTs = nextReplicaTs(current);
-                const after: PollVote =
-                    currentBlock.meta.kind === 'children' && currentBlock.meta.choiceMode === 'multiple'
-                        ? {
-                              type: 'multiple',
-                              optionIds: toggleOptionId(
-                                  previous?.type === 'multiple' && !previous.deleted
-                                      ? previous.optionIds
-                                      : [],
-                                  optionId,
-                              ),
-                              ts: voteTs,
-                          }
-                        : currentBlock.meta.kind === 'matrix'
-                          ? {
-                                type: 'matrix',
-                                answers: nextMatrixAnswers(
-                                    previous?.type === 'matrix' && !previous.deleted
-                                        ? previous.answers
-                                        : {},
-                                    rowId ?? '',
-                                    optionId,
-                                    currentBlock.meta.choiceMode === 'multiple',
-                                ),
-                                ts: voteTs,
-                            }
-                          : {type: 'single', optionId, ts: voteTs};
-                const nextMeta = {
-                    ...currentBlock.meta,
-                    votes: {...currentBlock.meta.votes, [context.userId]: after},
-                    ts: nextReplicaTs(current),
-                };
-                const result = setBlockMeta(current.state, blockId, nextMeta);
-                const pollVote: PollVoteCommandData = {
+            context.runCommand({
+                id: 'poll:vote',
+                payload: {
                     blockId,
-                    userId: context.userId,
-                    ...(previous ? {before: previous} : {}),
-                    after,
-                };
-                return {
-                    state: result.state,
-                    ops: result.ops,
-                    selection: current.selection,
-                    commandLabel: 'Vote in poll',
-                    pollVote,
-                };
+                    optionId,
+                    ...(rowId ? {rowId} : {}),
+                },
             });
         },
         answerLong: (blockId, text) => {
-            context.runEditCommand((current) => {
-                const currentBlock = current.state.state.blocks[blockId];
-                if (
-                    !context.userId ||
-                    !currentBlock ||
-                    currentBlock.meta.type !== 'poll' ||
-                    !context.registry.optionPanels.has('poll') ||
-                    currentBlock.meta.kind !== 'long' ||
-                    !text.trim()
-                ) {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                const previous = currentBlock.meta.votes[context.userId];
-                if (previous && !previous.deleted && !currentBlock.meta.allowChange) {
-                    return {state: current.state, ops: [], selection: current.selection};
-                }
-                const after: PollVote = {type: 'long', text, ts: nextReplicaTs(current)};
-                const nextMeta = {
-                    ...currentBlock.meta,
-                    votes: {...currentBlock.meta.votes, [context.userId]: after},
-                    ts: nextReplicaTs(current),
-                };
-                const result = setBlockMeta(current.state, blockId, nextMeta);
-                return {
-                    state: result.state,
-                    ops: result.ops,
-                    selection: current.selection,
-                    commandLabel: 'Answer poll',
-                    pollVote: {
-                        blockId,
-                        userId: context.userId,
-                        ...(previous ? {before: previous} : {}),
-                        after,
-                    },
-                };
+            context.runCommand({
+                id: 'poll:answer-long',
+                payload: {blockId, text},
             });
         },
     },
@@ -4463,28 +4249,13 @@ const renderEditableBlock = (
             }
             onMoveTableCellByTab={(direction) =>
                 {
-                    context.runEditCommand((current, selection) => {
-                        const selected = primarySelection(
-                            resolveSelectionSet(current.state, selection),
-                        );
-                        const result = moveTableCellByTab(
-                            current.state,
-                            focusPoint(selected).blockId,
+                    context.runCommand({
+                        id: 'table:keyboard-navigation',
+                        payload: {
+                            type: 'move-cell-by-tab',
+                            blockId: block.id,
                             direction,
-                            makeCommandContext(current),
-                        );
-                        const targetCellId = focusPoint(result.selection).blockId;
-                        const targetCellSelection = tableCellSelectionForCell(result.state, targetCellId);
-                        context.focusBlockSelectionTarget(targetCellSelection ?? result.selection);
-                        return {
-                            state: result.state,
-                            ops: result.ops,
-                            selection: replacePrimarySelection(
-                                result.state,
-                                current.selection,
-                                targetCellSelection ?? result.selection,
-                            ),
-                        };
+                        },
                     });
                 }
             }
@@ -4512,52 +4283,10 @@ const renderEditableBlock = (
                 )
             }
             onSetCodeLanguage={(language) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'code' ||
-                        !context.registry.optionPanels.has('code')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const nextMeta = codeMetaWithPreviewForRegistry(
-                        context.registry,
-                        {
-                            type: 'code',
-                            language,
-                            ...(currentBlock.meta.preview ? {preview: currentBlock.meta.preview} : {}),
-                            ts: nextReplicaTs(current),
-                        },
-                        !!currentBlock.meta.preview,
-                    );
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...nextMeta,
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
-                })
+                context.runCommand({id: 'code:set-language', payload: {blockId: block.id, language}})
             }
             onSetCodePreview={(enabled) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'code' ||
-                        !context.registry.optionPanels.has('code')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(
-                        current.state,
-                        block.id,
-                        codeMetaWithPreviewForRegistry(
-                            context.registry,
-                            {...currentBlock.meta, ts: nextReplicaTs(current)},
-                            enabled,
-                        ),
-                    );
-                    return {state: result.state, ops: result.ops, selection: current.selection};
-                })
+                context.runCommand({id: 'code:set-preview', payload: {blockId: block.id, enabled}})
             }
             onSetCalloutKind={(kind) =>
                 context.runBlockControlCommand((current) => {
@@ -4574,203 +4303,66 @@ const renderEditableBlock = (
                 })
             }
             onSetImageSize={(size) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (!currentBlock || currentBlock.meta.type !== 'image') {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        size,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
-                })
+                context.runCommand({id: 'image:set-size', payload: {blockId: block.id, size}})
             }
             onSetPollChoiceMode={(choiceMode) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'poll' ||
-                        !context.registry.optionPanels.has('poll') ||
-                        (currentBlock.meta.kind !== 'children' && currentBlock.meta.kind !== 'matrix')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(
-                        current.state,
-                        block.id,
-                        pollMetaWithChoiceMode(currentBlock.meta, choiceMode, nextReplicaTs(current)),
-                    );
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'poll:set-choice-mode',
+                    payload: {blockId: block.id, choiceMode},
                 })
             }
             onSetPollDisplayMode={(displayMode) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'poll' ||
-                        !context.registry.optionPanels.has('poll') ||
-                        currentBlock.meta.kind !== 'children'
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        displayMode,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'poll:set-display-mode',
+                    payload: {blockId: block.id, displayMode},
                 })
             }
             onSetColumnsDisplay={(display) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'columns' ||
-                        !context.registry.optionPanels.has('columns')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        display,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'columns:set-display',
+                    payload: {blockId: block.id, display},
                 })
             }
             onSetPollAllowChange={(allowChange) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'poll' ||
-                        !context.registry.optionPanels.has('poll')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        allowChange,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'poll:set-allow-change',
+                    payload: {blockId: block.id, allowChange},
                 })
             }
             onSetRatingPollMax={(max) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'poll' ||
-                        !context.registry.optionPanels.has('poll') ||
-                        currentBlock.meta.kind !== 'rating'
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        max: normalizedRatingMax(max),
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'poll:set-rating-maximum',
+                    payload: {blockId: block.id, max},
                 })
             }
             onSetRatingPollPresentation={(ratingPresentation) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'poll' ||
-                        !context.registry.optionPanels.has('poll') ||
-                        currentBlock.meta.kind !== 'rating'
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        ratingPresentation,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'poll:set-rating-presentation',
+                    payload: {blockId: block.id, ratingPresentation},
                 })
             }
             onSetSlideDeckSize={(width, height) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'slide_deck' ||
-                        !context.registry.optionPanels.has('slide_deck')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const size = normalizeSlideDeckSize(width, height);
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        width: size.width,
-                        height: size.height,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'slides:set-deck-size',
+                    payload: {blockId: block.id, width, height},
                 })
             }
             onSetSlideDeckFooter={(footer) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'slide_deck' ||
-                        !context.registry.optionPanels.has('slide_deck')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        footer,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'slides:set-deck-footer',
+                    payload: {blockId: block.id, footer},
                 })
             }
             onSetSlideShowTitle={(showTitle) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'slide' ||
-                        !context.registry.optionPanels.has('slide')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        showTitle,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'slides:set-title-visibility',
+                    payload: {blockId: block.id, showTitle},
                 })
             }
             onSetSlideTransition={(transition) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'slide' ||
-                        !context.registry.optionPanels.has('slide')
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        ...currentBlock.meta,
-                        transition,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
+                context.runCommand({
+                    id: 'slides:set-transition',
+                    payload: {blockId: block.id, transition},
                 })
             }
             onSetBlockStyle={(attribute, value) =>
@@ -5446,28 +5038,6 @@ function EditableBlock({
         </div>
     );
 }
-
-const toggleOptionId = (optionIds: string[], optionId: string): string[] =>
-    optionIds.includes(optionId)
-        ? optionIds.filter((id) => id !== optionId)
-        : [...optionIds, optionId];
-
-const normalizedRatingMax = (max: number): number => {
-    const normalizedMax = Number.isFinite(max) ? Math.trunc(max) : 5;
-    return Math.max(1, Math.min(10, normalizedMax));
-};
-
-const nextMatrixAnswers = (
-    answers: Record<string, string | string[]>,
-    rowId: string,
-    columnId: string,
-    multiple: boolean,
-): Record<string, string | string[]> => {
-    if (!multiple) return {...answers, [rowId]: columnId};
-    const current = answers[rowId];
-    const currentIds = Array.isArray(current) ? current : typeof current === 'string' ? [current] : [];
-    return {...answers, [rowId]: toggleOptionId(currentIds, columnId)};
-};
 
 function RichTextEditableSurfaceInner({
     blockId,
@@ -6775,28 +6345,6 @@ const linkRangesForSelectionSet = (
     resolveSelectionSet(state, selection).entries.flatMap((entry) =>
         normalizeSelectionSegments(state, entry.selection),
     );
-
-const retainedSelectionSetForRanges = (
-    state: Replica['state'],
-    ranges: Array<LinkTargetRange | CodeTargetRange>,
-    prefix: string,
-): RetainedSelectionSet => {
-    const entries = ranges.map((range, index) => ({
-        id: `${prefix}-${index}`,
-        selection: {
-            type: 'range' as const,
-            anchor: {blockId: range.blockId, offset: range.startOffset},
-            focus: {blockId: range.blockId, offset: range.endOffset},
-        },
-    }));
-    return retainSelectionSet(state, {primaryId: entries[0]?.id ?? `${prefix}-0`, entries});
-};
-
-const rangeSelectionFromRange = (range: LinkTargetRange | CodeTargetRange): EditorSelection => ({
-    type: 'range',
-    anchor: {blockId: range.blockId, offset: range.startOffset},
-    focus: {blockId: range.blockId, offset: range.endOffset},
-});
 
 const linkPopoverPositionFromSelection = (
     root: HTMLElement | null,

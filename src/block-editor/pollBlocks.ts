@@ -142,6 +142,28 @@ export const pollMetaWithChoiceMode = (
     return {...meta, choiceMode, ts};
 };
 
+export const togglePollOptionId = (optionIds: string[], optionId: string): string[] =>
+    optionIds.includes(optionId)
+        ? optionIds.filter((id) => id !== optionId)
+        : [...optionIds, optionId];
+
+export const normalizedRatingMax = (max: number): number => {
+    const normalizedMax = Number.isFinite(max) ? Math.trunc(max) : 5;
+    return Math.max(1, Math.min(10, normalizedMax));
+};
+
+export const nextMatrixPollAnswers = (
+    answers: Record<string, string | string[]>,
+    rowId: string,
+    columnId: string,
+    multiple: boolean,
+): Record<string, string | string[]> => {
+    if (!multiple) return {...answers, [rowId]: columnId};
+    const current = answers[rowId];
+    const currentIds = Array.isArray(current) ? current : typeof current === 'string' ? [current] : [];
+    return {...answers, [rowId]: togglePollOptionId(currentIds, columnId)};
+};
+
 export const singleChoicePollVotes = (
     votes: Record<string, PollVote>,
     ts: HLC,

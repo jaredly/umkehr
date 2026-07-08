@@ -1,11 +1,25 @@
 import {createElement} from 'react';
 
 import type {ImageAttachment} from '../attachments.js';
-import type {RichBlockMeta} from '../blockMeta.js';
+import {setBlockMeta} from '../blockCommands.js';
+import type {ImagePresentationSize, RichBlockMeta} from '../blockMeta.js';
 import {ImagePreview} from '../mediaBlocks.js';
-import type {BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
+import {insertImageBlockEverywhere} from '../multiSelectionCommands.js';
+import {primarySelection, resolveSelectionSet, type RetainedSelectionSet} from '../selectionSet.js';
+import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {declarationOptionPanel, isImagePresentationSize, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
 import {bundledPluginStyle} from './pluginStyles.js';
+
+type ImageSetSizePayload = {
+    blockId: string;
+    size: ImagePresentationSize;
+};
+
+type ImageInsertUploadedPayload = {
+    attachmentId: string;
+    size: ImagePresentationSize;
+    selection: RetainedSelectionSet;
+};
 
 export const imageBlockTypeSpec = simpleRichBlockTypeSpec(
     'image',
@@ -35,13 +49,65 @@ const imageBlockRenderer = {
     },
 } satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['blockRenderers']>[number];
 
+const imageUploadCommand: BlockEditorCommandSpec<RichBlockMeta, BlockEditorCommand<'image:upload', undefined>> = {
+    id: 'image:upload',
+    handle: (_command, context) => ({
+        state: context.state,
+        ops: [],
+        selection: context.selection,
+        effects: [{type: 'request-image-upload', selection: context.selection}],
+    }),
+};
+
+const imageInsertUploadedCommand: BlockEditorCommandSpec<
+    RichBlockMeta,
+    BlockEditorCommand<'image:insert-uploaded', ImageInsertUploadedPayload>
+> = {
+    id: 'image:insert-uploaded',
+    handle: (command, context) => {
+        const result = insertImageBlockEverywhere(
+            context.state,
+            command.payload.selection,
+            command.payload.attachmentId,
+            command.payload.size,
+            {actor: context.clock.actor, nextTs: context.clock.nextTs},
+        );
+        return {
+            ...result,
+            effects: [
+                {
+                    type: 'restore-selection',
+                    selection: primarySelection(resolveSelectionSet(result.state, result.selection)),
+                },
+            ],
+        };
+    },
+};
+
+const imageSetSizeCommand: BlockEditorCommandSpec<RichBlockMeta, BlockEditorCommand<'image:set-size', ImageSetSizePayload>> = {
+    id: 'image:set-size',
+    handle: (command, context) => {
+        const block = context.state.state.blocks[command.payload.blockId];
+        if (!block || block.meta.type !== 'image') {
+            return {state: context.state, ops: [], selection: context.selection};
+        }
+        const result = setBlockMeta(context.state, command.payload.blockId, {
+            ...block.meta,
+            size: command.payload.size,
+            ts: context.clock.nextTs(),
+        });
+        return {state: result.state, ops: result.ops, selection: context.selection};
+    },
+};
+
 export const imagesPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'images',
     blockTypes: [imageBlockTypeSpec],
     toolbarItems: imageToolbarItems,
     commands: [
-        {id: 'image:upload', handle: () => undefined},
-        {id: 'image:set-size', handle: () => undefined},
+        imageUploadCommand,
+        imageInsertUploadedCommand,
+        imageSetSizeCommand,
     ],
     blockRenderers: [imageBlockRenderer],
     optionPanels: [declarationOptionPanel('options:image', 'image')],

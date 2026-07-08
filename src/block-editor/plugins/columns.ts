@@ -1,14 +1,61 @@
-import type {RichBlockMeta} from '../blockMeta.js';
-import type {BlockEditorPlugin} from './types.js';
+import {convertBlockToColumns, setBlockMeta} from '../blockCommands.js';
+import type {ColumnsDisplayMode, RichBlockMeta} from '../blockMeta.js';
+import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
 import {
     structuralBlockTypeSpec,
-    structuralCommands,
     structuralOptionPanels,
     structuralSlashCommands,
     structuralToolbarItems,
 } from './structuralHelpers.js';
+import {
+    noStructuralChange,
+    primitiveCommandContext,
+    resolveRetainedEntrySelection,
+    runSelectionCommandForPlugin,
+} from './structuralCommandHandlers.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 import {columnsBlockRenderer} from './columnsRenderer.js';
+
+type ColumnsSetDisplayPayload = {
+    blockId: string;
+    display: ColumnsDisplayMode;
+};
+
+const columnsConvertCommand = (
+    id: 'block-type:columns' | 'block-type:card-columns' | 'columns:convert',
+    display: ColumnsDisplayMode,
+): BlockEditorCommandSpec<RichBlockMeta, BlockEditorCommand<typeof id, undefined>> => ({
+    id,
+    handle: (_command, context) => runSelectionCommandForPlugin(
+        context,
+        (working, entry, commandContext) =>
+            convertBlockToColumns(
+                working,
+                resolveRetainedEntrySelection(working, entry),
+                commandContext,
+                display,
+            ),
+    ),
+});
+
+const columnsSetDisplayCommand: BlockEditorCommandSpec<
+    RichBlockMeta,
+    BlockEditorCommand<'columns:set-display', ColumnsSetDisplayPayload>
+> = {
+    id: 'columns:set-display',
+    handle: (command, context) => {
+        const block = context.state.state.blocks[command.payload.blockId];
+        if (!block || block.meta.type !== 'columns' || !context.registry.optionPanels.has('columns')) {
+            return noStructuralChange(context);
+        }
+        const result = setBlockMeta(context.state, command.payload.blockId, {
+            ...block.meta,
+            display: command.payload.display,
+            ts: primitiveCommandContext(context).nextTs(),
+        });
+        return {state: result.state, ops: result.ops, selection: context.selection};
+    },
+};
 
 export const columnsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'columns',
@@ -21,13 +68,12 @@ export const columnsPlugin: BlockEditorPlugin<RichBlockMeta> = {
         {value: 'columns', label: 'Columns', keywords: ['columns', 'layout']},
         {value: 'card-columns', label: 'Card columns', keywords: ['board', 'cards', 'columns']},
     ]),
-    commands: structuralCommands([
-        'columns:convert',
-        'columns:set-display',
-        'columns:move-into',
-        'columns:move-out',
-        'columns:drop',
-    ]),
+    commands: [
+        columnsConvertCommand('block-type:columns', 'blocks'),
+        columnsConvertCommand('block-type:card-columns', 'cards'),
+        columnsConvertCommand('columns:convert', 'blocks'),
+        columnsSetDisplayCommand,
+    ],
     blockRenderers: [columnsBlockRenderer],
     optionPanels: structuralOptionPanels([{id: 'columns', blockType: 'columns'}]),
     styles: [bundledPluginStyle('columns', 'columns.css', 160)],

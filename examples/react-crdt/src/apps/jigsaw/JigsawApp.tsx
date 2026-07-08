@@ -49,7 +49,7 @@ const defaultCreateParams = (): JigsawDocumentInitParams => ({
 export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
     id: 'jigsaw',
     title: 'Jigsaw',
-    schemaVersion: 1,
+    schemaVersion: 2,
     tagKey: 'type',
     schema: jigsawSchema,
     validateState: validateJigsawState,
