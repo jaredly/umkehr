@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {
     ageSocialState,
+    applyMeshConnectionPresence,
     applySocialMessage,
     clearSocialUnread,
     createJigsawSocialState,
@@ -73,5 +74,29 @@ describe('socialState', () => {
         expect(aged.actors.remote.status).toBe('offline');
         expect(aged.cursors.remote).toBeUndefined();
     });
-});
 
+    it('marks mesh-disconnected actors offline immediately and clears their cursors', () => {
+        let state = createJigsawSocialState(localProfile, new Date('2026-07-06T12:00:00.000Z'));
+        state = applySocialMessage(state, {
+            kind: 'cursor',
+            id: 'cursor-remote',
+            actor: 'remote',
+            sentAt: '2026-07-06T12:00:01.000Z',
+            boardX: 1,
+            boardY: 2,
+            viewportX: 3,
+            viewportY: 4,
+            dragging: false,
+        }, {localActor: 'local', chatOpen: true});
+
+        const disconnected = applyMeshConnectionPresence(
+            state,
+            [{actor: 'remote', open: false}],
+            {localActor: 'local', now: new Date('2026-07-06T12:00:02.000Z')},
+        );
+
+        expect(disconnected.actors.remote.status).toBe('offline');
+        expect(disconnected.actors.remote.lastSeenAt).toBe('2026-07-06T12:00:02.000Z');
+        expect(disconnected.cursors.remote).toBeUndefined();
+    });
+});

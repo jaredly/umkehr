@@ -21,6 +21,7 @@ const boardTypes: Array<{value: JigsawGenerationType; label: string}> = [
     {value: 'rectangular', label: 'Rectangular'},
     {value: 'voronoi', label: 'Voronoi'},
     {value: 'hat', label: 'Hat monotile'},
+    {value: 'hex', label: 'Hexagons'},
 ];
 const surfaces: Array<{value: JigsawSurface; label: string}> = [
     {value: 'plane', label: 'Plane'},

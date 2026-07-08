@@ -98,7 +98,14 @@ function validateJigsawGameSettings(input: JigsawGameSettings): JigsawGameSettin
 function jigsawGameTitle(settings: JigsawGameSettings) {
     const imageName = settings.image?.originalName?.trim();
     if (imageName) return `${settings.pieceCount} piece ${imageName} puzzle`;
-    const shape = settings.type === 'voronoi' ? 'Voronoi' : settings.type === 'hat' ? 'Hat monotile' : 'Rectangular';
+    const shape =
+        settings.type === 'voronoi'
+            ? 'Voronoi'
+            : settings.type === 'hat'
+              ? 'Hat monotile'
+              : settings.type === 'hex'
+                ? 'Hexagons'
+                : 'Rectangular';
     return `${settings.pieceCount} piece ${shape} puzzle`;
 }
 

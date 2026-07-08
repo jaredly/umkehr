@@ -114,6 +114,21 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
     });
 
+    it('creates private hex boards through the Strangers create form', async () => {
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
+        fireEvent.change(view.getByLabelText('Surface'), {target: {value: 'mobius'}});
+        fireEvent.change(view.getByLabelText('Board'), {target: {value: 'hex'}});
+
+        expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
+        expect(view.getByLabelText('Surface')).toHaveProperty('disabled', true);
+        fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
+
+        expect(await view.findByText('120 piece Hexagons puzzle')).toBeTruthy();
+        expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
+    });
+
     it('shows a validation error for oversized images', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
         const oversized = new File([new Uint8Array(maxJigsawUploadBytes + 1)], 'huge.png', {type: 'image/png'});
@@ -372,6 +387,11 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByRole('button', {name: 'Start public game'})).toBeTruthy();
         expect(view.getByLabelText('Image source')).toHaveProperty('value', 'random-catalog');
         expect(view.container.querySelector('input[type="file"]')).toBeNull();
+
+        fireEvent.change(view.getByLabelText('Board'), {target: {value: 'hex'}});
+        expect(view.getByLabelText('Board')).toHaveProperty('value', 'hex');
+        expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
+        expect(view.getByLabelText('Surface')).toHaveProperty('disabled', true);
 
         fireEvent.change(view.getByLabelText('Image source'), {target: {value: 'catalog'}});
         expect(view.getByLabelText('Preset')).toBeTruthy();

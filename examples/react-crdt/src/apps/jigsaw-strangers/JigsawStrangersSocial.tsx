@@ -5,6 +5,7 @@ import type {Coord, JigsawEphemeralData, JigsawState} from '../jigsaw/model';
 import type {CrdtEditorContext} from '../../lib/crdtApp';
 import {
     ageSocialState,
+    applyMeshConnectionPresence,
     applySocialMessage,
     clearSocialUnread,
     createJigsawSocialState,
@@ -40,10 +41,14 @@ type SocialLayer = {
 export function useJigsawStrangersSocialLayer({
     editor,
     localActor,
+    connections = [],
+    knownPeers = [],
     enabled,
 }: {
     editor: CrdtEditorContext<JigsawState, 'type', JigsawEphemeralData>;
     localActor: string;
+    connections?: readonly {actor?: string; open: boolean}[];
+    knownPeers?: readonly {actor?: string}[];
     enabled: boolean;
 }): SocialLayer {
     const [localProfile, setLocalProfile] = useState(() => loadLocalSocialProfile(localActor));
@@ -54,6 +59,13 @@ export function useJigsawStrangersSocialLayer({
     );
     const lastCursorSentAtRef = useRef(0);
     const records = editor.useEphemeral({kinds: [jigsawStrangersSocialKind]});
+    const meshPeers = useMemo(
+        () => [
+            ...knownPeers.map((peer) => ({actor: peer.actor, open: false})),
+            ...connections.map((connection) => ({actor: connection.actor, open: connection.open})),
+        ],
+        [connections, knownPeers],
+    );
 
     useEffect(() => {
         chatOpenRef.current = chatOpen;
@@ -154,6 +166,13 @@ export function useJigsawStrangersSocialLayer({
             return ageSocialState(next);
         });
     }, [localActor, records]);
+
+    useEffect(() => {
+        if (!enabled) return;
+        setState((current) =>
+            applyMeshConnectionPresence(current, meshPeers, {localActor}),
+        );
+    }, [enabled, localActor, meshPeers]);
 
     const setChatOpen = useCallback((open: boolean) => {
         setChatOpenState(open);

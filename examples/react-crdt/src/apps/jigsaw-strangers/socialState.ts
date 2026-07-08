@@ -13,6 +13,11 @@ export type SocialChatEntry = Extract<JigsawSocialMessage, {kind: 'chat'}>;
 
 export type SocialCursor = Extract<JigsawSocialMessage, {kind: 'cursor'}>;
 
+export type SocialMeshPeer = {
+    actor?: string;
+    open?: boolean;
+};
+
 export type JigsawSocialState = {
     actors: Record<string, SocialActorState>;
     chats: SocialChatEntry[];
@@ -91,6 +96,57 @@ export function clearSocialUnread(state: JigsawSocialState): JigsawSocialState {
     return state.unreadCount === 0 ? state : {...state, unreadCount: 0};
 }
 
+export function applyMeshConnectionPresence(
+    state: JigsawSocialState,
+    peers: readonly SocialMeshPeer[],
+    options: {localActor: string; now?: Date},
+): JigsawSocialState {
+    const byActor = new Map<string, boolean>();
+    for (const peer of peers) {
+        if (!peer.actor || peer.actor === options.localActor) continue;
+        byActor.set(peer.actor, (byActor.get(peer.actor) ?? false) || peer.open === true);
+    }
+    if (byActor.size === 0) return state;
+
+    const now = options.now ?? new Date();
+    const nowIso = now.toISOString();
+    let actors = state.actors;
+    let cursors = state.cursors;
+    let changed = false;
+
+    for (const [actor, open] of byActor) {
+        const current = actors[actor];
+        const status: SocialActorStatus = open
+            ? current?.status === 'offline'
+                ? 'active'
+                : current?.status ?? 'active'
+            : 'offline';
+        const next: SocialActorState = {
+            actor,
+            profile: current?.profile ?? fallbackProfile(actor),
+            lastSeenAt: open ? current?.lastSeenAt ?? nowIso : nowIso,
+            status,
+        };
+        if (
+            !current ||
+            current.status !== next.status ||
+            current.lastSeenAt !== next.lastSeenAt ||
+            current.profile !== next.profile
+        ) {
+            if (actors === state.actors) actors = {...state.actors};
+            actors[actor] = next;
+            changed = true;
+        }
+        if (!open && cursors[actor]) {
+            if (cursors === state.cursors) cursors = {...state.cursors};
+            delete cursors[actor];
+            changed = true;
+        }
+    }
+
+    return changed ? {...state, actors, cursors} : state;
+}
+
 export function ageSocialState(state: JigsawSocialState, now = new Date()): JigsawSocialState {
     const nowMs = now.getTime();
     const actors = Object.fromEntries(
@@ -117,4 +173,3 @@ function fallbackProfile(actor: string): JigsawSocialProfile {
         color: '#475569',
     };
 }
-

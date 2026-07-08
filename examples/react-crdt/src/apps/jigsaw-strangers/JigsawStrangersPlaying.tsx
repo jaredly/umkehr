@@ -272,6 +272,7 @@ export function JigsawStrangersMeshPlaying({
                 meshState={meshState}
                 status={publicLobbyStatus}
                 error={publicCreateError}
+                continueUnlisted={() => setPublicCreateReady(true)}
                 setRoute={setRoute}
             />
         );
@@ -304,6 +305,7 @@ function PublicGameSetupStatus({
     meshState,
     status,
     error,
+    continueUnlisted,
     setRoute,
 }: {
     gameId: string;
@@ -311,6 +313,7 @@ function PublicGameSetupStatus({
     meshState: PeerMeshState;
     status: string | null;
     error: string | null;
+    continueUnlisted(): void;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     return (
@@ -347,6 +350,9 @@ function PublicGameSetupStatus({
                 )}
                 {error ? (
                     <div className="jigsawStrangersActions">
+                        <button type="button" onClick={continueUnlisted}>
+                            Continue unlisted
+                        </button>
                         <button type="button" onClick={() => setRoute({kind: 'create', visibility: 'public'})}>
                             Try again
                         </button>
@@ -391,6 +397,7 @@ export function JigsawStrangersGame({
     const meshState = useStore(mesh.stateStore);
     const reconciledSnapshot = useStore(mesh.snapshotStore);
     const connections = useStore(mesh.connectionsStore);
+    const knownPeers = useStore(mesh.knownPeersStore);
     const localPeerId = useStore(mesh.localPeerIdStore);
     const [showPreviewImage, setShowPreviewImage] = useState(false);
     const [localLayout, setLocalLayout] = useState<JigsawBoardLocalLayout>(() =>
@@ -409,6 +416,8 @@ export function JigsawStrangersGame({
     const social = useJigsawStrangersSocialLayer({
         editor,
         localActor,
+        connections,
+        knownPeers,
         enabled: meshState.kind === 'ready' || meshState.kind === 'joining',
     });
     const attribution = currentJigsawImage()?.catalogAttribution;

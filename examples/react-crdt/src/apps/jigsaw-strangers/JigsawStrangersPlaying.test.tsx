@@ -4,7 +4,8 @@ import {cleanup, fireEvent, render, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {CrdtDocument} from 'umkehr/crdt';
 import {createExternalStore} from '../../lib/store';
-import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
+import {createPrivateJigsawGameSession, createPublicJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
+import {setPublicLobbyClientForTests} from './JigsawStrangersPublicLobby';
 import {
     createMemoryPrivateJigsawMeshPersistenceDriver,
     loadPrivateJigsawMeshMetadata,
@@ -27,6 +28,8 @@ const peerMock = vi.hoisted(() => ({
     setSnapshotDocument: vi.fn(),
     consumeSnapshotDocument: vi.fn(),
     publishEphemeral: vi.fn(),
+    connections: [] as Array<{peerId: string; actor?: string; open: boolean; queuedOutgoing: number; gotSnapshot: boolean}>,
+    knownPeers: [] as Array<{peerId: string; actor: string}>,
 }));
 
 vi.mock('../jigsaw/JigsawBoard', () => ({
@@ -53,10 +56,10 @@ vi.mock('../../lib/peerjs/usePeerJsMeshSync', () => ({
                 subscribeEphemeral: () => () => {},
             },
             stateStore: createExternalStore(peerMock.state),
-            connectionsStore: createExternalStore([]),
+            connectionsStore: createExternalStore(peerMock.connections),
             snapshotStore: createExternalStore<CrdtDocument<JigsawState> | null>(null),
             localPeerIdStore: createExternalStore(peerMock.localPeerId),
-            knownPeersStore: createExternalStore([]),
+            knownPeersStore: createExternalStore(peerMock.knownPeers),
             connect: vi.fn(),
             destroy: vi.fn(),
             setSnapshotDocument: peerMock.setSnapshotDocument,
@@ -72,12 +75,16 @@ beforeEach(async () => {
     peerMock.setSnapshotDocument.mockClear();
     peerMock.consumeSnapshotDocument.mockClear();
     peerMock.publishEphemeral.mockClear();
+    peerMock.connections = [];
+    peerMock.knownPeers = [];
     await resetPrivateJigsawMeshPersistenceForTests();
     setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());
+    setPublicLobbyClientForTests(null);
 });
 
 afterEach(async () => {
     cleanup();
+    setPublicLobbyClientForTests(null);
     await resetPrivateJigsawMeshPersistenceForTests();
     vi.restoreAllMocks();
 });
@@ -185,5 +192,41 @@ describe('JigsawStrangersPlaying host flow', () => {
                 }),
             }),
         ]);
+    });
+
+    it('continues as an invite-only game when public lobby create fails', async () => {
+        const session = createPublicJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'public-create-failure',
+            now: '2026-07-05T12:00:00.000Z',
+            publicLobby: {
+                boardType: 'rectangular',
+                surface: 'plane',
+                tabs: false,
+                pieceCount: 120,
+            },
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+        setPublicLobbyClientForTests({
+            listGames: async () => [],
+            createGame: async () => {
+                throw new Error('Lobby offline');
+            },
+            joinGame: async () => {
+                throw new Error('unused');
+            },
+            upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
+            archiveGame: async () => {},
+        });
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created-public" setRoute={() => {}} />);
+
+        expect(await view.findByRole('heading', {name: 'Setting Up Public Game'})).toBeTruthy();
+        expect((await view.findByRole('alert')).textContent).toBe('Lobby offline');
+        fireEvent.click(view.getByRole('button', {name: 'Continue unlisted'}));
+
+        expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', false);
+        expect(view.getByText(/Public lobby setup failed: Lobby offline/)).toBeTruthy();
     });
 });

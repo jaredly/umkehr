@@ -3,6 +3,9 @@ import {
     bootstrapMeshPeerIds,
     markUnseenMeshBatch,
     nextKnownMeshPeers,
+    reconcileSnapshotArtifactManifest,
+    retainedUpdateCoverageCovers,
+    shouldReplaceDuplicateMeshConnection,
     updatesAfterVector,
 } from './usePeerJsMeshSync';
 
@@ -55,6 +58,33 @@ describe('usePeerJsMeshSync helpers', () => {
         ).toEqual(['peer-b', 'peer-c']);
     });
 
+    it('uses a stable peer-id tie-break for simultaneous duplicate connections', () => {
+        expect(
+            shouldReplaceDuplicateMeshConnection({
+                localPeerId: 'peer-a',
+                remotePeerId: 'peer-b',
+                existingInitiatedLocally: true,
+                nextInitiatedLocally: false,
+            }),
+        ).toBe(false);
+        expect(
+            shouldReplaceDuplicateMeshConnection({
+                localPeerId: 'peer-b',
+                remotePeerId: 'peer-a',
+                existingInitiatedLocally: true,
+                nextInitiatedLocally: false,
+            }),
+        ).toBe(true);
+        expect(
+            shouldReplaceDuplicateMeshConnection({
+                localPeerId: 'peer-b',
+                remotePeerId: 'peer-a',
+                existingInitiatedLocally: false,
+                nextInitiatedLocally: true,
+            }),
+        ).toBe(false);
+    });
+
     it('marks update batches once so repeats are not redelivered or rebroadcast', () => {
         const seen = new Set<string>();
 
@@ -79,5 +109,58 @@ describe('usePeerJsMeshSync helpers', () => {
                 right: '000000000000020:00000:right',
             }),
         ).toEqual([]);
+    });
+
+    it('reconciles snapshot artifacts before initialized merges', () => {
+        const board = {
+            id: 'board',
+            kind: 'jigsaw-board',
+            version: 1,
+            fingerprintHash: 'hash-board',
+            data: {pieceCount: 9},
+        };
+        const image = {
+            id: 'image',
+            kind: 'jigsaw-image',
+            version: 1,
+            fingerprintHash: 'hash-image',
+            data: {width: 320},
+        };
+        const manifest = [
+            {id: 'board', kind: 'jigsaw-board', version: 1, fingerprintHash: 'hash-board'},
+            {id: 'image', kind: 'jigsaw-image', version: 1, fingerprintHash: 'hash-image'},
+        ];
+
+        expect(reconcileSnapshotArtifactManifest(manifest, [board, image])).toEqual({
+            kind: 'ready',
+            artifacts: [board, image],
+        });
+        expect(reconcileSnapshotArtifactManifest(manifest, [board])).toEqual({
+            kind: 'missing',
+            missingIds: ['image'],
+            requestedManifest: [manifest[1]],
+        });
+        expect(reconcileSnapshotArtifactManifest(manifest, [{...board, fingerprintHash: 'other'}])).toEqual({
+            kind: 'conflict',
+            artifactId: 'board',
+        });
+    });
+
+    it('uses retained update coverage lower bounds without depending on local retained updates', () => {
+        const from = {left: '000000000000010:00000:left'};
+        const through = {
+            left: '000000000000020:00000:left',
+            right: '000000000000015:00000:right',
+        };
+
+        expect(retainedUpdateCoverageCovers({from, through}, from, through)).toBe(true);
+        expect(retainedUpdateCoverageCovers({from, through}, {}, through)).toBe(false);
+        expect(
+            retainedUpdateCoverageCovers(
+                {from, through},
+                from,
+                {...through, right: '000000000000030:00000:right'},
+            ),
+        ).toBe(false);
     });
 });
