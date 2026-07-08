@@ -7,7 +7,16 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 export default defineConfig({
     plugins: [UnpluginTypia()],
     resolve: {
+        dedupe: ['react', 'react-dom'],
         alias: [
+            {
+                find: '@testing-library/react',
+                replacement: fileURLToPath(new URL('./node_modules/@testing-library/react/dist/index.js', import.meta.url)),
+            },
+            {
+                find: '@testing-library/dom',
+                replacement: fileURLToPath(new URL('./node_modules/@testing-library/dom/dist/index.js', import.meta.url)),
+            },
             {find: /^react\/(.+)$/, replacement: fileURLToPath(new URL('./node_modules/react/$1', import.meta.url))},
             {find: 'react', replacement: fileURLToPath(new URL('./node_modules/react/index.js', import.meta.url))},
             {
@@ -82,6 +91,6 @@ export default defineConfig({
     },
     test: {
         root,
-        exclude: [...configDefaults.exclude, '**.spec.ts'],
+        exclude: [...configDefaults.exclude, '**.spec.ts', '**/*.bun.test.ts'],
     },
 });
