@@ -16,8 +16,16 @@
 - Cleanup: Removed generated `examples/react-crdt/dist-jigsaw-board-creator` after verification so the build artifact is not left as an untracked source change.
 - Dev server: Started `pnpm dev:jigsaw-board-creator --host 127.0.0.1 --port 5178`.
 - Dev server: Verified `http://127.0.0.1:5178/jigsaw-board-creator.html` returns `200 OK`.
+- Follow-up export change: Updated `jigsawBoardToSvg(...)` so exported SVGs now include `id="jigsaw-deduplicated-edges"` with one path per unique edge segment, alongside `id="jigsaw-pieces"` with one closed path per piece.
+- Follow-up export change: Added SVG serializer tests for the new layer ids and the expected deduplicated edge count on a 4x3 square board.
+- Follow-up export change: Updated the React download test to assert the downloaded SVG includes the deduplicated edge group.
+- Follow-up verification: `npm exec vitest -- run src/jigsaw/index.test.ts` passed.
+- Follow-up verification: `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/JigsawBoardCreator.test.tsx` passed.
+- Follow-up verification: `pnpm build:jigsaw-board-creator` passed after the export-layer change.
+- Cleanup: Removed generated `examples/react-crdt/dist-jigsaw-board-creator` after the follow-up build verification.
 
 ## Issues / Workarounds / Bugs
 
 - `pnpm build:jigsaw-board-creator` printed `Error connecting to agent: Operation not permitted` before running the script, but exited 0 and completed the TypeScript/Vite build. This appears to be an environment warning rather than a build failure.
 - The first dev-server attempt used `pnpm dev:jigsaw-board-creator -- --host 127.0.0.1 --port 5178`, which passed the flags through as literal Vite arguments after `--`; Vite ignored them and tried `::1:5173`, then failed with `listen EPERM`. Retried as `pnpm dev:jigsaw-board-creator --host 127.0.0.1 --port 5178` with local-server approval and it started correctly.
+- `examples/react-crdt/dist-jigsaw-board-creator` contains tracked build artifacts. Removing the generated directory after follow-up build verification showed tracked deletions, so those files were restored from HEAD to avoid mixing generated bundle changes into this source change.

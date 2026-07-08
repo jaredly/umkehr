@@ -427,9 +427,22 @@ describe('jigsaw SVG serialization', () => {
         });
         expect(svg).toContain('<svg');
         expect(svg).toContain('SVG test outlines');
+        expect(svg).toContain('id="jigsaw-deduplicated-edges"');
+        expect(svg).toContain('id="jigsaw-pieces"');
         expect(svg).toContain('data-piece="0"');
+        expect(svg).toContain('data-edge="0"');
         expect(svg).toContain('stroke="#123456"');
         expect(svg).toContain('<rect');
+    });
+
+    it('serializes a deduplicated edge group for cutting', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions());
+        const svg = jigsawBoardToSvg(board, {title: 'Deduplicated SVG test'});
+
+        expect([...svg.matchAll(/data-piece="/g)]).toHaveLength(12);
+        expect([...svg.matchAll(/data-edge="/g)]).toHaveLength(31);
+        expect(svg).toContain('<g id="jigsaw-deduplicated-edges" data-layer="deduplicated-edges">');
+        expect(svg).toContain('<g id="jigsaw-pieces" data-layer="pieces">');
     });
 
     it('serializes full monotile boundary pieces with an expanded SVG viewBox', () => {

@@ -992,6 +992,67 @@ describe('jigsaw placement logic', () => {
         expect(nextLayout.positions.get(2)).toEqual({x: 360, y: 0});
     });
 
+    it('uses snap edge strength to make a weighted destination component authoritative', () => {
+        const board = testSquareVoronoiBoard(12);
+        const stationaryAnchorPosition = {x: 1180, y: 500};
+        const droppedPositions = new Map([
+            [0, {x: 820, y: 323}],
+            [1, {x: 1000, y: 323}],
+            [2, {x: 1180, y: 323}],
+        ]);
+        const state: JigsawState = {
+            positions: {
+                '2': {x: -200, y: -200},
+                '6': stationaryAnchorPosition,
+            },
+            connections: {
+                [connectionKey(0, 1)]: 2,
+                [connectionKey(1, 2)]: 5,
+                [connectionKey(5, 6)]: 3,
+            },
+        };
+        const positionVersions = new Map([
+            [6, '001'],
+            [2, '002'],
+        ]);
+        const layout = buildPuzzleLayout(board, state, {positionVersions});
+        const allPositions = new Map(layout.positions);
+        for (const [piece, position] of droppedPositions) allPositions.set(piece, position);
+
+        const candidates = snapCandidates({
+            board,
+            layout,
+            draggedPieces: new Set(droppedPositions.keys()),
+            draggedPositions: droppedPositions,
+            allPositions,
+            snapThreshold: 5,
+        });
+
+        expect(candidates).toEqual(
+            expect.arrayContaining([
+                {from: 1, to: 5, key: connectionKey(1, 5), strength: 6},
+                {from: 2, to: 6, key: connectionKey(2, 6), strength: 1},
+            ]),
+        );
+
+        const nextState: JigsawState = {
+            positions: {...state.positions, '2': droppedPositions.get(2)!},
+            connections: {
+                ...state.connections,
+                ...Object.fromEntries(candidates.map((candidate) => [candidate.key, candidate.strength])),
+            },
+        };
+        const nextPositionVersions = new Map(positionVersions);
+        nextPositionVersions.set(2, '003');
+        const nextLayout = buildPuzzleLayout(board, nextState, {positionVersions: nextPositionVersions});
+
+        expect(nextLayout.anchors.get(nextLayout.pieceToComponent.get(2)!)).toBe(6);
+        expect(nextLayout.positions.get(6)).toEqual(stationaryAnchorPosition);
+        expect(nextLayout.positions.get(5)).toEqual({x: 1000, y: 500});
+        expect(nextLayout.positions.get(1)).toEqual({x: 1000, y: 320});
+        expect(nextLayout.positions.get(2)).toEqual({x: 1180, y: 320});
+    });
+
     it('creates a clue from locally staged plane pieces', () => {
         const board = testSquareVoronoiBoard(12);
         const neighbor = board.pieces[0].neighbors[0];

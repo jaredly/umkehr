@@ -16,7 +16,7 @@ export function jigsawBoardToSvg(board: JigsawBoard, options: JigsawBoardSvgOpti
     const showBounds = options.showBounds === true;
     const title = options.title ?? `${board.pieceCount} piece jigsaw puzzle`;
     const viewBox = viewBoxForBoard(board);
-    const paths = board.pieces
+    const piecePaths = board.pieces
         .map((piece, index) => {
             const d = svgPathForMask(piece.mask, piece.center);
             const bounds = showBounds
@@ -25,14 +25,119 @@ export function jigsawBoardToSvg(board: JigsawBoard, options: JigsawBoardSvgOpti
             return `    <path data-piece="${index}" d="${d}" fill="none" stroke="${escapeAttribute(stroke)}" stroke-width="${format(strokeWidth)}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />${bounds}`;
         })
         .join('\n');
+    const edgePaths = deduplicatedEdgePathsForBoard(board)
+        .map(
+            (edge, index) =>
+                `    <path data-edge="${index}" d="${edge}" fill="none" stroke="${escapeAttribute(stroke)}" stroke-width="${format(strokeWidth)}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />`,
+        )
+        .join('\n');
 
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${format(viewBox.left)} ${format(viewBox.top)} ${format(viewBox.width)} ${format(viewBox.height)}" width="${format(viewBox.width)}" height="${format(viewBox.height)}" role="img" aria-label="${escapeAttribute(title)} outlines">
   <title>${escapeText(title)} outlines</title>
-  <g>
-${paths}
+  <g id="jigsaw-deduplicated-edges" data-layer="deduplicated-edges">
+${edgePaths}
+  </g>
+  <g id="jigsaw-pieces" data-layer="pieces">
+${piecePaths}
   </g>
 </svg>
 `;
+}
+
+type AbsolutePathSegment =
+    | {type: 'Line'; from: Coord; to: Coord}
+    | {type: 'Quadratic'; from: Coord; control: Coord; to: Coord}
+    | {type: 'Cubic'; from: Coord; control1: Coord; control2: Coord; to: Coord};
+
+function deduplicatedEdgePathsForBoard(board: JigsawBoard) {
+    const edges = new Map<string, string>();
+    for (const piece of board.pieces) {
+        for (const edge of absoluteEdgesForMask(piece.mask, piece.center)) {
+            const key = canonicalEdgeKey(edge);
+            if (!edges.has(key)) edges.set(key, svgPathForEdge(edge));
+        }
+    }
+    return [...edges.values()];
+}
+
+function absoluteEdgesForMask(mask: PathSegment[], center: Coord) {
+    const [first, ...rest] = mask;
+    if (!first) return [];
+    const start = offsetPoint(first.to, center);
+    const edges: AbsolutePathSegment[] = [];
+    let from = start;
+    for (const segment of rest) {
+        const edge = absoluteEdgeForSegment(from, segment, center);
+        if (!pointsClose(edge.from, edge.to)) edges.push(edge);
+        from = edge.to;
+    }
+    if (!pointsClose(from, start)) {
+        edges.push({type: 'Line', from, to: start});
+    }
+    return edges;
+}
+
+function absoluteEdgeForSegment(from: Coord, segment: PathSegment, center: Coord): AbsolutePathSegment {
+    if (segment.type === 'Quadratic') {
+        return {
+            type: 'Quadratic',
+            from,
+            control: offsetPoint(segment.control, center),
+            to: offsetPoint(segment.to, center),
+        };
+    }
+    if (segment.type === 'Cubic') {
+        return {
+            type: 'Cubic',
+            from,
+            control1: offsetPoint(segment.control1, center),
+            control2: offsetPoint(segment.control2, center),
+            to: offsetPoint(segment.to, center),
+        };
+    }
+    return {type: 'Line', from, to: offsetPoint(segment.to, center)};
+}
+
+function canonicalEdgeKey(edge: AbsolutePathSegment) {
+    const forward = edgeKey(edge);
+    const reverse = edgeKey(reverseEdge(edge));
+    return forward < reverse ? forward : reverse;
+}
+
+function edgeKey(edge: AbsolutePathSegment) {
+    if (edge.type === 'Quadratic') {
+        return `${edge.type}:${keyPoint(edge.from)}:${keyPoint(edge.control)}:${keyPoint(edge.to)}`;
+    }
+    if (edge.type === 'Cubic') {
+        return `${edge.type}:${keyPoint(edge.from)}:${keyPoint(edge.control1)}:${keyPoint(edge.control2)}:${keyPoint(edge.to)}`;
+    }
+    return `${edge.type}:${keyPoint(edge.from)}:${keyPoint(edge.to)}`;
+}
+
+function reverseEdge(edge: AbsolutePathSegment): AbsolutePathSegment {
+    if (edge.type === 'Quadratic') {
+        return {type: 'Quadratic', from: edge.to, control: edge.control, to: edge.from};
+    }
+    if (edge.type === 'Cubic') {
+        return {
+            type: 'Cubic',
+            from: edge.to,
+            control1: edge.control2,
+            control2: edge.control1,
+            to: edge.from,
+        };
+    }
+    return {type: 'Line', from: edge.to, to: edge.from};
+}
+
+function svgPathForEdge(edge: AbsolutePathSegment) {
+    if (edge.type === 'Quadratic') {
+        return `M ${point(edge.from)} Q ${point(edge.control)} ${point(edge.to)}`;
+    }
+    if (edge.type === 'Cubic') {
+        return `M ${point(edge.from)} C ${point(edge.control1)} ${point(edge.control2)} ${point(edge.to)}`;
+    }
+    return `M ${point(edge.from)} L ${point(edge.to)}`;
 }
 
 function viewBoxForBoard(board: JigsawBoard) {
@@ -89,8 +194,20 @@ export function svgPathForMask(mask: PathSegment[], center: Coord = {x: 0, y: 0}
     return commands.join(' ');
 }
 
-function point(point: Coord, offset: Coord) {
+function point(point: Coord, offset: Coord = {x: 0, y: 0}) {
     return `${format(point.x + offset.x)} ${format(point.y + offset.y)}`;
+}
+
+function offsetPoint(point: Coord, offset: Coord) {
+    return {x: point.x + offset.x, y: point.y + offset.y};
+}
+
+function keyPoint(point: Coord) {
+    return `${format(point.x)},${format(point.y)}`;
+}
+
+function pointsClose(a: Coord, b: Coord) {
+    return Math.abs(a.x - b.x) <= 1e-9 && Math.abs(a.y - b.y) <= 1e-9;
 }
 
 function format(value: number) {

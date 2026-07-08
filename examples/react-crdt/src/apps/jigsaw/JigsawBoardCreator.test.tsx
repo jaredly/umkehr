@@ -50,7 +50,9 @@ describe('JigsawBoardCreator', () => {
             expect(createObjectURL).toHaveBeenCalledTimes(1);
             const blob = createObjectURL.mock.calls[0]?.[0] as Blob;
             expect(blob.type).toBe('image/svg+xml;charset=utf-8');
-            expect(await blob.text()).toContain('<svg');
+            const svg = await blob.text();
+            expect(svg).toContain('<svg');
+            expect(svg).toContain('id="jigsaw-deduplicated-edges"');
             expect(clickedDownload).toBe(`jigsaw-board-${pieceCount}-pieces.svg`);
             expect(click).toHaveBeenCalledTimes(1);
             expect(revokeObjectURL).toHaveBeenCalledWith('blob:jigsaw-preview');
