@@ -24,8 +24,10 @@ export function JigsawBoardCreator({
         try {
             const board = generateJigsawBoard(value);
             return {
+                board: board as unknown as JigsawBoard,
                 pieceCount: board.pieceCount,
                 svg: jigsawBoardToSvg(board as unknown as JigsawBoard, {
+                    layers: 'pieces',
                     stroke: '#0f172a',
                     strokeWidth: 1.25,
                     title: 'Jigsaw board preview',
@@ -237,7 +239,7 @@ export function JigsawBoardCreator({
                             <button
                                 type="button"
                                 className="documentJigsawPreviewDownload"
-                                onClick={() => downloadJigsawSvgPreview(preview.svg, preview.pieceCount)}
+                                onClick={() => downloadJigsawSvgPreview(preview.board, preview.pieceCount)}
                             >
                                 Download
                             </button>
@@ -337,7 +339,12 @@ function formatSliderValue(value: number, step: number) {
     return value.toFixed(3).replace(/\.?0+$/, '');
 }
 
-function downloadJigsawSvgPreview(svg: string, pieceCount: number) {
+function downloadJigsawSvgPreview(board: JigsawBoard, pieceCount: number) {
+    const svg = jigsawBoardToSvg(board, {
+        stroke: '#0f172a',
+        strokeWidth: 1.25,
+        title: 'Jigsaw board preview',
+    });
     const blob = new Blob([svg], {type: 'image/svg+xml;charset=utf-8'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

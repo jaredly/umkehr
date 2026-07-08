@@ -1,11 +1,14 @@
 import type {Coord, JigsawBoard, PathSegment} from './types.js';
 
 export type JigsawBoardSvgOptions = {
+    layers?: JigsawBoardSvgLayers;
     stroke?: string;
     strokeWidth?: number;
     showBounds?: boolean;
     title?: string;
 };
+
+export type JigsawBoardSvgLayers = 'both' | 'pieces' | 'deduplicated-edges';
 
 export function jigsawBoardToSvg(board: JigsawBoard, options: JigsawBoardSvgOptions = {}) {
     const stroke = options.stroke ?? '#111827';
@@ -13,10 +16,28 @@ export function jigsawBoardToSvg(board: JigsawBoard, options: JigsawBoardSvgOpti
         typeof options.strokeWidth === 'number' && Number.isFinite(options.strokeWidth) && options.strokeWidth > 0
             ? options.strokeWidth
             : 1;
+    const layers = options.layers ?? 'both';
+    const includePieces = layers === 'both' || layers === 'pieces';
+    const includeDeduplicatedEdges = layers === 'both' || layers === 'deduplicated-edges';
     const showBounds = options.showBounds === true;
     const title = options.title ?? `${board.pieceCount} piece jigsaw puzzle`;
     const viewBox = viewBoxForBoard(board);
-    const piecePaths = board.pieces
+    const groups = [
+        includeDeduplicatedEdges ? deduplicatedEdgesGroup(board, stroke, strokeWidth) : null,
+        includePieces ? piecesGroup(board, stroke, strokeWidth, showBounds) : null,
+    ]
+        .filter((group): group is string => group !== null)
+        .join('\n');
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${format(viewBox.left)} ${format(viewBox.top)} ${format(viewBox.width)} ${format(viewBox.height)}" width="${format(viewBox.width)}" height="${format(viewBox.height)}" role="img" aria-label="${escapeAttribute(title)} outlines">
+  <title>${escapeText(title)} outlines</title>
+${groups}
+</svg>
+`;
+}
+
+function piecesGroup(board: JigsawBoard, stroke: string, strokeWidth: number, showBounds: boolean) {
+    const paths = board.pieces
         .map((piece, index) => {
             const d = svgPathForMask(piece.mask, piece.center);
             const bounds = showBounds
@@ -25,23 +46,21 @@ export function jigsawBoardToSvg(board: JigsawBoard, options: JigsawBoardSvgOpti
             return `    <path data-piece="${index}" d="${d}" fill="none" stroke="${escapeAttribute(stroke)}" stroke-width="${format(strokeWidth)}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />${bounds}`;
         })
         .join('\n');
+    return `  <g id="jigsaw-pieces" data-layer="pieces">
+${paths}
+  </g>`;
+}
+
+function deduplicatedEdgesGroup(board: JigsawBoard, stroke: string, strokeWidth: number) {
     const edgePaths = deduplicatedEdgePathsForBoard(board)
         .map(
             (edge, index) =>
                 `    <path data-edge="${index}" d="${edge}" fill="none" stroke="${escapeAttribute(stroke)}" stroke-width="${format(strokeWidth)}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />`,
         )
         .join('\n');
-
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${format(viewBox.left)} ${format(viewBox.top)} ${format(viewBox.width)} ${format(viewBox.height)}" width="${format(viewBox.width)}" height="${format(viewBox.height)}" role="img" aria-label="${escapeAttribute(title)} outlines">
-  <title>${escapeText(title)} outlines</title>
-  <g id="jigsaw-deduplicated-edges" data-layer="deduplicated-edges">
+    return `  <g id="jigsaw-deduplicated-edges" data-layer="deduplicated-edges">
 ${edgePaths}
-  </g>
-  <g id="jigsaw-pieces" data-layer="pieces">
-${piecePaths}
-  </g>
-</svg>
-`;
+  </g>`;
 }
 
 type AbsolutePathSegment =

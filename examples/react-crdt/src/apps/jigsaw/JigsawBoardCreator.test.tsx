@@ -20,6 +20,8 @@ describe('JigsawBoardCreator', () => {
         const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
 
         expect(view.container.querySelector('svg')).toBeTruthy();
+        expect(view.container.querySelector('#jigsaw-pieces')).toBeTruthy();
+        expect(view.container.querySelector('#jigsaw-deduplicated-edges')).toBeNull();
         expect(view.getByText(`${pieceCount.toLocaleString()} pieces`)).toBeTruthy();
         expect(view.getByRole('button', {name: 'Download'})).toBeTruthy();
     });

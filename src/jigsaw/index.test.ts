@@ -445,6 +445,16 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain('<g id="jigsaw-pieces" data-layer="pieces">');
     });
 
+    it('can serialize only piece paths for lightweight previews', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions());
+        const svg = jigsawBoardToSvg(board, {title: 'Preview SVG test', layers: 'pieces'});
+
+        expect(svg).toContain('<g id="jigsaw-pieces" data-layer="pieces">');
+        expect(svg).not.toContain('id="jigsaw-deduplicated-edges"');
+        expect([...svg.matchAll(/data-piece="/g)]).toHaveLength(12);
+        expect([...svg.matchAll(/data-edge="/g)]).toHaveLength(0);
+    });
+
     it('serializes full monotile boundary pieces with an expanded SVG viewBox', () => {
         const board = generateJigsawBoard(monotileOptions({seed: 'monotile-svg'}));
         const svg = jigsawBoardToSvg(board, {title: 'Monotile SVG test'});

@@ -6,7 +6,7 @@ export {
     mobiusOrientationForBoard,
     surfaceForBoard,
 } from './generate.js';
-export {jigsawBoardToSvg, svgPathForMask, type JigsawBoardSvgOptions} from './svg.js';
+export {jigsawBoardToSvg, svgPathForMask, type JigsawBoardSvgLayers, type JigsawBoardSvgOptions} from './svg.js';
 export type {
     Coord,
     JigsawBoard,

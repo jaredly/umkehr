@@ -367,9 +367,16 @@ Manual verification should cover both:
 ## Open Questions
 
 1. Should pieces inside a collapsed sub-board be hidden completely, or should collapsed tabs show a count/preview of contained pieces?
+    - let's show a count next to the name
 2. Should sub-board height be one local value shared by all expanded sub-boards, or a per-sub-board local value?
+    - one local value
 3. Should users be able to delete sub-boards in the first version? If yes, what happens to pieces currently inside the deleted sub-board?
+    - yes. pieces assigned to a deleted sub-board are treated as unplaced
 4. Should the Clue button consider pieces inside sub-boards, or should clues stay limited to main board placement spaces initially?
+    - limited to main board
 5. Should snapping be allowed between a piece dragged from a sub-board and a piece on the main board before the dragged piece is dropped onto the main board?
+    - when you drop a piece from the sub-board to the main board, snapping should work, yes
 6. Do existing saved jigsaw-strangers games need to survive the schema fingerprint change? If yes, this task also needs a persistence migration or compatibility path.
+    - no, we can reject the old versions
 7. Should sub-board ordering be shared, or is sorting by creation time/id sufficient?
+    - sorting by creation time is fine
