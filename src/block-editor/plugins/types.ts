@@ -22,15 +22,14 @@ import type {
     CodePreviewKind,
     RichBlockMeta,
     RichBlockStyleAttribute,
-    SlideDeckFooterMode,
     SlideTransition,
 } from '../blockMeta.js';
 import type {MoveTarget, TableCellSlotTarget} from '../blockCommands.js';
 import type {CommandContext, CommandResult} from '../blockCommands.js';
 import type {TableCellRectangle} from '../tableSelectionPlugin.js';
 import type {AnnotationPresentation, RenderedAnnotation} from '../annotations.js';
-import type {InlineRenderFeatures} from '../blockEditorTypes.js';
 import type {CodeTargetRange, LinkTargetRange} from '../inlineMarks.js';
+import type {MathRenderer} from '../mathRendering.js';
 import type {ActivePopover, PopoverPointerTransition} from '../useAnnotationPopoverController.js';
 
 export type BlockEditorPluginId = string;
@@ -170,14 +169,7 @@ export type BlockEditorEditableBlockOptions = {
     hideInlineControls?: boolean;
     hideBlockLevelDecoration?: boolean;
     registerBlockRow?: boolean;
-    renderFeatureWrapper?: boolean;
-    pollOptions?: {id: string; label: string; archived?: boolean}[];
-    matrixPoll?: {
-        rows: {id: string; label: string; archived?: boolean}[];
-        columns: {id: string; label: string; archived?: boolean}[];
-    };
-    pollEditorMode?: 'view' | 'edit';
-    onSetPollEditorMode?(mode: 'view' | 'edit'): void;
+    renderContent?(editableSurface: ReactElement): ReactElement;
     onSplit?(): void;
 };
 
@@ -342,17 +334,6 @@ export type BlockEditorSlideRenderServices = {
     isCurrentBlockSelection(blockId: string): boolean;
     isEditableSurfaceEventTarget(target: EventTarget | null): boolean;
     registerSlideViewport(slideId: string, element: HTMLElement | null): void;
-    measureElement<T extends HTMLElement>(): [(element: T | null) => void, BlockEditorElementSize];
-    calculateScale(
-        viewport: BlockEditorElementSize,
-        deckSize: {width: number; height: number},
-    ): number;
-    footerText(
-        footer: SlideDeckFooterMode,
-        deckTitle: string,
-        slideIndex: number,
-        slideCount: number,
-    ): string;
     setSlideTitleVisibility(slideId: string, showTitle: boolean): void;
     setSlideTransition(slideId: string, transition: SlideTransition): void;
     setBlockStyle(blockId: string, attribute: RichBlockStyleAttribute, value: string | null): void;
@@ -392,7 +373,6 @@ export type BlockEditorAnnotationEditableSurfaceProps = {
     placeholder: string;
     popoverTextById: Map<string, string>;
     footnoteNumberById: Map<string, number>;
-    inlineRenderFeatures: InlineRenderFeatures;
     onPopoverTriggerEnter(id: string, element: HTMLElement): void;
     onPopoverTriggerLeave(id?: string, transition?: PopoverPointerTransition): void;
     onLinkHoverEnter(range: LinkTargetRange & {href: string}, element: HTMLElement): void;
@@ -438,7 +418,6 @@ export type BlockEditorAnnotationRenderServices = {
     cancelPopoverHide(): void;
     setPopoverFocusPinned(focused: boolean, id?: string, relatedTarget?: EventTarget | null): void;
     closeDeepestPopover(): void;
-    inlineRenderFeatures(): InlineRenderFeatures;
     registry(): BlockEditorRegistry<RichBlockMeta>;
     rainbowLamportIds(): boolean;
     renderEditableSurface(props: BlockEditorAnnotationEditableSurfaceProps): ReactElement;
@@ -461,10 +440,32 @@ export type BlockEditorBlockRenderContext<Meta extends TimestampedBlockMeta = Ti
         annotations: BlockEditorAnnotationRenderServices;
     };
 
+export type BlockEditorInlineRenderChunk = {
+    run: FormattedRun;
+    text: string;
+    blockStartOffset: number;
+    blockEndOffset: number;
+    decoratorClassNames: readonly string[];
+};
+
+export type BlockEditorInlineRenderDecoration = {
+    classNames?: readonly string[];
+    attributes?: Record<string, string | undefined>;
+    dataset?: Record<string, string | undefined>;
+};
+
 export type BlockEditorInlineRenderContext<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> =
     BlockEditorRenderContext<Meta> & {
-        markClassNames(markType: string, value: unknown): readonly string[];
-        markAttributes(markType: string, value: unknown): Record<string, string | undefined>;
+        blockId: string;
+        charIdAt(offset: number): string | undefined;
+        visibleBlockIds: ReadonlySet<string>;
+        selection?: EditorSelection;
+        activeMathSourceKey?: string | null;
+        mathRenderer?: MathRenderer | null;
+        popoverTextById: ReadonlyMap<string, string>;
+        footnoteNumberById: ReadonlyMap<string, number>;
+        rainbowLamportIds: boolean;
+        selectionIntersectsChunk(chunk: BlockEditorInlineRenderChunk): boolean;
         dispatch(command: BlockEditorCommand): void;
     };
 
@@ -497,9 +498,22 @@ export type BlockEditorBlockRenderer<Meta extends TimestampedBlockMeta = Timesta
 export type BlockEditorInlineRenderer<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
     id: string;
     pluginId?: BlockEditorPluginId;
+    order?: number;
     markType?: string;
     embedType?: string;
-    render(run: FormattedRun, context: BlockEditorInlineRenderContext<Meta>): ReactElement | null;
+    decorate?(
+        chunk: BlockEditorInlineRenderChunk,
+        context: BlockEditorInlineRenderContext<Meta>,
+    ): BlockEditorInlineRenderDecoration | void;
+    replace?(
+        chunk: BlockEditorInlineRenderChunk,
+        context: BlockEditorInlineRenderContext<Meta>,
+    ): HTMLElement | null | undefined;
+    afterRun?(
+        chunk: BlockEditorInlineRenderChunk,
+        nextChunk: BlockEditorInlineRenderChunk | null,
+        context: BlockEditorInlineRenderContext<Meta>,
+    ): readonly Node[];
 };
 
 export type BlockEditorDestinationRenderer<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {

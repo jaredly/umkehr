@@ -469,13 +469,13 @@ function SlideBlockView({
     mode: 'presentation' | 'overview' | 'orphan';
 }) {
     const meta = node.block.block.meta;
-    const [setViewportElement, viewportSize] = context.slides.measureElement<HTMLElement>();
+    const [setViewportElement, viewportSize] = useElementSize<HTMLElement>();
     const contextRef = useRef(context);
     contextRef.current = context;
     if (meta.type !== 'slide') return <div className="renderTreeBranch">{context.blocks.renderEditableBlock(node)}</div>;
 
-    const footer = context.slides.footerText(deck.footer, deckTitle, slideIndex, slideCount);
-    const scale = context.slides.calculateScale(viewportSize, deck);
+    const footer = slideFooterText(deck.footer, deckTitle, slideIndex, slideCount);
+    const scale = calculateSlideScale(viewportSize, deck);
     const dropTarget = context.dragDrop.dropTargetForBlock(node.id);
     const decoration = context.decorations.blockLevel(node.id);
     const style = {

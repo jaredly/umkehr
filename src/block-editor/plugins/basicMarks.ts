@@ -46,7 +46,11 @@ export const basicMarkToolbarItems: readonly BlockEditorToolbarItemSpec[] = [
 export const basicMarkRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[] = basicMarkIds.map((id) => ({
     id: `render:${id}`,
     markType: id,
-    render: () => null,
+    order: 10,
+    decorate: (chunk) => {
+        if (!chunk.run.marks[id]) return;
+        return {classNames: [`mark${capitalize(id)}`]};
+    },
 }));
 
 export const basicMarksPlugin: BlockEditorPlugin<RichBlockMeta> = {
@@ -56,3 +60,5 @@ export const basicMarksPlugin: BlockEditorPlugin<RichBlockMeta> = {
     inlineRenderers: basicMarkRenderers,
     styles: [bundledPluginStyle('basic-marks', 'basicMarks.css', 10)],
 };
+
+const capitalize = (value: string): string => value.slice(0, 1).toUpperCase() + value.slice(1);

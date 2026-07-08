@@ -4,7 +4,7 @@ import {createElement} from 'react';
 
 import type {RichBlockMeta} from '../blockMeta.js';
 import {codePreviewRendererForMeta} from '../codePreviewRegistry.js';
-import {CODE_MARK} from '../inlineMarks.js';
+import {CODE_MARK, codeLanguageFromMarkValue, isCodeMarkValue} from '../inlineMarks.js';
 import {PreviewableCodeBlock} from '../mediaBlocks.js';
 
 import type {BlockEditorPlugin} from './types.js';
@@ -45,7 +45,7 @@ const codeBlockRenderer = {
     render(node, context) {
         const meta = node.block.block.meta;
         if (meta.type !== 'code') return null;
-        const editor = context.blocks.renderEditableBlock(node, {renderFeatureWrapper: false});
+        const editor = context.blocks.renderEditableBlock(node);
         const renderer = codePreviewRendererForMeta(context.registry, meta);
         if (!renderer) return editor;
         return createElement(PreviewableCodeBlock, {
@@ -56,6 +56,25 @@ const codeBlockRenderer = {
         });
     },
 } satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['blockRenderers']>[number];
+
+const codeInlineRenderer = {
+    id: 'render:code',
+    markType: CODE_MARK,
+    order: 30,
+    decorate(chunk) {
+        const value = chunk.run.marks[CODE_MARK];
+        if (!isCodeMarkValue(value)) return;
+        const language = typeof value === 'string' ? codeLanguageFromMarkValue(value) : '';
+        return {
+            classNames: ['markCode', ...(language ? ['markCodeHighlighted'] : [])],
+            dataset: {
+                codeLanguage: language,
+                codeStartOffset: String(chunk.blockStartOffset),
+                codeEndOffset: String(chunk.blockEndOffset),
+            },
+        };
+    },
+} satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['inlineRenderers']>[number];
 
 export const codePlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'code',
@@ -69,7 +88,7 @@ export const codePlugin: BlockEditorPlugin<RichBlockMeta> = {
     ],
     marks: [{id: CODE_MARK, label: 'Code'}],
     blockRenderers: [codeBlockRenderer],
-    inlineRenderers: [{id: 'render:code', markType: CODE_MARK, render: () => null}],
+    inlineRenderers: [codeInlineRenderer],
     optionPanels: [declarationOptionPanel('options:code', 'code')],
     toolbarItems: [
         toolbarItem('block-type:code', 'Block type', 'Code'),

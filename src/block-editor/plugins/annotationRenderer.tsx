@@ -15,6 +15,7 @@ import type {CachedState} from '../../block-crdt/types.js';
 import type {FormattedBlock} from '../../block-crdt/index.js';
 import {
     annotationVirtualParents,
+    ANNOTATION_MARK,
     clearAnnotationBodyCodeLanguage,
     deleteAnnotationBodyBackward,
     deleteAnnotationBodyForward,
@@ -44,6 +45,8 @@ import {
     parseBlockRichTextClipboardHtml,
     parseBlockRichTextClipboardPayload,
     serializeSelectionToClipboardPayload,
+    type ClipboardBooleanMarkType,
+    type ClipboardInlineFeatureSet,
     type RichClipboardPayload,
 } from '../clipboard.js';
 import {readSelectionFromDom} from '../domSelection.js';
@@ -55,6 +58,8 @@ import {
 } from '../floatingPopovers.js';
 import {
     CODE_MARK,
+    LINK_MARK,
+    MATH_MARK,
     codeRangeAroundOffsetInRuns,
     isLinkLikeText,
     linkHrefForSelectionSegments,
@@ -63,6 +68,7 @@ import {
     type CodeTargetRange,
     type LinkTargetRange,
 } from '../inlineMarks.js';
+import {INLINE_EMBED_MARK} from '../inlineEmbeds.js';
 import {
     caret,
     focusPoint,
@@ -80,9 +86,32 @@ import type {
     LinkPopoverState,
 } from '../blockEditorTypes.js';
 import {pasteRichClipboardEverywhere} from '../multiSelectionCommands.js';
-import type {BlockEditorDestinationRenderContext} from './types.js';
+import type {BlockEditorDestinationRenderContext, BlockEditorRegistry} from './types.js';
 
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
+
+const CLIPBOARD_BOOLEAN_MARKS: readonly ClipboardBooleanMarkType[] = ['bold', 'italic', 'strikethrough', 'underline'];
+
+const inlineClipboardFeaturesFromRegistry = (
+    registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'inlineRenderers'>,
+): ClipboardInlineFeatureSet => {
+    const renderedMarks = new Set(
+        registry.inlineRenderers
+            .map((renderer) => renderer.markType)
+            .filter((markType): markType is string => typeof markType === 'string'),
+    );
+    return {
+        booleanMarks: new Set(CLIPBOARD_BOOLEAN_MARKS.filter((mark) => renderedMarks.has(mark))),
+        links: renderedMarks.has(LINK_MARK),
+        math: renderedMarks.has(MATH_MARK),
+        annotations: renderedMarks.has(ANNOTATION_MARK),
+        inlineEmbeds: new Set(
+            registry.inlineRenderers
+                .map((renderer) => renderer.embedType)
+                .filter((embedType): embedType is string => typeof embedType === 'string'),
+        ),
+    };
+};
 
 export const renderAnnotationSidebar = (
     context: BlockEditorDestinationRenderContext<RichBlockMeta>,
@@ -351,7 +380,7 @@ export function AnnotationBodyBlock({
                 state,
                 singleRetainedSelectionSet(state, selected),
                 [],
-                services.inlineRenderFeatures(),
+                inlineClipboardFeaturesFromRegistry(services.registry()),
             );
             if (!payload) return;
             event.preventDefault();
@@ -412,7 +441,7 @@ export function AnnotationBodyBlock({
                 state,
                 singleRetainedSelectionSet(state, selected),
                 [],
-                services.inlineRenderFeatures(),
+                inlineClipboardFeaturesFromRegistry(services.registry()),
             );
             if (!payload) return;
             event.preventDefault();
@@ -585,8 +614,8 @@ export function AnnotationBodyBlock({
         [cancelBodyCodeHoverHide],
     );
 
-    const inlineRenderFeatures = services.inlineRenderFeatures();
     const registry = services.registry();
+    const inlineClipboardFeatures = inlineClipboardFeaturesFromRegistry(registry);
     const popoverTextById = services.popoverTextById() as Map<string, string>;
     const footnoteNumberById = services.footnoteNumberById() as Map<string, number>;
 
@@ -608,7 +637,6 @@ export function AnnotationBodyBlock({
                 placeholder: fallbackText || 'Annotation body',
                 popoverTextById,
                 footnoteNumberById,
-                inlineRenderFeatures,
                 onPopoverTriggerEnter: services.showPopover,
                 onPopoverTriggerLeave: services.schedulePopoverHide,
                 onLinkHoverEnter: showBodyLinkHover,
@@ -671,7 +699,7 @@ export function AnnotationBodyBlock({
                                 singleRetainedSelectionSet(state, activeSelection),
                                 rich,
                                 commandContext,
-                                inlineRenderFeatures,
+                                inlineClipboardFeatures,
                             );
                             return {
                                 state: result.state,

@@ -111,7 +111,6 @@ import {
 import {
     codeMetaWithPreviewForRegistry,
     codePreviewRendererForLanguage,
-    codePreviewRendererForMeta,
     isPreviewableCodeMetaFromRegistry,
 } from './codePreviewRegistry.js';
 import {
@@ -175,7 +174,6 @@ import {
 } from './multiSelectionCommands.js';
 import {
     BLOCK_RICH_TEXT_MIME,
-    blockIdFromBlockLinkHref,
     blockDomIdForBlockId,
     blockLinkHrefForClipboardPayload,
     filterRichClipboardPayloadBlockFeatures,
@@ -183,6 +181,7 @@ import {
     parseBlockRichTextClipboardHtml,
     parseBlockRichTextClipboardPayload,
     serializeSelectionToClipboardPayload,
+    type ClipboardInlineFeatureSet,
     type RichClipboardPayload,
 } from './clipboard.js';
 import {useBlockReorder, type DropTarget} from './useBlockReorder.js';
@@ -230,7 +229,6 @@ import {
     codeLanguageForSelectionSegments,
     codeRangeAroundOffsetInRuns,
     isCodeMarkValue,
-    mathModeForRun,
     type BareInlineMark,
     type CodeTargetRange,
     textForSelectionSegments,
@@ -240,11 +238,7 @@ import {
 import {
     INLINE_EMBED_MARK,
     INLINE_EMBED_TEXT,
-    inlineEmbedDataForRun,
-    inlineEmbedPlugins,
     isInlineEmbedData,
-    plainTextForInlineEmbed,
-    renderInlineEmbed,
 } from './inlineEmbeds.js';
 import {BrowserMathJaxRenderer, type MathRenderer} from './mathRendering.js';
 import {highlightIngredientLine, type IngredientHighlightToken} from './ingredientHighlight.js';
@@ -263,7 +257,6 @@ import type {
     CodeHoverPopoverState,
     CodePopoverState,
     EmbedPopoverState,
-    InlineRenderFeatures,
     LinkHoverPopoverState,
     LinkPopoverState,
     PendingInlineMarks,
@@ -297,16 +290,8 @@ import {
     tableCellSelectionForCell,
 } from './tableRenderHelpers.js';
 import {
-    activePollVotes,
-    choiceResults,
-    currentUserVote,
-    matrixPollResults,
     normalizeUserId,
     pollMetaWithChoiceMode,
-    ratingOptionIds,
-    singleChoiceResults,
-    votedOptionIds,
-    type PollResult,
     type PollVoteCommandData,
 } from './pollBlocks.js';
 import {
@@ -325,7 +310,6 @@ import {
     sameSelectionRange,
     stopEditorControlEvent,
 } from './editorUiUtils.js';
-import {ImagePreview, PreviewableCodeBlock, PreviewBlockCard} from './mediaBlocks.js';
 import {
     blockTypeMenuValueFromRegistry,
     blockTypeMetaFromRegistry,
@@ -347,6 +331,10 @@ import {
     type BlockEditorAnnotationRenderServices,
     type BlockEditorBlockRenderContext,
     type BlockEditorDestinationRenderContext,
+    type BlockEditorInlineRenderer,
+    type BlockEditorInlineRenderChunk,
+    type BlockEditorInlineRenderContext,
+    type BlockEditorInlineRenderDecoration,
     type BlockEditorOrphanSlideDisplayMode,
     type BlockEditorPlugin,
     type BlockEditorRenderedBlockNode,
@@ -360,8 +348,6 @@ import {richTextVirtualParentsFromRegistry} from './editorCrdtConfig.js';
 import * as hlc from '../crdt/hlc.js';
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
 type CommentFocusRequest = BlockEditorAnnotationFocusRequest;
-type PollOptionView = {id: string; label: string; archived?: boolean};
-type MatrixPollView = {rows: PollOptionView[]; columns: PollOptionView[]};
 type PollEditorMode = 'view' | 'edit';
 type SubmitCommandOptions = {constrainFullscreenSlideSelection?: boolean};
 
@@ -403,22 +389,13 @@ const inlineMarkToolbarCommandId = (markType: BooleanInlineMark): string => `mar
 
 type BlockRenderFeatures = ReadonlySet<RichBlockMeta['type']>;
 
-const DEFAULT_INLINE_RENDER_FEATURES: InlineRenderFeatures = {
-    booleanMarks: new Set(BOOLEAN_INLINE_MARKS),
-    code: true,
-    links: true,
-    math: true,
-    annotations: true,
-    inlineEmbeds: new Set(['date']),
-};
-
 const blockRenderFeaturesFromRegistry = (
     registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'blockRenderers'>,
 ): BlockRenderFeatures => new Set([...registry.blockRenderers.keys()] as RichBlockMeta['type'][]);
 
-const inlineRenderFeaturesFromRegistry = (
+const inlineClipboardFeaturesFromRegistry = (
     registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'inlineRenderers'>,
-): InlineRenderFeatures => {
+): ClipboardInlineFeatureSet => {
     const renderedMarks = new Set(
         registry.inlineRenderers
             .map((renderer) => renderer.markType)
@@ -426,7 +403,6 @@ const inlineRenderFeaturesFromRegistry = (
     );
     return {
         booleanMarks: new Set(BOOLEAN_INLINE_MARKS.filter((mark) => renderedMarks.has(mark))),
-        code: renderedMarks.has(CODE_MARK),
         links: renderedMarks.has(LINK_MARK),
         math: renderedMarks.has(MATH_MARK),
         annotations: renderedMarks.has(ANNOTATION_MARK),
@@ -437,16 +413,6 @@ const inlineRenderFeaturesFromRegistry = (
         ),
     };
 };
-
-const inlineRenderFeaturesKey = (features: InlineRenderFeatures): string =>
-    JSON.stringify({
-        booleanMarks: [...features.booleanMarks].sort(),
-        code: features.code,
-        links: features.links,
-        math: features.math,
-        annotations: features.annotations,
-        inlineEmbeds: [...features.inlineEmbeds].sort(),
-    });
 
 export type BlockEditorId = 'left' | 'right' | string;
 
@@ -575,7 +541,8 @@ export function BlockRichTextEditor({
         [isEditorCommandAvailable],
     );
     const activeInlineMarkTypes = useMemo(() => activeInlineMarkTypesFromRegistry(registry), [registry]);
-    const inlineRenderFeatures = useMemo(() => inlineRenderFeaturesFromRegistry(registry), [registry]);
+    const inlineRenderers = registry.inlineRenderers;
+    const inlineClipboardFeatures = useMemo(() => inlineClipboardFeaturesFromRegistry(registry), [registry]);
     const blockRenderFeatures = useMemo(() => blockRenderFeaturesFromRegistry(registry), [registry]);
     const floatingDestinationEnabled = useMemo(
         () => Boolean(registry.destinationRenderers.get('floating')?.length),
@@ -1455,12 +1422,12 @@ export function BlockRichTextEditor({
                 replica.state,
                 selection,
                 serializeAttachments(attachments),
-                inlineRenderFeatures,
+                inlineClipboardFeatures,
                 {blockTypes: blockRenderFeatures},
                 registry,
             );
         },
-        [attachments, blockRenderFeatures, inlineRenderFeatures, liveSelectionSet, registry, replica, resolvedSelectionSet],
+        [attachments, blockRenderFeatures, inlineClipboardFeatures, liveSelectionSet, registry, replica, resolvedSelectionSet],
     );
 
     const writeCurrentSelectionToClipboard = useCallback(async () => {
@@ -1577,7 +1544,7 @@ export function BlockRichTextEditor({
                     selection,
                     filteredRich,
                     makeCommandContext(current),
-                    inlineRenderFeatures,
+                    inlineClipboardFeatures,
                 );
                 const primaryResultSelection = primarySelection(
                     resolveSelectionSet(result.state, result.selection),
@@ -1592,7 +1559,7 @@ export function BlockRichTextEditor({
             onMergeSerializedAttachments,
             resetVerticalCaretIntent,
             scheduleSelectionRestore,
-            inlineRenderFeatures,
+            inlineClipboardFeatures,
             blockRenderFeatures,
             isToolbarCommandAvailable,
         ],
@@ -3178,10 +3145,16 @@ export function BlockRichTextEditor({
         cancelPopoverHide,
         setPopoverFocusPinned,
         closeDeepestPopover,
-        inlineRenderFeatures: () => inlineRenderFeatures,
         registry: () => registry,
         rainbowLamportIds: () => rainbowLamportIds,
-        renderEditableSurface: (props) => <RichTextEditableSurface {...props} />,
+        renderEditableSurface: (props) => (
+            <RichTextEditableSurface
+                {...props}
+                state={replica.state}
+                registry={registry}
+                inlineRenderers={registry.inlineRenderers}
+            />
+        ),
         onInputMeasured,
         onDisplayInputRenderStarted,
     }), [
@@ -3196,7 +3169,6 @@ export function BlockRichTextEditor({
         commentsOpen,
         focusBodyBlockForAnnotation,
         footnoteNumberById,
-        inlineRenderFeatures,
         isEditorCommandAvailable,
         isToolbarCommandAvailable,
         onDisplayInputRenderStarted,
@@ -3204,6 +3176,7 @@ export function BlockRichTextEditor({
         popoverAnnotationsById,
         popoverTextById,
         rainbowLamportIds,
+        replica.state,
         recordCommentBodyActivity,
         registry,
         requestCommentFocus,
@@ -3478,7 +3451,7 @@ export function BlockRichTextEditor({
                                 orderedListNumbers,
                                 popoverTextById,
                                 footnoteNumberById,
-                                inlineRenderFeatures,
+                                inlineRenderers,
                                 blockRenderFeatures,
                                 registry,
                                 annotations: annotationRenderServices,
@@ -3692,7 +3665,7 @@ type RenderBlockContext = {
     orderedListNumbers: Map<string, number>;
     popoverTextById: Map<string, string>;
     footnoteNumberById: Map<string, number>;
-    inlineRenderFeatures: InlineRenderFeatures;
+    inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
     blockRenderFeatures: BlockRenderFeatures;
     registry: BlockEditorRegistry<RichBlockMeta>;
     annotations: BlockEditorAnnotationRenderServices;
@@ -3782,20 +3755,6 @@ const buildRenderTree = (blocks: RichFormattedBlock[]): RenderTreeNode[] => {
 
 const blockPlainText = (block: RichFormattedBlock): string =>
     block.runs.map((run) => run.text).join('');
-
-const matrixPollViewForNode = (node: RenderTreeNode): MatrixPollView => {
-    const [rowGroup, columnGroup] = node.children;
-    return {
-        rows: (rowGroup?.children ?? []).map((row) => ({
-            id: row.block.id,
-            label: blockPlainText(row.block) || 'Untitled row',
-        })),
-        columns: (columnGroup?.children ?? []).map((column) => ({
-            id: column.block.id,
-            label: blockPlainText(column.block) || 'Untitled column',
-        })),
-    };
-};
 
 const pluginBlockRenderContext = (
     context: RenderBlockContext,
@@ -4062,50 +4021,6 @@ const pluginBlockRenderContext = (
             context.selection.focusBlockId === blockId,
         isEditableSurfaceEventTarget: eventFromEditableSurface,
         registerSlideViewport: context.registerRow,
-        measureElement: <T extends HTMLElement>() => {
-            const [element, setElement] = useState<T | null>(null);
-            const [size, setSize] = useState({width: 0, height: 0});
-
-            useLayoutEffect(() => {
-                if (!element) {
-                    setSize({width: 0, height: 0});
-                    return;
-                }
-
-                const updateSize = () => {
-                    const rect = element.getBoundingClientRect();
-                    setSize((current) =>
-                        current.width === rect.width && current.height === rect.height
-                            ? current
-                            : {width: rect.width, height: rect.height},
-                    );
-                };
-
-                updateSize();
-                if (typeof ResizeObserver === 'undefined') {
-                    return;
-                }
-
-                const observer = new ResizeObserver(updateSize);
-                observer.observe(element);
-                return () => observer.disconnect();
-            }, [element]);
-
-            return [setElement, size];
-        },
-        calculateScale: (viewport, deckSize) => {
-            if (viewport.width <= 0 || viewport.height <= 0 || deckSize.width <= 0 || deckSize.height <= 0) {
-                return 1;
-            }
-            return Math.min(viewport.width / deckSize.width, viewport.height / deckSize.height);
-        },
-        footerText: (footer, deckTitle, slideIndex, slideCount) => {
-            const number = slideCount ? `${slideIndex + 1}/${slideCount}` : '';
-            if (footer === 'deck-title') return deckTitle;
-            if (footer === 'slide-number') return number;
-            if (footer === 'deck-title-and-slide-number') return [deckTitle, number].filter(Boolean).join(' · ');
-            return '';
-        },
         setSlideTitleVisibility: (blockId, showTitle) => {
             context.runBlockControlCommand((current) => {
                 const currentBlock = current.state.state.blocks[blockId];
@@ -4294,58 +4209,10 @@ const renderBlockNode = (node: RenderTreeNode, context: RenderBlockContext): Rea
             );
         }
     }
-    const isChildBackedPoll =
-        meta.type === 'poll' &&
-        context.blockRenderFeatures.has('poll') &&
-        (meta.kind === 'children' || meta.kind === 'matrix');
-    const pollEditorMode = isChildBackedPoll ? context.pollModeForBlock(node.block.id) : undefined;
-    if (meta.type === 'columns' && context.blockRenderFeatures.has('columns')) {
-        return <ColumnsBlock key={node.block.id} node={node} context={context} />;
-    }
-    if (
-        (meta.type === 'blockquote' && context.blockRenderFeatures.has('blockquote')) ||
-        (meta.type === 'callout' && context.blockRenderFeatures.has('callout'))
-    ) {
-        return (
-            <div
-                key={node.block.id}
-                className={[
-                    'groupedSubtree',
-                    meta.type === 'blockquote' ? 'blockquoteGroup' : 'calloutGroup',
-                    meta.type === 'callout' ? `callout${capitalize(meta.kind)}` : '',
-                ]
-                    .filter(Boolean)
-                    .join(' ')}
-                style={{'--group-depth': node.block.depth} as CSSProperties}
-            >
-                {renderEditableBlock(node.block, context)}
-                {node.children.map((child) => renderBlockNode(child, context))}
-            </div>
-        );
-    }
-
     return (
         <div key={node.block.id} className="renderTreeBranch">
-            {renderEditableBlock(node.block, context, {
-                pollOptions:
-                    meta.type === 'poll' && meta.kind === 'children'
-                        ? node.children.map((child) => ({
-                              id: child.block.id,
-                              label: blockPlainText(child.block) || 'Untitled option',
-                          }))
-                        : undefined,
-                matrixPoll:
-                    meta.type === 'poll' && meta.kind === 'matrix'
-                        ? matrixPollViewForNode(node)
-                        : undefined,
-                pollEditorMode,
-                onSetPollEditorMode: pollEditorMode
-                    ? (mode) => context.setPollModeForBlock(node.block.id, mode)
-                    : undefined,
-            })}
-            {(!isChildBackedPoll || pollEditorMode === 'edit')
-                ? node.children.map((child) => renderBlockNode(child, context))
-                : null}
+            {renderEditableBlock(node.block, context)}
+            {node.children.map((child) => renderBlockNode(child, context))}
         </div>
     );
 };
@@ -4356,158 +4223,6 @@ const eventFromEditableSurface = (target: EventTarget | null): boolean => {
     if (!elementConstructor || !(target instanceof elementConstructor)) return false;
     return Boolean(target.closest('[contenteditable="true"], input, textarea, select, button'));
 };
-
-function ColumnsBlock({node, context}: {node: RenderTreeNode; context: RenderBlockContext}) {
-    const display = node.block.block.meta.type === 'columns' ? node.block.block.meta.display : 'blocks';
-    return (
-        <section
-            className={['columnsBlock', display === 'cards' ? 'columnsBlockCards' : 'columnsBlockBlocks'].join(' ')}
-            data-columns-board-id={node.block.id}
-            data-columns-display={display}
-            style={{'--block-depth': node.block.depth} as CSSProperties}
-        >
-            <div className="columnsTitle">
-                {renderEditableBlock(node.block, context, {
-                    surfaceClassName: 'columnsTitleText',
-                })}
-            </div>
-            <div className="columnsColumns" data-columns-board-id={node.block.id} data-columns-display={display}>
-                {display === 'cards'
-                    ? node.children.map((column) => (
-                          <ColumnsCardModeColumn key={column.block.id} node={column} context={context} />
-                      ))
-                    : node.children.map((column) => (
-                          <ColumnsBlockModeColumn
-                              key={column.block.id}
-                              node={column}
-                              context={context}
-                              baseDepth={node.block.depth + 1}
-                          />
-                      ))}
-            </div>
-        </section>
-    );
-}
-
-function ColumnsBlockModeColumn({
-    node,
-    context,
-    baseDepth,
-}: {
-    node: RenderTreeNode;
-    context: RenderBlockContext;
-    baseDepth: number;
-}) {
-    return (
-        <div
-            ref={(element) => context.registerRow(node.block.id, element)}
-            className={[
-                'columnsColumn',
-                'columnsColumnBlocks',
-                context.draggingSubtreeIds.has(node.block.id) ? 'dragging' : '',
-                context.draggingId === node.block.id ? 'draggingRoot' : '',
-                context.dropTarget?.indicatorBlockId === node.block.id
-                    ? `drop${capitalize(context.dropTarget.indicatorPlacement)}`
-                    : '',
-            ]
-                .filter(Boolean)
-                .join(' ')}
-            data-columns-column-id={node.block.id}
-            data-columns-column-display="blocks"
-        >
-            {renderBlockNodeAtRelativeDepth(node, context, baseDepth)}
-        </div>
-    );
-}
-
-function ColumnsCardModeColumn({node, context}: {node: RenderTreeNode; context: RenderBlockContext}) {
-    return (
-        <section
-            ref={(element) => context.registerRow(node.block.id, element)}
-            className={[
-                'columnsColumn',
-                'columnsColumnCards',
-                context.draggingSubtreeIds.has(node.block.id) ? 'dragging' : '',
-                context.draggingId === node.block.id ? 'draggingRoot' : '',
-                context.dropTarget?.indicatorBlockId === node.block.id
-                    ? `drop${capitalize(context.dropTarget.indicatorPlacement)}`
-                    : '',
-            ]
-                .filter(Boolean)
-                .join(' ')}
-            data-columns-column-id={node.block.id}
-            data-columns-column-display="cards"
-        >
-            <div className="columnsColumnHeader">
-                <button
-                    type="button"
-                    className="columnsColumnHandle"
-                    aria-label="Move column"
-                    onPointerDown={(event) => context.startBlockDragFromHandle(node.block.id, event)}
-                >
-                    ::
-                </button>
-                {renderEditableBlock({...node.block, depth: 0}, context, {
-                    surfaceClassName: 'columnsColumnTitle',
-                    hideBlockAffordance: true,
-                    registerBlockRow: false,
-                })}
-            </div>
-            <div className="columnsCards" data-columns-column-cards={node.block.id}>
-                {node.children.map((card) => (
-                    <ColumnsCard key={card.block.id} node={card} context={context} baseDepth={node.block.depth + 1} />
-                ))}
-            </div>
-        </section>
-    );
-}
-
-function ColumnsCard({
-    node,
-    context,
-    baseDepth,
-}: {
-    node: RenderTreeNode;
-    context: RenderBlockContext;
-    baseDepth: number;
-}) {
-    return (
-        <article
-            ref={(element) => context.registerRow(node.block.id, element)}
-            className={[
-                'columnsCard',
-                context.blockLevelDecorationsByBlock.get(node.block.id)?.selected ? 'blockSelected' : '',
-                context.blockLevelDecorationsByBlock.get(node.block.id)?.focus ? 'blockSelectionFocus' : '',
-                context.draggingSubtreeIds.has(node.block.id) ? 'dragging' : '',
-                context.draggingId === node.block.id ? 'draggingRoot' : '',
-            ]
-                .filter(Boolean)
-                .join(' ')}
-            data-columns-card-id={node.block.id}
-        >
-            <button
-                type="button"
-                className="columnsCardHandle"
-                aria-label="Move card"
-                onPointerDown={(event) => context.startBlockDragFromHandle(node.block.id, event)}
-            >
-                ::
-            </button>
-            <div className="columnsCardBody">
-                {renderEditableBlock({...node.block, depth: 0}, context, {
-                    surfaceClassName: 'columnsCardTitle',
-                    hideBlockAffordance: true,
-                    registerBlockRow: false,
-                })}
-                {node.children.length > 0 ? (
-                    <div className="columnsCardChildren">
-                        {node.children.map((child) => renderBlockNodeAtRelativeDepth(child, context, baseDepth + 1))}
-                    </div>
-                ) : null}
-            </div>
-        </article>
-    );
-}
 
 const renderBlockNodeAtRelativeDepth = (
     node: RenderTreeNode,
@@ -4533,11 +4248,7 @@ type EditableBlockRenderOptions = {
     hideInlineControls?: boolean;
     hideBlockLevelDecoration?: boolean;
     registerBlockRow?: boolean;
-    renderFeatureWrapper?: boolean;
-    pollOptions?: PollOptionView[];
-    matrixPoll?: MatrixPollView;
-    pollEditorMode?: PollEditorMode;
-    onSetPollEditorMode?(mode: PollEditorMode): void;
+    renderContent?(editableSurface: ReactElement): ReactElement;
     onSplit?(): void;
 };
 
@@ -4553,12 +4264,6 @@ const renderEditableBlock = (
         <EditableBlock
             key={block.id}
             block={block}
-            userId={context.userId}
-            attachment={
-                block.block.meta.type === 'image'
-                    ? context.attachments.get(block.block.meta.attachmentId) ?? null
-                    : null
-            }
             variant={options.variant}
             ariaLabel={options.ariaLabel}
             placeholder={options.placeholder}
@@ -4566,11 +4271,7 @@ const renderEditableBlock = (
             hideBlockAffordance={options.hideBlockAffordance}
             hideInlineControls={options.hideInlineControls}
             registerBlockRow={options.registerBlockRow}
-            renderFeatureWrapper={options.renderFeatureWrapper}
-            pollOptions={options.pollOptions ?? []}
-            matrixPoll={options.matrixPoll ?? {rows: [], columns: []}}
-            pollEditorMode={options.pollEditorMode}
-            onSetPollEditorMode={options.onSetPollEditorMode}
+            renderContent={options.renderContent}
             isTableCell={isTableCellBlock(context.state, block.id)}
             listNumber={context.orderedListNumbers.get(block.id) ?? null}
             previousBlockId={previousBlock?.id ?? null}
@@ -4578,6 +4279,7 @@ const renderEditableBlock = (
                 previousBlock ? pointTextLength(context.state, previousBlock.id) : 0
             }
             blockLength={pointTextLength(context.state, block.id)}
+            state={context.state}
             charIdsByOffset={context.charIdsByBlock.get(block.id) ?? []}
             visibleBlockIdSet={context.visibleBlockIdSet}
             rainbowLamportIds={context.rainbowLamportIds}
@@ -4607,7 +4309,7 @@ const renderEditableBlock = (
             onStartBlockDragFromHandle={context.startBlockDragFromHandle}
             popoverTextById={context.popoverTextById}
             footnoteNumberById={context.footnoteNumberById}
-            inlineRenderFeatures={context.inlineRenderFeatures}
+            inlineRenderers={context.inlineRenderers}
             blockRenderFeatures={context.blockRenderFeatures}
             registry={context.registry}
             optionPanelBlockTypes={context.optionPanelBlockTypes}
@@ -4796,115 +4498,6 @@ const renderEditableBlock = (
             onCodeHoverEnter={context.showCodeHoverFromRange}
             onCodeHoverLeave={context.hideCodeHover}
             onInlineEmbedOpen={context.openInlineEmbed}
-            onPollVote={(optionId, rowId) => {
-                context.runEditCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !context.userId ||
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'poll' ||
-                        !context.registry.optionPanels.has('poll') ||
-                        (
-                            currentBlock.meta.kind !== 'rating' &&
-                            currentBlock.meta.kind !== 'children' &&
-                            currentBlock.meta.kind !== 'matrix'
-                        )
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    if (currentBlock.meta.kind === 'matrix' && !rowId) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const previous = currentBlock.meta.votes[context.userId];
-                    if (previous && !previous.deleted && !currentBlock.meta.allowChange) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const voteTs = nextReplicaTs(current);
-                    const after: PollVote =
-                        currentBlock.meta.kind === 'children' && currentBlock.meta.choiceMode === 'multiple'
-                            ? {
-                                  type: 'multiple',
-                                  optionIds: toggleOptionId(
-                                      previous?.type === 'multiple' && !previous.deleted
-                                          ? previous.optionIds
-                                          : [],
-                                      optionId,
-                                  ),
-                                  ts: voteTs,
-                              }
-                            : currentBlock.meta.kind === 'matrix'
-                              ? {
-                                    type: 'matrix',
-                                    answers: nextMatrixAnswers(
-                                        previous?.type === 'matrix' && !previous.deleted
-                                            ? previous.answers
-                                            : {},
-                                        rowId ?? '',
-                                        optionId,
-                                        currentBlock.meta.choiceMode === 'multiple',
-                                    ),
-                                    ts: voteTs,
-                                }
-                            : {type: 'single', optionId, ts: voteTs};
-                    const nextMeta = {
-                        ...currentBlock.meta,
-                        votes: {...currentBlock.meta.votes, [context.userId]: after},
-                        ts: nextReplicaTs(current),
-                    };
-                    const result = setBlockMeta(current.state, block.id, nextMeta);
-                    const pollVote: PollVoteCommandData = {
-                        blockId: block.id,
-                        userId: context.userId,
-                        ...(previous ? {before: previous} : {}),
-                        after,
-                    };
-                    return {
-                        state: result.state,
-                        ops: result.ops,
-                        selection: current.selection,
-                        commandLabel: 'Vote in poll',
-                        pollVote,
-                    };
-                });
-            }}
-            onPollLongAnswer={(text) => {
-                context.runEditCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !context.userId ||
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'poll' ||
-                        !context.registry.optionPanels.has('poll') ||
-                        currentBlock.meta.kind !== 'long' ||
-                        !text.trim()
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const previous = currentBlock.meta.votes[context.userId];
-                    if (previous && !previous.deleted && !currentBlock.meta.allowChange) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const after: PollVote = {type: 'long', text, ts: nextReplicaTs(current)};
-                    const nextMeta = {
-                        ...currentBlock.meta,
-                        votes: {...currentBlock.meta.votes, [context.userId]: after},
-                        ts: nextReplicaTs(current),
-                    };
-                    const result = setBlockMeta(current.state, block.id, nextMeta);
-                    return {
-                        state: result.state,
-                        ops: result.ops,
-                        selection: current.selection,
-                        commandLabel: 'Answer poll',
-                        pollVote: {
-                            blockId: block.id,
-                            userId: context.userId,
-                            ...(previous ? {before: previous} : {}),
-                            after,
-                        },
-                    };
-                });
-            }}
             onToggleTodo={() =>
                 context.runEditCommand((current, selection) =>
                     updateBlockMetaEverywhere(
@@ -5197,39 +4790,9 @@ const renderEditableBlock = (
                     };
                 })
             }
-            onSetPreviewUrl={(url) =>
+            onUpdateBlockMeta={(nextMeta) =>
                 context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (!currentBlock || currentBlock.meta.type !== 'preview') {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setPreviewBlockData(
-                        current.state,
-                        block.id,
-                        url,
-                        null,
-                        makeCommandContext(current),
-                    );
-                    return {state: result.state, ops: result.ops, selection: current.selection};
-                })
-            }
-            onSetPreviewMetadata={(url, metadata) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (
-                        !currentBlock ||
-                        currentBlock.meta.type !== 'preview' ||
-                        currentBlock.meta.url !== url
-                    ) {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setPreviewBlockData(
-                        current.state,
-                        block.id,
-                        url,
-                        metadata,
-                        makeCommandContext(current),
-                    );
+                    const result = setBlockMeta(current.state, block.id, nextMeta);
                     return {state: result.state, ops: result.ops, selection: current.selection};
                 })
             }
@@ -5281,12 +4844,7 @@ const renderStaticRuns = (runs: RichFormattedBlock['runs']): ReactElement[] =>
 
 function EditableBlock({
     block,
-    userId,
-    attachment,
-    pollOptions,
-    matrixPoll,
-    pollEditorMode,
-    onSetPollEditorMode,
+    state,
     variant = 'block',
     ariaLabel = 'Block text',
     placeholder,
@@ -5294,7 +4852,7 @@ function EditableBlock({
     hideBlockAffordance = false,
     hideInlineControls = false,
     registerBlockRow = true,
-    renderFeatureWrapper = true,
+    renderContent,
     isTableCell,
     listNumber,
     previousBlockId,
@@ -5319,7 +4877,7 @@ function EditableBlock({
     onStartBlockDragFromHandle,
     popoverTextById,
     footnoteNumberById,
-    inlineRenderFeatures,
+    inlineRenderers,
     blockRenderFeatures,
     registry,
     optionPanelBlockTypes,
@@ -5344,8 +4902,6 @@ function EditableBlock({
     onCodeHoverEnter,
     onCodeHoverLeave,
     onInlineEmbedOpen,
-    onPollVote,
-    onPollLongAnswer,
     onToggleTodo,
     onSetCodeLanguage,
     onSetCodePreview,
@@ -5362,8 +4918,7 @@ function EditableBlock({
     onSetSlideShowTitle,
     onSetSlideTransition,
     onSetBlockStyle,
-    onSetPreviewUrl,
-    onSetPreviewMetadata,
+    onUpdateBlockMeta,
     onCopy,
     onCut,
     onPaste,
@@ -5383,12 +4938,7 @@ function EditableBlock({
     onDisplayInputRenderStarted,
 }: {
     block: RichFormattedBlock;
-    userId: string;
-    attachment: ImageAttachment | null;
-    pollOptions: PollOptionView[];
-    matrixPoll: MatrixPollView;
-    pollEditorMode?: PollEditorMode;
-    onSetPollEditorMode?(mode: PollEditorMode): void;
+    state: CachedState<RichBlockMeta>;
     variant?: 'block' | 'table-row-header';
     ariaLabel?: string;
     placeholder?: string;
@@ -5396,7 +4946,7 @@ function EditableBlock({
     hideBlockAffordance?: boolean;
     hideInlineControls?: boolean;
     registerBlockRow?: boolean;
-    renderFeatureWrapper?: boolean;
+    renderContent?(editableSurface: ReactElement): ReactElement;
     isTableCell: boolean;
     listNumber: number | null;
     previousBlockId: string | null;
@@ -5421,9 +4971,9 @@ function EditableBlock({
     onStartBlockDragFromHandle(blockId: string, event: PointerEvent<HTMLElement>): void;
     popoverTextById: Map<string, string>;
     footnoteNumberById: Map<string, number>;
-    inlineRenderFeatures: InlineRenderFeatures;
+    inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
     blockRenderFeatures: BlockRenderFeatures;
-    registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'codePreviewRenderersByLanguage' | 'optionPanels' | 'commands'>;
+    registry: BlockEditorRegistry<RichBlockMeta>;
     optionPanelBlockTypes: ReadonlySet<string>;
     onPopoverTriggerEnter(id: string, element: HTMLElement): void;
     onPopoverTriggerLeave(id?: string, transition?: PopoverPointerTransition): void;
@@ -5446,8 +4996,6 @@ function EditableBlock({
     onCodeHoverEnter(range: CodeTargetRange & {language: string}, element: HTMLElement): void;
     onCodeHoverLeave(): void;
     onInlineEmbedOpen(charId: string, element: HTMLElement): void;
-    onPollVote(optionId: string, rowId?: string): void;
-    onPollLongAnswer(text: string): void;
     onToggleTodo(): void;
     onSetCodeLanguage(language: string): void;
     onSetCodePreview(enabled: boolean): void;
@@ -5464,8 +5012,7 @@ function EditableBlock({
     onSetSlideShowTitle(showTitle: boolean): void;
     onSetSlideTransition(transition: SlideTransition): void;
     onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
-    onSetPreviewUrl(url: string): void;
-    onSetPreviewMetadata(url: string, metadata: PreviewMetadata | null): void;
+    onUpdateBlockMeta(meta: RichBlockMeta): void;
     onCopy(event: ClipboardEvent<HTMLElement>): void;
     onCut(event: ClipboardEvent<HTMLElement>): void;
     onPaste(event: ClipboardEvent<HTMLElement>): void;
@@ -5500,10 +5047,8 @@ function EditableBlock({
 }) {
     const meta = block.block.meta;
     const hasBlockRenderFeature = blockRenderFeatures.has(meta.type);
-    const shouldRenderFeatureWrapper = renderFeatureWrapper && hasBlockRenderFeature;
     const tableKeyboardAvailable = registry.commands.has('table:keyboard-navigation');
     const isCodeBlock = meta.type === 'code';
-    const codeBlockRenderer = codePreviewRendererForMeta(registry, meta);
     const isRenderedCodeBlock = isCodeBlock && hasBlockRenderFeature;
     const isPlainTextCodeLikeBlock = isRenderedCodeBlock;
     const codeLikeHasTrailingNewline =
@@ -5530,6 +5075,8 @@ function EditableBlock({
     const editableSurface = (
         <RichTextEditableSurface
             blockId={block.id}
+            state={state}
+            registry={registry}
             runs={block.runs}
             charIdsByOffset={charIdsByOffset}
             visibleBlockIdSet={visibleBlockIdSet}
@@ -5557,7 +5104,7 @@ function EditableBlock({
             ingredientTokens={ingredientTokens}
             popoverTextById={popoverTextById}
             footnoteNumberById={footnoteNumberById}
-            inlineRenderFeatures={inlineRenderFeatures}
+            inlineRenderers={inlineRenderers}
             onPopoverTriggerEnter={onPopoverTriggerEnter}
             onPopoverTriggerLeave={onPopoverTriggerLeave}
             onLinkHoverEnter={onLinkHoverEnter}
@@ -5824,6 +5371,7 @@ function EditableBlock({
             onPaste={onPaste}
         />
     );
+    const renderedContent = renderContent ? renderContent(editableSurface) : editableSurface;
 
     return (
         <div
@@ -5867,42 +5415,12 @@ function EditableBlock({
                     onToggleTodo={onToggleTodo}
                 />
             )}
-            {meta.type === 'image' && shouldRenderFeatureWrapper ? (
-                <figure className={`imageBlock imageSize-${meta.size}`}>
-                    <ImagePreview attachment={attachment} attachmentId={meta.attachmentId} />
-                    <figcaption>{editableSurface}</figcaption>
-                </figure>
-            ) : meta.type === 'preview' && shouldRenderFeatureWrapper ? (
-                <PreviewBlockCard
-                    meta={meta}
-                    subtitle={editableSurface}
-                    onSetUrl={onSetPreviewUrl}
-                    onSetMetadata={onSetPreviewMetadata}
-                />
-            ) : meta.type === 'poll' && shouldRenderFeatureWrapper ? (
-                <PollBlock
-                    meta={meta}
-                    userId={userId}
-                    question={editableSurface}
-                    childOptions={pollOptions}
-                    matrixPoll={matrixPoll}
-                    editorMode={pollEditorMode}
-                    onSetEditorMode={onSetPollEditorMode}
-                    onVote={onPollVote}
-                    onLongAnswer={onPollLongAnswer}
-                />
-            ) : codeBlockRenderer && shouldRenderFeatureWrapper ? (
-                <PreviewableCodeBlock
-                    blockId={block.id}
-                    renderer={codeBlockRenderer}
-                    source={blockText}
-                    editor={editableSurface}
-                />
-            ) : (
-                editableSurface
-            )}
+            {renderedContent}
             {!hideInlineControls && (
                 <BlockOptions
+                    blockId={block.id}
+                    block={block.block}
+                    state={state}
                     meta={meta}
                     registry={registry}
                     style={block.block.style}
@@ -5922,264 +5440,12 @@ function EditableBlock({
                     onSetSlideShowTitle={onSetSlideShowTitle}
                     onSetSlideTransition={onSetSlideTransition}
                     onSetBlockStyle={onSetBlockStyle}
+                    onUpdateBlockMeta={onUpdateBlockMeta}
                 />
             )}
         </div>
     );
 }
-
-function PollBlock({
-    meta,
-    userId,
-    question,
-    childOptions,
-    matrixPoll,
-    editorMode,
-    onSetEditorMode,
-    onVote,
-    onLongAnswer,
-}: {
-    meta: PollMeta;
-    userId: string;
-    question: ReactElement;
-    childOptions: PollOptionView[];
-    matrixPoll: MatrixPollView;
-    editorMode?: PollEditorMode;
-    onSetEditorMode?(mode: PollEditorMode): void;
-    onVote(optionId: string, rowId?: string): void;
-    onLongAnswer(text: string): void;
-}) {
-    if (meta.kind === 'long') {
-        return (
-            <LongAnswerPollBlock
-                meta={meta}
-                userId={userId}
-                question={question}
-                onAnswer={onLongAnswer}
-            />
-        );
-    }
-    if (meta.kind === 'matrix') {
-        return (
-            <MatrixPollBlock
-                meta={meta}
-                userId={userId}
-                question={question}
-                matrixPoll={matrixPollWithArchivedOptions(meta, matrixPoll)}
-                editorMode={editorMode ?? 'view'}
-                onSetEditorMode={onSetEditorMode}
-                onVote={onVote}
-            />
-        );
-    }
-    if (meta.kind !== 'rating' && meta.kind !== 'children') {
-        return <div className="pollBlock">{question}</div>;
-    }
-    const options: PollOptionView[] =
-        meta.kind === 'rating'
-            ? ratingOptionIds(meta).map((id) => ({id, label: id}))
-            : childPollOptions(meta, childOptions);
-    const optionIds = options.map((option) => option.id);
-    const userVote = userId ? currentUserVote(meta, userId) : null;
-    const selectedOptionIds = selectedPollOptionIds(userVote);
-    const results = meta.kind === 'rating' ? singleChoiceResults(meta, optionIds) : choiceResults(meta, optionIds);
-    const resultsByOption = new Map(results.map((result) => [result.optionId, result]));
-    const canVote = Boolean(userId) && (!userVote || meta.allowChange);
-    const showResults = Boolean(userVote);
-    const multiple = meta.kind === 'children' && meta.choiceMode === 'multiple';
-    const displayMode = meta.kind === 'children' ? meta.displayMode ?? 'inline' : 'inline';
-    const useResultBackground =
-        showResults && (meta.kind === 'rating' || displayMode === 'inline');
-    const modeToggle =
-        meta.kind === 'children' && onSetEditorMode ? (
-            <PollEditorModeToggle mode={editorMode ?? 'view'} onSetMode={onSetEditorMode} />
-        ) : null;
-
-    if (meta.kind === 'rating' && meta.ratingPresentation === 'stars') {
-        return (
-            <div className="pollBlock">
-                {question}
-                <div className="pollControls" contentEditable={false}>
-                    <RatingStars
-                        userVote={userVote}
-                        canVote={canVote}
-                        showResults={showResults}
-                        resultsByOption={resultsByOption}
-                        max={Number.isInteger(meta.max) ? meta.max ?? 5 : 5}
-                        onVote={onVote}
-                    />
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className="pollBlock">
-            {question}
-            {modeToggle}
-            {(editorMode ?? 'view') === 'view' ? (
-                <div className="pollControls" contentEditable={false}>
-                    <div
-                        className={['pollOptions', `pollOptions-${displayMode}`].join(' ')}
-                        role={multiple ? 'group' : 'radiogroup'}
-                        aria-label="Poll options"
-                    >
-                        {options.map((option) => {
-                            const result = resultsByOption.get(option.id);
-                            const selected = selectedOptionIds.has(option.id);
-                            return (
-                                <button
-                                    key={option.id}
-                                    type="button"
-                                    className={[
-                                        'pollOption',
-                                        selected ? 'selected' : '',
-                                        option.archived ? 'archived' : '',
-                                        useResultBackground ? 'pollResultBackground' : '',
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' ')}
-                                    aria-pressed={selected}
-                                    disabled={!canVote}
-                                    data-poll-result={
-                                        useResultBackground
-                                            ? pollResultTitle(result)
-                                            : undefined
-                                    }
-                                    style={
-                                        useResultBackground
-                                            ? pollResultBackgroundStyle(result, selected)
-                                            : undefined
-                                    }
-                                    onMouseDown={(event) => event.preventDefault()}
-                                    onClick={() => onVote(option.id)}
-                                >
-                                    <span>{option.label}</span>
-                                    {showResults && !useResultBackground ? (
-                                        <span className="pollResult">
-                                            {result?.percentage ?? 0}% · {result?.count ?? 0}
-                                        </span>
-                                    ) : null}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            ) : null}
-        </div>
-    );
-}
-
-function PollEditorModeToggle({
-    mode,
-    onSetMode,
-}: {
-    mode: PollEditorMode;
-    onSetMode(mode: PollEditorMode): void;
-}) {
-    return (
-        <div className="pollEditorMode" contentEditable={false} aria-label="Poll editor mode">
-            {(['view', 'edit'] as const).map((option) => (
-                <button
-                    key={option}
-                    type="button"
-                    className={[
-                        'pollEditorModeButton',
-                        mode === option ? 'selected' : '',
-                    ]
-                        .filter(Boolean)
-                        .join(' ')}
-                    aria-label={`${capitalize(option)} poll`}
-                    aria-pressed={mode === option}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => onSetMode(option)}
-                >
-                    {capitalize(option)}
-                </button>
-            ))}
-        </div>
-    );
-}
-
-function RatingStars({
-    userVote,
-    canVote,
-    showResults,
-    resultsByOption,
-    max,
-    onVote,
-}: {
-    userVote: PollVote | null;
-    canVote: boolean;
-    showResults: boolean;
-    resultsByOption: Map<string, PollResult>;
-    max: number;
-    onVote(optionId: string): void;
-}) {
-    const [hovered, setHovered] = useState<number | null>(null);
-    const selected = userVote?.type === 'single' ? Number(userVote.optionId) : 0;
-    const active = hovered ?? (Number.isInteger(selected) ? selected : 0);
-    const starValues = Array.from({length: normalizedRatingMax(max)}, (_, index) => index + 1);
-
-    return (
-        <div
-            className="ratingStars"
-            role="radiogroup"
-            aria-label="Poll options"
-            onMouseLeave={() => setHovered(null)}
-        >
-            {starValues.map((value) => {
-                const selectedValue = selected === value;
-                const result = resultsByOption.get(String(value));
-                return (
-                    <button
-                        key={value}
-                        type="button"
-                        className={[
-                            'ratingStar',
-                            value <= active ? 'lit' : '',
-                            selectedValue ? 'selected' : '',
-                            showResults ? 'pollResultBackground' : '',
-                        ]
-                            .filter(Boolean)
-                            .join(' ')}
-                        aria-label={`${value} ${value === 1 ? 'star' : 'stars'}`}
-                        aria-pressed={selectedValue}
-                        disabled={!canVote}
-                        data-poll-result={showResults ? pollResultTitle(result) : undefined}
-                        style={
-                            showResults
-                                ? pollResultBackgroundStyle(result, selectedValue)
-                                : undefined
-                        }
-                        onMouseDown={(event) => event.preventDefault()}
-                        onMouseEnter={() => setHovered(value)}
-                        onFocus={() => setHovered(value)}
-                        onBlur={() => setHovered(null)}
-                        onClick={() => onVote(String(value))}
-                    >
-                        ★
-                    </button>
-                );
-            })}
-        </div>
-    );
-}
-
-const selectedPollOptionIds = (vote: PollVote | null): Set<string> => {
-    if (!vote) return new Set();
-    if (vote.type === 'single') return new Set([vote.optionId]);
-    if (vote.type === 'multiple') return new Set(vote.optionIds);
-    return new Set();
-};
-
-const childPollOptions = (meta: PollMeta, childOptions: PollOptionView[]): PollOptionView[] => {
-    const activeIds = new Set(childOptions.map((option) => option.id));
-    const archived = votedOptionIds(meta)
-        .filter((id) => !activeIds.has(id))
-        .map((id) => ({id, label: 'Deleted option', archived: true}));
-    return [...childOptions, ...archived];
-};
 
 const toggleOptionId = (optionIds: string[], optionId: string): string[] =>
     optionIds.includes(optionId)
@@ -6190,194 +5456,6 @@ const normalizedRatingMax = (max: number): number => {
     const normalizedMax = Number.isFinite(max) ? Math.trunc(max) : 5;
     return Math.max(1, Math.min(10, normalizedMax));
 };
-
-const pollResultTitle = (result: PollResult | undefined): string =>
-    result && result.voterIds.length > 0
-        ? `${result.percentage}% · ${result.count} ${result.count === 1 ? 'vote' : 'votes'} · ${result.voterIds.join(', ')}`
-        : result
-          ? `${result.percentage}% · ${result.count} ${result.count === 1 ? 'vote' : 'votes'}`
-          : '0% · 0 votes';
-
-const pollResultBackgroundStyle = (
-    result: PollResult | undefined,
-    selected = false,
-): CSSProperties => {
-    const percentage = Math.max(0, Math.min(100, result?.percentage ?? 0));
-    return {
-        '--poll-result-fill': `${percentage}%`,
-        '--poll-result-base': selected ? '#eef6fb' : '#fff',
-    } as CSSProperties;
-};
-
-function MatrixPollBlock({
-    meta,
-    userId,
-    question,
-    matrixPoll,
-    editorMode,
-    onSetEditorMode,
-    onVote,
-}: {
-    meta: PollMeta;
-    userId: string;
-    question: ReactElement;
-    matrixPoll: MatrixPollView;
-    editorMode: PollEditorMode;
-    onSetEditorMode?(mode: PollEditorMode): void;
-    onVote(optionId: string, rowId?: string): void;
-}) {
-    const userVote = userId ? currentUserVote(meta, userId) : null;
-    const matrixVote = userVote?.type === 'matrix' ? userVote : null;
-    const canVote = Boolean(userId) && (!userVote || meta.allowChange);
-    const showResults = Boolean(matrixVote);
-    const multiple = meta.choiceMode === 'multiple';
-    const results = matrixPollResults(meta, matrixPoll.rows.map((row) => row.id), matrixPoll.columns.map((column) => column.id));
-
-    return (
-        <div className="pollBlock">
-            {question}
-            {onSetEditorMode ? (
-                <PollEditorModeToggle mode={editorMode} onSetMode={onSetEditorMode} />
-            ) : null}
-            {editorMode === 'view' ? (
-                <div className="pollControls matrixPollControls" contentEditable={false}>
-                    <div
-                        className="matrixPollGrid"
-                        style={{'--matrix-columns': matrixPoll.columns.length} as CSSProperties}
-                    >
-                        <div className="matrixPollCorner" />
-                        {matrixPoll.columns.map((column) => (
-                            <div
-                                key={column.id}
-                                className={
-                                    column.archived
-                                        ? 'matrixPollHeader archived'
-                                        : 'matrixPollHeader'
-                                }
-                            >
-                                {column.label}
-                            </div>
-                        ))}
-                        {matrixPoll.rows.map((row) => (
-                            <Fragment key={row.id}>
-                                <div
-                                    className={
-                                        row.archived
-                                            ? 'matrixPollRowLabel archived'
-                                            : 'matrixPollRowLabel'
-                                    }
-                                >
-                                    {row.label}
-                                </div>
-                                {matrixPoll.columns.map((column) => {
-                                    const selected = matrixVote
-                                        ? matrixAnswerSelected(matrixVote.answers[row.id], column.id)
-                                        : false;
-                                    const result = results.get(row.id)?.get(column.id);
-                                    return (
-                                        <button
-                                            key={column.id}
-                                            type="button"
-                                            className={[
-                                                'matrixPollCell',
-                                                selected ? 'selected' : '',
-                                                showResults ? 'pollResultBackground' : '',
-                                            ]
-                                                .filter(Boolean)
-                                                .join(' ')}
-                                            aria-pressed={selected}
-                                            disabled={!canVote}
-                                            data-poll-result={
-                                                showResults
-                                                    ? pollResultTitle(result)
-                                                    : undefined
-                                            }
-                                            style={
-                                                showResults
-                                                    ? pollResultBackgroundStyle(result, selected)
-                                                    : undefined
-                                            }
-                                            onMouseDown={(event) => event.preventDefault()}
-                                            onClick={() => onVote(column.id, row.id)}
-                                        >
-                                            <span>
-                                                {multiple
-                                                    ? selected
-                                                        ? '✓'
-                                                        : '+'
-                                                    : selected
-                                                      ? '●'
-                                                      : '○'}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </Fragment>
-                        ))}
-                    </div>
-                </div>
-            ) : null}
-        </div>
-    );
-}
-
-function LongAnswerPollBlock({
-    meta,
-    userId,
-    question,
-    onAnswer,
-}: {
-    meta: PollMeta;
-    userId: string;
-    question: ReactElement;
-    onAnswer(text: string): void;
-}) {
-    const userVote = userId ? currentUserVote(meta, userId) : null;
-    const userText = userVote?.type === 'long' ? userVote.text : '';
-    const [draft, setDraft] = useState(userText);
-    useEffect(() => setDraft(userText), [userText]);
-    const canSubmit = Boolean(userId) && (!userVote || meta.allowChange) && draft.trim().length > 0;
-    const showResponses = Boolean(userVote);
-    const responses = Object.entries(activePollVotes(meta))
-        .filter(([, vote]) => vote.type === 'long' && vote.text.trim().length > 0)
-        .map(([responseUserId, vote]) => ({userId: responseUserId, text: vote.type === 'long' ? vote.text : ''}));
-
-    return (
-        <div className="pollBlock">
-            {question}
-            <div className="pollControls longPollControls" contentEditable={false}>
-                {(!userVote || meta.allowChange) ? (
-                    <div className="longPollComposer">
-                        <textarea
-                            value={draft}
-                            rows={3}
-                            disabled={!userId}
-                            onChange={(event) => setDraft(event.currentTarget.value)}
-                        />
-                        <button
-                            type="button"
-                            disabled={!canSubmit}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => onAnswer(draft)}
-                        >
-                            Submit
-                        </button>
-                    </div>
-                ) : null}
-                {showResponses ? (
-                    <div className="longPollResponses">
-                        {responses.map((response) => (
-                            <div key={response.userId} className="longPollResponse">
-                                <span>{response.userId}</span>
-                                <p>{response.text}</p>
-                            </div>
-                        ))}
-                    </div>
-                ) : null}
-            </div>
-        </div>
-    );
-}
 
 const nextMatrixAnswers = (
     answers: Record<string, string | string[]>,
@@ -6391,38 +5469,10 @@ const nextMatrixAnswers = (
     return {...answers, [rowId]: toggleOptionId(currentIds, columnId)};
 };
 
-const matrixAnswerSelected = (answer: string | string[] | undefined, columnId: string): boolean =>
-    Array.isArray(answer) ? answer.includes(columnId) : answer === columnId;
-
-const matrixPollWithArchivedOptions = (meta: PollMeta, matrixPoll: MatrixPollView): MatrixPollView => {
-    const rowIds = new Set(matrixPoll.rows.map((row) => row.id));
-    const columnIds = new Set(matrixPoll.columns.map((column) => column.id));
-    const archivedRows = new Set<string>();
-    const archivedColumns = new Set<string>();
-    for (const vote of Object.values(activePollVotes(meta))) {
-        if (vote.type !== 'matrix') continue;
-        for (const [rowId, answer] of Object.entries(vote.answers)) {
-            if (!rowIds.has(rowId)) archivedRows.add(rowId);
-            const answers = Array.isArray(answer) ? answer : [answer];
-            for (const columnId of answers) {
-                if (!columnIds.has(columnId)) archivedColumns.add(columnId);
-            }
-        }
-    }
-    return {
-        rows: [
-            ...matrixPoll.rows,
-            ...[...archivedRows].map((id) => ({id, label: 'Deleted row', archived: true})),
-        ],
-        columns: [
-            ...matrixPoll.columns,
-            ...[...archivedColumns].map((id) => ({id, label: 'Deleted column', archived: true})),
-        ],
-    };
-};
-
 function RichTextEditableSurfaceInner({
     blockId,
+    state,
+    registry,
     runs,
     charIdsByOffset,
     visibleBlockIdSet = new Set(),
@@ -6441,7 +5491,7 @@ function RichTextEditableSurfaceInner({
     ingredientTokens,
     popoverTextById = new Map(),
     footnoteNumberById = new Map(),
-    inlineRenderFeatures = DEFAULT_INLINE_RENDER_FEATURES,
+    inlineRenderers,
     onInsertText,
     onDeleteBackward,
     onDeleteForward,
@@ -6465,6 +5515,8 @@ function RichTextEditableSurfaceInner({
     mathRenderer,
 }: {
     blockId: string;
+    state: CachedState<RichBlockMeta>;
+    registry: BlockEditorRegistry<RichBlockMeta>;
     runs: RichFormattedBlock['runs'];
     charIdsByOffset: string[];
     visibleBlockIdSet?: Set<string>;
@@ -6483,7 +5535,7 @@ function RichTextEditableSurfaceInner({
     ingredientTokens?: IngredientHighlightToken[];
     popoverTextById?: Map<string, string>;
     footnoteNumberById?: Map<string, number>;
-    inlineRenderFeatures?: InlineRenderFeatures;
+    inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
     onInsertText(text: string, selection?: EditorSelection): void;
     onDeleteBackward(selection?: EditorSelection): void;
     onDeleteForward(selection?: EditorSelection): void;
@@ -6568,13 +5620,15 @@ function RichTextEditableSurfaceInner({
             selection,
             activeMathSourceKey,
             mathRenderVersion,
-            inlineRenderFeatures,
+            inlineRenderers,
         );
         if (renderedRunsRef.current !== renderedRuns) {
             renderedRunsRef.current = renderedRuns;
             element.replaceChildren(
                 ...renderRunNodes(runs, decorations, {
                     blockId,
+                    state,
+                    registry,
                     charIdsByOffset,
                     rainbowLamportIds,
                     trailingCodeNewline,
@@ -6586,7 +5640,7 @@ function RichTextEditableSurfaceInner({
                     selection,
                     activeMathSourceKey,
                     mathRenderer,
-                    inlineRenderFeatures,
+                    inlineRenderers,
                 }),
             );
         }
@@ -6618,7 +5672,7 @@ function RichTextEditableSurfaceInner({
         decorations,
         footnoteNumberById,
         ingredientTokens,
-        inlineRenderFeatures,
+        inlineRenderers,
         activeMathSourceKey,
         mathRenderVersion,
         mathRenderer,
@@ -6626,8 +5680,10 @@ function RichTextEditableSurfaceInner({
         pendingSelectionRestoreRef,
         popoverTextById,
         rainbowLamportIds,
+        registry,
         runs,
         selection,
+        state,
         syntaxTokens,
         trailingCodeNewline,
         visibleBlockIdSet,
@@ -6674,6 +5730,8 @@ function RichTextEditableSurfaceInner({
                 event.currentTarget.replaceChildren(
                     ...renderRunNodes(runs, nextDecorations, {
                         blockId,
+                        state,
+                        registry,
                         charIdsByOffset,
                         rainbowLamportIds,
                         trailingCodeNewline,
@@ -6685,7 +5743,7 @@ function RichTextEditableSurfaceInner({
                         selection,
                         activeMathSourceKey,
                         mathRenderer,
-                        inlineRenderFeatures,
+                        inlineRenderers,
                     }),
                 );
                 renderedRunsRef.current = serializeRuns(
@@ -6701,7 +5759,7 @@ function RichTextEditableSurfaceInner({
                     selection,
                     activeMathSourceKey,
                     mathRenderVersion,
-                    inlineRenderFeatures,
+                    inlineRenderers,
                 );
             }}
             onMouseUp={(event) => onSelectionChange?.(readSelectionFromDom(event.currentTarget))}
@@ -6816,6 +5874,8 @@ function RichTextEditableSurfaceInner({
                     event.currentTarget.replaceChildren(
                         ...renderRunNodes(runs, decorations, {
                             blockId,
+                            state,
+                            registry,
                             charIdsByOffset,
                             rainbowLamportIds,
                             trailingCodeNewline,
@@ -6827,7 +5887,7 @@ function RichTextEditableSurfaceInner({
                             selection,
                             activeMathSourceKey,
                             mathRenderer,
-                            inlineRenderFeatures,
+                            inlineRenderers,
                         }),
                     );
                     return;
@@ -6872,7 +5932,7 @@ type RichTextEditableSurfaceProps = Omit<
 >;
 
 function RichTextEditableSurface(props: RichTextEditableSurfaceProps) {
-    if ((props.inlineRenderFeatures ?? DEFAULT_INLINE_RENDER_FEATURES).math && blockHasMathRuns(props.runs)) {
+    if (hasMathInlineRenderer(props.inlineRenderers) && blockHasMathRuns(props.runs)) {
         return <MathRichTextEditableSurface {...props} />;
     }
     return (
@@ -6999,6 +6059,9 @@ function BlockAffordance({
 
 function BlockOptions({
     className,
+    blockId,
+    block,
+    state,
     meta,
     registry,
     style,
@@ -7018,10 +6081,14 @@ function BlockOptions({
     onSetSlideShowTitle,
     onSetSlideTransition,
     onSetBlockStyle,
+    onUpdateBlockMeta,
 }: {
     className?: string;
+    blockId: string;
+    block: RichFormattedBlock['block'];
+    state: CachedState<RichBlockMeta>;
     meta: RichBlockMeta;
-    registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'codePreviewRenderersByLanguage'>;
+    registry: BlockEditorRegistry<RichBlockMeta>;
     style?: BlockStyle;
     optionPanelBlockTypes: ReadonlySet<string>;
     onSetCodeLanguage(language: string): void;
@@ -7039,9 +6106,23 @@ function BlockOptions({
     onSetSlideShowTitle(showTitle: boolean): void;
     onSetSlideTransition(transition: SlideTransition): void;
     onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
+    onUpdateBlockMeta(meta: RichBlockMeta): void;
 }) {
     let label = 'Block style options';
     let controls: ReactElement | null = null;
+    const pluginPanels = (registry.optionPanels.get(meta.type) ?? [])
+        .map((panel) =>
+            panel.render(block, {
+                state,
+                registry,
+                updateBlockMeta: (targetBlockId, nextMeta) => {
+                    if (targetBlockId === blockId) onUpdateBlockMeta(nextMeta);
+                },
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            }),
+        )
+        .filter((panel): panel is ReactElement => panel !== null);
 
     if (meta.type === 'code' && optionPanelBlockTypes.has('code')) {
         const previewRenderer = codePreviewRendererForLanguage(registry, meta.language);
@@ -7381,7 +6462,16 @@ function BlockOptions({
             </label>
         </>
     );
-    controls = controls ? <>{controls}{styleControls}</> : styleControls;
+    const legacyControls = pluginPanels.length ? null : controls;
+    controls = (
+        <>
+            {pluginPanels.map((panel, index) => (
+                <Fragment key={index}>{panel}</Fragment>
+            ))}
+            {legacyControls}
+            {styleControls}
+        </>
+    );
 
     return (
         <details
@@ -7788,7 +6878,7 @@ const serializeRuns = (
     selection?: EditorSelection,
     activeMathSourceKey?: string | null,
     mathRenderVersion = 0,
-    inlineRenderFeatures: InlineRenderFeatures = DEFAULT_INLINE_RENDER_FEATURES,
+    inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[] = [],
 ) => {
     const hasMath = blockHasMathRuns(runs);
     return JSON.stringify({
@@ -7818,10 +6908,22 @@ const serializeRuns = (
                   mathRenderVersion,
               }
             : undefined,
-        inlineRenderFeatures: inlineRenderFeaturesKey(inlineRenderFeatures),
+        inlineRenderers: inlineRenderers.map((renderer) => [
+            renderer.id,
+            renderer.pluginId,
+            renderer.order,
+            renderer.markType,
+            renderer.embedType,
+            Boolean(renderer.decorate),
+            Boolean(renderer.replace),
+            Boolean(renderer.afterRun),
+        ]),
         footnoteNumbers: [...footnoteNumberById.entries()].sort(([a], [b]) => a.localeCompare(b)),
     });
 };
+
+const hasMathInlineRenderer = (inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[]): boolean =>
+    inlineRenderers.some((renderer) => renderer.markType === MATH_MARK);
 
 const blockHasMathRuns = (runs: RichFormattedBlock['runs']): boolean =>
     runs.some((run) => run.marks[MATH_MARK] !== undefined);
@@ -7830,6 +6932,8 @@ const renderRunNodes = (
     runs: RichFormattedBlock['runs'],
     decorations: BlockSelectionDecorations | null,
     options: {
+        state: CachedState<RichBlockMeta>;
+        registry: BlockEditorRegistry<RichBlockMeta>;
         blockId?: string;
         charIdsByOffset?: string[];
         rainbowLamportIds?: boolean;
@@ -7842,10 +6946,9 @@ const renderRunNodes = (
         selection?: EditorSelection;
         activeMathSourceKey?: string | null;
         mathRenderer?: MathRenderer | null;
-        inlineRenderFeatures?: InlineRenderFeatures;
-    } = {},
+        inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
+    },
 ): Node[] => {
-    const inlineRenderFeatures = options.inlineRenderFeatures ?? DEFAULT_INLINE_RENDER_FEATURES;
     const chunks = runRenderChunks(
         runs,
         decorations,
@@ -7878,13 +6981,7 @@ const renderRunNodes = (
         } else {
             nodes.push(renderRunChunkNode(chunk, options));
         }
-        nodes.push(
-            ...renderEndingFootnoteReferences(
-                chunk,
-                chunks[index + 1] ?? null,
-                inlineRenderFeatures.annotations ? options.footnoteNumberById : undefined,
-            ),
-        );
+        nodes.push(...renderAfterRunNodes(chunk, chunks[index + 1] ?? null, options));
     }
     if (decorations) {
         const finalOffset = chunks.at(-1)?.blockEndOffset ?? formattedRunsTextLength(runs);
@@ -7896,6 +6993,8 @@ const renderRunNodes = (
 const renderRunChunkNode = (
     chunk: RunRenderChunk,
     options: {
+        state: CachedState<RichBlockMeta>;
+        registry: BlockEditorRegistry<RichBlockMeta>;
         blockId?: string;
         charIdsByOffset?: string[];
         rainbowLamportIds?: boolean;
@@ -7904,60 +7003,99 @@ const renderRunChunkNode = (
         selection?: EditorSelection;
         activeMathSourceKey?: string | null;
         mathRenderer?: MathRenderer | null;
-        inlineRenderFeatures?: InlineRenderFeatures;
+        inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
     },
 ): HTMLElement => {
-    const inlineRenderFeatures = options.inlineRenderFeatures ?? DEFAULT_INLINE_RENDER_FEATURES;
     const rainbowColor = options.rainbowLamportIds
         ? rainbowLamportColor(options.charIdsByOffset?.[chunk.blockStartOffset])
         : null;
-    if (chunk.text === INLINE_EMBED_TEXT && segmentText(chunk.text).length === 1) {
-        const data = inlineEmbedDataForRun(chunk.run);
-        if (!data || !inlineRenderFeatures.inlineEmbeds.has(data.type)) {
-            const span = document.createElement('span');
-            span.textContent = chunk.text;
-            if (rainbowColor) span.style.backgroundColor = rainbowColor;
-            return span;
-        }
-        const plainText = plainTextForInlineEmbed(data, inlineEmbedPlugins, {
-            ambientMarks: chunk.run.marks,
-        });
-        const element = renderInlineEmbed(data, inlineEmbedPlugins, {
-            blockId: options.blockId ?? '',
-            charId: options.charIdsByOffset?.[chunk.blockStartOffset] ?? '',
-            startOffset: chunk.blockStartOffset,
-            ambientMarks: chunk.run.marks,
-            plainText,
-        });
-        if (rainbowColor) element.style.backgroundColor = rainbowColor;
-        return element;
-    }
-    const mathMode =
-        inlineRenderFeatures.math && chunk.run.marks[MATH_MARK] !== undefined ? mathModeForRun(chunk.run) : null;
-    if (mathMode) {
-        const key = mathSourceKey(options.blockId ?? '', chunk.blockStartOffset, chunk.blockEndOffset, mathMode);
-        if (
-            options.activeMathSourceKey !== key &&
-            !selectionIntersectsChunk(options.blockId ?? '', options.selection, chunk) &&
-            options.mathRenderer
-        ) {
-            const element = renderMathPreview(
-                options.blockId ?? '',
-                chunk.text,
-                mathMode,
-                chunk.blockStartOffset,
-                chunk.blockEndOffset,
-                options.mathRenderer,
-            );
-            if (rainbowColor) element.style.backgroundColor = rainbowColor;
-            return element;
-        }
+    const context = inlineRenderContext(options);
+    for (const renderer of options.inlineRenderers) {
+        const replacement = renderer.replace?.(chunk, context);
+        if (!replacement) continue;
+        if (rainbowColor) replacement.style.backgroundColor = rainbowColor;
+        return replacement;
     }
     const span = document.createElement('span');
     span.textContent = chunk.text;
-    applyRunClasses(span, chunk, inlineRenderFeatures, options.popoverTextById, options.visibleBlockIdSet);
+    if (chunk.decoratorClassNames.length) span.classList.add(...chunk.decoratorClassNames);
+    for (const renderer of options.inlineRenderers) {
+        applyInlineDecoration(span, renderer.decorate?.(chunk, context));
+    }
     if (rainbowColor) span.style.backgroundColor = rainbowColor;
     return span;
+};
+
+const renderAfterRunNodes = (
+    chunk: RunRenderChunk,
+    nextChunk: RunRenderChunk | null,
+    options: {
+        state: CachedState<RichBlockMeta>;
+        registry: BlockEditorRegistry<RichBlockMeta>;
+        blockId?: string;
+        charIdsByOffset?: string[];
+        rainbowLamportIds?: boolean;
+        popoverTextById?: Map<string, string>;
+        visibleBlockIdSet?: Set<string>;
+        footnoteNumberById?: Map<string, number>;
+        selection?: EditorSelection;
+        activeMathSourceKey?: string | null;
+        mathRenderer?: MathRenderer | null;
+        inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
+    },
+): Node[] => {
+    const context = inlineRenderContext(options);
+    return options.inlineRenderers.flatMap((renderer) => [...(renderer.afterRun?.(chunk, nextChunk, context) ?? [])]);
+};
+
+const inlineRenderContext = (options: {
+    state: CachedState<RichBlockMeta>;
+    registry: BlockEditorRegistry<RichBlockMeta>;
+    blockId?: string;
+    charIdsByOffset?: string[];
+    rainbowLamportIds?: boolean;
+    popoverTextById?: Map<string, string>;
+    visibleBlockIdSet?: Set<string>;
+    footnoteNumberById?: Map<string, number>;
+    selection?: EditorSelection;
+    activeMathSourceKey?: string | null;
+    mathRenderer?: MathRenderer | null;
+}): BlockEditorInlineRenderContext<RichBlockMeta> => ({
+    state: options.state,
+    registry: options.registry,
+    blockId: options.blockId ?? '',
+    charIdAt: (offset) => options.charIdsByOffset?.[offset],
+    visibleBlockIds: options.visibleBlockIdSet ?? new Set(),
+    selection: options.selection,
+    activeMathSourceKey: options.activeMathSourceKey,
+    mathRenderer: options.mathRenderer,
+    popoverTextById: options.popoverTextById ?? new Map(),
+    footnoteNumberById: options.footnoteNumberById ?? new Map(),
+    rainbowLamportIds: options.rainbowLamportIds ?? false,
+    selectionIntersectsChunk: (chunk) => selectionIntersectsChunk(options.blockId ?? '', options.selection, chunk),
+    dispatch: () => {},
+});
+
+const applyInlineDecoration = (
+    element: HTMLElement,
+    decoration: BlockEditorInlineRenderDecoration | void,
+): void => {
+    if (!decoration) return;
+    if (decoration.classNames?.length) element.classList.add(...decoration.classNames);
+    for (const [name, value] of Object.entries(decoration.dataset ?? {})) {
+        if (value === undefined) {
+            delete element.dataset[name];
+        } else {
+            element.dataset[name] = value;
+        }
+    }
+    for (const [name, value] of Object.entries(decoration.attributes ?? {})) {
+        if (value === undefined) {
+            element.removeAttribute(name);
+        } else {
+            element.setAttribute(name, value);
+        }
+    }
 };
 
 const rainbowLamportColor = (charId: string | undefined): string | null => {
@@ -7969,51 +7107,6 @@ const rainbowLamportColor = (charId: string | undefined): string | null => {
         return null;
     }
 };
-
-const renderMathPreview = (
-    blockId: string,
-    source: string,
-    mode: 'inline' | 'display',
-    startOffset: number,
-    endOffset: number,
-    renderer: MathRenderer,
-): HTMLElement => {
-    const span = document.createElement(mode === 'display' ? 'div' : 'span');
-    span.className = mode === 'display' ? 'mathPreview mathPreviewDisplay' : 'mathPreview mathPreviewInline';
-    span.contentEditable = 'false';
-    span.dataset.mathPreview = 'true';
-    span.dataset.mathMode = mode;
-    span.dataset.mathStartOffset = String(startOffset);
-    span.dataset.mathEndOffset = String(endOffset);
-    span.setAttribute('role', 'button');
-    span.tabIndex = -1;
-
-    const rendered = document.createElement('span');
-    rendered.className = 'mathPreviewRendered';
-    rendered.dataset.offsetSentinel = 'true';
-    const result = renderer.render(source, mode, {
-        fallbackKey: mathSourceFallbackKey(blockId, startOffset, mode),
-    });
-    if (result.type === 'html') {
-        rendered.innerHTML = result.html;
-    } else {
-        rendered.textContent = result.text;
-        span.classList.add('mathPreviewLiteral');
-    }
-
-    const offsetText = document.createElement('span');
-    offsetText.className = 'mathPreviewOffsetText';
-    offsetText.textContent = source;
-
-    span.append(rendered, offsetText);
-    return span;
-};
-
-const mathSourceFallbackKey = (
-    blockId: string,
-    startOffset: number,
-    mode: 'inline' | 'display',
-): string => `${blockId}\0${startOffset}\0${mode}`;
 
 const selectionIntersectsChunk = (
     blockId: string,
@@ -8055,13 +7148,7 @@ const mathRangeFromSourceKey = (
     return {blockId, startOffset, endOffset, mode};
 };
 
-type RunRenderChunk = {
-    run: RichFormattedBlock['runs'][number];
-    text: string;
-    blockStartOffset: number;
-    blockEndOffset: number;
-    decoratorClassNames: string[];
-};
+type RunRenderChunk = BlockEditorInlineRenderChunk;
 
 const runRenderChunks = (
     runs: RichFormattedBlock['runs'],
@@ -8234,22 +7321,6 @@ const inlineCodeSyntaxRanges = (runs: RichFormattedBlock['runs']): SyntaxTokenRa
     return ranges;
 };
 
-const renderEndingFootnoteReferences = (
-    chunk: RunRenderChunk,
-    nextChunk: RunRenderChunk | null,
-    footnoteNumberById: Map<string, number> = new Map(),
-): HTMLElement[] => {
-    const currentIds = footnoteIdsForRun(chunk.run, footnoteNumberById);
-    if (!currentIds.length) return [];
-    const nextIds = nextChunk
-        ? new Set(footnoteIdsForRun(nextChunk.run, footnoteNumberById))
-        : new Set<string>();
-    return currentIds
-        .filter((id) => !nextIds.has(id))
-        .sort((a, b) => (footnoteNumberById.get(a) ?? 0) - (footnoteNumberById.get(b) ?? 0))
-        .map((id) => renderFootnoteReferenceNumber(footnoteNumberById.get(id) ?? 0));
-};
-
 const appendTrailingCodeNewlineSentinel = (
     nodes: Node[],
     options: {trailingCodeNewline?: boolean},
@@ -8282,76 +7353,11 @@ const renderCaretsAtOffset = (
     }
 };
 
-const applyRunClasses = (
-    span: HTMLElement,
-    chunk: RunRenderChunk,
-    inlineRenderFeatures: InlineRenderFeatures,
-    popoverTextById?: Map<string, string>,
-    visibleBlockIdSet?: Set<string>,
-) => {
-    const run = chunk.run;
-    if (chunk.decoratorClassNames.length) span.classList.add(...chunk.decoratorClassNames);
-    if (inlineRenderFeatures.booleanMarks.has('bold') && run.marks.bold) span.classList.add('markBold');
-    if (inlineRenderFeatures.booleanMarks.has('italic') && run.marks.italic) span.classList.add('markItalic');
-    if (inlineRenderFeatures.booleanMarks.has('strikethrough') && run.marks.strikethrough) {
-        span.classList.add('markStrikethrough');
-    }
-    if (inlineRenderFeatures.booleanMarks.has('underline') && run.marks.underline) {
-        span.classList.add('markUnderline');
-    }
-    if (inlineRenderFeatures.code && isCodeMarkValue(run.marks[CODE_MARK])) {
-        span.classList.add('markCode');
-        if (typeof run.marks[CODE_MARK] === 'string') span.classList.add('markCodeHighlighted');
-        span.dataset.codeLanguage = typeof run.marks[CODE_MARK] === 'string' ? run.marks[CODE_MARK] : '';
-        span.dataset.codeStartOffset = String(chunk.blockStartOffset);
-        span.dataset.codeEndOffset = String(chunk.blockEndOffset);
-    }
-    const mathMode = inlineRenderFeatures.math ? mathModeForRun(run) : null;
-    if (mathMode) {
-        span.classList.add('markMath');
-        if (mathMode === 'display') span.classList.add('markMathDisplay');
-    }
-    if (inlineRenderFeatures.links && typeof run.marks[LINK_MARK] === 'string') {
-        span.classList.add('markLink');
-        const targetBlockId = blockIdFromBlockLinkHref(run.marks[LINK_MARK]);
-        if (targetBlockId && !visibleBlockIdSet?.has(targetBlockId)) {
-            span.classList.add('markLinkDead');
-        }
-        span.dataset.linkHref = run.marks[LINK_MARK];
-        span.dataset.linkStartOffset = String(chunk.blockStartOffset);
-        span.dataset.linkEndOffset = String(chunk.blockEndOffset);
-    }
-    if (inlineRenderFeatures.annotations) {
-        if (hasAnnotationMark(run)) span.classList.add('markAnnotation');
-        const sidebarIds = sidebarIdsForRun(run);
-        if (sidebarIds.length) {
-            span.dataset.sidebarAnnotationIds = sidebarIds.join(' ');
-        }
-        const popoverIds = popoverIdsForRun(run, popoverTextById);
-        if (popoverIds.length) {
-            span.classList.add('markPopover');
-            span.dataset.popoverId = popoverIds[0];
-            span.dataset.popoverIds = popoverIds.join(' ');
-            span.setAttribute('aria-label', 'Popover');
-        }
-    }
-};
-
 const hasAnnotationMark = (run: RichFormattedBlock['runs'][number]) =>
     annotationDataForRun(run).length > 0;
 
 const annotationDataForRun = (run: RichFormattedBlock['runs'][number]): AnnotationMarkData[] => {
     return formattedMarkValues(run, ANNOTATION_MARK).filter(isActiveAnnotationMarkData);
-};
-
-const sidebarIdsForRun = (run: RichFormattedBlock['runs'][number]): string[] => {
-    const result: string[] = [];
-    for (const data of annotationDataForRun(run)) {
-        if (data.presentation !== 'sidebar') continue;
-        const id = lamportToString(data.id);
-        if (!result.includes(id)) result.push(id);
-    }
-    return result;
 };
 
 const popoverIdsForRun = (
@@ -8368,19 +7374,6 @@ const popoverIdsForRun = (
     return result;
 };
 
-const footnoteIdsForRun = (
-    run: RichFormattedBlock['runs'][number],
-    footnoteNumberById: Map<string, number>,
-): string[] => {
-    const result: string[] = [];
-    for (const data of annotationDataForRun(run)) {
-        if (data.presentation !== 'footnote') continue;
-        const id = lamportToString(data.id);
-        if (footnoteNumberById.has(id) && !result.includes(id)) result.push(id);
-    }
-    return result;
-};
-
 const isAnnotationMarkData = (value: unknown): value is AnnotationMarkData =>
     typeof value === 'object' &&
     value !== null &&
@@ -8391,16 +7384,6 @@ const isActiveAnnotationMarkData = (value: unknown): value is AnnotationMarkData
     isAnnotationMarkData(value) && !value.resolved;
 
 const capitalize = (value: string) => value.slice(0, 1).toUpperCase() + value.slice(1);
-
-const renderFootnoteReferenceNumber = (number: number) => {
-    const sup = document.createElement('sup');
-    sup.className = 'footnoteReferenceNumber';
-    sup.dataset.offsetSentinel = 'true';
-    sup.dataset.footnoteReference = 'true';
-    sup.contentEditable = 'false';
-    sup.textContent = String(number);
-    return sup;
-};
 
 const renderRetainedCaret = (id: string, primary: boolean) => {
     const span = document.createElement('span');

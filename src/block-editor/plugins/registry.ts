@@ -246,6 +246,12 @@ const validateInlineRendererOwnership = <Meta extends TimestampedBlockMeta>(
     const markOwner = new Map<string, BlockEditorInlineRenderer<Meta>>();
     const embedOwner = new Map<string, BlockEditorInlineRenderer<Meta>>();
     for (const renderer of renderers) {
+        if (!renderer.decorate && !renderer.replace && !renderer.afterRun) {
+            throw registryError(
+                'invalid-inline-renderer',
+                `Inline renderer "${renderer.id}" must declare at least one render hook.`,
+            );
+        }
         if (renderer.markType && !renderer.embedType) {
             const existing = markOwner.get(renderer.markType);
             if (existing) {

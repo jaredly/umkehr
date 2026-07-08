@@ -224,11 +224,11 @@ describe('createBlockEditorRegistry', () => {
             createBlockEditorRegistry<TestMeta>([
                 plugin({
                     id: 'a',
-                    inlineRenderers: [{id: 'a.link', markType: 'link', render: () => null}],
+                    inlineRenderers: [{id: 'a.link', markType: 'link', decorate: () => undefined}],
                 }),
                 plugin({
                     id: 'b',
-                    inlineRenderers: [{id: 'b.link', markType: 'link', render: () => null}],
+                    inlineRenderers: [{id: 'b.link', markType: 'link', decorate: () => undefined}],
                 }),
             ]),
         ).toThrow(/Inline mark "link" is rendered by both/);
@@ -239,11 +239,11 @@ describe('createBlockEditorRegistry', () => {
             createBlockEditorRegistry<TestMeta>([
                 plugin({
                     id: 'a',
-                    inlineRenderers: [{id: 'a.date', markType: 'embed', embedType: 'date', render: () => null}],
+                    inlineRenderers: [{id: 'a.date', markType: 'embed', embedType: 'date', replace: () => null}],
                 }),
                 plugin({
                     id: 'b',
-                    inlineRenderers: [{id: 'b.date', markType: 'embed', embedType: 'date', render: () => null}],
+                    inlineRenderers: [{id: 'b.date', markType: 'embed', embedType: 'date', replace: () => null}],
                 }),
             ]),
         ).toThrow(/Inline embed "date" is rendered by both/);
