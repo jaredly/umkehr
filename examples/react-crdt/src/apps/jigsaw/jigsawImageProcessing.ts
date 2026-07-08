@@ -1,5 +1,7 @@
 import {
+    DEFAULT_JIGSAW_PIECE_COUNT,
     processedJigsawImageSize,
+    type JigsawBoardOptions,
     type JigsawGenerationType,
     type JigsawImageArtifact,
     type JigsawPieceCount,
@@ -12,40 +14,55 @@ const processedImageQuality = 0.78;
 
 export async function processJigsawImageFile(
     file: File,
-    pieceCount: JigsawPieceCount,
-    surface: JigsawSurface | undefined,
+    optionsOrPieceCount: JigsawBoardOptions | JigsawPieceCount,
+    surface?: JigsawSurface,
 ): Promise<JigsawImageArtifact> {
-    return processJigsawImageDataUrl(await readFileAsDataUrl(file), pieceCount, surface, {
+    return processJigsawImageDataUrl(await readFileAsDataUrl(file), optionsOrPieceCount, surface, {
         originalName: normalizedFileName(file.name),
     });
 }
 
 export async function processJigsawImageDataUrl(
     dataUrl: string,
-    pieceCount: JigsawPieceCount,
-    surface: JigsawSurface | undefined,
+    optionsOrPieceCount: JigsawBoardOptions | JigsawPieceCount,
+    surface?: JigsawSurface,
     options: {
         originalName?: string;
         catalogAttribution?: JigsawImageArtifact['catalogAttribution'];
     } = {},
 ): Promise<JigsawImageArtifact> {
     const image = await loadImage(dataUrl);
+    const boardOptions = typeof optionsOrPieceCount === 'number' ? null : optionsOrPieceCount;
+    const effectiveSurface =
+        typeof optionsOrPieceCount === 'number'
+            ? surface
+            : optionsOrPieceCount.type === 'voronoi'
+              ? optionsOrPieceCount.surface
+              : 'plane';
     const size = processedJigsawImageSize(
         {
             width: image.naturalWidth || image.width,
             height: image.naturalHeight || image.height,
         },
-        pieceCount,
-        surface,
+        typeof optionsOrPieceCount === 'number' ? optionsOrPieceCount : DEFAULT_JIGSAW_PIECE_COUNT,
+        effectiveSurface,
     );
+    const margin = boardOptions && effectiveSurface !== 'torus'
+        ? Math.max(0, Math.round(boardOptions.margin.width))
+        : 0;
+    const canvasSize = processedCanvasSize(size, margin, boardOptions);
     const canvas = document.createElement('canvas');
-    canvas.width = size.width;
-    canvas.height = size.height;
+    canvas.width = canvasSize.width;
+    canvas.height = canvasSize.height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Could not process that image.');
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = 'high';
-    context.drawImage(image, 0, 0, size.width, size.height);
+    if (margin > 0 && boardOptions) {
+        context.fillStyle = boardOptions.margin.color;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    drawProcessedImage(context, image, size, margin, boardOptions);
     const encoded = encodeCanvas(canvas);
     return {
         id: 'image',
@@ -56,6 +73,51 @@ export async function processJigsawImageDataUrl(
         ...(options.originalName ? {originalName: options.originalName} : {}),
         ...(options.catalogAttribution ? {catalogAttribution: options.catalogAttribution} : {}),
     };
+}
+
+function processedCanvasSize(
+    size: {width: number; height: number},
+    margin: number,
+    options: JigsawBoardOptions | null,
+) {
+    if (!options || margin <= 0) return size;
+    if (options.type === 'voronoi' && options.surface === 'mobius') {
+        return options.mobiusOrientation === 'vertical'
+            ? {width: size.width, height: size.height + margin * 4}
+            : {width: size.width, height: size.height + margin * 2};
+    }
+    return {width: size.width + margin * 2, height: size.height + margin * 2};
+}
+
+function drawProcessedImage(
+    context: CanvasRenderingContext2D,
+    image: HTMLImageElement,
+    size: {width: number; height: number},
+    margin: number,
+    options: JigsawBoardOptions | null,
+) {
+    if (!options || margin <= 0) {
+        context.drawImage(image, 0, 0, size.width, size.height);
+        return;
+    }
+    if (options.type === 'voronoi' && options.surface === 'mobius' && options.mobiusOrientation === 'vertical') {
+        const sourceHalfHeight = image.height / 2;
+        const targetHalfHeight = size.height / 2;
+        context.drawImage(image, 0, 0, image.width, sourceHalfHeight, 0, margin, size.width, targetHalfHeight);
+        context.drawImage(
+            image,
+            0,
+            sourceHalfHeight,
+            image.width,
+            sourceHalfHeight,
+            0,
+            targetHalfHeight + margin * 3,
+            size.width,
+            targetHalfHeight,
+        );
+        return;
+    }
+    context.drawImage(image, options.type === 'voronoi' && options.surface === 'torus' ? 0 : margin, margin, size.width, size.height);
 }
 
 export function errorMessage(error: unknown) {

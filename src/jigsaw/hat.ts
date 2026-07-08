@@ -6,7 +6,8 @@ type Bounds = {left: number; top: number; width: number; height: number};
 
 type HatPatchOptions = {
     imageSize: {width: number; height: number};
-    desiredPieceCount: number;
+    shapesAcross: number;
+    origin: Coord;
     random: RandomSource;
 };
 
@@ -37,18 +38,21 @@ const hatOutline = [
 
 export function buildHatPatch({
     imageSize,
-    desiredPieceCount,
+    shapesAcross,
+    origin,
     random,
 }: HatPatchOptions): Coord[][] {
-    const targetTileArea = (imageSize.width * imageSize.height) / desiredPieceCount;
-    let scale = Math.sqrt(targetTileArea / hatArea);
+    const hatBounds = boundsForPolygon(hatOutline);
+    let scale = imageSize.width / (clamp(shapesAcross, 1, 80) * hatBounds.width);
+    const targetTileArea = hatArea * scale * scale;
+    const desiredPieceCount = Math.max(1, Math.round((imageSize.width * imageSize.height) / targetTileArea));
     let tiles = initialMetatiles();
     let best: Coord[][] | null = null;
 
     for (let attempt = 0; attempt < 8; attempt++) {
         tiles = growUntilUseful(tiles, imageSize, desiredPieceCount, scale);
         const selected = tiles[0];
-        const generated = transformedImagePatch(selected, imageSize, scale, targetTileArea, random);
+        const generated = transformedImagePatch(selected, imageSize, scale, targetTileArea, origin, random);
         if (!best || countDistance(generated.length, desiredPieceCount) < countDistance(best.length, desiredPieceCount)) {
             best = generated;
         }
@@ -94,6 +98,7 @@ function transformedImagePatch(
     imageSize: {width: number; height: number},
     scale: number,
     targetTileArea: number,
+    origin: Coord,
     random: RandomSource,
 ) {
     const rotation = Math.floor(random() * 6) * (Math.PI / 3);
@@ -109,7 +114,7 @@ function transformedImagePatch(
         min: imageSize.height - outlineBounds.top - outlineBounds.height,
         max: -outlineBounds.top,
     };
-    const translation = chooseTranslation(outline, txRange, tyRange, imageSize, random);
+    const translation = chooseTranslation(outline, txRange, tyRange, imageSize, origin);
     const polygons = metatile
         .polygons(ident)
         .map((polygon) => polygon.map((point) => add(transformPoint(point), translation)).reverse());
@@ -136,7 +141,7 @@ function chooseTranslation(
     txRange: {min: number; max: number},
     tyRange: {min: number; max: number},
     imageSize: {width: number; height: number},
-    random: RandomSource,
+    origin: Coord,
 ) {
     const fallback = {
         x: (txRange.min + txRange.max) / 2,
@@ -144,14 +149,12 @@ function chooseTranslation(
     };
     if (txRange.min > txRange.max || tyRange.min > tyRange.max) return fallback;
 
-    for (let attempt = 0; attempt < 30; attempt++) {
-        const candidate = {
-            x: txRange.min + random() * (txRange.max - txRange.min),
-            y: tyRange.min + random() * (tyRange.max - tyRange.min),
-        };
-        if (imageRectCorners(imageSize).every((point) => pointInPolygon(subtract(point, candidate), outline))) {
-            return candidate;
-        }
+    const candidate = {
+        x: txRange.min + clamp(origin.x, 0, 1) * (txRange.max - txRange.min),
+        y: tyRange.min + clamp(origin.y, 0, 1) * (tyRange.max - tyRange.min),
+    };
+    if (imageRectCorners(imageSize).every((point) => pointInPolygon(subtract(point, candidate), outline))) {
+        return candidate;
     }
     return fallback;
 }

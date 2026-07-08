@@ -5,29 +5,39 @@ import {
     type SerializedArtifact,
 } from '../../lib/artifacts';
 import {
-    DEFAULT_JIGSAW_PIECE_COUNT,
     JIGSAW_IMAGE_SIZE,
     generateJigsawBoard as generateCoreJigsawBoard,
-    gridForPieceCount,
     isJigsawMobiusOrientation,
-    isJigsawPieceCount,
     isJigsawSurface,
     surfaceForBoard,
     type Coord,
     type JigsawBoard,
     type JigsawBoardOptions as CoreJigsawBoardOptions,
-    type JigsawGenerationType,
+    type JigsawGenerationType as CoreJigsawGenerationType,
     type JigsawMobiusOrientation,
     type JigsawPiece,
-    type JigsawPieceCount,
     type JigsawSurface,
+    type JigsawVoronoiFundamentalShape,
     type PathSegment,
     type PieceBounds,
 } from '../../../../../src/jigsaw/index';
 
 export type JigsawImageRef = 'stock:hue' | typeof JIGSAW_ARTIFACT_IMAGE_REF;
+export type JigsawPieceCount = 9 | 12 | 30 | 60 | 120 | 600 | 1000;
+export type JigsawGenerationType = CoreJigsawGenerationType | 'rectangular' | 'hat' | 'hex';
 
 export type JigsawBoardOptions = CoreJigsawBoardOptions & {
+    image?: JigsawImageRef;
+    imageName?: string;
+};
+
+export type LegacyJigsawBoardOptions = {
+    type?: JigsawGenerationType;
+    surface?: JigsawSurface;
+    mobiusOrientation?: JigsawMobiusOrientation;
+    tabs?: boolean;
+    seed?: string | number;
+    imageSize?: {width: number; height: number};
     image?: JigsawImageRef;
     imageName?: string;
 };
@@ -57,22 +67,43 @@ export type JigsawImageArtifact = {
 export type JigsawImageMimeType = 'image/jpeg' | 'image/webp';
 
 export {
-    DEFAULT_JIGSAW_PIECE_COUNT,
     JIGSAW_IMAGE_SIZE,
-    gridForPieceCount,
     isJigsawMobiusOrientation,
-    isJigsawPieceCount,
     isJigsawSurface,
     surfaceForBoard,
     type Coord,
-    type JigsawGenerationType,
     type JigsawMobiusOrientation,
     type JigsawPiece,
-    type JigsawPieceCount,
     type JigsawSurface,
+    type JigsawVoronoiFundamentalShape,
     type PathSegment,
     type PieceBounds,
 };
+
+export const DEFAULT_JIGSAW_PIECE_COUNT: JigsawPieceCount = 12;
+
+export function isJigsawPieceCount(input: unknown): input is JigsawPieceCount {
+    return input === 9 || input === 12 || input === 30 || input === 60 || input === 120 || input === 600 || input === 1000;
+}
+
+export function gridForPieceCount(pieceCount: JigsawPieceCount) {
+    switch (pieceCount) {
+        case 9:
+            return {cols: 3, rows: 3};
+        case 12:
+            return {cols: 4, rows: 3};
+        case 30:
+            return {cols: 6, rows: 5};
+        case 60:
+            return {cols: 10, rows: 6};
+        case 120:
+            return {cols: 15, rows: 8};
+        case 600:
+            return {cols: 30, rows: 20};
+        case 1000:
+            return {cols: 40, rows: 25};
+    }
+}
 
 const highResolutionImageMaxEdges: Record<JigsawPieceCount, number> = {
     9: 720,
@@ -92,7 +123,41 @@ export const JIGSAW_IMAGE_KIND = 'jigsaw-image';
 export const JIGSAW_IMAGE_VERSION = 1;
 export const JIGSAW_ARTIFACT_IMAGE_REF = 'artifact:image';
 
-let loadedBoard = generateJigsawBoard(DEFAULT_JIGSAW_PIECE_COUNT);
+export function defaultVoronoiJigsawBoardOptions(
+    imageSize: {width: number; height: number} = JIGSAW_IMAGE_SIZE,
+): JigsawBoardOptions {
+    return {
+        type: 'voronoi',
+        fundamentalShape: 'square',
+        surface: 'plane',
+        mobiusOrientation: null,
+        imageSize,
+        shapesAcross: 4,
+        jitterRatio: 0,
+        dropAreaRatio: 0,
+        tabs: false,
+        suppressTabsBelowEdgeLengthRatio: 0.2,
+        seed: 'jigsaw',
+        margin: {width: 0, color: '#000000'},
+    };
+}
+
+export function defaultMonotileJigsawBoardOptions(
+    imageSize: {width: number; height: number} = JIGSAW_IMAGE_SIZE,
+): JigsawBoardOptions {
+    return {
+        type: 'monotile',
+        imageSize,
+        shapesAcross: 5,
+        monotileOrigin: {x: 0.5, y: 0.5},
+        clipToBoard: true,
+        tabs: false,
+        seed: 'jigsaw',
+        margin: {width: 0, color: '#000000'},
+    };
+}
+
+let loadedBoard = generateJigsawBoard(defaultVoronoiJigsawBoardOptions());
 let loadedImage: JigsawImageArtifact | null = null;
 
 export const jigsawArtifactStore: ArtifactStore<JigsawBoardArtifact | JigsawImageArtifact> = {
@@ -147,7 +212,7 @@ export const jigsawArtifactStore: ArtifactStore<JigsawBoardArtifact | JigsawImag
             : [manifestForBoard(loadedBoard)];
     },
     createInitial() {
-        loadedBoard = generateJigsawBoard(DEFAULT_JIGSAW_PIECE_COUNT);
+        loadedBoard = generateJigsawBoard(defaultVoronoiJigsawBoardOptions());
         loadedImage = null;
         return [serializeBoard(loadedBoard)];
     },
@@ -161,43 +226,128 @@ export function currentJigsawImage() {
     return loadedImage;
 }
 
+export function generateJigsawBoard(options?: JigsawBoardOptions): JigsawBoardArtifact;
 export function generateJigsawBoard(
     pieceCount: JigsawPieceCount,
-    options: JigsawBoardOptions = {},
+    options?: LegacyJigsawBoardOptions,
+): JigsawBoardArtifact;
+export function generateJigsawBoard(
+    input: JigsawBoardOptions | JigsawPieceCount = defaultVoronoiJigsawBoardOptions(),
+    options: LegacyJigsawBoardOptions = {},
 ): JigsawBoardArtifact {
-    const {image: _image, imageName: _imageName, ...coreOptions} = options;
-    return boardArtifactFromCore(generateCoreJigsawBoard(pieceCount, coreOptions), options);
+    const boardOptions = typeof input === 'number' ? optionsFromLegacyPieceCount(input, options) : input;
+    const {image: _image, imageName: _imageName, ...coreOptions} = boardOptions;
+    return boardArtifactFromCore(generateCoreJigsawBoard(coreOptions), boardOptions);
 }
 
+export function initialJigsawArtifacts(options?: JigsawBoardOptions & {imageArtifact?: JigsawImageArtifact}): SerializedArtifact[];
 export function initialJigsawArtifacts(
     pieceCount: JigsawPieceCount,
-    options: JigsawBoardOptions & {imageArtifact?: JigsawImageArtifact} = {},
+    options?: LegacyJigsawBoardOptions & {imageArtifact?: JigsawImageArtifact},
+): SerializedArtifact[];
+export function initialJigsawArtifacts(
+    input: (JigsawBoardOptions & {imageArtifact?: JigsawImageArtifact}) | JigsawPieceCount = defaultVoronoiJigsawBoardOptions(),
+    options: LegacyJigsawBoardOptions & {imageArtifact?: JigsawImageArtifact} = {},
 ): SerializedArtifact[] {
-    const imageMobiusOrientation = options.imageArtifact
-        ? mobiusOrientationForImageArtifact(options.imageArtifact, options)
-        : undefined;
-    const boardOptions: JigsawBoardOptions = options.imageArtifact
-        ? {
-              ...options,
-              image: JIGSAW_ARTIFACT_IMAGE_REF,
-              mobiusOrientation: imageMobiusOrientation,
-              imageSize: boardImageSizeForArtifact(
-                  options.imageArtifact,
-                  options.surface,
-                  imageMobiusOrientation,
-              ),
-              imageName: options.imageArtifact.originalName,
-          }
-        : {
-              ...options,
-              imageSize: options.imageSize ?? stockJigsawImageSize(pieceCount),
-          };
-    const board = generateJigsawBoard(pieceCount, boardOptions);
+    const boardOptions =
+        typeof input === 'number'
+            ? optionsFromLegacyPieceCount(input, options)
+            : withoutImageArtifact(input);
+    const imageArtifact = typeof input === 'number' ? options.imageArtifact : input.imageArtifact;
+    const resolvedBoardOptions = imageArtifact
+        ? boardOptionsForImageArtifact(boardOptions, imageArtifact)
+        : boardOptions;
+    const board = generateJigsawBoard(resolvedBoardOptions);
     loadedBoard = board;
-    loadedImage = options.imageArtifact ?? null;
+    loadedImage = imageArtifact ?? null;
     return loadedImage
         ? [serializeBoard(board), serializeImage(loadedImage)]
         : [serializeBoard(board)];
+}
+
+function withoutImageArtifact(options: JigsawBoardOptions & {imageArtifact?: JigsawImageArtifact}): JigsawBoardOptions {
+    const {imageArtifact: _imageArtifact, ...boardOptions} = options;
+    return boardOptions;
+}
+
+function boardOptionsForImageArtifact(
+    options: JigsawBoardOptions,
+    imageArtifact: JigsawImageArtifact,
+): JigsawBoardOptions {
+    if (options.type === 'monotile') {
+        return {
+            ...options,
+            image: JIGSAW_ARTIFACT_IMAGE_REF,
+            imageSize: contentImageSizeForArtifact(imageArtifact, options),
+            imageName: imageArtifact.originalName,
+        };
+    }
+    if (options.surface === 'mobius') {
+        const mobiusOrientation = mobiusOrientationForImageArtifact(imageArtifact, options) ?? 'vertical';
+        return {
+            ...options,
+            image: JIGSAW_ARTIFACT_IMAGE_REF,
+            mobiusOrientation,
+            imageSize: contentImageSizeForArtifact(imageArtifact, {...options, mobiusOrientation}),
+            imageName: imageArtifact.originalName,
+        };
+    }
+    return {
+        ...options,
+        image: JIGSAW_ARTIFACT_IMAGE_REF,
+        imageSize: contentImageSizeForArtifact(imageArtifact, options),
+        imageName: imageArtifact.originalName,
+    };
+}
+
+function optionsFromLegacyPieceCount(
+    pieceCount: JigsawPieceCount,
+    options: LegacyJigsawBoardOptions = {},
+): JigsawBoardOptions {
+    const imageSize = options.imageSize ?? stockJigsawImageSize(pieceCount);
+    const grid = gridForPieceCount(pieceCount);
+    const common = {
+        imageSize,
+        shapesAcross: grid.cols,
+        tabs: options.tabs === true,
+        seed: options.seed ?? 'jigsaw',
+        margin: {width: 0, color: '#000000'},
+        ...(options.image ? {image: options.image} : {}),
+        ...(options.imageName ? {imageName: options.imageName} : {}),
+    };
+    if (options.type === 'hat') {
+        return {
+            ...common,
+            type: 'monotile',
+            monotileOrigin: {x: 0.5, y: 0.5},
+            clipToBoard: true,
+        };
+    }
+    const surface = options.surface === 'torus' || options.surface === 'mobius' ? options.surface : 'plane';
+    const fundamentalShape = options.type === 'hex' ? 'hex' : 'square';
+    const jitterRatio = options.type === 'voronoi' ? 0.18 : 0;
+    if (surface === 'mobius') {
+        return {
+            ...common,
+            type: 'voronoi',
+            fundamentalShape,
+            surface,
+            mobiusOrientation: isJigsawMobiusOrientation(options.mobiusOrientation) ? options.mobiusOrientation : 'vertical',
+            jitterRatio,
+            dropAreaRatio: 0,
+            suppressTabsBelowEdgeLengthRatio: 0.2,
+        };
+    }
+    return {
+        ...common,
+        type: 'voronoi',
+        fundamentalShape,
+        surface,
+        mobiusOrientation: null,
+        jitterRatio,
+        dropAreaRatio: 0,
+        suppressTabsBelowEdgeLengthRatio: 0.2,
+    };
 }
 
 export function maxJigsawImageEdgeForPieceCount(pieceCount: JigsawPieceCount) {
@@ -245,29 +395,44 @@ export function stockJigsawImageSize(pieceCount: JigsawPieceCount) {
     };
 }
 
-function boardImageSizeForArtifact(
+function contentImageSizeForArtifact(
     image: JigsawImageArtifact,
-    surface: JigsawSurface | undefined,
-    mobiusOrientation: JigsawMobiusOrientation | undefined,
+    options: JigsawBoardOptions,
 ): {width: number; height: number} {
-    if (surface !== 'mobius') return {width: image.width, height: image.height};
-    return mobiusOrientation === 'horizontal'
-        ? {width: Math.max(1, image.width / 2), height: image.height}
-        : {width: image.width, height: Math.max(1, image.height / 2)};
+    const surface = options.type === 'voronoi' ? options.surface : 'plane';
+    const expandedSurface =
+        options.type === 'voronoi' && options.surface === 'mobius'
+            ? options.mobiusOrientation === 'horizontal'
+                ? {width: Math.max(1, image.width / 2), height: image.height}
+                : {width: image.width, height: Math.max(1, image.height / 2)}
+            : {width: image.width, height: image.height};
+    const margin = surface === 'torus' ? 0 : normalizedMarginWidth(options.margin.width);
+    if (margin <= 0) return expandedSurface;
+    if (surface === 'mobius') {
+        return {width: expandedSurface.width, height: Math.max(1, expandedSurface.height - margin * 2)};
+    }
+    return {
+        width: Math.max(1, expandedSurface.width - margin * 2),
+        height: Math.max(1, expandedSurface.height - margin * 2),
+    };
+}
+
+function normalizedMarginWidth(input: number) {
+    return Number.isFinite(input) ? Math.max(0, Math.round(input)) : 0;
 }
 
 function mobiusOrientationForImageArtifact(
     image: JigsawImageArtifact,
     options: JigsawBoardOptions,
 ): JigsawMobiusOrientation | undefined {
-    if (options.surface !== 'mobius') return options.mobiusOrientation;
+    if (options.type !== 'voronoi' || options.surface !== 'mobius') return undefined;
     if (isJigsawMobiusOrientation(options.mobiusOrientation)) return options.mobiusOrientation;
     return image.width >= image.height ? 'horizontal' : 'vertical';
 }
 
 function boardArtifactFromCore(
     board: JigsawBoard,
-    options: JigsawBoardOptions = {},
+    options: JigsawBoardOptions = defaultVoronoiJigsawBoardOptions(),
 ): JigsawBoardArtifact {
     const {grid: _grid, ...artifactBoard} = board;
     return {
@@ -318,15 +483,15 @@ function manifestForImage(image: JigsawImageArtifact): ArtifactManifestEntry {
 function jigsawBoardTitle(pieceCount: number, options: JigsawBoardOptions) {
     const tabs = options.tabs ? 'tabbed ' : '';
     const surface =
-        options.surface === 'torus' ? 'torus ' : options.surface === 'mobius' ? 'mobius ' : '';
+        options.type === 'voronoi' && options.surface === 'torus'
+            ? 'torus '
+            : options.type === 'voronoi' && options.surface === 'mobius'
+              ? 'mobius '
+              : '';
     const shape =
         options.type === 'voronoi'
-            ? 'Voronoi '
-            : options.type === 'hat'
-              ? 'Hat monotile '
-              : options.type === 'hex'
-                ? 'Hexagons '
-                : '';
+            ? `${options.fundamentalShape} Voronoi `
+            : 'Monotile ';
     if (options.image === JIGSAW_ARTIFACT_IMAGE_REF && options.imageName) {
         return `${pieceCount} piece ${tabs}${surface}${shape}${options.imageName} puzzle`;
     }

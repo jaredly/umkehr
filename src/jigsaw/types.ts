@@ -8,8 +8,8 @@ export type PathSegment =
     | {type: 'Cubic'; control1: Coord; control2: Coord; to: Coord}
     | {type: 'Quadratic'; control: Coord; to: Coord};
 
-export type JigsawPieceCount = 9 | 12 | 30 | 60 | 120 | 600 | 1000;
-export type JigsawGenerationType = 'rectangular' | 'voronoi' | 'hat' | 'hex';
+export type JigsawGenerationType = 'monotile' | 'voronoi';
+export type JigsawVoronoiFundamentalShape = 'square' | 'hex' | 'triangle';
 export type JigsawSurface = 'plane' | 'torus' | 'mobius';
 export type JigsawMobiusOrientation = 'vertical' | 'horizontal';
 
@@ -55,15 +55,35 @@ export type JigsawBoard = {
     pieces: JigsawPiece[];
 };
 
-export type JigsawBoardOptions = {
-    type?: JigsawGenerationType;
-    surface?: JigsawSurface;
-    mobiusOrientation?: JigsawMobiusOrientation;
-    tabs?: boolean;
-    seed?: string | number;
-    imageSize?: {width: number; height: number};
-    grid?: JigsawGrid;
+export type JigsawCommonBoardOptions = {
+    tabs: boolean;
+    seed: string | number;
+    imageSize: {width: number; height: number};
+    margin: {width: number; color: string};
+    shapesAcross: number;
 };
 
-export const DEFAULT_JIGSAW_PIECE_COUNT: JigsawPieceCount = 12;
+export type JigsawMonotileBoardOptions = JigsawCommonBoardOptions & {
+    type: 'monotile';
+    monotileOrigin: Coord;
+    clipToBoard: boolean;
+};
+
+export type JigsawVoronoiCommonBoardOptions = JigsawCommonBoardOptions & {
+    type: 'voronoi';
+    fundamentalShape: JigsawVoronoiFundamentalShape;
+    jitterRatio: number;
+    dropAreaRatio: number;
+    suppressTabsBelowEdgeLengthRatio: number;
+};
+
+export type JigsawVoronoiBoardOptions = JigsawVoronoiCommonBoardOptions &
+    (
+        | {surface: 'plane'; mobiusOrientation: null}
+        | {surface: 'torus'; mobiusOrientation: null}
+        | {surface: 'mobius'; mobiusOrientation: JigsawMobiusOrientation}
+    );
+
+export type JigsawBoardOptions = JigsawMonotileBoardOptions | JigsawVoronoiBoardOptions;
+
 export const JIGSAW_IMAGE_SIZE = {width: 720, height: 540} as const;

@@ -735,6 +735,89 @@ button:disabled:hover {
     padding: 8px 10px;
 }
 
+.documentJigsawCreate {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+    gap: 14px;
+    width: 100%;
+}
+
+.documentJigsawControls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+.documentCreateFieldInline {
+    align-items: flex-start;
+}
+
+.documentCreateFieldInline input[type='checkbox'] {
+    min-width: 0;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+}
+
+.documentCreateSlider span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.documentCreateSlider output {
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+}
+
+.documentCreateSlider input[type='range'] {
+    min-width: 100%;
+    flex-basis: auto;
+    padding: 0;
+}
+
+.documentJigsawPreview {
+    min-height: 220px;
+    border: 1px solid #d7e0ea;
+    border-radius: 6px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    overflow: hidden;
+    padding: 10px;
+}
+
+.documentJigsawPreview svg {
+    display: block;
+    width: 100%;
+    max-height: 280px;
+    height: auto;
+}
+
+.documentJigsawPreviewFallback {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.documentJigsawPreviewMeta {
+    color: #334155;
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+    .documentJigsawCreate {
+        grid-template-columns: 1fr;
+    }
+}
+
 .documentModalSection h2 {
     margin: 0 0 10px;
     font-size: 14px;

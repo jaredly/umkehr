@@ -2,14 +2,11 @@
 import {writeFileSync} from 'node:fs';
 import {
     generateJigsawBoard,
-    isJigsawPieceCount,
     jigsawBoardToSvg,
     type JigsawBoardOptions,
-    type JigsawPieceCount,
 } from './index.js';
 
 type SvgOptions = JigsawBoardOptions & {
-    pieceCount?: JigsawPieceCount;
     stroke?: string;
     strokeWidth?: number;
     showBounds?: boolean;
@@ -19,18 +16,10 @@ const usage = `Usage:
   jigsaw-board-svg '<options-json>' [output.svg]
 
 Examples:
-  jigsaw-board-svg '{"pieceCount":30,"type":"voronoi","tabs":true}' > /tmp/jigsaw.svg
-  jigsaw-board-svg '{"pieceCount":30,"type":"hat","tabs":true,"seed":"hat"}' /tmp/hat.svg
-  jigsaw-board-svg '{"pieceCount":30,"type":"hex","tabs":true,"seed":"hex"}' /tmp/hex.svg
-  jigsaw-board-svg '{"pieceCount":12,"tabs":true,"seed":"inspect","strokeWidth":1.5}' /tmp/jigsaw.svg
-  jigsaw-board-svg '{"pieceCount":12,"surface":"mobius","tabs":true}' /tmp/mobius-unwrapped.svg
+  jigsaw-board-svg '{"type":"voronoi","fundamentalShape":"square","surface":"plane","mobiusOrientation":null,"shapesAcross":6,"jitterRatio":0.2,"dropAreaRatio":0,"tabs":true,"suppressTabsBelowEdgeLengthRatio":0.2,"seed":"inspect","imageSize":{"width":720,"height":540},"margin":{"width":0,"color":"#000000"}}' > /tmp/jigsaw.svg
+  jigsaw-board-svg '{"type":"monotile","shapesAcross":5,"monotileOrigin":{"x":0.5,"y":0.5},"clipToBoard":true,"tabs":true,"seed":"hat","imageSize":{"width":720,"height":540},"margin":{"width":0,"color":"#000000"}}' /tmp/monotile.svg
 
-The JSON is JigsawBoardOptions plus optional script fields:
-  pieceCount: 9 | 12 | 30 | 60 | 120 | 600 | 1000 (default 30)
-  type: "rectangular" | "voronoi" | "hat" | "hex" (default "rectangular")
-  grid: {"cols": number, "rows": number} for arbitrary grid generation
-  surface: "plane" | "torus" | "mobius" (default "plane"; mobius exports the unwrapped double-height board)
-  seed: string | number for reproducible random boards
+The JSON is the required JigsawBoardOptions tagged union plus optional script fields:
   stroke: SVG stroke color (default "#111827")
   strokeWidth: SVG stroke width (default 1)
   showBounds: draw per-piece bounds in red (default false)
@@ -44,12 +33,7 @@ function main() {
     }
 
     const options = parseOptions(json);
-    const pieceCount = options.pieceCount ?? 30;
-    if (!isJigsawPieceCount(pieceCount)) {
-        throw new Error('pieceCount must be one of 9, 12, 30, 60, 120, 600, or 1000.');
-    }
-
-    const board = generateJigsawBoard(pieceCount, options);
+    const board = generateJigsawBoard(options);
     const svg = jigsawBoardToSvg(board, {
         stroke: typeof options.stroke === 'string' ? options.stroke : '#111827',
         strokeWidth:
@@ -75,15 +59,11 @@ function parseOptions(json: string): SvgOptions {
 
 function titleForBoard(pieceCount: number, options: SvgOptions) {
     const tabs = options.tabs ? 'tabbed ' : '';
-    const surface = options.surface === 'torus' || options.surface === 'mobius' ? `${options.surface} ` : '';
+    const surface = options.type === 'voronoi' && options.surface !== 'plane' ? `${options.surface} ` : '';
     const shape =
         options.type === 'voronoi'
-            ? 'Voronoi '
-            : options.type === 'hat'
-              ? 'Hat monotile '
-              : options.type === 'hex'
-                ? 'Hexagons '
-                : '';
+            ? `${options.fundamentalShape} Voronoi `
+            : 'Monotile ';
     return `${pieceCount} piece ${tabs}${surface}${shape}jigsaw puzzle`;
 }
 
