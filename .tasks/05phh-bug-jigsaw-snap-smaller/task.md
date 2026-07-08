@@ -1,0 +1,1 @@
+examples/react-crdt/src/apps/jigsaw: When snapping two pieces together, currently the piece you're dropping gets treated as having the 'authoritative position', and the other piece (or component) shifts to snap to it. That's backwards from what I want.

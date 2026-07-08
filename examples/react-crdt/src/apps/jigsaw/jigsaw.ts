@@ -284,6 +284,11 @@ export function buildPuzzleLayout(
 ): PuzzleLayout {
     const explicitConnections = validConnections(board, state.connections);
     const connections = effectiveConnections(board, explicitConnections);
+    const explicitComponents = connectedComponents(board, explicitConnections);
+    const explicitPieceToComponent = new Map<number, number>();
+    explicitComponents.forEach((component, index) => {
+        for (const piece of component) explicitPieceToComponent.set(piece, index);
+    });
     const components = connectedComponents(board, connections);
     const pieceToComponent = new Map<number, number>();
     components.forEach((component, index) => {
@@ -297,7 +302,13 @@ export function buildPuzzleLayout(
     const pieceSpaces = new Map<number, ComponentPlacementSpace>();
 
     components.forEach((component, componentIndex) => {
-        const anchor = anchorPieceForComponent(component, state.positions, depths, options.positionVersions);
+        const anchor = anchorPieceForComponent(
+            component,
+            state.positions,
+            depths,
+            options.positionVersions,
+            explicitPieceToComponent,
+        );
         if (anchor === null) return;
         anchors.set(componentIndex, anchor);
         const anchorPosition = state.positions[pieceKey(anchor)];
@@ -523,43 +534,55 @@ export function anchorPieceForComponent(
     positions: JigsawState['positions'],
     depths: Map<number, number>,
     positionVersions?: Map<number, string>,
+    anchorGroups?: Map<number, number>,
 ) {
     let anchor: number | null = null;
-    let anchorVersion: string | undefined;
-
-    if (positionVersions) {
-        for (const piece of component) {
-            if (!positions[pieceKey(piece)]) continue;
-            const version = positionVersions.get(piece);
-            if (!version) continue;
-            if (
-                anchor === null ||
-                anchorVersion === undefined ||
-                version > anchorVersion ||
-                (version === anchorVersion && isBetterAnchorTieBreak(piece, anchor, depths))
-            ) {
-                anchor = piece;
-                anchorVersion = version;
-            }
-        }
-        if (anchor !== null) return anchor;
-    }
-
     for (const piece of component) {
         if (!positions[pieceKey(piece)]) continue;
         if (anchor === null) {
             anchor = piece;
             continue;
         }
-        if (isBetterAnchorTieBreak(piece, anchor, depths)) anchor = piece;
+        if (isBetterAnchorTieBreak(piece, anchor, depths, positionVersions, anchorGroups)) anchor = piece;
     }
     return anchor;
 }
 
-function isBetterAnchorTieBreak(piece: number, anchor: number, depths: Map<number, number>) {
+function isBetterAnchorTieBreak(
+    piece: number,
+    anchor: number,
+    depths: Map<number, number>,
+    positionVersions?: Map<number, string>,
+    anchorGroups?: Map<number, number>,
+) {
+    if (positionVersions && !sameAnchorGroup(piece, anchor, anchorGroups)) {
+        const versionComparison = compareAnchorVersions(piece, anchor, positionVersions);
+        if (versionComparison !== 0) return versionComparison > 0;
+    }
     const depth = depths.get(piece) ?? 0;
     const anchorDepth = depths.get(anchor) ?? 0;
-    return depth > anchorDepth || (depth === anchorDepth && piece > anchor);
+    if (depth !== anchorDepth) return depth > anchorDepth;
+    if (positionVersions) {
+        const versionComparison = compareAnchorVersions(piece, anchor, positionVersions);
+        if (versionComparison !== 0) return versionComparison > 0;
+    }
+    return piece > anchor;
+}
+
+function sameAnchorGroup(piece: number, anchor: number, anchorGroups: Map<number, number> | undefined) {
+    if (!anchorGroups) return true;
+    const group = anchorGroups.get(piece);
+    const anchorGroup = anchorGroups.get(anchor);
+    return group === undefined || anchorGroup === undefined || group === anchorGroup;
+}
+
+function compareAnchorVersions(piece: number, anchor: number, positionVersions: Map<number, string>) {
+    const version = positionVersions?.get(piece);
+    const anchorVersion = positionVersions?.get(anchor);
+    if (version === undefined && anchorVersion === undefined) return 0;
+    if (version === undefined) return -1;
+    if (anchorVersion === undefined) return 1;
+    return version > anchorVersion ? 1 : version < anchorVersion ? -1 : 0;
 }
 
 export function positionsForComponent(
@@ -2019,21 +2042,16 @@ export function projectJigsawDrag(input: JigsawDragProjectionInput): JigsawDragP
 }
 
 export function dropAuthorityPiece({
-    board,
     fallback,
     draggedPositions,
     connections,
 }: {
-    board: JigsawBoardArtifact;
     fallback: number;
     draggedPositions: Map<number, Coord>;
     connections: Array<{from: number}>;
 }) {
-    if (isPairedMobiusBoard(board)) {
-        const snapped = connections.find((connection) => draggedPositions.has(connection.from));
-        if (snapped) return snapped.from;
-    }
-    return fallback;
+    const snapped = connections.find((connection) => draggedPositions.has(connection.from));
+    return snapped?.from ?? fallback;
 }
 
 function positionsForJigsawDrag(input: JigsawDragProjectionInput) {

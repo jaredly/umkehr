@@ -730,7 +730,6 @@ export function JigsawBoard({
             diagnostics: snapDiagnostics,
         });
         const authorityPiece = dropAuthorityPiece({
-            board: drag.board,
             fallback: drag.anchor,
             draggedPositions,
             connections: newConnections,

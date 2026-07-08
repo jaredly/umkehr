@@ -719,6 +719,21 @@ button:disabled:hover {
     flex-basis: auto;
 }
 
+.documentCreateField input[type='text'],
+.documentCreateField input[type='number'],
+.documentCreateField input[type='color'] {
+    min-width: 100%;
+    height: 38px;
+    border: 1px solid #c3cfdb;
+    border-radius: 6px;
+    padding: 0 10px;
+    background: #fff;
+}
+
+.documentCreateField input[type='color'] {
+    padding: 3px;
+}
+
 .documentCreateFieldWide {
     flex-basis: 260px;
 }
@@ -805,6 +820,15 @@ button:disabled:hover {
     font-weight: 700;
 }
 
+.documentJigsawPreviewFooter {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
 .documentJigsawPreviewMeta {
     color: #334155;
     font-size: 12px;
@@ -812,9 +836,39 @@ button:disabled:hover {
     font-variant-numeric: tabular-nums;
 }
 
+.documentJigsawPreviewDownload {
+    min-height: 32px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.jigsawBoardCreatorPage {
+    min-height: 100vh;
+    padding: 24px;
+}
+
+.jigsawBoardCreatorTool {
+    display: grid;
+    width: min(1180px, 100%);
+    margin: 0 auto;
+    gap: 14px;
+}
+
+.jigsawBoardCreatorHeader h1 {
+    margin: 0;
+    color: #17202a;
+    font-size: 24px;
+    line-height: 1.15;
+}
+
 @media (max-width: 760px) {
     .documentJigsawCreate {
         grid-template-columns: 1fr;
+    }
+
+    .jigsawBoardCreatorPage {
+        padding: 12px;
     }
 }
 

@@ -801,7 +801,7 @@ describe('jigsaw placement logic', () => {
         expect(depths.get(11)).toBe(15);
     });
 
-    it('chooses anchors by greatest weighted depth and largest index tie-break', () => {
+    it('chooses anchors by greatest weighted depth, then position version and largest index tie-break', () => {
         const board = testSquareVoronoiBoard(12);
         const connections = validConnections(board, {
             [connectionKey(0, 1)]: 1,
@@ -818,13 +818,24 @@ describe('jigsaw placement logic', () => {
             anchorPieceForComponent(
                 [0, 1],
                 {'0': {x: 0, y: 0}, '1': {x: 1, y: 0}},
+                new Map(),
+                new Map([
+                    [0, '001'],
+                    [1, '002'],
+                ]),
+            ),
+        ).toBe(1);
+        expect(
+            anchorPieceForComponent(
+                [0, 1],
+                {'0': {x: 0, y: 0}, '1': {x: 1, y: 0}},
                 new Map([[1, 10]]),
                 new Map([
                     [0, '002'],
                     [1, '001'],
                 ]),
             ),
-        ).toBe(0);
+        ).toBe(1);
     });
 
     it('classifies optional outer positions by board surface', () => {
@@ -929,6 +940,56 @@ describe('jigsaw placement logic', () => {
             ],
             value: 1,
         });
+    });
+
+    it('keeps the snapped-to component authoritative when a smaller component drops within snap range', () => {
+        const board = testSquareVoronoiBoard(12);
+        const stationaryPosition = {x: 180, y: 0};
+        const droppedPosition = {x: 363, y: 0};
+        const state: JigsawState = {
+            positions: {'1': stationaryPosition},
+            connections: {[connectionKey(0, 1)]: 1},
+        };
+        const positionVersions = new Map([[1, '001']]);
+        const layout = buildPuzzleLayout(board, state, {positionVersions});
+        const draggedPositions = new Map([[2, droppedPosition]]);
+        const allPositions = new Map(layout.positions);
+        allPositions.set(2, droppedPosition);
+
+        const candidates = snapCandidates({
+            board,
+            layout,
+            draggedPieces: new Set([2]),
+            draggedPositions,
+            allPositions,
+            snapThreshold: 5,
+        });
+
+        expect(candidates).toEqual([{from: 2, to: 1, key: connectionKey(2, 1), strength: 1}]);
+
+        const authorityPiece = dropAuthorityPiece({
+            fallback: 2,
+            draggedPositions,
+            connections: candidates,
+        });
+        const authorityPosition = draggedPositions.get(authorityPiece) ?? allPositions.get(authorityPiece);
+        expect(authorityPosition).toBeTruthy();
+        if (!authorityPosition) return;
+
+        const nextState: JigsawState = {
+            positions: {...state.positions, [String(authorityPiece)]: authorityPosition},
+            connections: {
+                ...state.connections,
+                [candidates[0].key]: candidates[0].strength,
+            },
+        };
+        const nextPositionVersions = new Map(positionVersions);
+        nextPositionVersions.set(authorityPiece, '002');
+        const nextLayout = buildPuzzleLayout(board, nextState, {positionVersions: nextPositionVersions});
+
+        expect(authorityPiece).toBe(2);
+        expect(nextLayout.positions.get(1)).toEqual(stationaryPosition);
+        expect(nextLayout.positions.get(2)).toEqual({x: 360, y: 0});
     });
 
     it('creates a clue from locally staged plane pieces', () => {
@@ -1264,10 +1325,9 @@ describe('jigsaw placement logic', () => {
 
         expect(
             dropAuthorityPiece({
-                board,
                 fallback: 0,
                 draggedPositions: new Map([[15, {x: 630, y: 630}]]),
-                connections: [{from: 15}],
+                connections: [{from: 15, to: 14}],
             }),
         ).toBe(15);
         expect(jigsawDragRenderSpace('surface', 'outer')).toBe('outer');

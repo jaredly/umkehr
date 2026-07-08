@@ -3,9 +3,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:jigsaw-board-creator": "vite --config vite.jigsaw-board-creator.config.ts",
     "dev:jigsaw-strangers": "vite --config vite.jigsaw-strangers.config.ts",
     "seed:server": "vite build --configLoader runner --config vite.seed.config.ts 1>&2 && node /private/tmp/umkehr-react-crdt-seed-build/generate.js",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "build:jigsaw-board-creator": "tsc -p tsconfig.json --noEmit && vite build --configLoader runner --config vite.jigsaw-board-creator.config.ts",
     "build:wordsearch-peerjs": "tsc -p tsconfig.json --noEmit && vite build --configLoader runner --config vite.wordsearch-peerjs.config.ts",
     "build:jigsaw-strangers": "tsc -p tsconfig.json --noEmit && vite build --configLoader runner --config vite.jigsaw-strangers.config.ts",
     "jigsaw:svg": "bun ../../src/jigsaw/jigsaw-board-svg.ts",

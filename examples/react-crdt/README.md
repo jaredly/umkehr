@@ -25,6 +25,14 @@ pnpm build:wordsearch-peerjs
 The output is written to `dist-wordsearch-peerjs`. The build uses PeerJS public
 defaults unless `VITE_UMKEHR_PEERJS_*` environment variables are supplied.
 
+To build the standalone static Jigsaw Board Creator:
+
+```sh
+pnpm build:jigsaw-board-creator
+```
+
+The output is written to `dist-jigsaw-board-creator`.
+
 The server-backed offline-first mode also needs the Bun server in a second
 terminal:
 

@@ -230,8 +230,17 @@ export function JigsawBoardCreator({
                 {preview ? (
                     <>
                         <div dangerouslySetInnerHTML={{__html: preview.svg}} />
-                        <div className="documentJigsawPreviewMeta">
-                            {preview.pieceCount.toLocaleString()} pieces
+                        <div className="documentJigsawPreviewFooter">
+                            <div className="documentJigsawPreviewMeta">
+                                {preview.pieceCount.toLocaleString()} pieces
+                            </div>
+                            <button
+                                type="button"
+                                className="documentJigsawPreviewDownload"
+                                onClick={() => downloadJigsawSvgPreview(preview.svg, preview.pieceCount)}
+                            >
+                                Download
+                            </button>
                         </div>
                     </>
                 ) : (
@@ -326,4 +335,16 @@ function formatSliderValue(value: number, step: number) {
     if (step >= 0.1) return value.toFixed(1).replace(/\.0$/, '');
     if (step >= 0.01) return value.toFixed(2).replace(/\.?0+$/, '');
     return value.toFixed(3).replace(/\.?0+$/, '');
+}
+
+function downloadJigsawSvgPreview(svg: string, pieceCount: number) {
+    const blob = new Blob([svg], {type: 'image/svg+xml;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `jigsaw-board-${pieceCount}-pieces.svg`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
 }

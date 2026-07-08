@@ -1,0 +1,23 @@
+# Implementation Log: Independent Jigsaw Board Creator
+
+## Progress
+
+- Started implementation from `.tasks/05t9x-independent-jigsaw-creator/plan.md`.
+- Checked target files before editing; `JigsawBoardCreator.tsx`, `style.css`, `package.json`, and `README.md` had no local diffs.
+- Phase 1: Added a `Download` button to `JigsawBoardCreator` preview output.
+- Phase 1: Implemented SVG Blob/object-URL download with `jigsaw-board-${pieceCount}-pieces.svg` filenames.
+- Phase 2: Added `jigsaw-board-creator.html` and a standalone React entry that renders the creator with stock image width/height controls.
+- Phase 3: Added `vite.jigsaw-board-creator.config.ts`, package scripts, and a short README build note.
+- Phase 4: Added shared CSS for text/number/color creator fields, preview footer/download button layout, and the standalone creator page wrapper.
+- Phase 5: Added `JigsawBoardCreator.test.tsx` covering SVG preview rendering, piece-count metadata, download filename, SVG Blob type, URL cleanup, and disabled-state download availability.
+- Verification: `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/JigsawBoardCreator.test.tsx` passed.
+- Verification: `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw examples/react-crdt/src/apps/jigsaw-strangers/JigsawStrangersApp.test.tsx` passed.
+- Verification: `pnpm build:jigsaw-board-creator` passed and produced `dist-jigsaw-board-creator`.
+- Cleanup: Removed generated `examples/react-crdt/dist-jigsaw-board-creator` after verification so the build artifact is not left as an untracked source change.
+- Dev server: Started `pnpm dev:jigsaw-board-creator --host 127.0.0.1 --port 5178`.
+- Dev server: Verified `http://127.0.0.1:5178/jigsaw-board-creator.html` returns `200 OK`.
+
+## Issues / Workarounds / Bugs
+
+- `pnpm build:jigsaw-board-creator` printed `Error connecting to agent: Operation not permitted` before running the script, but exited 0 and completed the TypeScript/Vite build. This appears to be an environment warning rather than a build failure.
+- The first dev-server attempt used `pnpm dev:jigsaw-board-creator -- --host 127.0.0.1 --port 5178`, which passed the flags through as literal Vite arguments after `--`; Vite ignored them and tried `::1:5173`, then failed with `listen EPERM`. Retried as `pnpm dev:jigsaw-board-creator --host 127.0.0.1 --port 5178` with local-server approval and it started correctly.
