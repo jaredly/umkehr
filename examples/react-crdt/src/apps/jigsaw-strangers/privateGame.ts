@@ -1,8 +1,13 @@
 import {cloneSerializableCrdtLocalHistory, createInitialCrdtHistory, initialArtifactsForApp} from '../../lib/crdtApp';
 import {loadSerializedArtifacts} from '../../lib/artifacts';
 import {jigsawApp} from '../jigsaw/JigsawApp';
-import {jigsawArtifactStore} from '../jigsaw/model';
-import {isPlaneOnlyJigsawGenerationType} from '../jigsaw/jigsawImageProcessing';
+import {
+    defaultVoronoiJigsawBoardOptions,
+    generateJigsawBoard,
+    jigsawArtifactStore,
+    stockJigsawImageSize,
+    type JigsawBoardOptions,
+} from '../jigsaw/model';
 import type {
     JigsawGameSession,
     JigsawGameSettings,
@@ -12,11 +17,11 @@ import type {
     PublicJigsawGameSession,
 } from './types';
 
+const {image: _defaultImage, ...defaultPrivateBoardOptions} = defaultVoronoiJigsawBoardOptions(stockJigsawImageSize(120));
+
 export const defaultPrivateJigsawGameSettings: PrivateJigsawGameSettings = {
-    pieceCount: 120,
-    type: 'rectangular',
-    surface: 'plane',
-    tabs: false,
+    ...defaultPrivateBoardOptions,
+    shapesAcross: 12,
 };
 
 export const defaultJigsawGameSettings: JigsawGameSettings = defaultPrivateJigsawGameSettings;
@@ -81,32 +86,50 @@ export function ensurePrivateJigsawSessionArtifactsLoaded(session: JigsawGameSes
 }
 
 function validateJigsawGameSettings(input: JigsawGameSettings): JigsawGameSettings {
-    const result = jigsawApp.documentInit?.validate(input);
+    const result = jigsawApp.documentInit?.validate(documentInitParamsForSettings(input));
     if (!result?.success) throw new Error(result?.message ?? 'Choose valid private game settings.');
-    if (isPlaneOnlyJigsawGenerationType(result.data.type) && result.data.surface !== 'plane') {
-        throw new Error('That board type only supports the plane surface.');
-    }
     return {
-        pieceCount: result.data.pieceCount,
-        type: result.data.type,
-        surface: result.data.surface ?? 'plane',
-        tabs: result.data.tabs === true,
-        ...(result.data.image ? {image: result.data.image} : {}),
+        ...boardOptionsForSettings(result.data),
+        ...(result.data.imageArtifact ? {imageArtifact: result.data.imageArtifact} : {}),
     };
 }
 
 function jigsawGameTitle(settings: JigsawGameSettings) {
-    const imageName = settings.image?.originalName?.trim();
-    if (imageName) return `${settings.pieceCount} piece ${imageName} puzzle`;
-    const shape =
-        settings.type === 'voronoi'
-            ? 'Voronoi'
-            : settings.type === 'hat'
-              ? 'Hat monotile'
-              : settings.type === 'hex'
-                ? 'Hexagons'
-                : 'Rectangular';
-    return `${settings.pieceCount} piece ${shape} puzzle`;
+    const imageName = settings.imageArtifact?.originalName?.trim();
+    const boardOptions = boardOptionsForSettings(settings);
+    const pieceCount = generateJigsawBoard(boardOptions).pieceCount;
+    if (imageName) return `${pieceCount} piece ${imageName} puzzle`;
+    const shape = boardOptions.type === 'monotile' ? 'Monotile' : `${boardOptions.fundamentalShape} Voronoi`;
+    return `${pieceCount} piece ${shape} puzzle`;
+}
+
+export function publicLobbyMetadataForJigsawSettings(settings: JigsawGameSettings): JigsawGameSession['publicLobby'] {
+    const boardOptions = boardOptionsForSettings(settings);
+    return {
+        boardType: lobbyBoardType(boardOptions),
+        surface: boardOptions.type === 'voronoi' ? boardOptions.surface : 'plane',
+        tabs: boardOptions.tabs,
+        pieceCount: generateJigsawBoard(boardOptions).pieceCount,
+    };
+}
+
+function documentInitParamsForSettings(settings: JigsawGameSettings) {
+    return {
+        ...boardOptionsForSettings(settings),
+        ...(settings.imageArtifact ? {imageArtifact: settings.imageArtifact} : {}),
+    };
+}
+
+function boardOptionsForSettings(settings: JigsawGameSettings): JigsawBoardOptions {
+    const {imageArtifact: _imageArtifact, ...boardOptions} = settings;
+    return boardOptions as JigsawBoardOptions;
+}
+
+function lobbyBoardType(settings: JigsawBoardOptions): NonNullable<JigsawGameSession['publicLobby']>['boardType'] {
+    if (settings.type === 'monotile') return 'hat';
+    if (settings.fundamentalShape === 'hex' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'hex';
+    if (settings.fundamentalShape === 'square' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'rectangular';
+    return 'voronoi';
 }
 
 function randomGameId() {

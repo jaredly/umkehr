@@ -54,7 +54,7 @@ describe('lobby protocol', () => {
     it('rejects malformed and oversized requests', async () => {
         expect((await request('POST', '/api/games', '{')).status).toBe(400);
         expect((await request('POST', '/api/games', 'x'.repeat(9000))).status).toBe(413);
-        const invalid = await jsonRequest('POST', '/api/games', {...createBody('peer-one'), pieceCount: 13});
+        const invalid = await jsonRequest('POST', '/api/games', {...createBody('peer-one'), pieceCount: 0});
         expect(invalid.status).toBe(400);
         expect((await invalid.json()).error.code).toBe('bad_request');
     });

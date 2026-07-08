@@ -1,21 +1,22 @@
 import type {CrdtLocalHistory} from 'umkehr/crdt';
 import type {SerializedArtifact} from '../../lib/artifacts';
 import type {
+    JigsawBoardOptions,
     JigsawGenerationType,
     JigsawImageArtifact,
-    JigsawPieceCount,
     JigsawState,
     JigsawSurface,
 } from '../jigsaw/model';
 
 export type JigsawGameVisibility = 'private' | 'public';
+type JigsawBoardSettings = JigsawBoardOptions extends infer Option
+    ? Option extends JigsawBoardOptions
+        ? Omit<Option, 'image'>
+        : never
+    : never;
 
-export type JigsawGameSettings = {
-    pieceCount: JigsawPieceCount;
-    type: JigsawGenerationType;
-    surface: JigsawSurface;
-    tabs: boolean;
-    image?: JigsawImageArtifact;
+export type JigsawGameSettings = JigsawBoardSettings & {
+    imageArtifact?: JigsawImageArtifact;
 };
 
 export type PrivateJigsawGameSettings = JigsawGameSettings;
@@ -32,7 +33,7 @@ export type JigsawGameSession = {
         boardType: JigsawGenerationType;
         surface: JigsawSurface;
         tabs: boolean;
-        pieceCount: JigsawPieceCount;
+        pieceCount: number;
     };
     history: CrdtLocalHistory<JigsawState>;
     artifacts: SerializedArtifact[];

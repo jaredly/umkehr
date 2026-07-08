@@ -2,13 +2,12 @@ import {
     errorMessage,
     processJigsawImageDataUrl,
 } from '../jigsaw/jigsawImageProcessing';
-import type {JigsawImageArtifact, JigsawPieceCount, JigsawSurface} from '../jigsaw/model';
+import type {JigsawBoardOptions, JigsawImageArtifact} from '../jigsaw/model';
 import type {PuzzleCatalogImage} from './catalogImages';
 
 export async function processPuzzleCatalogImage(
     image: PuzzleCatalogImage,
-    pieceCount: JigsawPieceCount,
-    surface: JigsawSurface | undefined,
+    options: JigsawBoardOptions,
 ): Promise<JigsawImageArtifact> {
     const response = await fetch(image.imageUrl);
     if (!response.ok) {
@@ -18,7 +17,7 @@ export async function processPuzzleCatalogImage(
     if (!blob.type.startsWith('image/')) {
         throw new Error(`Catalog image ${image.title} did not return an image.`);
     }
-    return processJigsawImageDataUrl(await blobToDataUrl(blob), pieceCount, surface, {
+    return processJigsawImageDataUrl(await blobToDataUrl(blob), options, undefined, {
         originalName: image.title,
         catalogAttribution: {
             title: image.title,

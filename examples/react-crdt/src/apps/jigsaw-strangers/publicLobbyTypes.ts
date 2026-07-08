@@ -1,4 +1,4 @@
-import type {JigsawGenerationType, JigsawPieceCount, JigsawSurface} from '../jigsaw/model';
+import type {JigsawGenerationType, JigsawSurface} from '../jigsaw/model';
 
 export type PublicGameLobbyEntry = {
     gameId: string;
@@ -10,7 +10,7 @@ export type PublicGameLobbyEntry = {
     boardType: JigsawGenerationType;
     surface: JigsawSurface;
     tabs: boolean;
-    pieceCount: JigsawPieceCount;
+    pieceCount: number;
 };
 
 export type PublicLobbyPeer = {
@@ -27,7 +27,7 @@ export type CreatePublicGameRequest = {
     boardType: JigsawGenerationType;
     surface: JigsawSurface;
     tabs: boolean;
-    pieceCount: JigsawPieceCount;
+    pieceCount: number;
 };
 
 export type JoinPublicGameRequest = Record<string, never>;

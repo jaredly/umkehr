@@ -292,13 +292,9 @@ function validatePublicLobbyMetadata(input: unknown): JigsawGameSession['publicL
         (input.boardType !== 'rectangular' && input.boardType !== 'voronoi' && input.boardType !== 'hat' && input.boardType !== 'hex') ||
         (input.surface !== 'plane' && input.surface !== 'torus' && input.surface !== 'mobius') ||
         typeof input.tabs !== 'boolean' ||
-        (input.pieceCount !== 9 &&
-            input.pieceCount !== 12 &&
-            input.pieceCount !== 30 &&
-            input.pieceCount !== 60 &&
-            input.pieceCount !== 120 &&
-            input.pieceCount !== 600 &&
-            input.pieceCount !== 1000)
+        typeof input.pieceCount !== 'number' ||
+        !Number.isInteger(input.pieceCount) ||
+        input.pieceCount <= 0
     ) {
         return null;
     }

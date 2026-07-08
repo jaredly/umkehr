@@ -8,7 +8,6 @@ import {
 } from './store';
 
 const MAX_BODY_BYTES = 8192;
-const allowedPieceCounts = new Set([9, 12, 30, 60, 120, 600, 1000]);
 const allowedBoardTypes = new Set<JigsawBoardType>(['rectangular', 'voronoi', 'hat', 'hex']);
 const allowedSurfaces = new Set<JigsawSurface>(['plane', 'torus', 'mobius']);
 const forbiddenImageKeys = new Set(['image', 'imageUrl', 'imageId', 'imageData', 'dataUrl', 'attribution']);
@@ -176,7 +175,7 @@ function validateBoolean(input: unknown, field: string) {
 }
 
 function validatePieceCount(input: unknown) {
-    if (typeof input !== 'number' || !allowedPieceCounts.has(input)) {
+    if (typeof input !== 'number' || !Number.isInteger(input) || input <= 0) {
         throw new ProtocolError('bad_request', 'Choose a valid piece count.');
     }
     return input;

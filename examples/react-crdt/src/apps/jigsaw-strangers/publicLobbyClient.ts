@@ -110,7 +110,7 @@ function validateGameEntry(input: unknown): PublicGameLobbyEntry {
         !isBoardType(input.boardType) ||
         !isSurface(input.surface) ||
         typeof input.tabs !== 'boolean' ||
-        !isPieceCount(input.pieceCount)
+        !isPositivePieceCount(input.pieceCount)
     ) {
         throw invalidResponse();
     }
@@ -169,6 +169,6 @@ function isSurface(input: unknown) {
     return input === 'plane' || input === 'torus' || input === 'mobius';
 }
 
-function isPieceCount(input: unknown) {
-    return input === 9 || input === 12 || input === 30 || input === 60 || input === 120 || input === 600 || input === 1000;
+function isPositivePieceCount(input: unknown) {
+    return typeof input === 'number' && Number.isInteger(input) && input > 0;
 }
