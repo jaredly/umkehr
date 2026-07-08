@@ -201,6 +201,11 @@ describe('jigsaw board generation', () => {
         });
     });
 
+    it('keeps square Voronoi tab radius constrained by nearby non-collinear edges', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({tabs: true, seed: 'tabs'}));
+        expect(maxTabProtrusionBeyondCell(board, 180)).toBeLessThan(50);
+    });
+
     it('generates full monotile geometry around the image bounds', () => {
         const board = generateJigsawBoard(monotileOptions({clipToBoard: false, seed: 'monotile'}));
         expect(board.backgroundColor).toBe('#000000');
@@ -239,6 +244,78 @@ describe('jigsaw board generation', () => {
             expect(maskFitsBounds(piece)).toBe(true);
             expectReciprocalNeighbors(board, index);
         });
+    });
+
+    it('adds separate tabs for each long split-side monotile contact', () => {
+        const options = monotileOptions({tabs: false, seed: 'monotile-tabs'});
+        const untabbed = generateJigsawBoard(options);
+        const tabbed = generateJigsawBoard({...options, tabs: true});
+        const threshold = monotileSuppressedTabLength(options);
+        const contacts = sharedLineContacts(untabbed);
+        const splitSide = splitSideContactGroups(contacts)
+            .map((group) => group.filter((contact) => contact.length >= threshold))
+            .find((group) => group.length >= 2);
+
+        expect(splitSide, 'expected a monotile side shared by at least two long contacts').toBeTruthy();
+        for (const contact of splitSide ?? []) {
+            expect(
+                hasCurvedGeometryForContact(tabbed.pieces[contact.a], contact.start, contact.end),
+                contactMessage(contact, contact.a),
+            ).toBe(true);
+            expect(
+                hasCurvedGeometryForContact(tabbed.pieces[contact.b], contact.start, contact.end),
+                contactMessage(contact, contact.b),
+            ).toBe(true);
+        }
+    });
+
+    it('does not collapse separate monotile contacts for the same piece pair', () => {
+        const options = monotileOptions({tabs: false, seed: 'monotile-tabs'});
+        const untabbed = generateJigsawBoard(options);
+        const tabbed = generateJigsawBoard({...options, tabs: true});
+        const threshold = monotileSuppressedTabLength(options);
+        const pairContacts = [...contactsByPiecePair(sharedLineContacts(untabbed)).values()]
+            .map((contacts) => contacts.filter((contact) => contact.length >= threshold))
+            .find((contacts) => contacts.length >= 2);
+
+        expect(pairContacts, 'expected one monotile piece pair with multiple long contacts').toBeTruthy();
+        const first = pairContacts?.[0];
+        expect(first).toBeTruthy();
+        if (!first) return;
+        expect(tabbed.pieces[first.a].neighbors.filter((neighbor) => neighbor.piece === first.b)).toHaveLength(1);
+        expect(tabbed.pieces[first.b].neighbors.filter((neighbor) => neighbor.piece === first.a)).toHaveLength(1);
+        for (const contact of pairContacts ?? []) {
+            expect(
+                hasCurvedGeometryForContact(tabbed.pieces[contact.a], contact.start, contact.end),
+                contactMessage(contact, contact.a),
+            ).toBe(true);
+            expect(
+                hasCurvedGeometryForContact(tabbed.pieces[contact.b], contact.start, contact.end),
+                contactMessage(contact, contact.b),
+            ).toBe(true);
+        }
+    });
+
+    it('keeps very short monotile contacts untabbed', () => {
+        const options = monotileOptions({tabs: false, seed: 'monotile-tabs'});
+        const untabbed = generateJigsawBoard(options);
+        const tabbed = generateJigsawBoard({...options, tabs: true});
+        const threshold = monotileSuppressedTabLength(options);
+        const contacts = sharedLineContacts(untabbed);
+        const shortContact = contacts.find(
+            (contact) =>
+                contact.length < threshold &&
+                !hasLongContactOnSameSide(contacts, contact, contact.a, threshold) &&
+                !hasLongContactOnSameSide(contacts, contact, contact.b, threshold) &&
+                !hasMergeableLongContact(contacts, contact, threshold) &&
+                !hasCurvedGeometryForContact(tabbed.pieces[contact.a], contact.start, contact.end) &&
+                !hasCurvedGeometryForContact(tabbed.pieces[contact.b], contact.start, contact.end),
+        );
+
+        expect(
+            shortContact,
+            'expected at least one below-threshold monotile contact to remain visually straight',
+        ).toBeTruthy();
     });
 
     it('uses a seed for reproducible monotile crop and tabs', () => {
@@ -665,6 +742,234 @@ function normalizedFlip(flip: {x: boolean; y: boolean} | undefined) {
     return flip ?? {x: false, y: false};
 }
 
+type SharedLineContact = {
+    a: number;
+    b: number;
+    aEdge: number;
+    bEdge: number;
+    start: {x: number; y: number};
+    end: {x: number; y: number};
+    length: number;
+};
+
+function sharedLineContacts(board: ReturnType<typeof generateJigsawBoard>): SharedLineContact[] {
+    const pieceEdges = board.pieces.map((piece) =>
+        drawableSegments(piece.mask, piece.center).flatMap((segment, index) =>
+            segment.type === 'Line' ? [{from: segment.from, to: segment.to, index}] : [],
+        ),
+    );
+    const contacts: SharedLineContact[] = [];
+    for (let a = 0; a < pieceEdges.length; a++) {
+        for (let b = a + 1; b < pieceEdges.length; b++) {
+            for (const aEdge of pieceEdges[a]) {
+                for (const bEdge of pieceEdges[b]) {
+                    const overlap = lineSegmentOverlap(aEdge.from, aEdge.to, bEdge.from, bEdge.to);
+                    if (!overlap) continue;
+                    const length = distancePoints(overlap.start, overlap.end);
+                    if (length <= 1e-4) continue;
+                    contacts.push({a, b, aEdge: aEdge.index, bEdge: bEdge.index, ...overlap, length});
+                }
+            }
+        }
+    }
+    return contacts;
+}
+
+function splitSideContactGroups(contacts: SharedLineContact[]) {
+    const groups = new Map<string, {piece: number; contacts: SharedLineContact[]}>();
+    for (const contact of contacts) {
+        for (const [piece, edge] of [
+            [contact.a, contact.aEdge],
+            [contact.b, contact.bEdge],
+        ] as const) {
+            const key = `${piece}:${edge}`;
+            const group = groups.get(key) ?? {piece, contacts: []};
+            group.contacts.push(contact);
+            groups.set(key, group);
+        }
+    }
+    return [...groups.values()]
+        .filter(
+            (group) =>
+                new Set(group.contacts.map((contact) => (contact.a === group.piece ? contact.b : contact.a))).size >=
+                2,
+        )
+        .map((group) => group.contacts);
+}
+
+function contactsByPiecePair(contacts: SharedLineContact[]) {
+    const groups = new Map<string, SharedLineContact[]>();
+    for (const contact of contacts) {
+        const key = contact.a < contact.b ? `${contact.a}:${contact.b}` : `${contact.b}:${contact.a}`;
+        const group = groups.get(key) ?? [];
+        group.push(contact);
+        groups.set(key, group);
+    }
+    return groups;
+}
+
+function hasLongContactOnSameSide(
+    contacts: SharedLineContact[],
+    target: SharedLineContact,
+    piece: number,
+    threshold: number,
+) {
+    const targetEdge = contactEdgeForPiece(target, piece);
+    return contacts.some(
+        (contact) =>
+            contact !== target &&
+            contact.length >= threshold &&
+            contactEdgeForPiece(contact, piece) === targetEdge,
+    );
+}
+
+function contactEdgeForPiece(contact: SharedLineContact, piece: number) {
+    if (contact.a === piece) return contact.aEdge;
+    if (contact.b === piece) return contact.bEdge;
+    return null;
+}
+
+function hasMergeableLongContact(contacts: SharedLineContact[], target: SharedLineContact, threshold: number) {
+    return contacts.some(
+        (contact) =>
+            contact !== target &&
+            contact.a === target.a &&
+            contact.b === target.b &&
+            contact.length >= threshold &&
+            contactsAreCollinear(target, contact) &&
+            contactsTouchOrOverlap(target, contact),
+    );
+}
+
+function contactsAreCollinear(a: SharedLineContact, b: SharedLineContact) {
+    return pointOnInfiniteLine(b.start, a.start, a.end) && pointOnInfiniteLine(b.end, a.start, a.end);
+}
+
+function pointOnInfiniteLine(point: {x: number; y: number}, start: {x: number; y: number}, end: {x: number; y: number}) {
+    const segment = subtractPoints(end, start);
+    const relative = subtractPoints(point, start);
+    const length = Math.hypot(segment.x, segment.y);
+    return length > 1e-8 && Math.abs(segment.x * relative.y - segment.y * relative.x) <= 1e-4 * length;
+}
+
+function contactsTouchOrOverlap(a: SharedLineContact, b: SharedLineContact) {
+    const line = testLine(a.start, a.end);
+    if (!line) return false;
+    const aMin = Math.min(dotPoints(a.start, line.direction), dotPoints(a.end, line.direction));
+    const aMax = Math.max(dotPoints(a.start, line.direction), dotPoints(a.end, line.direction));
+    const bMin = Math.min(dotPoints(b.start, line.direction), dotPoints(b.end, line.direction));
+    const bMax = Math.max(dotPoints(b.start, line.direction), dotPoints(b.end, line.direction));
+    return bMin <= aMax + 1e-4 && bMax + 1e-4 >= aMin;
+}
+
+function hasCurvedGeometryForContact(
+    piece: JigsawPiece,
+    start: {x: number; y: number},
+    end: {x: number; y: number},
+) {
+    const line = testLine(start, end);
+    if (!line) return false;
+    const min = Math.min(dotPoints(start, line.direction), dotPoints(end, line.direction));
+    const max = Math.max(dotPoints(start, line.direction), dotPoints(end, line.direction));
+    const length = max - min;
+    const inset = (max - min) * 0.2;
+    const centerMin = min + inset;
+    const centerMax = max - inset;
+
+    return drawableSegments(piece.mask, piece.center).some((segment) => {
+        if (segment.type === 'Line') return false;
+        return segmentPoints(segment).some((point) => {
+            const projection = dotPoints(point, line.direction);
+            const distanceFromLine = Math.abs(dotPoints(point, line.normal) - line.offset);
+            return (
+                projection >= centerMin - 1e-4 &&
+                projection <= centerMax + 1e-4 &&
+                distanceFromLine > 0.5 &&
+                distanceFromLine <= length * 0.75
+            );
+        });
+    });
+}
+
+function segmentPoints(segment: DrawableSegment) {
+    if (segment.type === 'Cubic') return [segment.from, segment.control1, segment.control2, segment.to];
+    if (segment.type === 'Quadratic') return [segment.from, segment.control, segment.to];
+    return [segment.from, segment.to];
+}
+
+function monotileSuppressedTabLength(options: JigsawMonotileBoardOptions) {
+    return (options.imageSize.width / options.shapesAcross) * 0.08;
+}
+
+function contactMessage(contact: SharedLineContact, piece: number) {
+    return [
+        `piece ${piece} contact ${contact.a}:${contact.b}`,
+        `edges ${contact.aEdge}:${contact.bEdge}`,
+        `length ${contact.length.toFixed(3)}`,
+        `from ${contact.start.x.toFixed(3)},${contact.start.y.toFixed(3)}`,
+        `to ${contact.end.x.toFixed(3)},${contact.end.y.toFixed(3)}`,
+    ].join(' ');
+}
+
+function lineSegmentOverlap(
+    a1: {x: number; y: number},
+    a2: {x: number; y: number},
+    b1: {x: number; y: number},
+    b2: {x: number; y: number},
+): {start: {x: number; y: number}; end: {x: number; y: number}} | null {
+    const ax = a2.x - a1.x;
+    const ay = a2.y - a1.y;
+    const bx = b2.x - b1.x;
+    const by = b2.y - b1.y;
+    const aLength = Math.hypot(ax, ay);
+    const bLength = Math.hypot(bx, by);
+    if (aLength <= 1e-8 || bLength <= 1e-8) return null;
+    if (Math.abs(ax * by - ay * bx) > 1e-5 * aLength * bLength) return null;
+    if (Math.abs(ax * (b1.y - a1.y) - ay * (b1.x - a1.x)) > 1e-5 * aLength) return null;
+
+    const axis = Math.abs(ax) >= Math.abs(ay) ? 'x' : 'y';
+    const overlapStart = Math.max(Math.min(a1[axis], a2[axis]), Math.min(b1[axis], b2[axis]));
+    const overlapEnd = Math.min(Math.max(a1[axis], a2[axis]), Math.max(b1[axis], b2[axis]));
+    if (overlapEnd - overlapStart <= 1e-5) return null;
+
+    return {
+        start: pointOnAxis(a1, a2, axis, overlapStart),
+        end: pointOnAxis(a1, a2, axis, overlapEnd),
+    };
+}
+
+function pointOnAxis(
+    a: {x: number; y: number},
+    b: {x: number; y: number},
+    axis: 'x' | 'y',
+    value: number,
+) {
+    const denominator = b[axis] - a[axis];
+    const t = Math.abs(denominator) < 1e-12 ? 0 : (value - a[axis]) / denominator;
+    return {x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t};
+}
+
+function testLine(start: {x: number; y: number}, end: {x: number; y: number}) {
+    const delta = subtractPoints(end, start);
+    const length = Math.hypot(delta.x, delta.y);
+    if (length <= 1e-8) return null;
+    const direction = {x: delta.x / length, y: delta.y / length};
+    const normal = {x: -direction.y, y: direction.x};
+    return {direction, normal, offset: dotPoints(start, normal)};
+}
+
+function subtractPoints(a: {x: number; y: number}, b: {x: number; y: number}) {
+    return {x: a.x - b.x, y: a.y - b.y};
+}
+
+function dotPoints(a: {x: number; y: number}, b: {x: number; y: number}) {
+    return a.x * b.x + a.y * b.y;
+}
+
+function distancePoints(a: {x: number; y: number}, b: {x: number; y: number}) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 function expectFinitePieceGeometry(piece: JigsawPiece) {
     expect(Number.isFinite(piece.center.x)).toBe(true);
     expect(Number.isFinite(piece.center.y)).toBe(true);
@@ -674,6 +979,24 @@ function expectFinitePieceGeometry(piece: JigsawPiece) {
 
 function hasCurvedSegment(mask: PathSegment[]) {
     return mask.some((segment) => segment.type === 'Cubic' || segment.type === 'Quadratic');
+}
+
+function maxTabProtrusionBeyondCell(board: ReturnType<typeof generateJigsawBoard>, cellSize: number) {
+    return Math.max(
+        0,
+        ...board.pieces.flatMap((piece) => {
+            const left = piece.center.x - cellSize / 2;
+            const right = piece.center.x + cellSize / 2;
+            const top = piece.center.y - cellSize / 2;
+            const bottom = piece.center.y + cellSize / 2;
+            return drawableSegments(piece.mask, piece.center).flatMap((segment) => {
+                if (segment.type === 'Line') return [];
+                return segmentPoints(segment).map((point) =>
+                    Math.max(left - point.x, point.x - right, top - point.y, point.y - bottom),
+                );
+            });
+        }),
+    );
 }
 
 function hasCurvedPointAbove(piece: JigsawPiece, y: number) {
