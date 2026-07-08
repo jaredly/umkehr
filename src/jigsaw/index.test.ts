@@ -445,6 +445,15 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain('<g id="jigsaw-pieces" data-layer="pieces">');
     });
 
+    it('keeps tabbed shared edges as whole edge paths in the deduplicated group', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({tabs: true, seed: 'tabbed-cut'}));
+        const svg = jigsawBoardToSvg(board, {title: 'Tabbed cutting SVG test'});
+        const edgePaths = [...svg.matchAll(/<path data-edge="[^"]+" d="([^"]+)"/g)].map((match) => match[1]);
+
+        expect(edgePaths).toHaveLength(31);
+        expect(edgePaths.some((path) => (path.match(/ C /g)?.length ?? 0) > 1)).toBe(true);
+    });
+
     it('can serialize only piece paths for lightweight previews', () => {
         const board = generateJigsawBoard(squareVoronoiOptions());
         const svg = jigsawBoardToSvg(board, {title: 'Preview SVG test', layers: 'pieces'});

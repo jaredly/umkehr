@@ -31,6 +31,12 @@
 - Follow-up verification: `npm exec vitest -- run src/jigsaw/index.test.ts` passed after the preview/export split.
 - Follow-up verification: `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/JigsawBoardCreator.test.tsx` passed after the preview/export split.
 - Follow-up verification: `pnpm build:jigsaw-board-creator` passed after the preview/export split.
+- Follow-up smarter dedup: Reworked the deduplicated SVG layer to walk neighboring piece pairs and emit one whole matching edge run from one side of each shared edge, instead of deduplicating every individual path command.
+- Follow-up smarter dedup: Kept single-segment fallback output for unmatched boundary/topology edges.
+- Follow-up smarter dedup: Added a tabbed-board test proving the deduplicated layer keeps tabbed shared edges as whole multi-cubic edge paths.
+- Follow-up verification: `npm exec vitest -- run src/jigsaw/index.test.ts` passed after smarter dedup.
+- Follow-up verification: `npm exec vitest -- run examples/react-crdt/src/apps/jigsaw/JigsawBoardCreator.test.tsx` passed after smarter dedup.
+- Follow-up verification: `pnpm build:jigsaw-board-creator` passed after smarter dedup.
 
 ## Issues / Workarounds / Bugs
 

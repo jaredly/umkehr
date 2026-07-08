@@ -69,14 +69,79 @@ type AbsolutePathSegment =
     | {type: 'Cubic'; from: Coord; control1: Coord; control2: Coord; to: Coord};
 
 function deduplicatedEdgePathsForBoard(board: JigsawBoard) {
-    const edges = new Map<string, string>();
-    for (const piece of board.pieces) {
-        for (const edge of absoluteEdgesForMask(piece.mask, piece.center)) {
-            const key = canonicalEdgeKey(edge);
-            if (!edges.has(key)) edges.set(key, svgPathForEdge(edge));
+    const pieceEdges = board.pieces.map((piece) => absoluteEdgesForMask(piece.mask, piece.center));
+    const consumed = pieceEdges.map(() => new Set<number>());
+    const paths: string[] = [];
+
+    for (let pieceIndex = 0; pieceIndex < board.pieces.length; pieceIndex++) {
+        for (const neighbor of board.pieces[pieceIndex].neighbors) {
+            if (neighbor.piece <= pieceIndex) continue;
+            const runs = matchingEdgeRuns(
+                pieceEdges[pieceIndex],
+                pieceEdges[neighbor.piece],
+                consumed[pieceIndex],
+                consumed[neighbor.piece],
+            );
+            for (const run of runs) {
+                paths.push(svgPathForEdgeRun(run));
+            }
         }
     }
-    return [...edges.values()];
+
+    for (let pieceIndex = 0; pieceIndex < pieceEdges.length; pieceIndex++) {
+        const edges = pieceEdges[pieceIndex];
+        for (let edgeIndex = 0; edgeIndex < edges.length; edgeIndex++) {
+            if (!consumed[pieceIndex].has(edgeIndex)) {
+                paths.push(svgPathForEdgeRun([edges[edgeIndex]]));
+            }
+        }
+    }
+
+    return paths;
+}
+
+function matchingEdgeRuns(
+    aEdges: AbsolutePathSegment[],
+    bEdges: AbsolutePathSegment[],
+    consumedA: Set<number>,
+    consumedB: Set<number>,
+) {
+    const runs: AbsolutePathSegment[][] = [];
+    for (let aStart = 0; aStart < aEdges.length; aStart++) {
+        if (consumedA.has(aStart)) continue;
+        for (let bStart = bEdges.length - 1; bStart >= 0; bStart--) {
+            if (consumedB.has(bStart) || !edgesMatchReversed(aEdges[aStart], bEdges[bStart])) continue;
+            if (
+                aStart > 0 &&
+                bStart < bEdges.length - 1 &&
+                !consumedA.has(aStart - 1) &&
+                !consumedB.has(bStart + 1) &&
+                edgesMatchReversed(aEdges[aStart - 1], bEdges[bStart + 1])
+            ) {
+                continue;
+            }
+
+            const edges: AbsolutePathSegment[] = [];
+            let length = 0;
+            while (
+                aStart + length < aEdges.length &&
+                bStart - length >= 0 &&
+                !consumedA.has(aStart + length) &&
+                !consumedB.has(bStart - length) &&
+                edgesMatchReversed(aEdges[aStart + length], bEdges[bStart - length])
+            ) {
+                edges.push(aEdges[aStart + length]);
+                length++;
+            }
+            if (length > 0) runs.push(edges);
+            for (let offset = 0; offset < length; offset++) {
+                consumedA.add(aStart + offset);
+                consumedB.add(bStart - offset);
+            }
+            break;
+        }
+    }
+    return runs;
 }
 
 function absoluteEdgesForMask(mask: PathSegment[], center: Coord) {
@@ -117,10 +182,8 @@ function absoluteEdgeForSegment(from: Coord, segment: PathSegment, center: Coord
     return {type: 'Line', from, to: offsetPoint(segment.to, center)};
 }
 
-function canonicalEdgeKey(edge: AbsolutePathSegment) {
-    const forward = edgeKey(edge);
-    const reverse = edgeKey(reverseEdge(edge));
-    return forward < reverse ? forward : reverse;
+function edgesMatchReversed(a: AbsolutePathSegment, b: AbsolutePathSegment) {
+    return edgeKey(a) === edgeKey(reverseEdge(b));
 }
 
 function edgeKey(edge: AbsolutePathSegment) {
@@ -149,14 +212,20 @@ function reverseEdge(edge: AbsolutePathSegment): AbsolutePathSegment {
     return {type: 'Line', from: edge.to, to: edge.from};
 }
 
-function svgPathForEdge(edge: AbsolutePathSegment) {
+function svgPathForEdgeRun(edges: AbsolutePathSegment[]) {
+    const [first, ...rest] = edges;
+    if (!first) return '';
+    return [`M ${point(first.from)}`, edgeCommand(first), ...rest.map(edgeCommand)].join(' ');
+}
+
+function edgeCommand(edge: AbsolutePathSegment) {
     if (edge.type === 'Quadratic') {
-        return `M ${point(edge.from)} Q ${point(edge.control)} ${point(edge.to)}`;
+        return `Q ${point(edge.control)} ${point(edge.to)}`;
     }
     if (edge.type === 'Cubic') {
-        return `M ${point(edge.from)} C ${point(edge.control1)} ${point(edge.control2)} ${point(edge.to)}`;
+        return `C ${point(edge.control1)} ${point(edge.control2)} ${point(edge.to)}`;
     }
-    return `M ${point(edge.from)} L ${point(edge.to)}`;
+    return `L ${point(edge.to)}`;
 }
 
 function viewBoxForBoard(board: JigsawBoard) {
