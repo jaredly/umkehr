@@ -57,6 +57,7 @@ export type JigsawStrangersRoute =
     | {kind: 'create-private'}
     | {kind: 'public-lobby'}
     | {kind: 'saved-games'}
+    | {kind: 'resuming'; gameId: string}
     | {kind: 'joining'; gameId: string; peerId: string}
     | {kind: 'joining-public'; gameId: string}
     | {

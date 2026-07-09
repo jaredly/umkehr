@@ -42,6 +42,12 @@ export async function handleLobbyRequest(
             const result = await store.joinGame(decodeURIComponent(joinMatch[1]));
             return json(result, request, options);
         }
+        const resumeMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/resume$/);
+        if (request.method === 'POST' && resumeMatch) {
+            const input = validatePeerBody(await readJsonBody(request));
+            const result = await store.resumeGame(decodeURIComponent(resumeMatch[1]), input);
+            return json(result, request, options);
+        }
         const peersMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/peers$/);
         if (request.method === 'POST' && peersMatch) {
             const input = validatePeerBody(await readJsonBody(request));

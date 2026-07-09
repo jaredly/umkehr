@@ -3,11 +3,13 @@ import type {JigsawStrangersRoute} from './types';
 
 export function initialRouteFromUrl(input: string | URL): JigsawStrangersRoute {
     const url = urlFrom(input);
-    const hasGame = url.searchParams.has('game');
+    const gameId = url.searchParams.get('game')?.trim() ?? '';
+    const hasGame = gameId.length > 0;
     const hasPeer = url.searchParams.has('peer');
     const invite = parseInviteUrl(url);
     if (invite) return {kind: 'joining', ...invite};
-    if (hasGame || hasPeer) {
+    if (hasGame && !hasPeer) return {kind: 'resuming', gameId};
+    if (url.searchParams.has('game') || hasPeer) {
         return {
             kind: 'error',
             message: 'That invite link is missing a game or peer id.',

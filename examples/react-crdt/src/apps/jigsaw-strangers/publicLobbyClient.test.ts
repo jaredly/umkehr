@@ -25,6 +25,11 @@ describe('public lobby client', () => {
                 bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
             }))
             .mockResolvedValueOnce(jsonResponse({
+                game,
+                peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
+                bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
+            }))
+            .mockResolvedValueOnce(jsonResponse({
                 peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
             }))
             .mockResolvedValueOnce(jsonResponse({ok: true}));
@@ -40,6 +45,7 @@ describe('public lobby client', () => {
             pieceCount: 60,
         });
         await client.joinGame('game one');
+        await client.resumeGame('game one', {peerId: 'peer-two'});
         await client.upsertPeer('game one', {peerId: 'peer-two'});
         await client.archiveGame('game one');
 
@@ -47,6 +53,7 @@ describe('public lobby client', () => {
             'https://example.test/api/games',
             'https://example.test/api/games',
             'https://example.test/api/games/game%20one/join',
+            'https://example.test/api/games/game%20one/resume',
             'https://example.test/api/games/game%20one/peers',
             'https://example.test/api/games/game%20one/archive',
         ]);
@@ -61,6 +68,11 @@ describe('public lobby client', () => {
             .mockResolvedValueOnce(jsonResponse({
                 game: {...game, joinCount: 2},
                 bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
+            }))
+            .mockResolvedValueOnce(jsonResponse({
+                game,
+                peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
+                bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
             }));
         const client = createPublicLobbyClient({baseUrl: '/api', fetchImpl});
 
@@ -74,6 +86,7 @@ describe('public lobby client', () => {
             pieceCount: 60,
         })).toEqual(game);
         expect((await client.joinGame('game-one')).bootstrapPeers[0].peerId).toBe('peer-one');
+        expect((await client.resumeGame('game-one', {peerId: 'peer-two'})).peer.peerId).toBe('peer-two');
     });
 
     it('throws structured errors', async () => {
@@ -101,6 +114,10 @@ describe('public lobby client', () => {
             surface: 'plane',
             tabs: false,
             pieceCount: 60,
+            imageUrl: 'nope',
+        } as never)).rejects.toMatchObject({code: 'image_forbidden'});
+        await expect(client.resumeGame('game-one', {
+            peerId: 'peer-two',
             imageUrl: 'nope',
         } as never)).rejects.toMatchObject({code: 'image_forbidden'});
     });

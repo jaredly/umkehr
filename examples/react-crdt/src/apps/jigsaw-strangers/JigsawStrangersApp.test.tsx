@@ -33,6 +33,7 @@ import {installFakeIndexedDb} from './testIndexedDb';
 installFakeIndexedDb();
 
 beforeEach(async () => {
+    window.history.replaceState({}, '', '/');
     await resetPrivateGamePersistenceForTests();
     await resetPrivateJigsawMeshPersistenceForTests();
     setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());
@@ -44,6 +45,7 @@ afterEach(async () => {
     setPublicLobbyClientForTests(null);
     await resetPrivateGamePersistenceForTests();
     await resetPrivateJigsawMeshPersistenceForTests();
+    window.history.replaceState({}, '', '/');
 });
 
 describe('JigsawStrangersApp', () => {
@@ -69,7 +71,7 @@ describe('JigsawStrangersApp', () => {
 
     it('shows an error for partial invite urls and recovers home', () => {
         const view = render(
-            <JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html?game=game-1" />,
+            <JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html?peer=peer-1" />,
         );
 
         expect(view.getByRole('heading', {name: 'Unable To Open Game'})).toBeTruthy();
@@ -87,7 +89,7 @@ describe('JigsawStrangersApp', () => {
         fireEvent.change(view.getByLabelText('Jitter'), {target: {value: '0.18'}});
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
-        expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(view.getByText('12 piece Voronoi puzzle')).toBeTruthy();
         expect(view.getByText('Created locally')).toBeTruthy();
         expect(view.getByRole('button', {name: 'Show preview'})).toBeTruthy();
         expect(view.getByRole('button', {name: 'Reshuffle'})).toBeTruthy();
@@ -180,6 +182,9 @@ describe('JigsawStrangersApp', () => {
                 },
                 bootstrapPeers: [{peerId: 'peer-one', actor: 'actor-one', firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString()}],
             }),
+            resumeGame: async () => {
+                throw new Error('unused');
+            },
             upsertPeer: async () => {
                 throw new Error('unused');
             },
@@ -234,6 +239,9 @@ describe('JigsawStrangersApp', () => {
                     },
                 ],
             }),
+            resumeGame: async () => {
+                throw new Error('unused');
+            },
             upsertPeer: async () => {
                 throw new Error('unused');
             },
@@ -261,6 +269,9 @@ describe('JigsawStrangersApp', () => {
                 throw new Error('unused');
             },
             joinGame: async () => {
+                throw new Error('unused');
+            },
+            resumeGame: async () => {
                 throw new Error('unused');
             },
             upsertPeer: async () => {
@@ -339,6 +350,47 @@ describe('JigsawStrangersApp', () => {
 
         expect(await view.findByText('Resumed public save')).toBeTruthy();
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
+    });
+
+    it('resumes a saved game from a game-only URL', async () => {
+        await savePrivateJigsawGameSession(
+            createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+                gameId: 'game-url-resume',
+                now: '2026-07-04T12:00:00.000Z',
+            }),
+        );
+
+        const view = render(
+            <JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html?game=game-url-resume" />,
+        );
+
+        expect(await view.findByText('Resumed locally')).toBeTruthy();
+        expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
+    });
+
+    it('shows a recoverable error for a missing game-only URL', async () => {
+        const view = render(
+            <JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html?game=missing-game" />,
+        );
+
+        expect(await view.findByRole('heading', {name: 'Unable To Open Game'})).toBeTruthy();
+        expect(view.getByText('That saved game could not be loaded.')).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Saved games'})).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Home'})).toBeTruthy();
+    });
+
+    it('replaces the browser URL with the active game id while playing', async () => {
+        window.history.replaceState({}, '', '/jigsaw-strangers.html');
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
+        fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
+
+        expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
+        expect(window.location.search).toMatch(/^\?game=.+/);
+
+        fireEvent.click(view.getByRole('button', {name: 'Home'}));
+        expect(window.location.search).toBe('');
     });
 
     it('renders catalog attribution in game for preset images', async () => {

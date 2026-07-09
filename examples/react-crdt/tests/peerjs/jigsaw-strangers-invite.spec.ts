@@ -1,11 +1,15 @@
-import {expect, test, type BrowserContext, type Page} from '@playwright/test';
+import {expect, test} from '@playwright/test';
 import {createTempLobbyDbPath, E2E_JIGSAW_LOBBY_URL, startJigsawLobby} from '../helpers/lobby';
 import {startPeerServer} from '../helpers/peer';
-
-const tinyPng = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8AARLJgwiM3AAB9hQICnZnp5QAAAABJRU5ErkJggg==',
-    'base64',
-);
+import {
+    activeTransformAnimations,
+    copyInviteUrl,
+    firstHitTestablePiece,
+    movePointerOverBoard,
+    pieceBoundingBox,
+    routeCatalogImages,
+    setJigsawPieceCount,
+} from '../helpers/jigsawStrangers';
 
 test('joined jigsaw strangers invite moves pieces without local remote-move animation', async ({
     browser,
@@ -21,16 +25,11 @@ test('joined jigsaw strangers invite moves pieces without local remote-move anim
 
         await hostPage.goto('/jigsaw-strangers.html');
         await hostPage.getByRole('button', {name: 'Create private game'}).click();
-        await hostPage.getByLabel('Pieces').selectOption('9');
+        await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();
 
-        const copyInvite = hostPage.getByRole('button', {name: 'Copy invite'});
-        await expect(copyInvite).toBeEnabled({timeout: 10_000});
-        await copyInvite.click();
-        await expect(hostPage.getByText('Invite copied')).toBeVisible();
-
-        const inviteUrl = await readClipboardText(hostPage);
+        const inviteUrl = await copyInviteUrl(hostPage);
         expect(inviteUrl, testInfo.title).toContain('/jigsaw-strangers.html?');
         expect(new URL(inviteUrl).searchParams.get('peer')).toBeTruthy();
 
@@ -95,14 +94,11 @@ test('replacement jigsaw strangers invite ignores stale guest peers and keeps cu
 
         await hostPage.goto('/jigsaw-strangers.html');
         await hostPage.getByRole('button', {name: 'Create private game'}).click();
-        await hostPage.getByLabel('Pieces').selectOption('9');
+        await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();
 
-        const copyInvite = hostPage.getByRole('button', {name: 'Copy invite'});
-        await expect(copyInvite).toBeEnabled({timeout: 10_000});
-        await copyInvite.click();
-        const firstInviteUrl = await readClipboardText(hostPage);
+        const firstInviteUrl = await copyInviteUrl(hostPage);
         expect(firstInviteUrl, testInfo.title).toContain('/jigsaw-strangers.html?');
 
         const firstGuestPage = await firstGuestContext.newPage();
@@ -112,8 +108,7 @@ test('replacement jigsaw strangers invite ignores stale guest peers and keeps cu
 
         await firstGuestContext.close();
 
-        await copyInvite.click();
-        const replacementInviteUrl = await readClipboardText(hostPage);
+        const replacementInviteUrl = await copyInviteUrl(hostPage);
         expect(replacementInviteUrl, testInfo.title).toContain('/jigsaw-strangers.html?');
 
         const replacementGuestPage = await replacementGuestContext.newPage();
@@ -156,7 +151,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
 
         await hostPage.goto('/jigsaw-strangers.html');
         await hostPage.getByRole('button', {name: 'Create public game'}).click();
-        await hostPage.getByLabel('Pieces').selectOption('9');
+        await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByLabel('Image source').selectOption('catalog');
         await hostPage
             .locator('select')
@@ -164,7 +159,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
             .selectOption('nasa-iss-aurora-glow');
         await hostPage.getByRole('button', {name: 'Start public game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
-        await expect(hostPage.getByText('Listed in public lobby')).toBeVisible({timeout: 10_000});
+        await expect(hostPage.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
 
         const lobbyResponse = await hostPage.request.get(`${E2E_JIGSAW_LOBBY_URL}/api/games`);
         expect(lobbyResponse.ok()).toBe(true);
@@ -175,7 +170,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
         const guestPage = await guestContext.newPage();
         await guestPage.goto('/jigsaw-strangers.html');
         await guestPage.getByRole('button', {name: 'Public lobby'}).click();
-        await expect(guestPage.getByText('9 piece Rectangular')).toBeVisible({timeout: 10_000});
+        await expect(guestPage.getByText('9 piece Voronoi')).toBeVisible({timeout: 10_000});
         await expect(guestPage.getByText(/Aurora|NASA|image-only|nasa-iss/)).toHaveCount(0);
         await guestPage.getByRole('button', {name: 'Join'}).click();
         await expect(guestPage.getByText('Joined public game')).toBeVisible({timeout: 20_000});
@@ -216,7 +211,7 @@ test('private jigsaw strangers mesh forwards invites after the original host lea
 
         await hostPage.goto('/jigsaw-strangers.html');
         await hostPage.getByRole('button', {name: 'Create private game'}).click();
-        await hostPage.getByLabel('Pieces').selectOption('9');
+        await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();
 
@@ -278,81 +273,3 @@ test('private jigsaw strangers mesh forwards invites after the original host lea
         await peerServer.stop();
     }
 });
-
-async function readClipboardText(page: Page) {
-    return page.evaluate(() => navigator.clipboard.readText());
-}
-
-async function copyInviteUrl(page: Page) {
-    const copyInvite = page.getByRole('button', {name: 'Copy invite'});
-    await expect(copyInvite).toBeEnabled({timeout: 10_000});
-    await copyInvite.click();
-    await expect(page.getByText('Invite copied')).toBeVisible();
-    return readClipboardText(page);
-}
-
-async function routeCatalogImages(context: BrowserContext) {
-    await context.route('https://www.nasa.gov/**', (route) =>
-        route.fulfill({
-            status: 200,
-            contentType: 'image/png',
-            headers: {'access-control-allow-origin': '*'},
-            body: tinyPng,
-        }),
-    );
-}
-
-async function movePointerOverBoard(page: Page) {
-    const box = await page.getByTestId('jigsaw-viewport').boundingBox();
-    expect(box).toBeTruthy();
-    await page.mouse.move(box!.x + box!.width * 0.3, box!.y + box!.height * 0.3);
-    await page.mouse.move(box!.x + box!.width * 0.55, box!.y + box!.height * 0.45, {steps: 8});
-}
-
-async function firstHitTestablePiece(page: Page) {
-    return page.evaluate(() => {
-        const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
-        if (!viewport) return null;
-        const viewportRect = viewport.getBoundingClientRect();
-        for (const piece of document.querySelectorAll<HTMLElement>('.jigsawPiece:not([aria-hidden="true"])')) {
-            const rect = piece.getBoundingClientRect();
-            const center = {
-                x: rect.left + rect.width / 2,
-                y: rect.top + rect.height / 2,
-            };
-            if (
-                center.x < viewportRect.left ||
-                center.x > viewportRect.right ||
-                center.y < viewportRect.top ||
-                center.y > viewportRect.bottom
-            ) {
-                continue;
-            }
-            if (!document.elementsFromPoint(center.x, center.y).includes(piece)) continue;
-            const pieceId = Number(piece.dataset.piece);
-            if (!Number.isInteger(pieceId)) continue;
-            return {piece: pieceId, center};
-        }
-        return null;
-    });
-}
-
-async function pieceBoundingBox(page: Page, piece: number) {
-    return page.locator(`.jigsawPiece[data-piece="${piece}"]:not([aria-hidden="true"])`).first().boundingBox();
-}
-
-async function activeTransformAnimations(page: Page, piece: number) {
-    return page
-        .locator(`.jigsawPiece[data-piece="${piece}"]:not([aria-hidden="true"])`)
-        .first()
-        .evaluate((element) =>
-            element
-                .getAnimations()
-                .filter((animation) => animation.playState !== 'finished')
-                .filter((animation) =>
-                    animation.effect
-                        ?.getKeyframes()
-                        .some((keyframe) => typeof keyframe.transform === 'string' && keyframe.transform.length > 0),
-                ).length,
-        );
-}

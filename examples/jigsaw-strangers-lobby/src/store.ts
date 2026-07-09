@@ -47,10 +47,17 @@ export type JoinPublicGameResult = {
     bootstrapPeers: PublicGamePeer[];
 };
 
+export type ResumePublicGameResult = {
+    game: PublicGameLobbyEntry;
+    peer: PublicGamePeer;
+    bootstrapPeers: PublicGamePeer[];
+};
+
 export type PublicLobbyStore = {
     createGame(input: CreatePublicGameInput, clientIp: string, now?: Date): Promise<PublicGameLobbyEntry>;
     listGames(now?: Date): Promise<PublicGameLobbyEntry[]>;
     joinGame(gameId: string, now?: Date): Promise<JoinPublicGameResult>;
+    resumeGame(gameId: string, input: UpsertPublicPeerInput, now?: Date): Promise<ResumePublicGameResult>;
     upsertPeer(gameId: string, input: UpsertPublicPeerInput, now?: Date): Promise<PublicGamePeer>;
     archiveGame(gameId: string, now?: Date): Promise<void>;
     close?(): void;

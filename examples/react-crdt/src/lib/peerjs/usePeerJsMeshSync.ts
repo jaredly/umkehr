@@ -836,8 +836,11 @@ export function usePeerJsMeshSync<TState>({
     }, [snapshotStore]);
 
     useEffect(() => {
-        for (const peer of bootstrapPeersRef.current) addKnownPeer(peer);
-    }, [addKnownPeer, bootstrapPeersKey]);
+        for (const peer of bootstrapPeersRef.current) {
+            addKnownPeer(peer);
+            connect(peer.peerId);
+        }
+    }, [addKnownPeer, bootstrapPeersKey, connect]);
 
     useEffect(() => {
         const peer = new Peer(peerOptions());

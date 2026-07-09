@@ -1,0 +1,250 @@
+import {expect, type BrowserContext, type Locator, type Page} from '@playwright/test';
+
+const tinyPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8AARLJgwiM3AAB9hQICnZnp5QAAAABJRU5ErkJggg==',
+    'base64',
+);
+
+export type JigsawPieceHit = {
+    piece: number;
+    center: {x: number; y: number};
+};
+
+export async function routeCatalogImages(context: BrowserContext) {
+    await context.route('https://www.nasa.gov/**', (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: 'image/png',
+            headers: {'access-control-allow-origin': '*'},
+            body: tinyPng,
+        }),
+    );
+}
+
+export async function readClipboardText(page: Page) {
+    return page.evaluate(() => navigator.clipboard.readText());
+}
+
+export async function copyInviteUrl(page: Page) {
+    const copyInvite = page.getByRole('button', {name: 'Copy invite'});
+    await expect(copyInvite).toBeEnabled({timeout: 10_000});
+    await copyInvite.click();
+    await expect(page.getByRole('status', {name: 'Invite copied'})).toBeVisible();
+    return readClipboardText(page);
+}
+
+export async function createPublicJigsawGame(
+    page: Page,
+    {
+        pieceCount = '9',
+        preset = 'nasa-iss-aurora-glow',
+    }: {
+        pieceCount?: string;
+        preset?: string;
+    } = {},
+): Promise<string> {
+    await page.goto('/jigsaw-strangers.html');
+    await page.getByRole('button', {name: 'Create public game'}).click();
+    await setJigsawPieceCount(page, pieceCount);
+    await page.getByLabel('Image source').selectOption('catalog');
+    await page
+        .locator('select')
+        .filter({has: page.locator(`option[value="${preset}"]`)})
+        .selectOption(preset);
+    await page.getByRole('button', {name: 'Start public game'}).click();
+    await expect(page.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
+    await expect(page.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
+    return gameIdFromPage(page);
+}
+
+export async function setJigsawPieceCount(page: Page, pieceCount: string) {
+    const shapesAcross = shapesAcrossForPieceCount(pieceCount);
+    await setRangeValue(page.getByLabel('Shapes across'), shapesAcross);
+    await expect(page.getByText(`${Number(pieceCount).toLocaleString()} pieces`)).toBeVisible();
+}
+
+async function setRangeValue(locator: Locator, value: string) {
+    const target = Number(value);
+    const {min, max, step} = await locator.evaluate((element) => {
+        const input = element as HTMLInputElement;
+        return {
+            min: Number(input.min),
+            max: Number(input.max),
+            step: Number(input.step || '1'),
+        };
+    });
+    expect(target).toBeGreaterThanOrEqual(min);
+    expect(target).toBeLessThanOrEqual(max);
+    const keyPresses = Math.round((target - min) / step);
+
+    await locator.focus();
+    await locator.press('Home');
+    for (let index = 0; index < keyPresses; index++) {
+        await locator.press('ArrowRight');
+    }
+    await expect(locator).toHaveValue(value);
+}
+
+function shapesAcrossForPieceCount(pieceCount: string) {
+    switch (pieceCount) {
+        case '9':
+            return '3';
+        case '12':
+            return '4';
+        case '30':
+            return '6';
+        case '60':
+            return '10';
+        default:
+            throw new Error(`Unsupported jigsaw strangers smoke piece count: ${pieceCount}`);
+    }
+}
+
+export async function joinFirstPublicJigsawGame(
+    page: Page,
+    {pieceCount = 9, peers = 2}: {pieceCount?: number; peers?: number} = {},
+) {
+    await page.goto('/jigsaw-strangers.html');
+    await page.getByRole('button', {name: 'Public lobby'}).click();
+    await expect(page.getByText(`${pieceCount} piece Voronoi`)).toBeVisible({timeout: 10_000});
+    await expect(page.getByText(/Aurora|NASA|image-only|nasa-iss/)).toHaveCount(0);
+    await page.getByRole('button', {name: 'Join'}).click();
+    await expectJigsawStrangersReady(page, {sourceText: 'Joined public game', peers, pieceCount});
+    return gameIdFromPage(page);
+}
+
+export async function expectJigsawStrangersReady(
+    page: Page,
+    {
+        sourceText,
+        peers,
+        pieceCount = 9,
+    }: {
+        sourceText?: string;
+        peers?: number;
+        pieceCount?: number;
+    } = {},
+) {
+    await expect(page.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
+    if (sourceText) await expect(page.getByText(sourceText)).toBeVisible({timeout: 20_000});
+    if (peers !== undefined) await expect(page.getByText(`${peers} peers`)).toBeVisible({timeout: 15_000});
+    await expect(page.locator('.jigsawPiece')).toHaveCount(pieceCount);
+}
+
+export async function resumeCurrentJigsawGameAfterReload(
+    page: Page,
+    {
+        sourceText = 'Resumed public save',
+        pieceCount = 9,
+        peers,
+    }: {sourceText?: string; pieceCount?: number; peers?: number} = {},
+) {
+    await page.reload();
+    await expectJigsawStrangersReady(page, {sourceText, pieceCount, peers});
+}
+
+export function gameIdFromPage(page: Page) {
+    const gameId = new URL(page.url()).searchParams.get('game');
+    expect(gameId).toBeTruthy();
+    return gameId!;
+}
+
+export async function expectNoJigsawAlerts(page: Page) {
+    await expect(page.getByRole('alert')).toHaveCount(0);
+}
+
+export async function movePointerOverBoard(page: Page) {
+    const box = await page.getByTestId('jigsaw-viewport').boundingBox();
+    expect(box).toBeTruthy();
+    await page.mouse.move(box!.x + box!.width * 0.3, box!.y + box!.height * 0.3);
+    await page.mouse.move(box!.x + box!.width * 0.55, box!.y + box!.height * 0.45, {steps: 8});
+}
+
+export async function firstHitTestablePiece(page: Page): Promise<JigsawPieceHit | null> {
+    return page.evaluate(() => {
+        const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
+        if (!viewport) return null;
+        const viewportRect = viewport.getBoundingClientRect();
+        for (const piece of document.querySelectorAll<HTMLElement>('.jigsawPiece:not([aria-hidden="true"])')) {
+            const rect = piece.getBoundingClientRect();
+            const center = {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2,
+            };
+            if (
+                center.x < viewportRect.left ||
+                center.x > viewportRect.right ||
+                center.y < viewportRect.top ||
+                center.y > viewportRect.bottom
+            ) {
+                continue;
+            }
+            if (!document.elementsFromPoint(center.x, center.y).includes(piece)) continue;
+            const pieceId = Number(piece.dataset.piece);
+            if (!Number.isInteger(pieceId)) continue;
+            return {piece: pieceId, center};
+        }
+        return null;
+    });
+}
+
+export async function pieceBoundingBox(page: Page, piece: number) {
+    return page.locator(`.jigsawPiece[data-piece="${piece}"]:not([aria-hidden="true"])`).first().boundingBox();
+}
+
+export async function dragPieceBy(
+    page: Page,
+    piece: JigsawPieceHit,
+    delta: {x: number; y: number},
+    {steps = 8}: {steps?: number} = {},
+) {
+    await page.mouse.move(piece.center.x, piece.center.y);
+    await page.mouse.down();
+    await page.mouse.move(piece.center.x + delta.x, piece.center.y + delta.y, {steps});
+    await page.mouse.up();
+}
+
+export async function dragFirstHitTestablePiece(page: Page, delta: {x: number; y: number}) {
+    const piece = await firstHitTestablePiece(page);
+    expect(piece).toBeTruthy();
+    const before = await pieceBoundingBox(page, piece!.piece);
+    expect(before).toBeTruthy();
+    await dragPieceBy(page, piece!, delta);
+    const after = await pieceBoundingBox(page, piece!.piece);
+    expect(after).toBeTruthy();
+    return {piece: piece!, before: before!, after: after!};
+}
+
+export async function expectPieceMovedOnPeer(
+    page: Page,
+    piece: number,
+    before: {x: number; y: number},
+    minDistance = 20,
+) {
+    await expect
+        .poll(async () => {
+            const after = await pieceBoundingBox(page, piece);
+            if (!after) return 0;
+            return Math.hypot(after.x - before.x, after.y - before.y);
+        }, {
+            message: `piece ${piece} should move on peer`,
+            timeout: 10_000,
+        })
+        .toBeGreaterThan(minDistance);
+}
+
+export async function activeTransformAnimations(page: Page, piece: number) {
+    return page
+        .locator(`.jigsawPiece[data-piece="${piece}"]:not([aria-hidden="true"])`)
+        .first()
+        .evaluate((element) =>
+            element
+                .getAnimations()
+                .filter((animation) => animation.playState !== 'finished')
+                .filter((animation) =>
+                    animation.effect
+                        ?.getKeyframes()
+                        .some((keyframe) => typeof keyframe.transform === 'string' && keyframe.transform.length > 0),
+                ).length,
+        );
+}

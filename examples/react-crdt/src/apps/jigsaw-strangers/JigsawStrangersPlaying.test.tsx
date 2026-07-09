@@ -240,6 +240,9 @@ describe('JigsawStrangersPlaying host flow', () => {
             joinGame: async () => {
                 throw new Error('unused');
             },
+            resumeGame: async () => {
+                throw new Error('unused');
+            },
             upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
             archiveGame: async () => {},
         });
@@ -253,5 +256,123 @@ describe('JigsawStrangersPlaying host flow', () => {
         expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
         expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', false);
         expect(view.getByText(/Public lobby setup failed: Lobby offline/)).toBeTruthy();
+    });
+
+    it('uses public lobby resume peers for saved public games', async () => {
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+        const session = createPublicJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'public-resume-game',
+            now: new Date(Date.now() - 60_000).toISOString(),
+            publicCreatedAt: new Date(Date.now() - 60_000).toISOString(),
+            publicExpiresAt: expiresAt,
+            publicLobby: {
+                boardType: 'voronoi',
+                surface: 'plane',
+                tabs: false,
+                pieceCount: 12,
+            },
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+        const resumeGame = vi.fn(async () => ({
+            game: {
+                gameId: 'public-resume-game',
+                createdAt: session.publicCreatedAt!,
+                expiresAt,
+                joinCount: 2,
+                activePeerCount: 2,
+                maxPlayers: 10,
+                boardType: 'voronoi' as const,
+                surface: 'plane' as const,
+                tabs: false,
+                pieceCount: 12,
+            },
+            peer: {
+                peerId: 'peer-current',
+                actor: 'actor-current',
+                firstSeenAt: session.publicCreatedAt!,
+                lastSeenAt: session.publicCreatedAt!,
+            },
+            bootstrapPeers: [
+                {
+                    peerId: 'peer-lobby',
+                    actor: 'actor-lobby',
+                    firstSeenAt: session.publicCreatedAt!,
+                    lastSeenAt: session.publicCreatedAt!,
+                },
+            ],
+        }));
+        setPublicLobbyClientForTests({
+            listGames: async () => [],
+            createGame: async () => {
+                throw new Error('unused');
+            },
+            joinGame: async () => {
+                throw new Error('unused');
+            },
+            resumeGame,
+            upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
+            archiveGame: async () => {},
+        });
+
+        const view = render(<JigsawStrangersPlaying session={session} source="resumed-public" setRoute={() => {}} />);
+
+        expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
+        await waitFor(() => {
+            expect(resumeGame).toHaveBeenCalledWith('public-resume-game', {
+                peerId: 'peer-current',
+                actor: expect.any(String),
+            });
+        });
+        await waitFor(() => {
+            expect(peerMock.calls.at(-1)?.bootstrapPeers).toEqual([
+                {peerId: 'peer-lobby', actor: 'actor-lobby'},
+            ]);
+        });
+        await waitFor(async () => {
+            expect((await loadPrivateJigsawMeshMetadata('public-resume-game'))?.knownPeers).toEqual([
+                expect.objectContaining({peerId: 'peer-lobby', actor: 'actor-lobby'}),
+            ]);
+        });
+        expect(await view.findAllByText('Rejoined public lobby')).toHaveLength(2);
+    });
+
+    it('opens a saved public game when public lobby resume fails', async () => {
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+        const session = createPublicJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'public-resume-fallback',
+            now: new Date(Date.now() - 60_000).toISOString(),
+            publicCreatedAt: new Date(Date.now() - 60_000).toISOString(),
+            publicExpiresAt: expiresAt,
+            publicLobby: {
+                boardType: 'voronoi',
+                surface: 'plane',
+                tabs: false,
+                pieceCount: 12,
+            },
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+        const resumeGame = vi.fn(async () => {
+            throw new Error('Lobby offline');
+        });
+        setPublicLobbyClientForTests({
+            listGames: async () => [],
+            createGame: async () => {
+                throw new Error('unused');
+            },
+            joinGame: async () => {
+                throw new Error('unused');
+            },
+            resumeGame,
+            upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
+            archiveGame: async () => {},
+        });
+
+        const view = render(<JigsawStrangersPlaying session={session} source="resumed-public" setRoute={() => {}} />);
+
+        expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
+        await waitFor(() => expect(resumeGame).toHaveBeenCalled());
+        expect(view.queryByRole('alert')).toBeNull();
     });
 });

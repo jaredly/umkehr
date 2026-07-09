@@ -4,6 +4,7 @@ import type {
     JoinPublicGameResponse,
     PublicGameLobbyEntry,
     PublicLobbyClient,
+    ResumePublicGameResponse,
     UpsertPublicPeerRequest,
     UpsertPublicPeerResponse,
 } from './publicLobbyTypes';
@@ -43,6 +44,14 @@ export function createPublicLobbyClient(options: {
                 body: input,
             });
             return validateJoinResponse(body);
+        },
+        async resumeGame(gameId, input) {
+            rejectImageFields(input);
+            const body = await request(fetchImpl, baseUrl, `/games/${encodeURIComponent(gameId)}/resume`, {
+                method: 'POST',
+                body: input,
+            });
+            return validateResumeResponse(body);
         },
         async upsertPeer(gameId, input: UpsertPublicPeerRequest) {
             rejectImageFields(input);
@@ -89,6 +98,15 @@ function validateJoinResponse(input: unknown): JoinPublicGameResponse {
     if (!isRecord(input) || !Array.isArray(input.bootstrapPeers)) throw invalidResponse();
     return {
         game: validateGameEntry(input.game),
+        bootstrapPeers: input.bootstrapPeers.map(validatePeer),
+    };
+}
+
+function validateResumeResponse(input: unknown): ResumePublicGameResponse {
+    if (!isRecord(input) || !Array.isArray(input.bootstrapPeers)) throw invalidResponse();
+    return {
+        game: validateGameEntry(input.game),
+        peer: validatePeer(input.peer),
         bootstrapPeers: input.bootstrapPeers.map(validatePeer),
     };
 }

@@ -13,6 +13,7 @@ import {
     type PublicGameLobbyEntry,
     type PublicGamePeer,
     type PublicLobbyStore,
+    type ResumePublicGameResult,
     type UpsertPublicPeerInput,
 } from './store';
 
@@ -96,7 +97,7 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
                 input.pieceCount,
             );
             this.upsertPeerSync(gameId, {peerId: input.creatorPeerId, actor: input.actor}, now);
-            return rowToLobbyEntry(this.requireGame(gameId), 1);
+            return rowToLobbyEntry(this.requireGame(gameId), this.recentPeerCount(gameId, now));
         })();
     }
 
@@ -121,7 +122,7 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
             | {kind: 'full'} => {
             const row = this.requireGame(gameId);
             assertOpen(row, now);
-            if (this.peerCount(gameId) >= row.max_players) {
+            if (this.confirmedRecentPeerCount(gameId, now) >= row.max_players) {
                 this.archiveGameSync(gameId, now);
                 return {kind: 'full'};
             }
@@ -129,16 +130,41 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
             if (peers.length === 0) {
                 throw new LobbyStoreError('no_peers', 'No public peer is currently available.');
             }
-            this.db.query(`
-                update public_games
-                set join_count = join_count + 1
-                where game_id = ?
-            `).run(gameId);
             return {
                 kind: 'joined',
                 result: {
-                    game: rowToLobbyEntry({...row, join_count: row.join_count + 1}, peers.length),
+                    game: rowToLobbyEntry(row, peers.length),
                     bootstrapPeers: peers,
+                },
+            };
+        })();
+        if (result.kind === 'full') throw new LobbyStoreError('full', 'That public game is full.');
+        return result.result;
+    }
+
+    async resumeGame(
+        gameId: string,
+        input: UpsertPublicPeerInput,
+        now = new Date(),
+    ): Promise<ResumePublicGameResult> {
+        const result = this.db.transaction(():
+            | {kind: 'resumed'; result: ResumePublicGameResult}
+            | {kind: 'full'} => {
+            const row = this.requireGame(gameId);
+            assertOpen(row, now);
+            this.upsertPeerSync(gameId, input, now);
+            if (this.confirmedRecentPeerCount(gameId, now) >= row.max_players) {
+                this.archiveGameSync(gameId, now);
+                return {kind: 'full'};
+            }
+            const peer = this.requirePeer(gameId, input.peerId);
+            const bootstrapPeers = this.recentPeers(gameId, now, input.peerId);
+            return {
+                kind: 'resumed',
+                result: {
+                    game: rowToLobbyEntry(row, this.recentPeerCount(gameId, now)),
+                    peer,
+                    bootstrapPeers,
                 },
             };
         })();
@@ -160,14 +186,11 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
                 throw new LobbyStoreError('expired', 'That public game has expired.');
             }
             this.upsertPeerSync(gameId, input, now);
-            if (this.peerCount(gameId) >= row.max_players) {
+            if (this.confirmedRecentPeerCount(gameId, now) >= row.max_players) {
                 this.archiveGameSync(gameId, now);
                 return {kind: 'full'};
             }
-            const peer = this.db.query(`
-                select * from game_peers where game_id = ? and peer_id = ?
-            `).get(gameId, input.peerId) as PublicPeerRow;
-            return {kind: 'peer', peer: rowToPeer(peer)};
+            return {kind: 'peer', peer: this.requirePeer(gameId, input.peerId)};
         })();
         if (result.kind === 'full') throw new LobbyStoreError('full', 'That public game is full.');
         return result.peer;
@@ -188,22 +211,39 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
         return row;
     }
 
-    private recentPeers(gameId: string, now: Date): PublicGamePeer[] {
+    private requirePeer(gameId: string, peerId: string): PublicGamePeer {
+        const row = this.db.query(`
+            select * from game_peers where game_id = ? and peer_id = ?
+        `).get(gameId, peerId) as PublicPeerRow | null;
+        if (!row) throw new LobbyStoreError('not_found', 'Public peer not found.');
+        return rowToPeer(row);
+    }
+
+    private recentPeers(gameId: string, now: Date, excludePeerId?: string): PublicGamePeer[] {
         const rows = this.db.query(`
             select *
             from game_peers
-            where game_id = ? and last_seen_at >= ?
+            where game_id = ? and last_seen_at >= ? and (? is null or peer_id != ?)
             order by last_seen_at desc
-        `).all(gameId, iso(recentPeerCutoff(now))) as PublicPeerRow[];
+        `).all(gameId, iso(recentPeerCutoff(now)), excludePeerId ?? null, excludePeerId ?? null) as PublicPeerRow[];
         return rows.map(rowToPeer);
     }
 
-    private peerCount(gameId: string): number {
+    private recentPeerCount(gameId: string, now: Date): number {
         const row = this.db.query(`
             select count(*) as count
             from game_peers
-            where game_id = ?
-        `).get(gameId) as {count: number};
+            where game_id = ? and last_seen_at >= ?
+        `).get(gameId, iso(recentPeerCutoff(now))) as {count: number};
+        return row.count;
+    }
+
+    private confirmedRecentPeerCount(gameId: string, now: Date): number {
+        const row = this.db.query(`
+            select count(*) as count
+            from game_peers
+            where game_id = ? and last_seen_at >= ? and last_seen_at > first_seen_at
+        `).get(gameId, iso(recentPeerCutoff(now))) as {count: number};
         return row.count;
     }
 
@@ -216,8 +256,10 @@ export class SqlitePublicLobbyStore implements PublicLobbyStore {
                 select count(*)
                 from game_peers
                 where game_peers.game_id = public_games.game_id
+                  and game_peers.last_seen_at >= ?
+                  and game_peers.last_seen_at > game_peers.first_seen_at
               )
-        `).run(iso(now));
+        `).run(iso(now), iso(recentPeerCutoff(now)));
         this.purgeArchivedPeerRowsSync();
     }
 
@@ -266,7 +308,7 @@ function rowToLobbyEntry(row: PublicGameRow, activePeerCount = row.active_peer_c
         gameId: row.game_id,
         createdAt: row.created_at,
         expiresAt: row.expires_at,
-        joinCount: row.join_count,
+        joinCount: activePeerCount,
         activePeerCount,
         maxPlayers: row.max_players,
         boardType: row.board_type as PublicGameLobbyEntry['boardType'],

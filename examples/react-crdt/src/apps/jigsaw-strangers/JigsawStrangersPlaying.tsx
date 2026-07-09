@@ -66,6 +66,10 @@ export function JigsawStrangersPlaying({
     }, [initialSession]);
 
     useEffect(() => {
+        replaceCurrentUrlWithGame(initialSession.gameId);
+    }, [initialSession.gameId]);
+
+    useEffect(() => {
         if (!(source === 'created' || source === 'created-private' || source === 'created-public') || !meshMetadata) return;
         savePrivateJigsawMeshMetadata(meshMetadata).catch(() => {});
     }, [meshMetadata, source]);
@@ -140,13 +144,18 @@ export function JigsawStrangersMeshPlaying({
     sessionRef: MutableRefObject<JigsawGameSession>;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
+    const [lobbyBootstrapPeers, setLobbyBootstrapPeers] = useState<Array<{peerId: string; actor: string}>>([]);
+    const bootstrapPeers = useMemo(
+        () => mergeBootstrapPeers(privateJigsawBootstrapPeers(meshMetadata), lobbyBootstrapPeers),
+        [lobbyBootstrapPeers, meshMetadata],
+    );
     const mesh = usePeerJsMeshSync<JigsawState>({
         actor: meshMetadata.localActor,
         docId: initialSession.gameId,
         initialDocument: initialSession.history.doc,
         initialArtifacts: initialSession.artifacts,
         protocol: jigsawMeshProtocol(initialSession.gameId),
-        bootstrapPeers: privateJigsawBootstrapPeers(meshMetadata),
+        bootstrapPeers,
         onKnownPeersChange(peers) {
             const next = mergePrivateJigsawMeshMetadata(meshMetadata, {
                 gameId: initialSession.gameId,
@@ -171,6 +180,7 @@ export function JigsawStrangersMeshPlaying({
     );
     const [publicCreateError, setPublicCreateError] = useState<string | null>(null);
     const publicCreateStarted = useRef(false);
+    const publicResumeStarted = useRef(false);
 
     useEffect(() => {
         if (!localPeerId) return;
@@ -235,6 +245,47 @@ export function JigsawStrangersMeshPlaying({
             setPublicLobbyStatus(`Public lobby setup failed: ${message}`);
         });
     }, [localPeerId, meshMetadata.localActor, sessionRef, setPublicLobbyStatus, source]);
+
+    useEffect(() => {
+        if (source !== 'resumed-public' || initialSession.visibility !== 'public') return;
+        if (!localPeerId || publicResumeStarted.current) return;
+        if (publicExpiresAt && Date.parse(publicExpiresAt) <= Date.now()) return;
+        publicResumeStarted.current = true;
+        publicLobbyClient().resumeGame(initialSession.gameId, {
+            peerId: localPeerId,
+            actor: meshMetadata.localActor,
+        }).then((result) => {
+            if (result.game.gameId !== initialSession.gameId) {
+                throw new Error(`Lobby returned mismatched game id ${result.game.gameId}; expected ${initialSession.gameId}.`);
+            }
+            const peers = result.bootstrapPeers
+                .filter((peer) => peer.actor)
+                .map((peer) => ({peerId: peer.peerId, actor: peer.actor!}));
+            setLobbyBootstrapPeers(peers);
+            setPublicExpiresAt(result.game.expiresAt);
+            setPublicLobbyStatus('Rejoined public lobby');
+            const next = mergePrivateJigsawMeshMetadata(meshMetadata, {
+                gameId: initialSession.gameId,
+                localActor: meshMetadata.localActor,
+                localPeerId,
+                knownPeers: peers.map((peer) => ({...peer, connected: false})),
+            });
+            savePrivateJigsawMeshMetadata(next).catch(() => {});
+        }).catch((error) => {
+            console.info('[Jigsaw public lobby] Public resume fell back to saved peers', {
+                gameId: initialSession.gameId,
+                error,
+            });
+        });
+    }, [
+        initialSession.gameId,
+        initialSession.visibility,
+        localPeerId,
+        meshMetadata,
+        publicExpiresAt,
+        setPublicLobbyStatus,
+        source,
+    ]);
 
     useEffect(() => {
         if (initialSession.visibility !== 'public' || !localPeerId || !publicExpiresAt) return;
@@ -509,7 +560,10 @@ export function JigsawStrangersGame({
                     >
                         Copy invite
                     </button>
-                    <button type="button" onClick={() => setRoute({kind: 'home'})}>
+                    <button type="button" onClick={() => {
+                        replaceCurrentUrlWithHome();
+                        setRoute({kind: 'home'});
+                    }}>
                         Home
                     </button>
                 </div>
@@ -676,6 +730,16 @@ export function privateJigsawBootstrapPeers(meshMetadata: PrivateJigsawMeshMetad
         .map((peer) => ({peerId: peer.peerId, actor: peer.actor!}));
 }
 
+function mergeBootstrapPeers(
+    saved: Array<{peerId: string; actor: string}>,
+    lobby: Array<{peerId: string; actor: string}>,
+) {
+    const peers = new Map<string, {peerId: string; actor: string}>();
+    for (const peer of saved) peers.set(peer.peerId, peer);
+    for (const peer of lobby) peers.set(peer.peerId, peer);
+    return [...peers.values()];
+}
+
 function sourceLabel(source: JigsawGameSource) {
     if (source === 'created') return 'Created locally';
     if (source === 'created-private') return 'Created privately';
@@ -702,6 +766,23 @@ function copyInvite(url: string, setInviteCopyStatus: (status: 'idle' | 'copied'
     navigator.clipboard.writeText(url)
         .then(() => setInviteCopyStatus('copied'))
         .catch(() => setInviteCopyStatus('fallback'));
+}
+
+function replaceCurrentUrlWithGame(gameId: string) {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('game', gameId);
+    window.history.replaceState(window.history.state, '', url);
+}
+
+function replaceCurrentUrlWithHome() {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    window.history.replaceState(window.history.state, '', url);
 }
 
 function errorMessage(error: unknown) {

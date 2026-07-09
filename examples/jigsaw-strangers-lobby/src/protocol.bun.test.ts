@@ -34,10 +34,21 @@ describe('lobby protocol', () => {
 
         const joined = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/join`, {});
         const joinedBody = await joined.json();
-        expect(joinedBody.game.joinCount).toBe(2);
+        expect(joinedBody.game.joinCount).toBe(1);
         expect(joinedBody.game.activePeerCount).toBe(1);
         expect(joinedBody.bootstrapPeers[0].peerId).toBe('peer-one');
         expect(JSON.stringify(joinedBody)).not.toContain('image');
+
+        const resumed = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/resume`, {
+            peerId: 'peer-two',
+            actor: 'actor-two',
+        });
+        const resumedBody = await resumed.json();
+        expect(resumed.status).toBe(200);
+        expect(resumedBody.peer.peerId).toBe('peer-two');
+        expect(resumedBody.game.joinCount).toBe(2);
+        expect(resumedBody.bootstrapPeers.map((peer: {peerId: string}) => peer.peerId)).toEqual(['peer-one']);
+        expect(JSON.stringify(resumedBody)).not.toContain('image');
 
         const heartbeat = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/peers`, {
             peerId: 'peer-two',
@@ -67,6 +78,14 @@ describe('lobby protocol', () => {
 
         expect(response.status).toBe(400);
         expect((await response.json()).error.code).toBe('image_forbidden');
+
+        await jsonRequest('POST', '/api/games', createBody('peer-two'));
+        const resume = await jsonRequest('POST', '/api/games/game-peer-two/resume', {
+            peerId: 'peer-resume',
+            imageData: 'hidden',
+        });
+        expect(resume.status).toBe(400);
+        expect((await resume.json()).error.code).toBe('image_forbidden');
     });
 
     it('maps store errors to structured protocol errors', async () => {
@@ -78,6 +97,12 @@ describe('lobby protocol', () => {
         const missingJoin = await jsonRequest('POST', '/api/games/missing/join', {});
         expect(missingJoin.status).toBe(404);
         expect((await missingJoin.json()).error.code).toBe('not_found');
+
+        const missingResume = await jsonRequest('POST', '/api/games/missing/resume', {
+            peerId: 'peer-two',
+        });
+        expect(missingResume.status).toBe(404);
+        expect((await missingResume.json()).error.code).toBe('not_found');
     });
 
     it('allows local dev CORS only when configured', async () => {

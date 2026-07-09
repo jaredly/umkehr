@@ -6,6 +6,7 @@ import {JigsawStrangersJoining} from './JigsawStrangersJoining';
 import {JigsawStrangersPlaying} from './JigsawStrangersPlaying';
 import {JigsawStrangersPublicLobby} from './JigsawStrangersPublicLobby';
 import {JigsawStrangersPublicJoining} from './JigsawStrangersPublicJoining';
+import {JigsawStrangersResuming} from './JigsawStrangersResuming';
 import {JigsawStrangersSavedGames} from './JigsawStrangersSavedGames';
 import {listSavedJigsawGames} from './privateGamePersistence';
 import {initialRouteFromUrl} from './routes';
@@ -53,6 +54,8 @@ export function JigsawStrangersRouteView({
             return <JigsawStrangersPublicLobby setRoute={setRoute} />;
         case 'saved-games':
             return <JigsawStrangersSavedGames setRoute={setRoute} />;
+        case 'resuming':
+            return <JigsawStrangersResuming gameId={route.gameId} setRoute={setRoute} />;
         case 'joining':
             return <JigsawStrangersJoining gameId={route.gameId} peerId={route.peerId} setRoute={setRoute} />;
         case 'joining-public':

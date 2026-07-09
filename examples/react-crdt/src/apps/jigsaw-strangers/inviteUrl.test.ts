@@ -34,8 +34,15 @@ describe('jigsaw strangers invite urls', () => {
         });
     });
 
-    it('routes partial invite urls to a recoverable error', () => {
-        expect(initialRouteFromUrl('https://example.test/jigsaw-strangers.html?game=game-1')).toMatchObject({
+    it('routes game-only urls to saved game resume', () => {
+        expect(initialRouteFromUrl('https://example.test/jigsaw-strangers.html?game=game-1')).toEqual({
+            kind: 'resuming',
+            gameId: 'game-1',
+        });
+    });
+
+    it('routes peer-only invite urls to a recoverable error', () => {
+        expect(initialRouteFromUrl('https://example.test/jigsaw-strangers.html?peer=peer-1')).toMatchObject({
             kind: 'error',
             recoverTo: 'home',
         });

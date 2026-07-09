@@ -39,6 +39,12 @@ export type JoinPublicGameResponse = {
     bootstrapPeers: PublicLobbyPeer[];
 };
 
+export type ResumePublicGameResponse = {
+    game: PublicGameLobbyEntry;
+    peer: PublicLobbyPeer;
+    bootstrapPeers: PublicLobbyPeer[];
+};
+
 export type UpsertPublicPeerRequest = {
     peerId: string;
     actor?: string;
@@ -52,6 +58,7 @@ export type PublicLobbyClient = {
     listGames(): Promise<PublicGameLobbyEntry[]>;
     createGame(input: CreatePublicGameRequest): Promise<PublicGameLobbyEntry>;
     joinGame(gameId: string, input?: JoinPublicGameRequest): Promise<JoinPublicGameResponse>;
+    resumeGame(gameId: string, input: UpsertPublicPeerRequest): Promise<ResumePublicGameResponse>;
     upsertPeer(gameId: string, input: UpsertPublicPeerRequest): Promise<UpsertPublicPeerResponse>;
     archiveGame(gameId: string): Promise<void>;
 };
