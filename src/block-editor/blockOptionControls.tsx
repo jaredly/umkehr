@@ -2,7 +2,7 @@ import type {BlockStyle} from '../block-crdt/types.js';
 import {
     richBlockStyleValue,
     type RichBlockStyleAttribute,
-} from './blockMeta.js';
+} from './blockStyle.js';
 
 export function BlockStyleControls({
     style,

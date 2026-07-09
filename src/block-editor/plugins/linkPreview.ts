@@ -1,19 +1,20 @@
 import {createElement} from 'react';
 
 import {setPreviewBlockData} from '../blockCommands.js';
-import type {PreviewMetadata, RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {LinkPreviewBlockMeta, PreviewMetadata} from './linkPreviewMeta.js';
+import {isPreviewMetadata} from './linkPreviewMeta.js';
 import {PreviewBlockCard} from '../mediaBlocks.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {
     blockClipboardHooks,
-    isPreviewMetadata,
     simpleRichBlockTypeSpec,
     simpleBlockClipboardHook,
 } from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const linkPreviewBlockTypeSpec = simpleRichBlockTypeSpec(
+export const linkPreviewBlockTypeSpec = simpleRichBlockTypeSpec<LinkPreviewBlockMeta>(
     'preview',
     (meta) => typeof meta.url === 'string' && (meta.preview === null || isPreviewMetadata(meta.preview)),
 );

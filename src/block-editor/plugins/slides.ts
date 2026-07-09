@@ -1,13 +1,15 @@
 import {addSlide, convertBlockToSlide, convertBlockToSlideDeck, setBlockMeta} from '../blockCommands.js';
+import type {RichBlockMeta} from '../blockMeta.js';
 import {
     isSlideDeckFooterMode,
     isSlideTransition,
     normalizeSlideDeckSize,
     slideDeckAspectRatioIsValid,
-    type RichBlockMeta,
     type SlideDeckFooterMode,
+    type SlideDeckMeta,
+    type SlideMeta,
     type SlideTransition,
-} from '../blockMeta.js';
+} from './slidesMeta.js';
 import {focusPoint} from '../selectionModel.js';
 import {replacePrimarySelection} from '../selectionSet.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
@@ -195,13 +197,13 @@ const slidesSetTransitionCommand: BlockEditorCommandSpec<
 export const slidesPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'slides',
     blockTypes: [
-        structuralBlockTypeSpec('slide_deck', (meta) =>
+        structuralBlockTypeSpec<SlideDeckMeta>('slide_deck', (meta) =>
             typeof meta.width === 'number' &&
             typeof meta.height === 'number' &&
             slideDeckAspectRatioIsValid(meta.width, meta.height) &&
             isSlideDeckFooterMode(meta.footer),
         ),
-        structuralBlockTypeSpec('slide', (meta) =>
+        structuralBlockTypeSpec<SlideMeta>('slide', (meta) =>
             typeof meta.showTitle === 'boolean' && isSlideTransition(meta.transition),
         ),
     ],

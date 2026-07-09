@@ -30,17 +30,15 @@ import type {BlockOrderTs, Boundary, CachedState, JsonValue, Lamport} from '../b
 import type {BlockStylePatch} from '../block-crdt/types.js';
 import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
 import {
-    defaultSlideDeckMeta,
-    defaultSlideMeta,
     paragraphMeta,
-    richBlockStyleValue,
     sameTypeWithTs,
-    type ColumnsDisplayMode,
-    type ImagePresentationSize,
-    type PreviewMetadata,
-    type RichBlockStyleAttribute,
     type RichBlockMeta,
 } from './blockMeta';
+import {richBlockStyleValue, type RichBlockStyleAttribute} from './blockStyle';
+import type {ColumnsDisplayMode} from './plugins/columnsMeta';
+import type {ImagePresentationSize} from './plugins/imagesMeta';
+import type {PreviewMetadata} from './plugins/linkPreviewMeta';
+import {defaultSlideDeckMeta, defaultSlideMeta} from './plugins/slidesMeta';
 import {annotationVirtualParents} from './annotations';
 import {
     CODE_MARK,

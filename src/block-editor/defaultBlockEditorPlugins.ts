@@ -1,4 +1,4 @@
-import type {RichBlockMeta} from './blockMeta.js';
+import type {DefaultBlockEditorMeta} from './defaultBlockEditorMeta.js';
 import {legacyRichTextCrdtPlugins} from './editorCrdtConfig.js';
 import {
     basicMarksPlugin,
@@ -23,7 +23,7 @@ import {
     type BlockEditorPlugin,
 } from './plugins/index.js';
 
-export const defaultBlockEditorPlugins: readonly BlockEditorPlugin<RichBlockMeta>[] = [
+export const defaultBlockEditorPlugins: readonly BlockEditorPlugin<DefaultBlockEditorMeta>[] = [
     basicMarksPlugin,
     calloutsPlugin,
     codePlugin,

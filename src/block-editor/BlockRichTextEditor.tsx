@@ -69,14 +69,14 @@ import {
     type AnnotationPresentation,
     type RenderedAnnotation,
 } from './annotations.js';
+import {paragraphMeta} from './blockMeta.js';
+import type {DefaultBlockEditorMeta} from './defaultBlockEditorMeta.js';
 import {
-    paragraphMeta,
     richBlockStyleValue,
-    type PreviewMetadata,
     type RichBlockStyleAttribute,
     type RichBlockStyleSize,
-    type RichBlockMeta,
-} from './blockMeta.js';
+} from './blockStyle.js';
+import type {PreviewMetadata} from './plugins/linkPreviewMeta.js';
 import {
     isPreviewableCodeMetaFromRegistry,
 } from './codePreviewRegistry.js';
@@ -314,7 +314,7 @@ import {richTextVirtualParentsFromRegistry} from './editorCrdtConfig.js';
 import {BlockStyleControls} from './blockOptionControls.js';
 
 import * as hlc from '../crdt/hlc.js';
-type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
+type RichFormattedBlock = FormattedBlock<DefaultBlockEditorMeta>;
 type CommentFocusRequest = BlockEditorAnnotationFocusRequest;
 type PollEditorMode = 'view' | 'edit';
 type SubmitCommandOptions = {constrainFullscreenSlideSelection?: boolean};
@@ -323,7 +323,7 @@ type SubmittedCommandResult = MultiCommandResult & {submit?: SubmitCommandOption
 export type BlockRichTextEditorProps = {
     replica: Replica;
     attachments: AttachmentStore;
-    plugins?: readonly BlockEditorPlugin<RichBlockMeta>[];
+    plugins?: readonly BlockEditorPlugin<DefaultBlockEditorMeta>[];
     resetSignal: number;
     undoState: BlockEditorUndoState;
     undoStatus: string;
@@ -343,7 +343,7 @@ export type BlockRichTextEditorProps = {
 const BOOLEAN_INLINE_MARKS: BooleanInlineMark[] = ['bold', 'italic', 'strikethrough', 'underline'];
 const BARE_INLINE_MARKS: BareInlineMark[] = [...BOOLEAN_INLINE_MARKS, CODE_MARK];
 const DEFAULT_DATE_EMBED_DATA = {type: 'date', value: '2026-06-23'} as const;
-export const coreBlockEditorPlugins: readonly BlockEditorPlugin<RichBlockMeta>[] = [];
+export const coreBlockEditorPlugins: readonly BlockEditorPlugin<DefaultBlockEditorMeta>[] = [];
 
 const activePendingInlineMarks = (marks: PendingInlineMarks): BareInlineMark[] =>
     BARE_INLINE_MARKS.filter((mark) => marks[mark]);
@@ -356,21 +356,21 @@ const hasRetainedInlineMarkSessions = (marks: RetainedInlineMarkSessionMap): boo
 
 const inlineMarkToolbarCommandId = (markType: BooleanInlineMark): string => `mark:${markType}`;
 
-type BlockRenderFeatures = ReadonlySet<RichBlockMeta['type']>;
+type BlockRenderFeatures = ReadonlySet<DefaultBlockEditorMeta['type']>;
 
 const blockRenderFeaturesFromRegistry = (
-    registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'blockRenderers'>,
-): BlockRenderFeatures => new Set([...registry.blockRenderers.keys()] as RichBlockMeta['type'][]);
+    registry: Pick<BlockEditorRegistry<DefaultBlockEditorMeta>, 'blockRenderers'>,
+): BlockRenderFeatures => new Set([...registry.blockRenderers.keys()] as DefaultBlockEditorMeta['type'][]);
 
 export type BlockEditorId = 'left' | 'right' | string;
 
 export type BlockEditorReplica = {
     id: BlockEditorId;
     actor: string;
-    state: CachedState<RichBlockMeta>;
+    state: CachedState<DefaultBlockEditorMeta>;
     selection: RetainedSelectionSet;
     online?: boolean;
-    queue?: Array<Array<Op<RichBlockMeta>>>;
+    queue?: Array<Array<Op<DefaultBlockEditorMeta>>>;
     clock: hlc.HLC;
 };
 
@@ -418,7 +418,7 @@ const clockAfterReceivingState = (replica: Replica): hlc.HLC => {
     return clock;
 };
 
-const stateTimestamps = (state: State<RichBlockMeta>): HLC[] => {
+const stateTimestamps = (state: State<DefaultBlockEditorMeta>): HLC[] => {
     const timestamps: HLC[] = [];
     for (const block of Object.values(state.blocks)) {
         timestamps.push(block.meta.ts, ...blockOrderTimestamps(block.order.ts));
@@ -725,7 +725,7 @@ export function BlockRichTextEditor({
         onMove: (blockIds, target) =>
             submitCommand((current) => {
                 let working = current.state;
-                const ops: Array<Op<RichBlockMeta>> = [];
+                const ops: Array<Op<DefaultBlockEditorMeta>> = [];
                 if (target.type === 'table-cell-slot') {
                     const orderedBlockIds = orderDraggedBlockIdsForCellSlot(current.state, blockIds);
                     for (const blockId of orderedBlockIds) {
@@ -1365,7 +1365,7 @@ export function BlockRichTextEditor({
         (
             current: Replica,
             selection: RetainedSelectionSet = current.selection,
-        ): BlockEditorCommandContext<RichBlockMeta> => {
+        ): BlockEditorCommandContext<DefaultBlockEditorMeta> => {
             const resolve = (target: RetainedSelectionSet = selection) =>
                 resolveSelectionSetFromRegistry(registry, current.state, target);
             return {
@@ -1523,10 +1523,10 @@ export function BlockRichTextEditor({
             current: Replica,
             command: BlockEditorAnyCommand,
             initialSelection: RetainedSelectionSet = current.selection,
-            initialState: CachedState<RichBlockMeta> = current.state,
+            initialState: CachedState<DefaultBlockEditorMeta> = current.state,
         ): MultiCommandResult & {effects: BlockEditorCommandHostEffect[]; submit?: SubmitCommandOptions} => {
             const effects: BlockEditorCommandHostEffect[] = [];
-            const ops: Array<Op<RichBlockMeta>> = [];
+            const ops: Array<Op<DefaultBlockEditorMeta>> = [];
             const queue: BlockEditorAnyCommand[] = [command];
             const workingReplica: Replica = {
                 ...current,
@@ -1546,7 +1546,7 @@ export function BlockRichTextEditor({
                 const handled = handler.handle(
                     nextCommand,
                     makePluginCommandContext(workingReplica, workingSelection),
-                ) as BlockEditorCommandResult<RichBlockMeta> | void;
+                ) as BlockEditorCommandResult<DefaultBlockEditorMeta> | void;
                 if (!handled) continue;
 
                 workingReplica.state = handled.state;
@@ -2035,7 +2035,7 @@ export function BlockRichTextEditor({
     }, []);
 
     const runBlockTypeCommandEverywhere = (
-        state: CachedState<RichBlockMeta>,
+        state: CachedState<DefaultBlockEditorMeta>,
         selection: RetainedSelectionSet,
         kind: BlockTypeMenuValue,
         context: CommandContext,
@@ -2305,7 +2305,7 @@ export function BlockRichTextEditor({
                 return {state: current.state, ops: [], selection: current.selection};
             }
             let working = current.state;
-            const ops: Array<Op<RichBlockMeta>> = [];
+            const ops: Array<Op<DefaultBlockEditorMeta>> = [];
             for (const blockId of blockIds) {
                 if (!working.state.blocks[blockId] || isDeleted(working.state.blocks[blockId])) continue;
                 const deleted = deleteBlockOps(working, {
@@ -3222,7 +3222,7 @@ export function BlockRichTextEditor({
         const renderers = registry.destinationRenderers.get(destination) ?? [];
         const rendered = renderers
             .map((renderer) => {
-                const renderContext: BlockEditorDestinationRenderContext<RichBlockMeta> = {
+                const renderContext: BlockEditorDestinationRenderContext<DefaultBlockEditorMeta> = {
                     state: replica.state,
                     registry,
                     destination,
@@ -3504,16 +3504,16 @@ export function BlockRichTextEditor({
     );
 }
 
-type RenderTreeNode = BlockEditorRenderedBlockNode<RichBlockMeta>;
+type RenderTreeNode = BlockEditorRenderedBlockNode<DefaultBlockEditorMeta>;
 
 type SlideDeckUiState = BlockEditorSlideDeckUiState;
 type OrphanSlideDisplayMode = BlockEditorOrphanSlideDisplayMode;
 
 const runSelectionCommandEverywhere = (
-    state: CachedState<RichBlockMeta>,
+    state: CachedState<DefaultBlockEditorMeta>,
     selection: RetainedSelectionSet,
     command: (
-        working: CachedState<RichBlockMeta>,
+        working: CachedState<DefaultBlockEditorMeta>,
         entry: RetainedSelectionEntry,
     ) => CommandResult,
 ): MultiCommandResult => {
@@ -3522,7 +3522,7 @@ const runSelectionCommandEverywhere = (
     if (!commandEntries.length) return {state, ops: [], selection: deduped};
 
     let working = state;
-    const ops: Array<Op<RichBlockMeta>> = [];
+    const ops: Array<Op<DefaultBlockEditorMeta>> = [];
     const nextEntries: RetainedSelectionEntry[] = [];
     for (const entry of commandEntries) {
         const result = command(working, entry);
@@ -3541,11 +3541,11 @@ const runSelectionCommandEverywhere = (
 };
 
 const staticPluginCommandContext = (
-    state: CachedState<RichBlockMeta>,
+    state: CachedState<DefaultBlockEditorMeta>,
     selection: RetainedSelectionSet,
-    registry: BlockEditorRegistry<RichBlockMeta>,
+    registry: BlockEditorRegistry<DefaultBlockEditorMeta>,
     actor = 'host',
-): BlockEditorCommandContext<RichBlockMeta> => {
+): BlockEditorCommandContext<DefaultBlockEditorMeta> => {
     const resolve = (target: RetainedSelectionSet = selection) =>
         resolveSelectionSetFromRegistry(registry, state, target);
     return {
@@ -3603,9 +3603,9 @@ type RenderBlockContext = {
     orderedListNumbers: Map<string, number>;
     popoverTextById: Map<string, string>;
     footnoteNumberById: Map<string, number>;
-    inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
+    inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     blockRenderFeatures: BlockRenderFeatures;
-    registry: BlockEditorRegistry<RichBlockMeta>;
+    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     annotations: BlockEditorAnnotationRenderServices;
     runEditCommand(
         command: (current: Replica, selection: RetainedSelectionSet) => MultiCommandResult,
@@ -3692,7 +3692,7 @@ const blockPlainText = (block: RichFormattedBlock): string =>
 
 const pluginBlockRenderContext = (
     context: RenderBlockContext,
-): BlockEditorBlockRenderContext<RichBlockMeta> => ({
+): BlockEditorBlockRenderContext<DefaultBlockEditorMeta> => ({
     state: context.state,
     registry: context.registry,
     userId: context.userId,
@@ -4400,7 +4400,7 @@ function EditableBlock({
     onDisplayInputRenderStarted,
 }: {
     block: RichFormattedBlock;
-    state: CachedState<RichBlockMeta>;
+    state: CachedState<DefaultBlockEditorMeta>;
     variant?: 'block' | 'table-row-header';
     ariaLabel?: string;
     placeholder?: string;
@@ -4433,9 +4433,9 @@ function EditableBlock({
     onStartBlockDragFromHandle(blockId: string, event: PointerEvent<HTMLElement>): void;
     popoverTextById: Map<string, string>;
     footnoteNumberById: Map<string, number>;
-    inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
+    inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     blockRenderFeatures: BlockRenderFeatures;
-    registry: BlockEditorRegistry<RichBlockMeta>;
+    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     onPopoverTriggerEnter(id: string, element: HTMLElement): void;
     onPopoverTriggerLeave(id?: string, transition?: PopoverPointerTransition): void;
     onInsertText(text: string, selection?: EditorSelection): void;
@@ -4460,7 +4460,7 @@ function EditableBlock({
     onToggleTodo(): void;
     onRunOptionCommand(command: BlockEditorAnyCommand): void;
     onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
-    onUpdateBlockMeta(meta: RichBlockMeta): void;
+    onUpdateBlockMeta(meta: DefaultBlockEditorMeta): void;
     onCopy(event: ClipboardEvent<HTMLElement>): void;
     onCut(event: ClipboardEvent<HTMLElement>): void;
     onPaste(event: ClipboardEvent<HTMLElement>): void;
@@ -4926,8 +4926,8 @@ function RichTextEditableSurfaceInner({
     mathRenderer,
 }: {
     blockId: string;
-    state: CachedState<RichBlockMeta>;
-    registry: BlockEditorRegistry<RichBlockMeta>;
+    state: CachedState<DefaultBlockEditorMeta>;
+    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     runs: RichFormattedBlock['runs'];
     charIdsByOffset: string[];
     visibleBlockIdSet?: Set<string>;
@@ -4946,7 +4946,7 @@ function RichTextEditableSurfaceInner({
     ingredientTokens?: IngredientHighlightToken[];
     popoverTextById?: Map<string, string>;
     footnoteNumberById?: Map<string, number>;
-    inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
+    inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     onInsertText(text: string, selection?: EditorSelection): void;
     onDeleteBackward(selection?: EditorSelection): void;
     onDeleteForward(selection?: EditorSelection): void;
@@ -5388,7 +5388,7 @@ function BlockAffordance({
     onToggleTodo,
 }: {
     blockId: string;
-    meta: RichBlockMeta;
+    meta: DefaultBlockEditorMeta;
     listNumber: number | null;
     blockRenderFeatures: BlockRenderFeatures;
     onStartDrag: ReturnType<typeof useBlockReorder>['startDrag'];
@@ -5482,12 +5482,12 @@ function BlockOptions({
     className?: string;
     blockId: string;
     block: RichFormattedBlock['block'];
-    state: CachedState<RichBlockMeta>;
-    registry: BlockEditorRegistry<RichBlockMeta>;
+    state: CachedState<DefaultBlockEditorMeta>;
+    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     style?: BlockStyle;
     onRunCommand(command: BlockEditorAnyCommand): void;
     onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
-    onUpdateBlockMeta(meta: RichBlockMeta): void;
+    onUpdateBlockMeta(meta: DefaultBlockEditorMeta): void;
 }) {
     let label = 'Block style options';
     const pluginPanels: ReactElement[] = [];
@@ -5899,7 +5899,7 @@ const serializeRuns = (
     selection?: EditorSelection,
     activeMathSourceKey?: string | null,
     mathRenderVersion = 0,
-    inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[] = [],
+    inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[] = [],
 ) => {
     const hasMath = blockHasMathRuns(runs);
     return JSON.stringify({
@@ -5943,7 +5943,7 @@ const serializeRuns = (
     });
 };
 
-const hasMathInlineRenderer = (inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[]): boolean =>
+const hasMathInlineRenderer = (inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[]): boolean =>
     inlineRenderers.some((renderer) => renderer.markType === MATH_MARK);
 
 const blockHasMathRuns = (runs: RichFormattedBlock['runs']): boolean =>
@@ -5953,8 +5953,8 @@ const renderRunNodes = (
     runs: RichFormattedBlock['runs'],
     decorations: BlockSelectionDecorations | null,
     options: {
-        state: CachedState<RichBlockMeta>;
-        registry: BlockEditorRegistry<RichBlockMeta>;
+        state: CachedState<DefaultBlockEditorMeta>;
+        registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
         blockId?: string;
         charIdsByOffset?: string[];
         rainbowLamportIds?: boolean;
@@ -5967,7 +5967,7 @@ const renderRunNodes = (
         selection?: EditorSelection;
         activeMathSourceKey?: string | null;
         mathRenderer?: MathRenderer | null;
-        inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
+        inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     },
 ): Node[] => {
     const chunks = runRenderChunks(
@@ -6014,8 +6014,8 @@ const renderRunNodes = (
 const renderRunChunkNode = (
     chunk: RunRenderChunk,
     options: {
-        state: CachedState<RichBlockMeta>;
-        registry: BlockEditorRegistry<RichBlockMeta>;
+        state: CachedState<DefaultBlockEditorMeta>;
+        registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
         blockId?: string;
         charIdsByOffset?: string[];
         rainbowLamportIds?: boolean;
@@ -6024,7 +6024,7 @@ const renderRunChunkNode = (
         selection?: EditorSelection;
         activeMathSourceKey?: string | null;
         mathRenderer?: MathRenderer | null;
-        inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
+        inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     },
 ): HTMLElement => {
     const rainbowColor = options.rainbowLamportIds
@@ -6051,8 +6051,8 @@ const renderAfterRunNodes = (
     chunk: RunRenderChunk,
     nextChunk: RunRenderChunk | null,
     options: {
-        state: CachedState<RichBlockMeta>;
-        registry: BlockEditorRegistry<RichBlockMeta>;
+        state: CachedState<DefaultBlockEditorMeta>;
+        registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
         blockId?: string;
         charIdsByOffset?: string[];
         rainbowLamportIds?: boolean;
@@ -6062,7 +6062,7 @@ const renderAfterRunNodes = (
         selection?: EditorSelection;
         activeMathSourceKey?: string | null;
         mathRenderer?: MathRenderer | null;
-        inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
+        inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     },
 ): Node[] => {
     const context = inlineRenderContext(options);
@@ -6070,8 +6070,8 @@ const renderAfterRunNodes = (
 };
 
 const inlineRenderContext = (options: {
-    state: CachedState<RichBlockMeta>;
-    registry: BlockEditorRegistry<RichBlockMeta>;
+    state: CachedState<DefaultBlockEditorMeta>;
+    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     blockId?: string;
     charIdsByOffset?: string[];
     rainbowLamportIds?: boolean;
@@ -6081,7 +6081,7 @@ const inlineRenderContext = (options: {
     selection?: EditorSelection;
     activeMathSourceKey?: string | null;
     mathRenderer?: MathRenderer | null;
-}): BlockEditorInlineRenderContext<RichBlockMeta> => ({
+}): BlockEditorInlineRenderContext<DefaultBlockEditorMeta> => ({
     state: options.state,
     registry: options.registry,
     blockId: options.blockId ?? '',

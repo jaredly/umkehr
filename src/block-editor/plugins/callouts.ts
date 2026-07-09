@@ -1,5 +1,7 @@
 import {setBlockMeta} from '../blockCommands.js';
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {CalloutBlockMeta, CalloutKind} from './calloutsMeta.js';
+import {isCalloutKind} from './calloutsMeta.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {
     blockClipboardHooks,
@@ -11,8 +13,8 @@ import {calloutOptionPanel} from './calloutOptionPanel.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const calloutBlockTypeSpec = simpleRichBlockTypeSpec('callout', (meta) =>
-    meta.kind === 'info' || meta.kind === 'warning' || meta.kind === 'error',
+export const calloutBlockTypeSpec = simpleRichBlockTypeSpec<CalloutBlockMeta>('callout', (meta) =>
+    isCalloutKind(meta.kind),
 );
 
 export const calloutToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([
@@ -21,15 +23,10 @@ export const calloutToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOr
     toolbarItem('block-type:callout-error', 'Block type', 'Error callout'),
 ]);
 
-type CalloutKind = Extract<RichBlockMeta, {type: 'callout'}>['kind'];
-
 type CalloutSetKindPayload = {
     blockId: string;
     kind: CalloutKind;
 };
-
-const isCalloutKind = (value: unknown): value is CalloutKind =>
-    value === 'info' || value === 'warning' || value === 'error';
 
 const calloutSetKindCommand: BlockEditorCommandSpec<
     RichBlockMeta,

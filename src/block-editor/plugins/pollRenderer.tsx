@@ -1,6 +1,7 @@
 import {Fragment, useEffect, useState, type CSSProperties, type ReactElement} from 'react';
 
-import type {PollMeta, PollVote, RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {PollMeta, PollVote} from './pollsMeta.js';
 import {
     activePollVotes,
     choiceResults,

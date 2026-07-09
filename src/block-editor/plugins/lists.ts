@@ -1,11 +1,13 @@
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {ListItemBlockMeta} from './listsMeta.js';
+import {isListItemKind} from './listsMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const listBlockTypeSpec = simpleRichBlockTypeSpec('list_item', (meta) =>
-    meta.kind === 'ordered' || meta.kind === 'unordered',
+export const listBlockTypeSpec = simpleRichBlockTypeSpec<ListItemBlockMeta>('list_item', (meta) =>
+    isListItemKind(meta.kind),
 );
 
 export const listToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([

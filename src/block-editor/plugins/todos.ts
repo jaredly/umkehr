@@ -1,10 +1,14 @@
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {TodoBlockMeta} from './todosMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const todoBlockTypeSpec = simpleRichBlockTypeSpec('todo', (meta) => typeof meta.checked === 'boolean');
+export const todoBlockTypeSpec = simpleRichBlockTypeSpec<TodoBlockMeta>(
+    'todo',
+    (meta) => typeof meta.checked === 'boolean',
+);
 
 export const todoToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([
     toolbarItem('block-type:todo', 'Block type', 'Todo'),

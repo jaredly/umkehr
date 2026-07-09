@@ -15,7 +15,9 @@ import {
 import {blockContents, materializedBlockParent} from '../../block-crdt/index.js';
 import type {Op} from '../../block-crdt/types.js';
 import {lamportToString} from '../../block-crdt/utils.js';
-import {tableVirtualParentsForBlock, type RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {TableBlockMeta} from './tableMeta.js';
+import {tableVirtualParentsForBlock} from './tableMeta.js';
 import {
     focusPoint,
     tableCellRectangleForSelection,
@@ -333,7 +335,7 @@ tableClipboardHooks.selections = [
 export const tablePlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'table',
     requires: ['table-selection'],
-    blockTypes: [structuralBlockTypeSpec('table', () => true)],
+    blockTypes: [structuralBlockTypeSpec<TableBlockMeta>('table', () => true)],
     toolbarItems: structuralToolbarItems([{value: 'table', label: 'Table'}]),
     slashCommands: structuralSlashCommands([{value: 'table', label: 'Table', keywords: ['grid']}]),
     commands: [

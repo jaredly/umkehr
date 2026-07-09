@@ -1,10 +1,11 @@
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {QuoteBlockMeta} from './quoteMeta.js';
 import type {BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {blockClipboardHooks, groupedBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const quoteBlockTypeSpec = simpleRichBlockTypeSpec('blockquote', () => true);
+export const quoteBlockTypeSpec = simpleRichBlockTypeSpec<QuoteBlockMeta>('blockquote', () => true);
 
 export const quoteToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([
     toolbarItem('block-type:blockquote', 'Block type', 'Quote'),

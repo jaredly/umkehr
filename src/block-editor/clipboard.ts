@@ -45,18 +45,16 @@ import type {
 } from './plugins/types.js';
 import {selectedBlockIdsFromRegistry} from './selectionPlugins.js';
 import {
-    codePreviewKindForLanguage,
-    blockStyleHasDocumentValues,
-    documentStyleFromBlockStyle,
-    isSlideDeckFooterMode,
-    isSlideTransition,
-    normalizeRichBlockStyleValue,
-    type PreviewMetadata,
-    type RichBlockDocumentStyle,
-    type RichBlockStyleAttribute,
+    isDefaultClipboardBlockEditorMeta,
     type RichBlockMeta,
 } from './blockMeta';
-import {isPollMeta} from './pollBlocks';
+import {
+    blockStyleHasDocumentValues,
+    documentStyleFromBlockStyle,
+    normalizeRichBlockStyleValue,
+    type RichBlockDocumentStyle,
+    type RichBlockStyleAttribute,
+} from './blockStyle';
 import {isSerializedImageAttachment, type SerializedImageAttachment} from './attachments';
 import {
     ANNOTATION_MARK,
@@ -1239,7 +1237,7 @@ const parseFragments = (value: unknown[]): ClipboardFragment[] | null => {
     for (const item of value) {
         if (!isRecord(item)) return null;
         if (typeof item.text !== 'string') return null;
-        if (!isRichBlockMeta(item.meta)) return null;
+        if (!isDefaultClipboardBlockEditorMeta(item.meta)) return null;
         const style = parseDocumentStyle(item.style);
         if (!style) return null;
         if (!Array.isArray(item.marks)) return null;
@@ -1330,86 +1328,3 @@ export const isClipboardMathData = (value: unknown): value is {display?: boolean
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isRichBlockMeta = (value: unknown): value is RichBlockMeta => {
-    if (!isRecord(value) || typeof value.ts !== 'string') return false;
-    switch (value.type) {
-        case 'paragraph':
-        case 'blockquote':
-        case 'recipe_ingredient':
-        case 'table':
-            return true;
-        case 'columns':
-            return value.display === 'blocks' || value.display === 'cards';
-        case 'slide_deck':
-            return (
-                Number.isInteger(value.width) &&
-                (value.width as number) > 0 &&
-                Number.isInteger(value.height) &&
-                (value.height as number) > 0 &&
-                isSlideDeckFooterMode(value.footer)
-            );
-        case 'slide':
-            return (
-                typeof value.showTitle === 'boolean' &&
-                isSlideTransition(value.transition)
-            );
-        case 'poll':
-            return isPollMeta(value);
-        case 'heading':
-            return value.level === 1 || value.level === 2 || value.level === 3;
-        case 'list_item':
-            return value.kind === 'ordered' || value.kind === 'unordered';
-        case 'todo':
-            return typeof value.checked === 'boolean';
-        case 'code':
-            return (
-                typeof value.language === 'string' &&
-                (value.preview === undefined ||
-                    ((value.preview === 'mermaid' || value.preview === 'vega-lite') &&
-                        codePreviewKindForLanguage(value.language) === value.preview))
-            );
-        case 'callout':
-            return value.kind === 'info' || value.kind === 'warning' || value.kind === 'error';
-        case 'image':
-            return (
-                typeof value.attachmentId === 'string' &&
-                value.attachmentId.length > 0 &&
-                isImagePresentationSize(value.size)
-            );
-        case 'preview':
-            return (
-                typeof value.url === 'string' &&
-                (value.url === '' || isAbsoluteHttpUrl(value.url)) &&
-                (value.preview === null || isPreviewMetadata(value.preview))
-            );
-        default:
-            return false;
-    }
-};
-
-const isImagePresentationSize = (value: unknown): boolean =>
-    value === 'small' || value === 'medium' || value === 'large' || value === 'original';
-
-const isPreviewMetadata = (value: unknown): value is PreviewMetadata => {
-    if (!isRecord(value)) return false;
-    return (
-        optionalString(value.title) &&
-        optionalString(value.description) &&
-        optionalString(value.siteName) &&
-        optionalString(value.imageUrl) &&
-        optionalString(value.resolvedUrl) &&
-        optionalString(value.fetchedAt)
-    );
-};
-
-const optionalString = (value: unknown): boolean => value === undefined || typeof value === 'string';
-
-const isAbsoluteHttpUrl = (value: string): boolean => {
-    try {
-        const url = new URL(value);
-        return url.protocol === 'http:' || url.protocol === 'https:';
-    } catch {
-        return false;
-    }
-};

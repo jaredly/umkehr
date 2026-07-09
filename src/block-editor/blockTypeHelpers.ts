@@ -1,12 +1,11 @@
 import type {FormattedBlock} from '../block-crdt/index.js';
 
 import {
-    defaultRatingPollMeta,
-    defaultSlideDeckMeta,
-    defaultSlideMeta,
     paragraphMeta,
     type RichBlockMeta,
 } from './blockMeta';
+import {defaultRatingPollMeta} from './plugins/pollsMeta';
+import {defaultSlideDeckMeta, defaultSlideMeta} from './plugins/slidesMeta';
 import type {BlockTypeMenuValue} from './blockEditorTypes';
 import type {BlockEditorRegistry} from './plugins/index.js';
 

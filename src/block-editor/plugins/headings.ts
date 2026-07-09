@@ -1,11 +1,13 @@
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {HeadingBlockMeta} from './headingsMeta.js';
+import {isHeadingLevel} from './headingsMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const headingBlockTypeSpec = simpleRichBlockTypeSpec('heading', (meta) =>
-    meta.level === 1 || meta.level === 2 || meta.level === 3,
+export const headingBlockTypeSpec = simpleRichBlockTypeSpec<HeadingBlockMeta>('heading', (meta) =>
+    isHeadingLevel(meta.level),
 );
 
 export const headingToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([

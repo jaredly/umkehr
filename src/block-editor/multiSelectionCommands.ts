@@ -13,7 +13,9 @@ import {
     type Op,
 } from '../block-crdt/index.js';
 import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
-import type {ImagePresentationSize, RichBlockDocumentStyle, RichBlockMeta, RichBlockStyleAttribute} from './blockMeta';
+import type {RichBlockMeta} from './blockMeta';
+import type {RichBlockDocumentStyle, RichBlockStyleAttribute} from './blockStyle';
+import type {ImagePresentationSize} from './plugins/imagesMeta';
 import {
     deleteBackward,
     deleteTableRowHeaderBackward,

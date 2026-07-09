@@ -1,8 +1,8 @@
 import type {
-    RichBlockMeta,
     SlideDeckFooterMode,
     SlideTransition,
-} from '../blockMeta.js';
+} from './slidesMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
 import type {BlockEditorOptionPanelSpec} from './types.js';
 
 export const slideDeckOptionPanel: BlockEditorOptionPanelSpec<RichBlockMeta> = {

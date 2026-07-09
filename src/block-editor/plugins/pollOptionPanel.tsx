@@ -2,8 +2,8 @@ import type {
     PollChoiceMode,
     PollDisplayMode,
     PollRatingPresentation,
-    RichBlockMeta,
-} from '../blockMeta.js';
+} from './pollsMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
 import type {BlockEditorCommand, BlockEditorOptionPanelSpec} from './types.js';
 
 export const pollOptionPanel: BlockEditorOptionPanelSpec<RichBlockMeta> = {

@@ -1,11 +1,12 @@
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {IngredientBlockMeta} from './ingredientsMeta.js';
 import type {BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {highlightIngredientLine} from '../ingredientHighlight.js';
 import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const ingredientBlockTypeSpec = simpleRichBlockTypeSpec('recipe_ingredient', () => true);
+export const ingredientBlockTypeSpec = simpleRichBlockTypeSpec<IngredientBlockMeta>('recipe_ingredient', () => true);
 
 export const ingredientToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([
     toolbarItem('block-type:recipe-ingredient', 'Block type', 'Ingredient line'),

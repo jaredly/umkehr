@@ -10,7 +10,8 @@ import {
     type PointerEvent,
 } from 'react';
 
-import {richBlockStyleValue, type RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import {richBlockStyleValue} from '../blockStyle.js';
 import {BlockStyleControls} from '../blockOptionControls.js';
 import {stopEditorControlEvent} from '../editorUiUtils.js';
 import type {

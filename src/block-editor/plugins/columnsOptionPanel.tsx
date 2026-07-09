@@ -1,4 +1,5 @@
-import type {ColumnsDisplayMode, RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {ColumnsDisplayMode} from './columnsMeta.js';
 import type {BlockEditorOptionPanelSpec} from './types.js';
 
 export const columnsOptionPanel: BlockEditorOptionPanelSpec<RichBlockMeta> = {

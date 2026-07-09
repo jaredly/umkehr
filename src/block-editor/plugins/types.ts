@@ -18,12 +18,10 @@ import type {
     PluginRetainedSelection,
 } from '../selectionModel.js';
 import type {BlockLevelSelectionDecorations} from '../selectionSet.js';
-import type {
-    CodePreviewKind,
-    RichBlockMeta,
-    RichBlockStyleAttribute,
-    SlideTransition,
-} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockStyleAttribute} from '../blockStyle.js';
+import type {CodePreviewKind} from './codeMeta.js';
+import type {SlideTransition} from './slidesMeta.js';
 import type {MoveTarget, TableCellSlotTarget} from '../blockCommands.js';
 import type {CommandContext, CommandResult, RetainedInlineMarkSession} from '../blockCommands.js';
 import type {TableCellRectangle} from '../tableSelectionPlugin.js';

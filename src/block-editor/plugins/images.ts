@@ -2,7 +2,9 @@ import {createElement} from 'react';
 
 import {isSerializedImageAttachment, type ImageAttachment} from '../attachments.js';
 import {setBlockMeta} from '../blockCommands.js';
-import type {ImagePresentationSize, RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {ImageBlockMeta, ImagePresentationSize} from './imagesMeta.js';
+import {isImagePresentationSize} from './imagesMeta.js';
 import {ImagePreview} from '../mediaBlocks.js';
 import {insertImageBlockEverywhere} from '../multiSelectionCommands.js';
 import {primarySelection, resolveSelectionSet, type RetainedSelectionSet} from '../selectionSet.js';
@@ -15,7 +17,6 @@ import type {
 } from './types.js';
 import {
     blockClipboardHooks,
-    isImagePresentationSize,
     simpleRichBlockTypeSpec,
     simpleBlockClipboardHook,
 } from './blockPluginUtils.js';
@@ -33,7 +34,7 @@ type ImageInsertUploadedPayload = {
     selection: RetainedSelectionSet;
 };
 
-export const imageBlockTypeSpec = simpleRichBlockTypeSpec(
+export const imageBlockTypeSpec = simpleRichBlockTypeSpec<ImageBlockMeta>(
     'image',
     (meta) => typeof meta.attachmentId === 'string' && isImagePresentationSize(meta.size),
 );

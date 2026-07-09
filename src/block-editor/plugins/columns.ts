@@ -1,5 +1,7 @@
 import {convertBlockToColumns, setBlockMeta} from '../blockCommands.js';
-import type {ColumnsDisplayMode, RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {ColumnsBlockMeta, ColumnsDisplayMode} from './columnsMeta.js';
+import {isColumnsDisplayMode} from './columnsMeta.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
 import {blockClipboardHooks, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {
@@ -60,7 +62,7 @@ const columnsSetDisplayCommand: BlockEditorCommandSpec<
 
 export const columnsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'columns',
-    blockTypes: [structuralBlockTypeSpec('columns', (meta) => meta.display === 'cards' || meta.display === 'blocks')],
+    blockTypes: [structuralBlockTypeSpec<ColumnsBlockMeta>('columns', (meta) => isColumnsDisplayMode(meta.display))],
     toolbarItems: structuralToolbarItems([
         {value: 'columns', label: 'Columns'},
         {value: 'card-columns', label: 'Card columns'},

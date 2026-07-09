@@ -1,11 +1,12 @@
 import {setBlockMeta} from '../blockCommands.js';
+import type {RichBlockMeta} from '../blockMeta.js';
 import type {
     PollChoiceMode,
     PollDisplayMode,
+    PollMeta,
     PollRatingPresentation,
     PollVote,
-    RichBlockMeta,
-} from '../blockMeta.js';
+} from './pollsMeta.js';
 import {
     deletedPollVote,
     mergeRichBlockMeta,
@@ -348,7 +349,7 @@ const pollSetRatingPresentationCommand: BlockEditorCommandSpec<
 
 export const pollsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'polls',
-    blockTypes: [structuralBlockTypeSpec('poll', isPollMeta)],
+    blockTypes: [structuralBlockTypeSpec<PollMeta>('poll', isPollMeta)],
     toolbarItems: structuralToolbarItems([
         {value: 'poll-rating', label: 'Rating poll'},
         {value: 'poll-children', label: 'Answer poll'},

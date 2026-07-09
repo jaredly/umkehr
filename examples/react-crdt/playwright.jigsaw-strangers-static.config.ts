@@ -21,7 +21,7 @@ export default defineConfig({
     projects: [{name: 'chromium'}],
     webServer: {
         command: `VITE_UMKEHR_PEERJS_HOST=127.0.0.1 VITE_UMKEHR_PEERJS_PORT=${peerPort} VITE_UMKEHR_PEERJS_PATH=${peerPath} VITE_UMKEHR_PEERJS_SECURE=false VITE_JIGSAW_LOBBY_URL=http://127.0.0.1:${jigsawLobbyPort}/api npm run build:jigsaw-strangers && npm run preview:jigsaw-strangers -- --host 127.0.0.1 --port ${appPort}`,
-        url: `http://127.0.0.1:${appPort}`,
+        url: `http://127.0.0.1:${appPort}/jigsaw-strangers.html`,
         reuseExistingServer: false,
         timeout: 180_000,
     },

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 
-import type {PreviewMetadata, RichBlockMeta} from './blockMeta';
+import type {RichBlockMeta} from './blockMeta';
+import type {PreviewMetadata} from './plugins/linkPreviewMeta';
 import type {ImageAttachment} from './attachments';
 import {
     fetchPreviewMetadata,

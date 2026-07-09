@@ -1,4 +1,5 @@
-import type {ImagePresentationSize, RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {ImagePresentationSize} from './imagesMeta.js';
 import type {BlockEditorOptionPanelSpec} from './types.js';
 
 export const imageOptionPanel: BlockEditorOptionPanelSpec<RichBlockMeta> = {

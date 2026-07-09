@@ -5,6 +5,7 @@ import {createElement} from 'react';
 import type {CachedState} from '../../block-crdt/types.js';
 import {clearCodeLanguage, removeCodeMark, setBlockMeta, setCodeMark, type CommandResult} from '../blockCommands.js';
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {CodeBlockMeta} from './codeMeta.js';
 import {codeMetaWithPreviewForRegistry, codePreviewRendererForMeta} from '../codePreviewRegistry.js';
 import {CODE_MARK, codeLanguageFromMarkValue, isCodeMarkValue, type CodeTargetRange} from '../inlineMarks.js';
 import {PreviewableCodeBlock} from '../mediaBlocks.js';
@@ -199,7 +200,7 @@ const codeBlockPreviewCommand: BlockEditorCommandSpec<
 export const codePlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'code',
     blockTypes: [
-        simpleRichBlockTypeSpec<Extract<RichBlockMeta, {type: 'code'}>>(
+        simpleRichBlockTypeSpec<CodeBlockMeta>(
             'code',
             (meta) =>
                 typeof meta.language === 'string' &&
