@@ -4,13 +4,20 @@
   "type": "module",
   "scripts": {
     "dev": "bun run src/index.ts",
+    "dev:worker": "WRANGLER_LOG_PATH=/tmp/peer-mesh-lobby-wrangler.log wrangler dev --config wrangler.jsonc",
     "start": "bun run src/index.ts",
     "test": "bun test src/config.bun.test.ts src/store.bun.test.ts src/protocol.bun.test.ts",
-    "test:live": "bun test src/protocol.live.bun.test.ts",
-    "typecheck": "bunx tsc -p tsconfig.json --noEmit"
+    "test:worker": "WRANGLER_LOG_PATH=/tmp/peer-mesh-lobby-wrangler-test.log vitest run --config vitest.worker.config.ts",
+    "test:live": "PEER_MESH_LOBBY_RUN_LIVE_TEST=1 bun test src/protocol.live.bun.test.ts",
+    "typecheck": "bunx tsc -p tsconfig.json --noEmit",
+    "typecheck:worker": "tsc -p tsconfig.worker.json --noEmit"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.18.2",
+    "@cloudflare/workers-types": "^5.20260708.1",
     "@types/bun": "^1.2.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6",
+    "wrangler": "^4.107.1"
   }
 }

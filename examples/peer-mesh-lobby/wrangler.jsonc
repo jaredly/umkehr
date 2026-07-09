@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "peer-mesh-lobby",
+  "main": "src/index.worker.ts",
+  "compatibility_date": "2026-07-09",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PEER_MESH_LOBBY",
+        "class_name": "PeerMeshLobbyDurableObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PeerMeshLobbyDurableObject"]
+    }
+  ],
+  "vars": {
+    "PEER_MESH_LOBBY_ALLOWED_ORIGINS": "",
+    "PEER_MESH_LOBBY_CONFIG": {
+      "kinds": {
+        "jigsaw": {
+          "title": "Jigsaw Strangers",
+          "joinUrlPattern": "https://jigsaws.example/join?game={id}",
+          "maxPlayers": 10,
+          "joinWindowMs": 1200000,
+          "peerHeartbeatTtlMs": 60000,
+          "emptyArchiveMs": 120000,
+          "retentionMs": 1800000
+        }
+      }
+    }
+  }
+}

@@ -93,6 +93,12 @@ export function loadLobbyConfigFromJson(text: string): LobbyConfig {
     }
 }
 
+export function loadLobbyConfigFromEnvValue(input: unknown): LobbyConfig {
+    if (input === undefined || input === null || input === '') return defaultLobbyConfig;
+    if (typeof input === 'string') return loadLobbyConfigFromJson(input);
+    return parseLobbyConfig(input);
+}
+
 export function lobbyKindSummaries(config: LobbyConfig): LobbyKindSummary[] {
     return Object.values(config.kinds)
         .map(({kind, title, joinUrlPattern}) => ({kind, title, joinUrlPattern}))

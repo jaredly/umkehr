@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'bun:test';
-import {defaultLobbyConfig, loadLobbyConfigFromJson, parseLobbyConfig} from './config';
+import {defaultLobbyConfig, loadLobbyConfigFromEnvValue, loadLobbyConfigFromJson, parseLobbyConfig} from './config';
 
 describe('lobby config', () => {
     it('parses the default jigsaw kind', () => {
@@ -8,6 +8,12 @@ describe('lobby config', () => {
 
     it('loads config from JSON', () => {
         expect(loadLobbyConfigFromJson(JSON.stringify(defaultLobbyConfig))).toEqual(defaultLobbyConfig);
+    });
+
+    it('loads config from env values', () => {
+        expect(loadLobbyConfigFromEnvValue(undefined)).toEqual(defaultLobbyConfig);
+        expect(loadLobbyConfigFromEnvValue(JSON.stringify(defaultLobbyConfig))).toEqual(defaultLobbyConfig);
+        expect(loadLobbyConfigFromEnvValue(defaultLobbyConfig)).toEqual(defaultLobbyConfig);
     });
 
     it('rejects invalid kind ids, titles, join URLs, and limits', () => {

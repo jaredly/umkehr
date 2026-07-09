@@ -21,8 +21,9 @@ The lobby only handles public discovery, admission, and recent bootstrap peers. 
 ## Requirements
 
 - Bun
+- pnpm, Node, and Wrangler for the Cloudflare Worker target
 
-The package uses Bun's built-in SQLite support.
+The Bun target uses Bun's built-in SQLite support. The Cloudflare target uses a SQLite-backed Durable Object.
 
 ## Local Development
 
@@ -62,6 +63,38 @@ If you use a non-default port, point the browser app at it:
 VITE_PEER_MESH_LOBBY_URL=http://127.0.0.1:18888/api npm run dev:jigsaw-strangers
 ```
 
+## Cloudflare Worker Development
+
+The same HTTP API can run as a Cloudflare Worker backed by one global SQLite Durable Object.
+
+From this directory:
+
+```bash
+pnpm install
+pnpm run dev:worker
+```
+
+Wrangler prints the local URL. Point the browser app at the Worker API base:
+
+```bash
+VITE_PEER_MESH_LOBBY_URL=http://127.0.0.1:8787/api npm run dev:jigsaw-strangers
+```
+
+Useful Worker checks:
+
+```bash
+pnpm run typecheck:worker
+pnpm run test:worker
+```
+
+To smoke test a running Worker dev server:
+
+```bash
+PEER_MESH_LOBBY_TEST_URL=http://127.0.0.1:8787 bun run test:live
+```
+
+The Worker entrypoint forwards every request to `env.PEER_MESH_LOBBY.getByName("global")`. Cloudflare storage starts empty; there is no migration path from a Bun SQLite database in this version.
+
 ## Environment
 
 - `HOST`: HTTP bind host. Takes precedence over `PEER_MESH_LOBBY_HOST`.
@@ -76,6 +109,17 @@ VITE_PEER_MESH_LOBBY_URL=http://127.0.0.1:18888/api npm run dev:jigsaw-strangers
 - `PEER_MESH_LOBBY_TRUST_PROXY=1`: trusts `X-Forwarded-For`/`X-Real-IP` from the reverse proxy. Only use when Bun is reachable only from the proxy.
 
 Legacy `JIGSAW_LOBBY_*` variables are still accepted as fallbacks during migration.
+
+### Worker Environment
+
+Worker vars are configured in `wrangler.jsonc` or the Cloudflare dashboard:
+
+- `PEER_MESH_LOBBY_CONFIG`: JSON object or JSON string using the config shape below. Unlike the Bun target, this is not a file path.
+- `PEER_MESH_LOBBY_ALLOWED_ORIGINS`: comma-separated exact browser origins allowed for CORS and mutating requests.
+- `PEER_MESH_LOBBY_DEV_CORS=1`: allows localhost/127.0.0.1 browser origins in local development.
+- `PEER_MESH_LOBBY_DEV_CLIENT_IP`: local fallback when `CF-Connecting-IP` is absent.
+
+The Worker trusts `CF-Connecting-IP` for client IP and ignores `X-Forwarded-For`. Configure Cloudflare rate limiting rules for public API abuse controls. The store-level create backstop remains in SQL and still uses the resolved client IP.
 
 ## Config
 
@@ -343,15 +387,19 @@ There is no public manual archive endpoint. Games are closed automatically when 
 ## Testing
 
 ```bash
-bun test
+bun run test
 bun run typecheck
+pnpm run test:worker
+pnpm run typecheck:worker
 ```
 
 The typecheck uses a local `src/bun-shim.d.ts` so it does not require installing Bun type definitions in the repo root.
 
+`bun run test:live` expects a running Bun or Worker lobby and uses `PEER_MESH_LOBBY_TEST_URL` when set.
+
 ## Deployment Shape
 
-Recommended production layout:
+### Recommended Bun production layout:
 
 - Serve each game app's static build separately.
 - Run this Bun lobby as a systemd service bound to `127.0.0.1`.
@@ -387,3 +435,68 @@ jigsaw.example.com {
     }
 }
 ```
+
+### Recommended Worker production layout:
+
+- Deploy from `examples/peer-mesh-lobby`:
+
+```bash
+pnpm exec wrangler deploy --config wrangler.jsonc
+```
+
+- Keep the Durable Object binding name `PEER_MESH_LOBBY`.
+- Configure `PEER_MESH_LOBBY_CONFIG` as JSON in Worker vars.
+- Configure `PEER_MESH_LOBBY_ALLOWED_ORIGINS` for the public app origins.
+- Add a Cloudflare rate limiting rule for public request volume.
+
+Worker vars are non-secret config values. The simplest deployment path is to edit the `vars` block in `wrangler.jsonc`, then deploy:
+
+```jsonc
+"vars": {
+  "PEER_MESH_LOBBY_ALLOWED_ORIGINS": "https://jigsaw.example.com",
+  "PEER_MESH_LOBBY_CONFIG": {
+    "kinds": {
+      "jigsaw": {
+        "title": "Jigsaw Strangers",
+        "joinUrlPattern": "https://jigsaw.example.com/join?game={id}",
+        "maxPlayers": 10,
+        "joinWindowMs": 1200000,
+        "peerHeartbeatTtlMs": 60000,
+        "emptyArchiveMs": 120000,
+        "retentionMs": 1800000
+      }
+    }
+  }
+}
+```
+
+```bash
+pnpm exec wrangler deploy --config wrangler.jsonc
+```
+
+If you set vars in the Cloudflare dashboard instead, deploy with `--keep-vars` so Wrangler does not replace dashboard-managed vars with only the values in `wrangler.jsonc`:
+
+```bash
+pnpm exec wrangler deploy --config wrangler.jsonc --keep-vars
+```
+
+This lobby does not need Worker secrets unless you add private config later. For secrets, use `pnpm exec wrangler secret put NAME --config wrangler.jsonc` instead of putting values in `wrangler.jsonc`.
+
+Cloudflare Free plan rate limiting is intentionally small: one rate limiting rule, IP-based counting, path-based matching, a 10 second counting period, and a 10 second mitigation timeout. Use one broad rule for the lobby API and let the app's SQL create backstop keep enforcing one public game create per IP per minute.
+
+In the Cloudflare dashboard, open the zone, then go to **Security > WAF > Rate limiting rules > Create rule**. Use:
+
+- Name: `peer-mesh-lobby-api`
+- Match expression: `starts_with(http.request.uri.path, "/api/")`
+- Characteristics: `IP`
+- Requests: `30`
+- Period: `10 seconds`
+- Action: `Block`
+- Duration: `10 seconds`
+- Response code: `429`
+
+`30 requests / 10 seconds / IP` is a conservative default for the current client: public game heartbeat is every 25 seconds, create/join/resume are one-shot actions, and list requests happen from explicit lobby views. If normal traffic gets blocked behind shared networks, raise this to `60 requests / 10 seconds / IP`. If abuse still reaches the Worker, lower it to `15-20 requests / 10 seconds / IP`.
+
+On Free, keep this Worker on a dedicated hostname or make sure `/api/` only belongs to this lobby. The Free rule cannot be split into separate create/list/join buckets, and this Worker intentionally disables the in-process protocol limiter so Cloudflare handles the broad edge throttle.
+
+Cleanup is opportunistic in both runtimes. Requests archive expired, stale, or full games and purge old rows as they pass through the lobby; this version does not schedule Durable Object alarms.
