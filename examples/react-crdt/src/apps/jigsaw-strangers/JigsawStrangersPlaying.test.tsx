@@ -10,6 +10,7 @@ import {
     createMemoryPrivateJigsawMeshPersistenceDriver,
     loadPrivateJigsawMeshMetadata,
     resetPrivateJigsawMeshPersistenceForTests,
+    savePrivateJigsawMeshMetadata,
     setPrivateJigsawMeshPersistenceDriverForTests,
 } from './meshPersistence';
 import {JigsawStrangersPlaying} from './JigsawStrangersPlaying';
@@ -244,7 +245,6 @@ describe('JigsawStrangersPlaying host flow', () => {
                 throw new Error('unused');
             },
             upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
-            archiveGame: async () => {},
         });
 
         const view = render(<JigsawStrangersPlaying session={session} source="created-public" setRoute={() => {}} />);
@@ -287,6 +287,7 @@ describe('JigsawStrangersPlaying host flow', () => {
                 tabs: false,
                 pieceCount: 12,
             },
+            admissionToken: 'token-resume',
             peer: {
                 peerId: 'peer-current',
                 actor: 'actor-current',
@@ -312,7 +313,13 @@ describe('JigsawStrangersPlaying host flow', () => {
             },
             resumeGame,
             upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
-            archiveGame: async () => {},
+        });
+        await savePrivateJigsawMeshMetadata({
+            gameId: 'public-resume-game',
+            localActor: 'actor-current',
+            knownPeers: [],
+            publicLobbyAdmissionToken: 'token-resume',
+            updatedAt: new Date().toISOString(),
         });
 
         const view = render(<JigsawStrangersPlaying session={session} source="resumed-public" setRoute={() => {}} />);
@@ -322,6 +329,7 @@ describe('JigsawStrangersPlaying host flow', () => {
             expect(resumeGame).toHaveBeenCalledWith('public-resume-game', {
                 peerId: 'peer-current',
                 actor: expect.any(String),
+                admissionToken: 'token-resume',
             });
         });
         await waitFor(() => {
@@ -366,7 +374,13 @@ describe('JigsawStrangersPlaying host flow', () => {
             },
             resumeGame,
             upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
-            archiveGame: async () => {},
+        });
+        await savePrivateJigsawMeshMetadata({
+            gameId: 'public-resume-fallback',
+            localActor: 'actor-current',
+            knownPeers: [],
+            publicLobbyAdmissionToken: 'token-resume-fallback',
+            updatedAt: new Date().toISOString(),
         });
 
         const view = render(<JigsawStrangersPlaying session={session} source="resumed-public" setRoute={() => {}} />);

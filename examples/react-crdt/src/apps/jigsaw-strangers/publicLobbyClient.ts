@@ -2,6 +2,7 @@ import type {
     CreatePublicGameRequest,
     JoinPublicGameRequest,
     JoinPublicGameResponse,
+    CreatePublicGameResponse,
     PublicGameLobbyEntry,
     PublicLobbyClient,
     ResumePublicGameResponse,
@@ -34,8 +35,7 @@ export function createPublicLobbyClient(options: {
         async createGame(input) {
             rejectImageFields(input);
             const body = await request(fetchImpl, baseUrl, '/games', {method: 'POST', body: input});
-            if (!isRecord(body)) throw invalidResponse();
-            return validateGameEntry(body.game);
+            return validateCreateResponse(body);
         },
         async joinGame(gameId, input: JoinPublicGameRequest = {}) {
             rejectImageFields(input);
@@ -60,12 +60,6 @@ export function createPublicLobbyClient(options: {
                 body: input,
             });
             return validatePeerResponse(body);
-        },
-        async archiveGame(gameId) {
-            await request(fetchImpl, baseUrl, `/games/${encodeURIComponent(gameId)}/archive`, {
-                method: 'POST',
-                body: {},
-            });
         },
     };
 }
@@ -94,20 +88,34 @@ async function request(
     return body;
 }
 
+function validateCreateResponse(input: unknown): CreatePublicGameResponse {
+    if (!isRecord(input) || typeof input.admissionToken !== 'string') throw invalidResponse();
+    return {
+        game: validateGameEntry(input.game),
+        admissionToken: input.admissionToken,
+    };
+}
+
 function validateJoinResponse(input: unknown): JoinPublicGameResponse {
-    if (!isRecord(input) || !Array.isArray(input.bootstrapPeers)) throw invalidResponse();
+    if (!isRecord(input) || !Array.isArray(input.bootstrapPeers) || typeof input.admissionToken !== 'string') {
+        throw invalidResponse();
+    }
     return {
         game: validateGameEntry(input.game),
         bootstrapPeers: input.bootstrapPeers.map(validatePeer),
+        admissionToken: input.admissionToken,
     };
 }
 
 function validateResumeResponse(input: unknown): ResumePublicGameResponse {
-    if (!isRecord(input) || !Array.isArray(input.bootstrapPeers)) throw invalidResponse();
+    if (!isRecord(input) || !Array.isArray(input.bootstrapPeers) || typeof input.admissionToken !== 'string') {
+        throw invalidResponse();
+    }
     return {
         game: validateGameEntry(input.game),
         peer: validatePeer(input.peer),
         bootstrapPeers: input.bootstrapPeers.map(validatePeer),
+        admissionToken: input.admissionToken,
     };
 }
 

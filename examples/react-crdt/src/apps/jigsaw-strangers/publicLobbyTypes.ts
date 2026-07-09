@@ -34,20 +34,28 @@ export type CreatePublicGameRequest = {
 
 export type JoinPublicGameRequest = Record<string, never>;
 
+export type CreatePublicGameResponse = {
+    game: PublicGameLobbyEntry;
+    admissionToken: string;
+};
+
 export type JoinPublicGameResponse = {
     game: PublicGameLobbyEntry;
     bootstrapPeers: PublicLobbyPeer[];
+    admissionToken: string;
 };
 
 export type ResumePublicGameResponse = {
     game: PublicGameLobbyEntry;
     peer: PublicLobbyPeer;
     bootstrapPeers: PublicLobbyPeer[];
+    admissionToken: string;
 };
 
 export type UpsertPublicPeerRequest = {
     peerId: string;
     actor?: string;
+    admissionToken: string;
 };
 
 export type UpsertPublicPeerResponse = {
@@ -56,9 +64,8 @@ export type UpsertPublicPeerResponse = {
 
 export type PublicLobbyClient = {
     listGames(): Promise<PublicGameLobbyEntry[]>;
-    createGame(input: CreatePublicGameRequest): Promise<PublicGameLobbyEntry>;
+    createGame(input: CreatePublicGameRequest): Promise<CreatePublicGameResponse>;
     joinGame(gameId: string, input?: JoinPublicGameRequest): Promise<JoinPublicGameResponse>;
     resumeGame(gameId: string, input: UpsertPublicPeerRequest): Promise<ResumePublicGameResponse>;
     upsertPeer(gameId: string, input: UpsertPublicPeerRequest): Promise<UpsertPublicPeerResponse>;
-    archiveGame(gameId: string): Promise<void>;
 };

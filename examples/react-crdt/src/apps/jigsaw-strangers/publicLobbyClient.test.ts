@@ -15,24 +15,25 @@ const game = {
 };
 
 describe('public lobby client', () => {
-    it('builds list, create, join, peer, and archive URLs', async () => {
+    it('builds list, create, join, resume, and peer URLs', async () => {
         const fetchImpl = vi
             .fn()
             .mockResolvedValueOnce(jsonResponse({games: []}))
-            .mockResolvedValueOnce(jsonResponse({game}))
+            .mockResolvedValueOnce(jsonResponse({game, admissionToken: 'token-create'}))
             .mockResolvedValueOnce(jsonResponse({
                 game,
+                admissionToken: 'token-join',
                 bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
             }))
             .mockResolvedValueOnce(jsonResponse({
                 game,
+                admissionToken: 'token-resume',
                 peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
                 bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
             }))
             .mockResolvedValueOnce(jsonResponse({
                 peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
-            }))
-            .mockResolvedValueOnce(jsonResponse({ok: true}));
+            }));
         const client = createPublicLobbyClient({baseUrl: 'https://example.test/api/', fetchImpl});
 
         await client.listGames();
@@ -45,9 +46,8 @@ describe('public lobby client', () => {
             pieceCount: 60,
         });
         await client.joinGame('game one');
-        await client.resumeGame('game one', {peerId: 'peer-two'});
-        await client.upsertPeer('game one', {peerId: 'peer-two'});
-        await client.archiveGame('game one');
+        await client.resumeGame('game one', {peerId: 'peer-two', admissionToken: 'token-join'});
+        await client.upsertPeer('game one', {peerId: 'peer-two', admissionToken: 'token-join'});
 
         expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
             'https://example.test/api/games',
@@ -55,7 +55,6 @@ describe('public lobby client', () => {
             'https://example.test/api/games/game%20one/join',
             'https://example.test/api/games/game%20one/resume',
             'https://example.test/api/games/game%20one/peers',
-            'https://example.test/api/games/game%20one/archive',
         ]);
         expect(fetchImpl.mock.calls[1][1]).toMatchObject({method: 'POST'});
     });
@@ -64,13 +63,15 @@ describe('public lobby client', () => {
         const fetchImpl = vi
             .fn()
             .mockResolvedValueOnce(jsonResponse({games: [game]}))
-            .mockResolvedValueOnce(jsonResponse({game}))
+            .mockResolvedValueOnce(jsonResponse({game, admissionToken: 'token-create'}))
             .mockResolvedValueOnce(jsonResponse({
                 game: {...game, joinCount: 2},
+                admissionToken: 'token-join',
                 bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
             }))
             .mockResolvedValueOnce(jsonResponse({
                 game,
+                admissionToken: 'token-resume',
                 peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
                 bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
             }));
@@ -84,9 +85,12 @@ describe('public lobby client', () => {
             surface: 'plane',
             tabs: false,
             pieceCount: 60,
-        })).toEqual(game);
+        })).toEqual({game, admissionToken: 'token-create'});
         expect((await client.joinGame('game-one')).bootstrapPeers[0].peerId).toBe('peer-one');
-        expect((await client.resumeGame('game-one', {peerId: 'peer-two'})).peer.peerId).toBe('peer-two');
+        expect((await client.resumeGame('game-one', {
+            peerId: 'peer-two',
+            admissionToken: 'token-join',
+        })).peer.peerId).toBe('peer-two');
     });
 
     it('throws structured errors', async () => {

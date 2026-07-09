@@ -3,9 +3,11 @@ import {LobbyStoreError, PUBLIC_ACTIVE_GAME_LIMIT} from './store';
 import {SqlitePublicLobbyStore} from './store.bun';
 
 let store: SqlitePublicLobbyStore;
+let admissionTokens: Map<string, string>;
 
 beforeEach(() => {
     store = new SqlitePublicLobbyStore(':memory:');
+    admissionTokens = new Map();
 });
 
 afterEach(() => {
@@ -49,13 +51,23 @@ describe('SqlitePublicLobbyStore', () => {
         await store.archiveGame(archived.gameId, now());
 
         const later = new Date('2026-07-04T12:02:00.000Z');
-        await store.upsertPeer(open.gameId, {peerId: 'peer-open'}, later);
-        await store.upsertPeer(full.gameId, {peerId: 'peer-full'}, later);
+        await store.upsertPeer(open.gameId, {
+            peerId: 'peer-open',
+            admissionToken: creatorAdmissionToken(open.gameId),
+        }, later);
+        await store.upsertPeer(full.gameId, {
+            peerId: 'peer-full',
+            admissionToken: creatorAdmissionToken(full.gameId),
+        }, later);
         for (let index = 0; index < 8; index++) {
             await confirmPeer(full.gameId, `peer-full-${index}`, later);
         }
-        await store.upsertPeer(full.gameId, {peerId: 'peer-full-last'}, later);
-        await expect(store.upsertPeer(full.gameId, {peerId: 'peer-full-last'}, afterLater())).rejects.toMatchObject({
+        const fullLastToken = await admissionTokenForPeer(full.gameId, 'peer-full-last');
+        await store.upsertPeer(full.gameId, {peerId: 'peer-full-last', admissionToken: fullLastToken}, later);
+        await expect(store.upsertPeer(full.gameId, {
+            peerId: 'peer-full-last',
+            admissionToken: fullLastToken,
+        }, afterLater())).rejects.toMatchObject({
             code: 'full',
         });
 
@@ -82,19 +94,26 @@ describe('SqlitePublicLobbyStore', () => {
         await expect(store.joinGame('missing', now())).rejects.toBeInstanceOf(LobbyStoreError);
 
         await expect(store.joinGame(game.gameId, new Date('2026-07-04T12:21:00.000Z'))).rejects.toMatchObject({
-            code: 'expired',
+            code: 'archived',
         });
 
         await expect(store.joinGame(game.gameId, new Date('2026-07-04T12:02:00.000Z'))).rejects.toMatchObject({
             code: 'no_peers',
         });
 
-        await store.upsertPeer(game.gameId, {peerId: 'peer-creator'}, confirmedAt());
+        await store.upsertPeer(game.gameId, {
+            peerId: 'peer-creator',
+            admissionToken: creatorAdmissionToken(game.gameId),
+        }, confirmedAt());
         for (let index = 0; index < 8; index++) {
             await confirmPeer(game.gameId, `peer-active-${index}`, confirmedAt());
         }
-        await store.upsertPeer(game.gameId, {peerId: 'peer-active-last'}, confirmedAt());
-        await expect(store.upsertPeer(game.gameId, {peerId: 'peer-active-last'}, laterConfirmedAt())).rejects.toMatchObject({code: 'full'});
+        const activeLastToken = await admissionTokenForPeer(game.gameId, 'peer-active-last');
+        await store.upsertPeer(game.gameId, {peerId: 'peer-active-last', admissionToken: activeLastToken}, confirmedAt());
+        await expect(store.upsertPeer(game.gameId, {
+            peerId: 'peer-active-last',
+            admissionToken: activeLastToken,
+        }, laterConfirmedAt())).rejects.toMatchObject({code: 'full'});
         await expect(store.joinGame(game.gameId, laterConfirmedAt())).rejects.toMatchObject({code: 'archived'});
 
         const archived = await createGame('peer-archive', '203.0.113.31');
@@ -104,22 +123,32 @@ describe('SqlitePublicLobbyStore', () => {
 
     it('derives join count from recent peer heartbeats', async () => {
         const game = await createGame('peer-creator', '203.0.113.40');
-        await store.upsertPeer(game.gameId, {peerId: 'peer-two', actor: 'actor-two'}, now());
+        await store.upsertPeer(game.gameId, {
+            peerId: 'peer-two',
+            actor: 'actor-two',
+            admissionToken: await admissionTokenForPeer(game.gameId, 'peer-two'),
+        }, now());
 
         const listed = await store.listGames(now());
         const joined = await store.joinGame(game.gameId, now());
 
         expect(listed[0].joinCount).toBe(2);
         expect(listed[0].activePeerCount).toBe(2);
-        expect(joined.bootstrapPeers.map((peer) => peer.peerId)).toEqual(['peer-creator', 'peer-two']);
+        expect(joined.bootstrapPeers.map((peer) => peer.peerId).sort()).toEqual(['peer-creator', 'peer-two']);
     });
 
     it('reports active peer count from recent heartbeats rather than consumed join slots', async () => {
         const game = await createGame('peer-creator', '203.0.113.41');
         await store.joinGame(game.gameId, now());
-        await store.upsertPeer(game.gameId, {peerId: 'peer-two'}, now());
+        await store.upsertPeer(game.gameId, {
+            peerId: 'peer-two',
+            admissionToken: await admissionTokenForPeer(game.gameId, 'peer-two'),
+        }, now());
 
-        await store.upsertPeer(game.gameId, {peerId: 'peer-creator'}, new Date('2026-07-04T12:02:00.000Z'));
+        await store.upsertPeer(game.gameId, {
+            peerId: 'peer-creator',
+            admissionToken: creatorAdmissionToken(game.gameId),
+        }, new Date('2026-07-04T12:02:00.000Z'));
 
         const listed = await store.listGames(new Date('2026-07-04T12:02:00.000Z'));
         expect(listed[0].joinCount).toBe(1);
@@ -143,9 +172,15 @@ describe('SqlitePublicLobbyStore', () => {
     it('does not archive from fresh peer ids until one heartbeat cycle confirms them', async () => {
         const game = await createGame('peer-creator', '203.0.113.43');
         for (let index = 0; index < 8; index++) {
-            await store.upsertPeer(game.gameId, {peerId: `peer-active-${index}`}, now());
+            await store.upsertPeer(game.gameId, {
+                peerId: `peer-active-${index}`,
+                admissionToken: await admissionTokenForPeer(game.gameId, `peer-active-${index}`),
+            }, now());
         }
-        await store.upsertPeer(game.gameId, {peerId: 'peer-active-last'}, now());
+        await store.upsertPeer(game.gameId, {
+            peerId: 'peer-active-last',
+            admissionToken: await admissionTokenForPeer(game.gameId, 'peer-active-last'),
+        }, now());
 
         expect(await store.listGames(now())).toHaveLength(1);
         expect(peerRowCount(game.gameId)).toBe(10);
@@ -153,13 +188,20 @@ describe('SqlitePublicLobbyStore', () => {
 
     it('archives and drops lobby peer rows when max confirmed recent peer ids are reached', async () => {
         const game = await createGame('peer-creator', '203.0.113.44');
-        await store.upsertPeer(game.gameId, {peerId: 'peer-creator'}, confirmedAt());
+        await store.upsertPeer(game.gameId, {
+            peerId: 'peer-creator',
+            admissionToken: creatorAdmissionToken(game.gameId),
+        }, confirmedAt());
         for (let index = 0; index < 8; index++) {
             await confirmPeer(game.gameId, `peer-active-${index}`, confirmedAt());
         }
-        await store.upsertPeer(game.gameId, {peerId: 'peer-active-last'}, confirmedAt());
+        const activeLastToken = await admissionTokenForPeer(game.gameId, 'peer-active-last');
+        await store.upsertPeer(game.gameId, {peerId: 'peer-active-last', admissionToken: activeLastToken}, confirmedAt());
 
-        await expect(store.upsertPeer(game.gameId, {peerId: 'peer-active-last'}, laterConfirmedAt())).rejects.toMatchObject({
+        await expect(store.upsertPeer(game.gameId, {
+            peerId: 'peer-active-last',
+            admissionToken: activeLastToken,
+        }, laterConfirmedAt())).rejects.toMatchObject({
             code: 'full',
         });
 
@@ -171,12 +213,43 @@ describe('SqlitePublicLobbyStore', () => {
     it('resumes a public game by heartbeating and returning other recent peers', async () => {
         const game = await createGame('peer-creator', '203.0.113.45');
 
-        const resumed = await store.resumeGame(game.gameId, {peerId: 'peer-two', actor: 'actor-two'}, now());
+        const resumed = await store.resumeGame(game.gameId, {
+            peerId: 'peer-two',
+            actor: 'actor-two',
+            admissionToken: await admissionTokenForPeer(game.gameId, 'peer-two'),
+        }, now());
 
         expect(resumed.peer).toMatchObject({peerId: 'peer-two', actor: 'actor-two'});
         expect(resumed.bootstrapPeers.map((peer) => peer.peerId)).toEqual(['peer-creator']);
         expect(resumed.game.joinCount).toBe(2);
         expect(resumed.game.activePeerCount).toBe(2);
+        expect(typeof resumed.admissionToken).toBe('string');
+    });
+
+    it('requires admissions for peer heartbeat and resume', async () => {
+        const game = await createGame('peer-creator', '203.0.113.46');
+        const token = await admissionTokenForPeer(game.gameId, 'peer-two');
+
+        await expect(store.upsertPeer(game.gameId, {
+            peerId: 'peer-two',
+            admissionToken: 'not-a-valid-admission-token',
+        }, now())).rejects.toMatchObject({code: 'unauthorized'});
+
+        await store.upsertPeer(game.gameId, {peerId: 'peer-two', admissionToken: token}, now());
+        await expect(store.resumeGame(game.gameId, {
+            peerId: 'peer-three',
+            admissionToken: token,
+        }, now())).rejects.toMatchObject({code: 'unauthorized'});
+    });
+
+    it('archives games after two minutes without active peers', async () => {
+        const game = await createGame('peer-creator', '203.0.113.47');
+
+        expect(await store.listGames(now())).toHaveLength(1);
+        expect(await store.listGames(new Date('2026-07-04T12:02:01.000Z'))).toEqual([]);
+        await expect(store.joinGame(game.gameId, new Date('2026-07-04T12:02:01.000Z'))).rejects.toMatchObject({
+            code: 'archived',
+        });
     });
 
     it('archive hides game from list and join', async () => {
@@ -207,7 +280,10 @@ function createGame(peerId: string, ip: string) {
         },
         ip,
         now(),
-    );
+    ).then((result) => {
+        admissionTokens.set(result.game.gameId, result.admissionToken);
+        return result.game;
+    });
 }
 
 function now() {
@@ -227,6 +303,22 @@ function afterLater() {
 }
 
 async function confirmPeer(gameId: string, peerId: string, at: Date) {
-    await store.upsertPeer(gameId, {peerId}, now());
-    await store.upsertPeer(gameId, {peerId}, at);
+    const admissionToken = await admissionTokenForPeer(gameId, peerId);
+    await store.upsertPeer(gameId, {peerId, admissionToken}, now());
+    await store.upsertPeer(gameId, {peerId, admissionToken}, at);
+}
+
+async function admissionTokenForPeer(gameId: string, peerId: string) {
+    const key = `${gameId}:${peerId}`;
+    const existing = admissionTokens.get(key);
+    if (existing) return existing;
+    const joined = await store.joinGame(gameId, now());
+    admissionTokens.set(key, joined.admissionToken);
+    return joined.admissionToken;
+}
+
+function creatorAdmissionToken(gameId: string) {
+    const token = admissionTokens.get(gameId);
+    if (!token) throw new Error(`Missing creator admission token for ${gameId}`);
+    return token;
 }

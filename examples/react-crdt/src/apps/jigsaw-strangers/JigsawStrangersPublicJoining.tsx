@@ -115,6 +115,7 @@ function JigsawStrangersPublicJoiningLoaded({
                 localActor: init.metadata.localActor,
                 localPeerId: mesh.localPeerIdStore.getSnapshot(),
                 knownPeers: peers.map((peer) => ({...peer, connected: true})),
+                publicLobbyAdmissionToken: init.admission.admissionToken,
             });
             savePrivateJigsawMeshMetadata(next).catch(() => {});
         },
@@ -171,9 +172,14 @@ function JigsawStrangersPublicJoiningLoaded({
             localActor: init.metadata.localActor,
             localPeerId,
             knownPeers: bootstrapPeers.map((peer) => ({...peer, connected: false})),
+            publicLobbyAdmissionToken: init.admission.admissionToken,
         });
         savePrivateJigsawMeshMetadata(next).catch(() => {});
-        publicLobbyClient().upsertPeer(gameId, {peerId: localPeerId, actor: init.metadata.localActor}).catch(() => {});
+        publicLobbyClient().upsertPeer(gameId, {
+            peerId: localPeerId,
+            actor: init.metadata.localActor,
+            admissionToken: init.admission.admissionToken,
+        }).catch(() => {});
     }, [bootstrapPeers, gameId, init.metadata, localPeerId]);
 
     const saveHistory = useCallback((history: JigsawGameSession['history']) => {

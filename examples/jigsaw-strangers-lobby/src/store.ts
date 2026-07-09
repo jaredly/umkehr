@@ -3,6 +3,9 @@ export const PUBLIC_GAME_MAX_PLAYERS = 10;
 export const PUBLIC_PEER_HEARTBEAT_TTL_MS = 60 * 1000;
 export const PUBLIC_CREATE_RATE_LIMIT_MS = 60 * 1000;
 export const PUBLIC_ACTIVE_GAME_LIMIT = 500;
+export const PUBLIC_EMPTY_GAME_ARCHIVE_MS = 2 * 60 * 1000;
+export const PUBLIC_LOBBY_RETENTION_MS = 30 * 60 * 1000;
+export const PUBLIC_MAX_PIECE_COUNT = 1000;
 
 export type JigsawBoardType = 'voronoi' | 'monotile';
 export type JigsawSurface = 'plane' | 'torus' | 'mobius';
@@ -40,26 +43,33 @@ export type CreatePublicGameInput = {
 export type UpsertPublicPeerInput = {
     peerId: string;
     actor?: string;
+    admissionToken: string;
+};
+
+export type CreatePublicGameResult = {
+    game: PublicGameLobbyEntry;
+    admissionToken: string;
 };
 
 export type JoinPublicGameResult = {
     game: PublicGameLobbyEntry;
     bootstrapPeers: PublicGamePeer[];
+    admissionToken: string;
 };
 
 export type ResumePublicGameResult = {
     game: PublicGameLobbyEntry;
     peer: PublicGamePeer;
     bootstrapPeers: PublicGamePeer[];
+    admissionToken: string;
 };
 
 export type PublicLobbyStore = {
-    createGame(input: CreatePublicGameInput, clientIp: string, now?: Date): Promise<PublicGameLobbyEntry>;
+    createGame(input: CreatePublicGameInput, clientIp: string, now?: Date): Promise<CreatePublicGameResult>;
     listGames(now?: Date): Promise<PublicGameLobbyEntry[]>;
     joinGame(gameId: string, now?: Date): Promise<JoinPublicGameResult>;
     resumeGame(gameId: string, input: UpsertPublicPeerInput, now?: Date): Promise<ResumePublicGameResult>;
     upsertPeer(gameId: string, input: UpsertPublicPeerInput, now?: Date): Promise<PublicGamePeer>;
-    archiveGame(gameId: string, now?: Date): Promise<void>;
     close?(): void;
 };
 
@@ -68,6 +78,7 @@ export class LobbyStoreError extends Error {
         public readonly code:
             | 'rate_limited'
             | 'active_limit'
+            | 'unauthorized'
             | 'not_found'
             | 'expired'
             | 'full'

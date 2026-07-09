@@ -180,6 +180,7 @@ describe('JigsawStrangersApp', () => {
                     tabs: true,
                     pieceCount: 60,
                 },
+                admissionToken: 'token-join',
                 bootstrapPeers: [{peerId: 'peer-one', actor: 'actor-one', firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString()}],
             }),
             resumeGame: async () => {
@@ -188,7 +189,6 @@ describe('JigsawStrangersApp', () => {
             upsertPeer: async () => {
                 throw new Error('unused');
             },
-            archiveGame: async () => {},
         });
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
@@ -230,6 +230,7 @@ describe('JigsawStrangersApp', () => {
                     tabs: true,
                     pieceCount: 60,
                 },
+                admissionToken: 'token-join',
                 bootstrapPeers: [
                     {
                         peerId: 'peer-one',
@@ -245,7 +246,6 @@ describe('JigsawStrangersApp', () => {
             upsertPeer: async () => {
                 throw new Error('unused');
             },
-            archiveGame: async () => {},
         });
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
@@ -277,7 +277,6 @@ describe('JigsawStrangersApp', () => {
             upsertPeer: async () => {
                 throw new Error('unused');
             },
-            archiveGame: async () => {},
         });
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 

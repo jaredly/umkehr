@@ -7,16 +7,19 @@ The lobby only handles public discovery and admission. It does not store puzzle 
 ## Responsibilities
 
 - Store public game metadata needed for lobby display.
-- Store a monotonic consumed join count.
-- Store recent PeerJS bootstrap peers until a game is full or archived.
+- Store recent PeerJS bootstrap peers for active public games.
+- Issue opaque admission tokens for public participants.
 - Enforce public-game limits:
   - 20 minute join window
-  - 10 distinct PeerJS ids per game, including the creator
+  - 10 active PeerJS ids per game, including the creator
   - 1 public game creation per IP per minute
+  - 10 public game creations per IP per hour
   - 500 active tracked public games
   - 60 second peer heartbeat freshness
+  - 2 minute archive threshold for games with no active peers
+  - 30 minute retention for expired/archived rows
 - Hide archived, expired, and peerless games from public listings.
-- Archive a game and delete its lobby peer rows once it reaches the distinct PeerJS id limit. Existing browser-to-browser PeerJS mesh connections are not controlled by the lobby and can continue.
+- Archive a game and delete its lobby peer rows once it is full or stale. Existing browser-to-browser PeerJS mesh connections are not controlled by the lobby and can continue.
 
 ## Requirements
 
@@ -26,16 +29,16 @@ The package uses Bun's built-in SQLite support.
 
 ## Local Development
 
-- you need a peerjs relay `peerjs --port 9000 --key peerjs --path /`
-- `pnpm dev` from this directory
-- and then `pnpm dev:jigsaw-strangers` from the examples/react-crdt directory
+You need a PeerJS relay:
 
-
+```bash
+peerjs --port 9000 --key peerjs --path /
+```
 
 From this directory:
 
 ```bash
-bun run dev
+JIGSAW_LOBBY_DEV_CORS=1 bun run dev
 ```
 
 By default the server listens on `127.0.0.1:8788` and writes SQLite data to:
@@ -44,12 +47,16 @@ By default the server listens on `127.0.0.1:8788` and writes SQLite data to:
 ./jigsaw-strangers-lobby.sqlite
 ```
 
-The React app's jigsaw-strangers Vite config proxies `/api` to `http://127.0.0.1:8788` in dev.
+Then run the app from `examples/react-crdt`:
+
+```bash
+pnpm dev:jigsaw-strangers
+```
 
 Useful overrides:
 
 ```bash
-PORT=18888 JIGSAW_LOBBY_DB=/tmp/jigsaw-strangers-lobby.sqlite bun run dev
+PORT=18888 JIGSAW_LOBBY_DB=/tmp/jigsaw-strangers-lobby.sqlite JIGSAW_LOBBY_DEV_CORS=1 bun run dev
 ```
 
 If you use a non-default port, point the browser app at it:
@@ -60,15 +67,21 @@ VITE_JIGSAW_LOBBY_URL=http://127.0.0.1:18888/api npm run dev:jigsaw-strangers
 
 ## Environment
 
+- `HOST`: HTTP bind host. Takes precedence over `JIGSAW_LOBBY_HOST`.
+- `JIGSAW_LOBBY_HOST`: fallback HTTP bind host. Defaults to `127.0.0.1`.
 - `PORT`: HTTP port. Takes precedence over `JIGSAW_LOBBY_PORT`.
 - `JIGSAW_LOBBY_PORT`: fallback HTTP port.
 - `JIGSAW_LOBBY_DB`: SQLite database path.
-- `JIGSAW_LOBBY_ALLOWED_ORIGIN`: production CORS origin.
-- `NODE_ENV=production`: disables permissive local-dev CORS.
+- `JIGSAW_LOBBY_ALLOWED_ORIGINS`: comma-separated exact browser origins allowed for CORS and mutating requests.
+- `JIGSAW_LOBBY_ALLOWED_ORIGIN`: single-origin fallback for older deploy scripts.
+- `JIGSAW_LOBBY_DEV_CORS=1`: allows localhost/127.0.0.1 browser origins in local development.
+- `JIGSAW_LOBBY_TRUST_PROXY=1`: trusts `X-Forwarded-For`/`X-Real-IP` from the reverse proxy. Only use when Bun is reachable only from the proxy.
 
 ## API
 
 All JSON responses include `cache-control: no-store`.
+
+All POST requests must use `Content-Type: application/json`.
 
 Errors use this shape:
 
@@ -76,10 +89,12 @@ Errors use this shape:
 {
   "error": {
     "code": "rate_limited",
-    "message": "Create another public game in a minute."
+    "message": "Too many lobby requests. Try again shortly."
   }
 }
 ```
+
+Rate-limited responses return `429` and include `Retry-After`.
 
 ### `GET /health`
 
@@ -91,7 +106,7 @@ Returns:
 
 ### `GET /api/games`
 
-Lists active, unexpired, unarchived games with at least one recent peer. A game is archived and removed from listings once the lobby sees `maxPlayers` distinct PeerJS ids.
+Lists active, unexpired, unarchived games with at least one recent peer.
 
 Returns:
 
@@ -105,7 +120,7 @@ Returns:
       "joinCount": 1,
       "activePeerCount": 1,
       "maxPlayers": 10,
-      "boardType": "rectangular",
+      "boardType": "voronoi",
       "surface": "plane",
       "tabs": false,
       "pieceCount": 60
@@ -114,11 +129,11 @@ Returns:
 }
 ```
 
+`joinCount` currently mirrors `activePeerCount` for lobby display compatibility.
+
 ### `POST /api/games`
 
-Creates a public lobby record after the creator has a live PeerJS id.
-
-`gameId` must be the browser's local jigsaw session id. Public joiners use the lobby `gameId` as the PeerJS mesh document id, so it must match the creator's CRDT document id.
+Creates a public lobby record after the creator has a live PeerJS id. The response includes an admission token for the creator. The browser stores this token locally and includes it in future heartbeat/resume requests.
 
 Request:
 
@@ -127,7 +142,7 @@ Request:
   "gameId": "local-crdt-session-id",
   "creatorPeerId": "peer-id",
   "actor": "actor-id",
-  "boardType": "rectangular",
+  "boardType": "voronoi",
   "surface": "plane",
   "tabs": false,
   "pieceCount": 60
@@ -145,19 +160,18 @@ Returns `201`:
     "joinCount": 1,
     "activePeerCount": 1,
     "maxPlayers": 10,
-    "boardType": "rectangular",
+    "boardType": "voronoi",
     "surface": "plane",
     "tabs": false,
     "pieceCount": 60
-  }
+  },
+  "admissionToken": "opaque-token"
 }
 ```
 
 ### `POST /api/games/:gameId/join`
 
-Increments the historical join count and returns recent bootstrap peers. A failed PeerJS connection after this response still leaves `joinCount` incremented.
-
-`joinCount` is the number of admitted joins, including disconnected joiners. `activePeerCount` is based on peers with a recent heartbeat and can drop while `joinCount` stays the same. Full-game closure uses distinct PeerJS ids recorded by `/peers`, not `joinCount`.
+Returns recent bootstrap peers and a new admission token. A client must redeem that token through `/peers` once it has a local PeerJS id.
 
 Request body is an empty object:
 
@@ -173,10 +187,10 @@ Returns:
     "gameId": "uuid",
     "createdAt": "2026-07-07T12:00:00.000Z",
     "expiresAt": "2026-07-07T12:20:00.000Z",
-    "joinCount": 2,
+    "joinCount": 1,
     "activePeerCount": 1,
     "maxPlayers": 10,
-    "boardType": "rectangular",
+    "boardType": "voronoi",
     "surface": "plane",
     "tabs": false,
     "pieceCount": 60
@@ -188,20 +202,63 @@ Returns:
       "firstSeenAt": "2026-07-07T12:00:00.000Z",
       "lastSeenAt": "2026-07-07T12:00:00.000Z"
     }
-  ]
+  ],
+  "admissionToken": "opaque-token"
 }
 ```
 
-### `POST /api/games/:gameId/peers`
+### `POST /api/games/:gameId/resume`
 
-Upserts or heartbeats a peer without incrementing join count. If this request records the `maxPlayers`th distinct PeerJS id for the game, the lobby archives the game, deletes its lobby peer rows, and returns `409 full`. The existing PeerJS mesh is not disconnected by the lobby.
+Heartbeats a saved public participant and returns current bootstrap peers without creating a new admission. The request must include the participant's persisted admission token.
 
 Request:
 
 ```json
 {
   "peerId": "peer-id",
-  "actor": "actor-id"
+  "actor": "actor-id",
+  "admissionToken": "opaque-token"
+}
+```
+
+Returns:
+
+```json
+{
+  "game": {
+    "gameId": "uuid",
+    "createdAt": "2026-07-07T12:00:00.000Z",
+    "expiresAt": "2026-07-07T12:20:00.000Z",
+    "joinCount": 2,
+    "activePeerCount": 2,
+    "maxPlayers": 10,
+    "boardType": "voronoi",
+    "surface": "plane",
+    "tabs": false,
+    "pieceCount": 60
+  },
+  "peer": {
+    "peerId": "peer-id",
+    "actor": "actor-id",
+    "firstSeenAt": "2026-07-07T12:00:00.000Z",
+    "lastSeenAt": "2026-07-07T12:00:25.000Z"
+  },
+  "bootstrapPeers": [],
+  "admissionToken": "opaque-token"
+}
+```
+
+### `POST /api/games/:gameId/peers`
+
+Upserts or heartbeats a peer. The request must include an admission token returned by `/api/games` or `/join`. The first successful `/peers` call binds an unbound token to that peer id; future requests with the same token must use the same peer id.
+
+Request:
+
+```json
+{
+  "peerId": "peer-id",
+  "actor": "actor-id",
+  "admissionToken": "opaque-token"
 }
 ```
 
@@ -218,31 +275,20 @@ Returns:
 }
 ```
 
-### `POST /api/games/:gameId/archive`
-
-Archives a game so it no longer appears in listings or accepts joins.
-
-Request body is an empty object:
-
-```json
-{}
-```
-
-Returns:
-
-```json
-{"ok": true}
-```
+There is no public manual archive endpoint. Games are closed automatically when they expire, become full, or stay without active peers for more than 2 minutes.
 
 ## Validation
 
 - Request bodies are capped at 8 KiB.
-- `gameId`, `peerId`, `creatorPeerId`, and `actor` are length-limited to 128 characters.
-- Supported board types: `rectangular`, `voronoi`, `hat`, `hex`.
+- POST requests must be JSON.
+- Mutating browser requests must come from the same origin or a configured allowed origin.
+- `gameId`, `peerId`, `creatorPeerId`, and `actor` are length-limited to 128 characters and use a conservative ASCII id format.
+- Supported board types: `voronoi`, `monotile`.
 - Supported surfaces: `plane`, `torus`, `mobius`.
-- `hat` and `hex` must use `plane`.
-- Supported piece counts: `9`, `12`, `30`, `60`, `120`, `600`, `1000`.
-- Lobby requests reject image-bearing fields: `image`, `imageUrl`, `imageId`, `imageData`, `dataUrl`, `attribution`.
+- `monotile` must use `plane`.
+- `pieceCount` must be a positive integer up to `1000`.
+- Unknown fields are rejected.
+- Lobby requests recursively reject image-bearing fields: `image`, `imageUrl`, `imageId`, `imageData`, `dataUrl`, `attribution`.
 
 ## Testing
 
@@ -258,31 +304,36 @@ The typecheck uses a local `src/bun-shim.d.ts` so it does not require installing
 Recommended production layout:
 
 - Serve the React static build from `examples/react-crdt/dist-jigsaw-strangers`.
-- Run this Bun lobby as a systemd service.
+- Run this Bun lobby as a systemd service bound to `127.0.0.1`.
 - Set `JIGSAW_LOBBY_DB` to a persistent SQLite path.
-- Put nginx in front of both:
+- Put Caddy in front of both:
   - static files for the app
-  - `/api/` and `/health` proxied to the Bun lobby
-- Set `NODE_ENV=production`.
-- Set `JIGSAW_LOBBY_ALLOWED_ORIGIN` to the public app origin if cross-origin requests are needed.
+  - `/api/*` and `/health` proxied to the Bun lobby
+- Set `JIGSAW_LOBBY_TRUST_PROXY=1` only if Caddy is the only process that can reach Bun.
+- Set `JIGSAW_LOBBY_ALLOWED_ORIGINS` to the exact public app origins that may call the API cross-origin.
 
 Example systemd command:
 
 ```bash
-PORT=8788 JIGSAW_LOBBY_DB=/var/lib/jigsaw-strangers/lobby.sqlite NODE_ENV=production bun run src/index.ts
+HOST=127.0.0.1 PORT=8788 JIGSAW_LOBBY_DB=/var/lib/jigsaw-strangers/lobby.sqlite JIGSAW_LOBBY_TRUST_PROXY=1 JIGSAW_LOBBY_ALLOWED_ORIGINS=https://jigsaw.example.com bun run src/index.ts
 ```
 
-Example nginx location:
+Example Caddy sketch:
 
-```nginx
-location /api/ {
-    proxy_pass http://127.0.0.1:8788;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-}
+```caddyfile
+jigsaw.example.com {
+    root * /srv/jigsaw-strangers
+    file_server
 
-location /health {
-    proxy_pass http://127.0.0.1:8788;
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8788 {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+        }
+    }
+
+    handle /health {
+        reverse_proxy 127.0.0.1:8788
+    }
 }
 ```

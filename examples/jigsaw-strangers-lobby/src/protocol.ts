@@ -1,5 +1,6 @@
 import {
     LobbyStoreError,
+    PUBLIC_MAX_PIECE_COUNT,
     type CreatePublicGameInput,
     type JigsawBoardType,
     type JigsawSurface,
@@ -11,11 +12,65 @@ const MAX_BODY_BYTES = 8192;
 const allowedBoardTypes = new Set<JigsawBoardType>(['voronoi', 'monotile']);
 const allowedSurfaces = new Set<JigsawSurface>(['plane', 'torus', 'mobius']);
 const forbiddenImageKeys = new Set(['image', 'imageUrl', 'imageId', 'imageData', 'dataUrl', 'attribution']);
+const idPattern = /^[A-Za-z0-9._:-]+$/;
 
 export type LobbyProtocolOptions = {
     allowedOrigin?: string;
+    allowedOrigins?: string[];
     devCors?: boolean;
+    trustProxy?: boolean;
+    clientIp?: string;
+    now?: () => Date;
+    rateLimiter?: LobbyRateLimiter | false;
 };
+
+export type LobbyRateLimiter = {
+    check(input: {
+        key: string;
+        limit: number;
+        windowMs: number;
+        now: Date;
+    }): {allowed: true} | {allowed: false; retryAfterSeconds: number};
+};
+
+type LobbyRoute =
+    | {kind: 'health'}
+    | {kind: 'listGames'}
+    | {kind: 'createGame'}
+    | {kind: 'joinGame'; gameId: string}
+    | {kind: 'resumeGame'; gameId: string}
+    | {kind: 'upsertPeer'; gameId: string}
+    | {kind: 'notFound'};
+
+export class MemoryLobbyRateLimiter implements LobbyRateLimiter {
+    private buckets = new Map<string, {windowStart: number; count: number}>();
+
+    check({key, limit, windowMs, now}: {
+        key: string;
+        limit: number;
+        windowMs: number;
+        now: Date;
+    }) {
+        const nowMs = now.getTime();
+        const bucket = this.buckets.get(key);
+        if (!bucket || nowMs - bucket.windowStart >= windowMs) {
+            this.buckets.set(key, {windowStart: nowMs, count: 1});
+            return {allowed: true as const};
+        }
+        if (bucket.count < limit) {
+            bucket.count++;
+            return {allowed: true as const};
+        }
+        return {
+            allowed: false as const,
+            retryAfterSeconds: Math.max(1, Math.ceil((bucket.windowStart + windowMs - nowMs) / 1000)),
+        };
+    }
+}
+
+export function createMemoryLobbyRateLimiter() {
+    return new MemoryLobbyRateLimiter();
+}
 
 export async function handleLobbyRequest(
     request: Request,
@@ -25,40 +80,44 @@ export async function handleLobbyRequest(
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return withCors(new Response(null, {status: 204}), request, options);
     try {
-        if (request.method === 'GET' && url.pathname === '/health') {
+        const now = options.now?.() ?? new Date();
+        const route = lobbyRoute(request, url);
+        if (route.kind === 'notFound') return jsonError('not_found', 'Route not found.', 404, request, options);
+        const ip = clientIp(request, options);
+        const rateLimit = checkRateLimits(route, ip, options.rateLimiter, now);
+        if (!rateLimit.allowed) {
+            return rateLimitError(rateLimit.retryAfterSeconds, request, options);
+        }
+        if (isMutationRoute(route)) {
+            validateMutationOrigin(request, options);
+            validateJsonContentType(request);
+        }
+
+        if (route.kind === 'health') {
             return json({ok: true}, request, options);
         }
-        if (request.method === 'GET' && url.pathname === '/api/games') {
-            return json({games: await store.listGames()}, request, options);
+        if (route.kind === 'listGames') {
+            return json({games: await store.listGames(now)}, request, options);
         }
-        if (request.method === 'POST' && url.pathname === '/api/games') {
+        if (route.kind === 'createGame') {
             const input = validateCreateBody(await readJsonBody(request));
-            const game = await store.createGame(input, clientIp(request));
-            return json({game}, request, options, 201);
+            const result = await store.createGame(input, ip, now);
+            return json(result, request, options, 201);
         }
-        const joinMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/join$/);
-        if (request.method === 'POST' && joinMatch) {
+        if (route.kind === 'joinGame') {
             validateJoinBody(await readJsonBody(request));
-            const result = await store.joinGame(decodeURIComponent(joinMatch[1]));
+            const result = await store.joinGame(route.gameId, now);
             return json(result, request, options);
         }
-        const resumeMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/resume$/);
-        if (request.method === 'POST' && resumeMatch) {
+        if (route.kind === 'resumeGame') {
             const input = validatePeerBody(await readJsonBody(request));
-            const result = await store.resumeGame(decodeURIComponent(resumeMatch[1]), input);
+            const result = await store.resumeGame(route.gameId, input, now);
             return json(result, request, options);
         }
-        const peersMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/peers$/);
-        if (request.method === 'POST' && peersMatch) {
+        if (route.kind === 'upsertPeer') {
             const input = validatePeerBody(await readJsonBody(request));
-            const peer = await store.upsertPeer(decodeURIComponent(peersMatch[1]), input);
+            const peer = await store.upsertPeer(route.gameId, input, now);
             return json({peer}, request, options);
-        }
-        const archiveMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/archive$/);
-        if (request.method === 'POST' && archiveMatch) {
-            rejectImageFields(await readJsonBody(request));
-            await store.archiveGame(decodeURIComponent(archiveMatch[1]));
-            return json({ok: true}, request, options);
         }
         return jsonError('not_found', 'Route not found.', 404, request, options);
     } catch (error) {
@@ -83,10 +142,30 @@ class ProtocolError extends Error {
 }
 
 async function readJsonBody(request: Request): Promise<unknown> {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) {
+    const contentLength = request.headers.get('content-length');
+    if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
         throw new ProtocolError('body_too_large', 'Request body is too large.', 413);
     }
+    if (!request.body) return {};
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BODY_BYTES) {
+            throw new ProtocolError('body_too_large', 'Request body is too large.', 413);
+        }
+        chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    const text = new TextDecoder().decode(bytes);
     if (!text.trim()) return {};
     try {
         return JSON.parse(text) as unknown;
@@ -98,6 +177,7 @@ async function readJsonBody(request: Request): Promise<unknown> {
 function validateCreateBody(input: unknown): CreatePublicGameInput {
     rejectImageFields(input);
     if (!isRecord(input)) throw new ProtocolError('bad_request', 'Create request must be an object.');
+    rejectUnknownFields(input, ['gameId', 'creatorPeerId', 'actor', 'boardType', 'surface', 'tabs', 'pieceCount']);
     const gameId = validateGameId(input.gameId);
     const creatorPeerId = validatePeerId(input.creatorPeerId, 'creatorPeerId');
     const actor = validateOptionalActor(input.actor);
@@ -105,41 +185,50 @@ function validateCreateBody(input: unknown): CreatePublicGameInput {
     const surface = validateSurface(input.surface);
     const tabs = validateBoolean(input.tabs, 'tabs');
     const pieceCount = validatePieceCount(input.pieceCount);
+    validateBoardSurface(boardType, surface);
     return {gameId, creatorPeerId, ...(actor ? {actor} : {}), boardType, surface, tabs, pieceCount};
 }
 
 function validateJoinBody(input: unknown) {
     rejectImageFields(input);
     if (!isRecord(input)) throw new ProtocolError('bad_request', 'Join request must be an object.');
+    rejectUnknownFields(input, []);
 }
 
 function validatePeerBody(input: unknown): UpsertPublicPeerInput {
     rejectImageFields(input);
     if (!isRecord(input)) throw new ProtocolError('bad_request', 'Peer request must be an object.');
+    rejectUnknownFields(input, ['peerId', 'actor', 'admissionToken']);
     return {
         peerId: validatePeerId(input.peerId, 'peerId'),
+        admissionToken: validateAdmissionToken(input.admissionToken),
         ...optionalActorField(input.actor),
     };
 }
 
 function rejectImageFields(input: unknown) {
+    if (Array.isArray(input)) {
+        for (const item of input) rejectImageFields(item);
+        return;
+    }
     if (!isRecord(input)) return;
     for (const key of Object.keys(input)) {
-        if (forbiddenImageKeys.has(key)) {
+        if (forbiddenImageKeys.has(key) || /image|attribution|dataurl/i.test(key)) {
             throw new ProtocolError('image_forbidden', 'Lobby requests must not include image fields.');
         }
+        rejectImageFields(input[key]);
     }
 }
 
 function validatePeerId(input: unknown, field: string) {
-    if (typeof input !== 'string' || input.length < 1 || input.length > 128) {
+    if (!isValidId(input)) {
         throw new ProtocolError('bad_request', `${field} must be a short string.`);
     }
     return input;
 }
 
 function validateGameId(input: unknown) {
-    if (typeof input !== 'string' || input.length < 1 || input.length > 128) {
+    if (!isValidId(input)) {
         throw new ProtocolError('bad_request', 'gameId must be a short string.');
     }
     return input;
@@ -147,7 +236,7 @@ function validateGameId(input: unknown) {
 
 function validateOptionalActor(input: unknown) {
     if (input === undefined) return undefined;
-    if (typeof input !== 'string' || input.length > 128) {
+    if (typeof input !== 'string' || input.length > 128 || (input.length > 0 && !idPattern.test(input))) {
         throw new ProtocolError('bad_request', 'actor must be a short string.');
     }
     return input || undefined;
@@ -178,15 +267,42 @@ function validateBoolean(input: unknown, field: string) {
 }
 
 function validatePieceCount(input: unknown) {
-    if (typeof input !== 'number' || !Number.isInteger(input) || input <= 0) {
+    if (typeof input !== 'number' || !Number.isInteger(input) || input <= 0 || input > PUBLIC_MAX_PIECE_COUNT) {
         throw new ProtocolError('bad_request', 'Choose a valid piece count.');
     }
     return input;
 }
 
+function validateAdmissionToken(input: unknown) {
+    if (typeof input !== 'string' || input.length < 16 || input.length > 256 || !/^[A-Za-z0-9_-]+$/.test(input)) {
+        throw new ProtocolError('bad_request', 'admissionToken must be a short token string.');
+    }
+    return input;
+}
+
+function validateBoardSurface(boardType: JigsawBoardType, surface: JigsawSurface) {
+    if (boardType === 'monotile' && surface !== 'plane') {
+        throw new ProtocolError('bad_request', 'Monotile public games must use a plane surface.');
+    }
+}
+
+function rejectUnknownFields(input: Record<string, unknown>, allowed: string[]) {
+    const allowedSet = new Set(allowed);
+    for (const key of Object.keys(input)) {
+        if (!allowedSet.has(key)) {
+            throw new ProtocolError('bad_request', `Unexpected field: ${key}.`);
+        }
+    }
+}
+
+function isValidId(input: unknown): input is string {
+    return typeof input === 'string' && input.length >= 1 && input.length <= 128 && idPattern.test(input);
+}
+
 function statusForStoreError(error: LobbyStoreError) {
     if (error.code === 'rate_limited') return 429;
     if (error.code === 'active_limit') return 503;
+    if (error.code === 'unauthorized') return 403;
     if (error.code === 'not_found') return 404;
     if (error.code === 'expired' || error.code === 'full' || error.code === 'archived' || error.code === 'no_peers') {
         return 409;
@@ -215,6 +331,85 @@ function jsonError(
     return json({error: {code, message}}, request, options, status);
 }
 
+function rateLimitError(retryAfterSeconds: number, request: Request, options: LobbyProtocolOptions) {
+    const response = jsonError('rate_limited', 'Too many lobby requests. Try again shortly.', 429, request, options);
+    response.headers.set('retry-after', String(retryAfterSeconds));
+    return response;
+}
+
+function lobbyRoute(request: Request, url: URL): LobbyRoute {
+    if (request.method === 'GET' && url.pathname === '/health') return {kind: 'health'};
+    if (request.method === 'GET' && url.pathname === '/api/games') return {kind: 'listGames'};
+    if (request.method === 'POST' && url.pathname === '/api/games') return {kind: 'createGame'};
+    const joinMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/join$/);
+    if (request.method === 'POST' && joinMatch) return {kind: 'joinGame', gameId: validateRouteGameId(joinMatch[1])};
+    const resumeMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/resume$/);
+    if (request.method === 'POST' && resumeMatch) return {kind: 'resumeGame', gameId: validateRouteGameId(resumeMatch[1])};
+    const peersMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/peers$/);
+    if (request.method === 'POST' && peersMatch) return {kind: 'upsertPeer', gameId: validateRouteGameId(peersMatch[1])};
+    return {kind: 'notFound'};
+}
+
+function validateRouteGameId(encoded: string) {
+    try {
+        return validateGameId(decodeURIComponent(encoded));
+    } catch (error) {
+        if (error instanceof ProtocolError) throw error;
+        throw new ProtocolError('bad_request', 'gameId must be a short string.');
+    }
+}
+
+function isMutationRoute(route: LobbyRoute) {
+    return route.kind === 'createGame' || route.kind === 'joinGame' || route.kind === 'resumeGame' || route.kind === 'upsertPeer';
+}
+
+function checkRateLimits(
+    route: LobbyRoute,
+    ip: string,
+    rateLimiter: LobbyRateLimiter | false | undefined,
+    now: Date,
+) {
+    if (!rateLimiter || route.kind === 'health') return {allowed: true as const};
+    const checks: Array<{key: string; limit: number; windowMs: number}> = [
+        {key: `global:${ip}`, limit: 120, windowMs: 60_000},
+    ];
+    if (route.kind === 'listGames') {
+        checks.push({key: `list:${ip}`, limit: 30, windowMs: 60_000});
+    } else if (route.kind === 'createGame') {
+        checks.push({key: `create:${ip}`, limit: 1, windowMs: 60_000});
+        checks.push({key: `create-hour:${ip}`, limit: 10, windowMs: 60 * 60_000});
+    } else if (route.kind === 'joinGame') {
+        checks.push({key: `join-ip:${ip}`, limit: 20, windowMs: 60_000});
+        checks.push({key: `join-game:${route.gameId}`, limit: 30, windowMs: 60_000});
+    } else if (route.kind === 'resumeGame') {
+        checks.push({key: `resume-ip:${ip}`, limit: 20, windowMs: 60_000});
+        checks.push({key: `resume-game:${route.gameId}`, limit: 60, windowMs: 60_000});
+    } else if (route.kind === 'upsertPeer') {
+        checks.push({key: `peers-ip:${ip}`, limit: 60, windowMs: 60_000});
+        checks.push({key: `peers-game:${route.gameId}`, limit: 120, windowMs: 60_000});
+    }
+    for (const check of checks) {
+        const result = rateLimiter.check({...check, now});
+        if (!result.allowed) return result;
+    }
+    return {allowed: true as const};
+}
+
+function validateMutationOrigin(request: Request, options: LobbyProtocolOptions) {
+    const origin = request.headers.get('origin');
+    if (!origin) return;
+    if (origin === new URL(request.url).origin) return;
+    if (corsOrigin(origin, options)) return;
+    throw new ProtocolError('origin_forbidden', 'Origin is not allowed for this lobby.', 403);
+}
+
+function validateJsonContentType(request: Request) {
+    const contentType = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+    if (contentType !== 'application/json') {
+        throw new ProtocolError('bad_content_type', 'POST requests must use application/json.', 415);
+    }
+}
+
 function withCors(response: Response, request: Request, options: LobbyProtocolOptions) {
     const origin = request.headers.get('origin');
     const allowedOrigin = corsOrigin(origin, options);
@@ -228,17 +423,17 @@ function withCors(response: Response, request: Request, options: LobbyProtocolOp
 
 function corsOrigin(origin: string | null, options: LobbyProtocolOptions) {
     if (!origin) return null;
-    if (options.allowedOrigin && origin === options.allowedOrigin) return origin;
+    const allowedOrigins = options.allowedOrigins ?? (options.allowedOrigin ? [options.allowedOrigin] : []);
+    if (allowedOrigins.includes(origin)) return origin;
     if (options.devCors && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return origin;
     return null;
 }
 
-function clientIp(request: Request) {
-    return (
-        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-        request.headers.get('x-real-ip') ||
-        '127.0.0.1'
-    );
+function clientIp(request: Request, options: LobbyProtocolOptions) {
+    if (options.clientIp) return options.clientIp;
+    if (!options.trustProxy) return '127.0.0.1';
+    const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    return forwarded || request.headers.get('x-real-ip')?.trim() || '127.0.0.1';
 }
 
 function isRecord(input: unknown): input is Record<string, unknown> {

@@ -36,6 +36,7 @@ export async function startJigsawLobby({
                 : `${path.dirname(bunPath)}${path.delimiter}${process.env.PATH ?? ''}`,
             PORT: String(port),
             JIGSAW_LOBBY_DB: dbPath,
+            JIGSAW_LOBBY_DEV_CORS: '1',
             NODE_ENV: 'test',
         },
         stdio: 'pipe',

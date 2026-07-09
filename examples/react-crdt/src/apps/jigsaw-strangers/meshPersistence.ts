@@ -15,6 +15,7 @@ export type PrivateJigsawMeshMetadata = {
         lastConnectedAt?: string;
     }>;
     lastBootstrapPeerId?: string;
+    publicLobbyAdmissionToken?: string;
     updatedAt: string;
 };
 
@@ -53,6 +54,7 @@ export function createPrivateJigsawMeshMetadata(input: {
     lastLocalPeerId?: string;
     knownPeers?: PrivateJigsawMeshMetadata['knownPeers'];
     lastBootstrapPeerId?: string;
+    publicLobbyAdmissionToken?: string;
     now?: string;
 }): PrivateJigsawMeshMetadata {
     const now = input.now ?? new Date().toISOString();
@@ -62,6 +64,7 @@ export function createPrivateJigsawMeshMetadata(input: {
         ...(input.lastLocalPeerId ? {lastLocalPeerId: input.lastLocalPeerId} : {}),
         knownPeers: input.knownPeers ?? [],
         ...(input.lastBootstrapPeerId ? {lastBootstrapPeerId: input.lastBootstrapPeerId} : {}),
+        ...(input.publicLobbyAdmissionToken ? {publicLobbyAdmissionToken: input.publicLobbyAdmissionToken} : {}),
         updatedAt: now,
     });
 }
@@ -74,6 +77,7 @@ export function mergePrivateJigsawMeshMetadata(
         localPeerId?: string | null;
         knownPeers?: Array<{peerId: string; actor?: string; connected?: boolean}>;
         lastBootstrapPeerId?: string;
+        publicLobbyAdmissionToken?: string;
         now?: string;
     },
 ): PrivateJigsawMeshMetadata {
@@ -99,6 +103,11 @@ export function mergePrivateJigsawMeshMetadata(
             ? {lastBootstrapPeerId: input.lastBootstrapPeerId}
             : current?.lastBootstrapPeerId
               ? {lastBootstrapPeerId: current.lastBootstrapPeerId}
+              : {}),
+        ...(input.publicLobbyAdmissionToken
+            ? {publicLobbyAdmissionToken: input.publicLobbyAdmissionToken}
+            : current?.publicLobbyAdmissionToken
+              ? {publicLobbyAdmissionToken: current.publicLobbyAdmissionToken}
               : {}),
         updatedAt: now,
     });
@@ -156,6 +165,7 @@ function normalizePrivateJigsawMeshMetadata(
         ...(metadata.lastLocalPeerId ? {lastLocalPeerId: metadata.lastLocalPeerId} : {}),
         knownPeers,
         ...(metadata.lastBootstrapPeerId ? {lastBootstrapPeerId: metadata.lastBootstrapPeerId} : {}),
+        ...(metadata.publicLobbyAdmissionToken ? {publicLobbyAdmissionToken: metadata.publicLobbyAdmissionToken} : {}),
         updatedAt: metadata.updatedAt,
     };
 }
@@ -167,6 +177,7 @@ function validatePrivateJigsawMeshMetadata(input: unknown): PrivateJigsawMeshMet
     if (typeof input.updatedAt !== 'string' || input.updatedAt.length === 0) return null;
     if ('lastLocalPeerId' in input && typeof input.lastLocalPeerId !== 'string') return null;
     if ('lastBootstrapPeerId' in input && typeof input.lastBootstrapPeerId !== 'string') return null;
+    if ('publicLobbyAdmissionToken' in input && typeof input.publicLobbyAdmissionToken !== 'string') return null;
     if (!Array.isArray(input.knownPeers)) return null;
     const knownPeers: PrivateJigsawMeshMetadata['knownPeers'] = [];
     for (const peer of input.knownPeers) {
@@ -189,6 +200,9 @@ function validatePrivateJigsawMeshMetadata(input: unknown): PrivateJigsawMeshMet
         knownPeers,
         ...(typeof input.lastBootstrapPeerId === 'string'
             ? {lastBootstrapPeerId: input.lastBootstrapPeerId}
+            : {}),
+        ...(typeof input.publicLobbyAdmissionToken === 'string' && input.publicLobbyAdmissionToken.length > 0
+            ? {publicLobbyAdmissionToken: input.publicLobbyAdmissionToken}
             : {}),
         updatedAt: input.updatedAt,
     });

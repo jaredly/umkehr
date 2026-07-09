@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it} from 'bun:test';
-import {handleLobbyRequest} from './protocol';
+import {createMemoryLobbyRateLimiter, handleLobbyRequest} from './protocol';
 import {SqlitePublicLobbyStore} from './store.bun';
 
 let store: SqlitePublicLobbyStore;
@@ -25,6 +25,7 @@ describe('lobby protocol', () => {
         const createdBody = await created.json();
         expect(createdBody.game.joinCount).toBe(1);
         expect(createdBody.game.activePeerCount).toBe(1);
+        expect(typeof createdBody.admissionToken).toBe('string');
         expect(JSON.stringify(createdBody)).not.toContain('image');
 
         const listed = await jsonRequest('GET', '/api/games');
@@ -34,6 +35,7 @@ describe('lobby protocol', () => {
 
         const joined = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/join`, {});
         const joinedBody = await joined.json();
+        expect(typeof joinedBody.admissionToken).toBe('string');
         expect(joinedBody.game.joinCount).toBe(1);
         expect(joinedBody.game.activePeerCount).toBe(1);
         expect(joinedBody.bootstrapPeers[0].peerId).toBe('peer-one');
@@ -42,6 +44,7 @@ describe('lobby protocol', () => {
         const resumed = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/resume`, {
             peerId: 'peer-two',
             actor: 'actor-two',
+            admissionToken: joinedBody.admissionToken,
         });
         const resumedBody = await resumed.json();
         expect(resumed.status).toBe(200);
@@ -53,18 +56,18 @@ describe('lobby protocol', () => {
         const heartbeat = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/peers`, {
             peerId: 'peer-two',
             actor: 'actor-two',
+            admissionToken: joinedBody.admissionToken,
         });
         expect(heartbeat.status).toBe(200);
         expect((await heartbeat.json()).peer.peerId).toBe('peer-two');
 
-        const archived = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/archive`, {});
-        expect(archived.status).toBe(200);
-        expect((await jsonRequest('GET', '/api/games').then((response) => response.json())).games).toEqual([]);
+        const archiveGone = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/archive`, {});
+        expect(archiveGone.status).toBe(404);
     });
 
     it('rejects malformed and oversized requests', async () => {
-        expect((await request('POST', '/api/games', '{')).status).toBe(400);
-        expect((await request('POST', '/api/games', 'x'.repeat(9000))).status).toBe(413);
+        expect((await request('POST', '/api/games', '{', {'content-type': 'application/json'})).status).toBe(400);
+        expect((await request('POST', '/api/games', 'x'.repeat(9000), {'content-type': 'application/json'})).status).toBe(413);
         const invalid = await jsonRequest('POST', '/api/games', {...createBody('peer-one'), pieceCount: 0});
         expect(invalid.status).toBe(400);
         expect((await invalid.json()).error.code).toBe('bad_request');
@@ -100,6 +103,7 @@ describe('lobby protocol', () => {
 
         const missingResume = await jsonRequest('POST', '/api/games/missing/resume', {
             peerId: 'peer-two',
+            admissionToken: 'admission-token-missing',
         });
         expect(missingResume.status).toBe(404);
         expect((await missingResume.json()).error.code).toBe('not_found');
@@ -116,16 +120,86 @@ describe('lobby protocol', () => {
         );
         expect(response.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:5173');
     });
+
+    it('rejects wrong content type and disallowed mutation origins', async () => {
+        expect((await request('POST', '/api/games', JSON.stringify(createBody('peer-one')))).status).toBe(415);
+
+        const response = await handleLobbyRequest(
+            new Request('https://lobby.example.test/api/games', {
+                method: 'POST',
+                headers: {
+                    origin: 'https://evil.example.test',
+                    'content-type': 'application/json',
+                },
+                body: JSON.stringify(createBody('peer-one')),
+            }),
+            store,
+            {allowedOrigins: ['https://app.example.test']},
+        );
+        expect(response.status).toBe(403);
+        expect((await response.json()).error.code).toBe('origin_forbidden');
+    });
+
+    it('rate limits public API buckets and resets after the window', async () => {
+        const rateLimiter = createMemoryLobbyRateLimiter();
+        let now = new Date('2026-07-04T12:00:00.000Z');
+
+        for (let index = 0; index < 30; index++) {
+            expect((await handleLobbyRequest(
+                new Request('http://localhost/api/games', {method: 'GET'}),
+                store,
+                {rateLimiter, clientIp: '198.51.100.20', now: () => now},
+            )).status).toBe(200);
+        }
+
+        const limited = await handleLobbyRequest(
+            new Request('http://localhost/api/games', {method: 'GET'}),
+            store,
+            {rateLimiter, clientIp: '198.51.100.20', now: () => now},
+        );
+        expect(limited.status).toBe(429);
+        expect(limited.headers.get('retry-after')).toBe('60');
+
+        now = new Date('2026-07-04T12:01:01.000Z');
+        expect((await handleLobbyRequest(
+            new Request('http://localhost/api/games', {method: 'GET'}),
+            store,
+            {rateLimiter, clientIp: '198.51.100.20', now: () => now},
+        )).status).toBe(200);
+    });
+
+    it('only trusts forwarded IP headers when configured', async () => {
+        const first = await jsonRequest('POST', '/api/games', createBody('peer-one'), {
+            'x-forwarded-for': '198.51.100.1',
+        });
+        expect(first.status).toBe(201);
+        const spoofed = await jsonRequest('POST', '/api/games', createBody('peer-two'), {
+            'x-forwarded-for': '198.51.100.2',
+        });
+        expect(spoofed.status).toBe(429);
+
+        store.close();
+        store = new SqlitePublicLobbyStore(':memory:');
+        const trustedFirst = await jsonRequest('POST', '/api/games', createBody('peer-three'), {
+            'x-forwarded-for': '198.51.100.3',
+        }, {trustProxy: true});
+        expect(trustedFirst.status).toBe(201);
+        const trustedSecond = await jsonRequest('POST', '/api/games', createBody('peer-four'), {
+            'x-forwarded-for': '198.51.100.4',
+        }, {trustProxy: true});
+        expect(trustedSecond.status).toBe(201);
+    });
 });
 
-function jsonRequest(method: string, path: string, body?: unknown) {
+function jsonRequest(method: string, path: string, body?: unknown, headers: HeadersInit = {}, options = {}) {
     return request(method, path, body === undefined ? undefined : JSON.stringify(body), {
         'content-type': 'application/json',
         'x-forwarded-for': '203.0.113.80',
-    });
+        ...headers,
+    }, options);
 }
 
-function request(method: string, path: string, body?: BodyInit, headers: HeadersInit = {}) {
+function request(method: string, path: string, body?: BodyInit, headers: HeadersInit = {}, options = {}) {
     return handleLobbyRequest(
         new Request(`http://localhost${path}`, {
             method,
@@ -133,7 +207,7 @@ function request(method: string, path: string, body?: BodyInit, headers: Headers
             body,
         }),
         store,
-        {devCors: true},
+        {devCors: true, ...options},
     );
 }
 

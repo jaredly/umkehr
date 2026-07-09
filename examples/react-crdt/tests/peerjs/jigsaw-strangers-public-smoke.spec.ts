@@ -96,7 +96,7 @@ test('public host refreshes while a guest remains connected', async ({browser}, 
     }
 });
 
-test('public game continues after lobby archive', async ({browser}, testInfo) => {
+test('public game continues when manual lobby archive endpoint is unavailable', async ({browser}, testInfo) => {
     test.setTimeout(100_000);
     const peerServer = await startPeerServer();
     const lobby = await startJigsawLobby({dbPath: await createTempLobbyDbPath(testInfo)});
@@ -115,9 +115,9 @@ test('public game continues after lobby archive', async ({browser}, testInfo) =>
         const archiveResponse = await hostPage.request.post(`${E2E_JIGSAW_LOBBY_URL}/api/games/${gameId}/archive`, {
             data: {},
         });
-        expect(archiveResponse.ok()).toBe(true);
+        expect(archiveResponse.status()).toBe(404);
         const listResponse = await hostPage.request.get(`${E2E_JIGSAW_LOBBY_URL}/api/games`);
-        expect((await listResponse.json()).games).toEqual([]);
+        expect((await listResponse.json()).games.map((game: {gameId: string}) => game.gameId)).toContain(gameId);
 
         const moved = await dragFirstHitTestablePiece(hostPage, {x: 70, y: 34});
         await expectPieceMovedOnPeer(guestPage, moved.piece.piece, moved.before);
