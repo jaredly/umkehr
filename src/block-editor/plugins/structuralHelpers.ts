@@ -1,7 +1,6 @@
 import type {RichBlockMeta} from '../blockMeta.js';
 import {
     declarationBlockRenderer,
-    declarationOptionPanel,
     simpleRichBlockTypeSpec,
 } from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
@@ -9,7 +8,6 @@ import type {
     BlockEditorBlockRenderer,
     BlockEditorBlockTypeSpec,
     BlockEditorCommandSpec,
-    BlockEditorOptionPanelSpec,
     BlockEditorSlashCommandSpec,
     BlockEditorToolbarItemSpec,
 } from './types.js';
@@ -41,11 +39,6 @@ export const structuralRenderers = (
     items: readonly {id: string; blockType: RichBlockMeta['type']}[],
 ): readonly BlockEditorBlockRenderer<RichBlockMeta>[] =>
     items.map((item) => declarationBlockRenderer(`render:${item.id}`, item.blockType));
-
-export const structuralOptionPanels = (
-    items: readonly {id: string; blockType: RichBlockMeta['type']}[],
-): readonly BlockEditorOptionPanelSpec<RichBlockMeta>[] =>
-    items.map((item) => declarationOptionPanel(`options:${item.id}`, item.blockType));
 
 export const structuralCommands = (
     ids: readonly string[],

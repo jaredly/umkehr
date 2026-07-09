@@ -15,11 +15,11 @@ import type {
 } from './types.js';
 import {
     blockClipboardHooks,
-    declarationOptionPanel,
     isImagePresentationSize,
     simpleRichBlockTypeSpec,
     simpleBlockClipboardHook,
 } from './blockPluginUtils.js';
+import {imageOptionPanel} from './imageOptionPanel.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 type ImageSetSizePayload = {
@@ -141,7 +141,7 @@ export const imagesPlugin: BlockEditorPlugin<RichBlockMeta> = {
         imageSetSizeCommand,
     ],
     blockRenderers: [imageBlockRenderer],
-    optionPanels: [declarationOptionPanel('options:image', 'image')],
+    optionPanels: [imageOptionPanel],
     clipboard: [
         {
             ...blockClipboardHooks('clipboard:image', [

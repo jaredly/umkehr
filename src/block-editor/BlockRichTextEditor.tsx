@@ -72,20 +72,12 @@ import {
 import {
     paragraphMeta,
     richBlockStyleValue,
-    type PollChoiceMode,
-    type PollDisplayMode,
-    type PollRatingPresentation,
-    type ColumnsDisplayMode,
-    type ImagePresentationSize,
     type PreviewMetadata,
     type RichBlockStyleAttribute,
     type RichBlockStyleSize,
     type RichBlockMeta,
-    type SlideDeckFooterMode,
-    type SlideTransition,
 } from './blockMeta.js';
 import {
-    codePreviewRendererForLanguage,
     isPreviewableCodeMetaFromRegistry,
 } from './codePreviewRegistry.js';
 import {
@@ -319,6 +311,7 @@ import {
 import {blockTypeMenuItemsFromToolbarSpecs} from './plugins/legacyRichTextUi.js';
 import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
 import {richTextVirtualParentsFromRegistry} from './editorCrdtConfig.js';
+import {BlockStyleControls} from './blockOptionControls.js';
 
 import * as hlc from '../crdt/hlc.js';
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
@@ -503,7 +496,6 @@ export function BlockRichTextEditor({
         () => Boolean(registry.destinationRenderers.get('floating')?.length),
         [registry],
     );
-    const optionPanelBlockTypes = useMemo(() => new Set(registry.optionPanels.keys()), [registry]);
     const virtualParents = useMemo(
         () => richTextVirtualParentsFromRegistry(replica.state, registry),
         [registry, replica.state],
@@ -3406,7 +3398,6 @@ export function BlockRichTextEditor({
                                 blockRenderFeatures,
                                 registry,
                                 annotations: annotationRenderServices,
-                                optionPanelBlockTypes,
                                 onPopoverTriggerEnter: showPopover,
                                 onPopoverTriggerLeave: schedulePopoverHideFromPointer,
                                 openLinkFromCurrentSelection: () => {
@@ -3616,7 +3607,6 @@ type RenderBlockContext = {
     blockRenderFeatures: BlockRenderFeatures;
     registry: BlockEditorRegistry<RichBlockMeta>;
     annotations: BlockEditorAnnotationRenderServices;
-    optionPanelBlockTypes: ReadonlySet<string>;
     runEditCommand(
         command: (current: Replica, selection: RetainedSelectionSet) => MultiCommandResult,
     ): void;
@@ -4075,7 +4065,6 @@ const renderEditableBlock = (
             inlineRenderers={context.inlineRenderers}
             blockRenderFeatures={context.blockRenderFeatures}
             registry={context.registry}
-            optionPanelBlockTypes={context.optionPanelBlockTypes}
             onPopoverTriggerEnter={context.onPopoverTriggerEnter}
             onPopoverTriggerLeave={context.onPopoverTriggerLeave}
             onInsertText={(text, activeSelection) =>
@@ -4259,89 +4248,7 @@ const renderEditableBlock = (
                     ),
                 )
             }
-            onSetCodeLanguage={(language) =>
-                context.runCommand({id: 'code:set-language', payload: {blockId: block.id, language}})
-            }
-            onSetCodePreview={(enabled) =>
-                context.runCommand({id: 'code:set-preview', payload: {blockId: block.id, enabled}})
-            }
-            onSetCalloutKind={(kind) =>
-                context.runBlockControlCommand((current) => {
-                    const currentBlock = current.state.state.blocks[block.id];
-                    if (!currentBlock || currentBlock.meta.type !== 'callout') {
-                        return {state: current.state, ops: [], selection: current.selection};
-                    }
-                    const result = setBlockMeta(current.state, block.id, {
-                        type: 'callout',
-                        kind,
-                        ts: nextReplicaTs(current),
-                    });
-                    return {state: result.state, ops: result.ops, selection: current.selection};
-                })
-            }
-            onSetImageSize={(size) =>
-                context.runCommand({id: 'image:set-size', payload: {blockId: block.id, size}})
-            }
-            onSetPollChoiceMode={(choiceMode) =>
-                context.runCommand({
-                    id: 'poll:set-choice-mode',
-                    payload: {blockId: block.id, choiceMode},
-                })
-            }
-            onSetPollDisplayMode={(displayMode) =>
-                context.runCommand({
-                    id: 'poll:set-display-mode',
-                    payload: {blockId: block.id, displayMode},
-                })
-            }
-            onSetColumnsDisplay={(display) =>
-                context.runCommand({
-                    id: 'columns:set-display',
-                    payload: {blockId: block.id, display},
-                })
-            }
-            onSetPollAllowChange={(allowChange) =>
-                context.runCommand({
-                    id: 'poll:set-allow-change',
-                    payload: {blockId: block.id, allowChange},
-                })
-            }
-            onSetRatingPollMax={(max) =>
-                context.runCommand({
-                    id: 'poll:set-rating-maximum',
-                    payload: {blockId: block.id, max},
-                })
-            }
-            onSetRatingPollPresentation={(ratingPresentation) =>
-                context.runCommand({
-                    id: 'poll:set-rating-presentation',
-                    payload: {blockId: block.id, ratingPresentation},
-                })
-            }
-            onSetSlideDeckSize={(width, height) =>
-                context.runCommand({
-                    id: 'slides:set-deck-size',
-                    payload: {blockId: block.id, width, height},
-                })
-            }
-            onSetSlideDeckFooter={(footer) =>
-                context.runCommand({
-                    id: 'slides:set-deck-footer',
-                    payload: {blockId: block.id, footer},
-                })
-            }
-            onSetSlideShowTitle={(showTitle) =>
-                context.runCommand({
-                    id: 'slides:set-title-visibility',
-                    payload: {blockId: block.id, showTitle},
-                })
-            }
-            onSetSlideTransition={(transition) =>
-                context.runCommand({
-                    id: 'slides:set-transition',
-                    payload: {blockId: block.id, transition},
-                })
-            }
+            onRunOptionCommand={context.runCommand}
             onSetBlockStyle={(attribute, value) =>
                 context.runBlockControlCommand((current) => {
                     const result = updateBlockStyle(
@@ -4449,7 +4356,6 @@ function EditableBlock({
     inlineRenderers,
     blockRenderFeatures,
     registry,
-    optionPanelBlockTypes,
     onPopoverTriggerEnter,
     onPopoverTriggerLeave,
     onInsertText,
@@ -4472,20 +4378,7 @@ function EditableBlock({
     onCodeHoverLeave,
     onInlineEmbedOpen,
     onToggleTodo,
-    onSetCodeLanguage,
-    onSetCodePreview,
-    onSetCalloutKind,
-    onSetImageSize,
-    onSetPollChoiceMode,
-    onSetPollDisplayMode,
-    onSetColumnsDisplay,
-    onSetPollAllowChange,
-    onSetRatingPollMax,
-    onSetRatingPollPresentation,
-    onSetSlideDeckSize,
-    onSetSlideDeckFooter,
-    onSetSlideShowTitle,
-    onSetSlideTransition,
+    onRunOptionCommand,
     onSetBlockStyle,
     onUpdateBlockMeta,
     onCopy,
@@ -4543,7 +4436,6 @@ function EditableBlock({
     inlineRenderers: readonly BlockEditorInlineRenderer<RichBlockMeta>[];
     blockRenderFeatures: BlockRenderFeatures;
     registry: BlockEditorRegistry<RichBlockMeta>;
-    optionPanelBlockTypes: ReadonlySet<string>;
     onPopoverTriggerEnter(id: string, element: HTMLElement): void;
     onPopoverTriggerLeave(id?: string, transition?: PopoverPointerTransition): void;
     onInsertText(text: string, selection?: EditorSelection): void;
@@ -4566,20 +4458,7 @@ function EditableBlock({
     onCodeHoverLeave(): void;
     onInlineEmbedOpen(charId: string, element: HTMLElement): void;
     onToggleTodo(): void;
-    onSetCodeLanguage(language: string): void;
-    onSetCodePreview(enabled: boolean): void;
-    onSetCalloutKind(kind: 'info' | 'warning' | 'error'): void;
-    onSetImageSize(size: ImagePresentationSize): void;
-    onSetPollChoiceMode(mode: PollChoiceMode): void;
-    onSetPollDisplayMode(mode: PollDisplayMode): void;
-    onSetColumnsDisplay(display: ColumnsDisplayMode): void;
-    onSetPollAllowChange(allowChange: boolean): void;
-    onSetRatingPollMax(max: number): void;
-    onSetRatingPollPresentation(presentation: PollRatingPresentation): void;
-    onSetSlideDeckSize(width: number, height: number): void;
-    onSetSlideDeckFooter(footer: SlideDeckFooterMode): void;
-    onSetSlideShowTitle(showTitle: boolean): void;
-    onSetSlideTransition(transition: SlideTransition): void;
+    onRunOptionCommand(command: BlockEditorAnyCommand): void;
     onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
     onUpdateBlockMeta(meta: RichBlockMeta): void;
     onCopy(event: ClipboardEvent<HTMLElement>): void;
@@ -4990,24 +4869,9 @@ function EditableBlock({
                     blockId={block.id}
                     block={block.block}
                     state={state}
-                    meta={meta}
                     registry={registry}
                     style={block.block.style}
-                    optionPanelBlockTypes={optionPanelBlockTypes}
-                    onSetCodeLanguage={onSetCodeLanguage}
-                    onSetCodePreview={onSetCodePreview}
-                    onSetCalloutKind={onSetCalloutKind}
-                    onSetImageSize={onSetImageSize}
-                    onSetPollChoiceMode={onSetPollChoiceMode}
-                    onSetPollDisplayMode={onSetPollDisplayMode}
-                    onSetColumnsDisplay={onSetColumnsDisplay}
-                    onSetPollAllowChange={onSetPollAllowChange}
-                    onSetRatingPollMax={onSetRatingPollMax}
-                    onSetRatingPollPresentation={onSetRatingPollPresentation}
-                    onSetSlideDeckSize={onSetSlideDeckSize}
-                    onSetSlideDeckFooter={onSetSlideDeckFooter}
-                    onSetSlideShowTitle={onSetSlideShowTitle}
-                    onSetSlideTransition={onSetSlideTransition}
+                    onRunCommand={onRunOptionCommand}
                     onSetBlockStyle={onSetBlockStyle}
                     onUpdateBlockMeta={onUpdateBlockMeta}
                 />
@@ -5609,24 +5473,9 @@ function BlockOptions({
     blockId,
     block,
     state,
-    meta,
     registry,
     style,
-    optionPanelBlockTypes,
-    onSetCodeLanguage,
-    onSetCodePreview,
-    onSetCalloutKind,
-    onSetImageSize,
-    onSetPollChoiceMode,
-    onSetPollDisplayMode,
-    onSetColumnsDisplay,
-    onSetPollAllowChange,
-    onSetRatingPollMax,
-    onSetRatingPollPresentation,
-    onSetSlideDeckSize,
-    onSetSlideDeckFooter,
-    onSetSlideShowTitle,
-    onSetSlideTransition,
+    onRunCommand,
     onSetBlockStyle,
     onUpdateBlockMeta,
 }: {
@@ -5634,389 +5483,36 @@ function BlockOptions({
     blockId: string;
     block: RichFormattedBlock['block'];
     state: CachedState<RichBlockMeta>;
-    meta: RichBlockMeta;
     registry: BlockEditorRegistry<RichBlockMeta>;
     style?: BlockStyle;
-    optionPanelBlockTypes: ReadonlySet<string>;
-    onSetCodeLanguage(language: string): void;
-    onSetCodePreview(enabled: boolean): void;
-    onSetCalloutKind(kind: 'info' | 'warning' | 'error'): void;
-    onSetImageSize(size: ImagePresentationSize): void;
-    onSetPollChoiceMode(mode: PollChoiceMode): void;
-    onSetPollDisplayMode(mode: PollDisplayMode): void;
-    onSetColumnsDisplay(display: ColumnsDisplayMode): void;
-    onSetPollAllowChange(allowChange: boolean): void;
-    onSetRatingPollMax(max: number): void;
-    onSetRatingPollPresentation(presentation: PollRatingPresentation): void;
-    onSetSlideDeckSize(width: number, height: number): void;
-    onSetSlideDeckFooter(footer: SlideDeckFooterMode): void;
-    onSetSlideShowTitle(showTitle: boolean): void;
-    onSetSlideTransition(transition: SlideTransition): void;
+    onRunCommand(command: BlockEditorAnyCommand): void;
     onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
     onUpdateBlockMeta(meta: RichBlockMeta): void;
 }) {
     let label = 'Block style options';
-    let controls: ReactElement | null = null;
-    const pluginPanels = (registry.optionPanels.get(meta.type) ?? [])
-        .map((panel) =>
-            panel.render(block, {
-                state,
-                registry,
-                updateBlockMeta: (targetBlockId, nextMeta) => {
-                    if (targetBlockId === blockId) onUpdateBlockMeta(nextMeta);
-                },
-                updateBlockStyle: () => {},
-                dispatch: () => {},
-            }),
-        )
-        .filter((panel): panel is ReactElement => panel !== null);
-
-    if (meta.type === 'code' && optionPanelBlockTypes.has('code')) {
-        const previewRenderer = codePreviewRendererForLanguage(registry, meta.language);
-        label = 'Code block options';
-        controls = (
-            <>
-                <input
-                    className="codeLanguage"
-                    value={meta.language}
-                    placeholder="plain"
-                    aria-label="Code language"
-                    onChange={(event) => onSetCodeLanguage(event.currentTarget.value)}
-                />
-                {previewRenderer ? (
-                    <label className="blockOptionsToggle">
-                        <input
-                            type="checkbox"
-                            checked={meta.preview === previewRenderer.previewKind}
-                            aria-label="Preview code"
-                            onChange={(event) => onSetCodePreview(event.currentTarget.checked)}
-                        />
-                        Preview
-                    </label>
-                ) : null}
-            </>
-        );
-    } else if (meta.type === 'callout' && optionPanelBlockTypes.has('callout')) {
-        label = 'Callout block options';
-        controls = (
-            <label className="blockOptionsField">
-                <span>Kind</span>
-                <select
-                    className="blockOptionsSelect"
-                    value={meta.kind}
-                    aria-label="Callout kind"
-                    onChange={(event) =>
-                        onSetCalloutKind(event.currentTarget.value as 'info' | 'warning' | 'error')
-                    }
-                >
-                    <option value="info">Info</option>
-                    <option value="warning">Warning</option>
-                    <option value="error">Error</option>
-                </select>
-            </label>
-        );
-    } else if (meta.type === 'image' && optionPanelBlockTypes.has('image')) {
-        label = 'Image block options';
-        controls = (
-            <label className="blockOptionsField">
-                <span>Size</span>
-                <select
-                    className="blockOptionsSelect"
-                    value={meta.size}
-                    aria-label="Image size"
-                    onChange={(event) =>
-                        onSetImageSize(event.currentTarget.value as ImagePresentationSize)
-                    }
-                >
-                    <option value="small">Small</option>
-                    <option value="medium">Medium</option>
-                    <option value="large">Large</option>
-                    <option value="original">Original</option>
-                </select>
-            </label>
-        );
-    } else if (meta.type === 'poll' && optionPanelBlockTypes.has('poll')) {
-        label = 'Poll block options';
-        controls = (
-            <>
-                {meta.kind === 'rating' ? (
-                    <>
-                        <label className="blockOptionsToggle">
-                            <input
-                                type="checkbox"
-                                checked={meta.allowChange}
-                                aria-label="Allow vote changes"
-                                onChange={(event) => onSetPollAllowChange(event.currentTarget.checked)}
-                            />
-                            Allow changes
-                        </label>
-                        <label className="blockOptionsField">
-                            <span>Max</span>
-                            <input
-                                className="blockOptionsNumber"
-                                type="number"
-                                min={1}
-                                max={10}
-                                value={meta.max ?? 5}
-                                aria-label="Rating maximum"
-                                onChange={(event) => onSetRatingPollMax(Number(event.currentTarget.value))}
-                            />
-                        </label>
-                        <label className="blockOptionsField">
-                            <span>Style</span>
-                            <select
-                                className="blockOptionsSelect"
-                                value={meta.ratingPresentation ?? 'numbers'}
-                                aria-label="Rating presentation"
-                                onChange={(event) =>
-                                    onSetRatingPollPresentation(
-                                        event.currentTarget.value as PollRatingPresentation,
-                                    )
-                                }
-                            >
-                                <option value="numbers">Numbers</option>
-                                <option value="stars">Stars</option>
-                            </select>
-                        </label>
-                    </>
-                ) : null}
-                {meta.kind === 'children' ? (
-                    <>
-                        <label className="blockOptionsField">
-                            <span>Display</span>
-                            <select
-                                className="blockOptionsSelect"
-                                value={meta.displayMode ?? 'inline'}
-                                aria-label="Answer poll display"
-                                onChange={(event) =>
-                                    onSetPollDisplayMode(event.currentTarget.value as PollDisplayMode)
-                                }
-                            >
-                                <option value="inline">Inline</option>
-                                <option value="list">List</option>
-                            </select>
-                        </label>
-                        <label className="blockOptionsField">
-                            <span>Selection</span>
-                            <select
-                                className="blockOptionsSelect"
-                                value={meta.choiceMode ?? 'single'}
-                                aria-label="Poll selection mode"
-                                onChange={(event) =>
-                                    onSetPollChoiceMode(event.currentTarget.value as PollChoiceMode)
-                                }
-                            >
-                                <option value="single">Select one</option>
-                                <option value="multiple">Select all</option>
-                            </select>
-                        </label>
-                        <label className="blockOptionsToggle">
-                            <input
-                                type="checkbox"
-                                checked={meta.allowChange}
-                                aria-label="Allow vote changes"
-                                onChange={(event) => onSetPollAllowChange(event.currentTarget.checked)}
-                            />
-                            Allow changes
-                        </label>
-                    </>
-                ) : null}
-                {meta.kind === 'matrix' ? (
-                    <>
-                        <label className="blockOptionsField">
-                            <span>Selection</span>
-                            <select
-                                className="blockOptionsSelect"
-                                value={meta.choiceMode ?? 'single'}
-                                aria-label="Poll selection mode"
-                                onChange={(event) =>
-                                    onSetPollChoiceMode(event.currentTarget.value as PollChoiceMode)
-                                }
-                            >
-                                <option value="single">Select one</option>
-                                <option value="multiple">Select all</option>
-                            </select>
-                        </label>
-                        <label className="blockOptionsToggle">
-                            <input
-                                type="checkbox"
-                                checked={meta.allowChange}
-                                aria-label="Allow vote changes"
-                                onChange={(event) => onSetPollAllowChange(event.currentTarget.checked)}
-                            />
-                            Allow changes
-                        </label>
-                    </>
-                ) : null}
-                {meta.kind === 'long' ? (
-                    <label className="blockOptionsToggle">
-                        <input
-                            type="checkbox"
-                            checked={meta.allowChange}
-                            aria-label="Allow answer changes"
-                            onChange={(event) => onSetPollAllowChange(event.currentTarget.checked)}
-                        />
-                        Allow changes
-                    </label>
-                ) : null}
-            </>
-        );
-    } else if (meta.type === 'columns' && optionPanelBlockTypes.has('columns')) {
-        label = 'Columns block options';
-        controls = (
-            <label className="blockOptionsField">
-                <span>Display</span>
-                <select
-                    className="blockOptionsSelect"
-                    value={meta.display}
-                    aria-label="Columns display"
-                    onChange={(event) =>
-                        onSetColumnsDisplay(event.currentTarget.value as ColumnsDisplayMode)
-                    }
-                >
-                    <option value="blocks">Blocks</option>
-                    <option value="cards">Cards</option>
-                </select>
-            </label>
-        );
-    } else if (meta.type === 'slide_deck' && optionPanelBlockTypes.has('slide_deck')) {
-        label = 'Slide deck options';
-        controls = (
-            <>
-                <div className="blockOptionsNumberRow">
-                    <label className="blockOptionsField">
-                        <span>Width</span>
-                        <input
-                            className="blockOptionsNumber"
-                            type="number"
-                            min={1}
-                            value={meta.width}
-                            aria-label="Slide deck width"
-                            onChange={(event) => onSetSlideDeckSize(Number(event.currentTarget.value), meta.height)}
-                        />
-                    </label>
-                    <label className="blockOptionsField">
-                        <span>Height</span>
-                        <input
-                            className="blockOptionsNumber"
-                            type="number"
-                            min={1}
-                            value={meta.height}
-                            aria-label="Slide deck height"
-                            onChange={(event) => onSetSlideDeckSize(meta.width, Number(event.currentTarget.value))}
-                        />
-                    </label>
-                </div>
-                <label className="blockOptionsField">
-                    <span>Footer</span>
-                    <select
-                        className="blockOptionsSelect"
-                        value={meta.footer}
-                        aria-label="Slide deck footer"
-                        onChange={(event) => onSetSlideDeckFooter(event.currentTarget.value as SlideDeckFooterMode)}
-                    >
-                        <option value="none">None</option>
-                        <option value="deck-title">Deck title</option>
-                        <option value="slide-number">Slide number</option>
-                        <option value="deck-title-and-slide-number">Title and number</option>
-                    </select>
-                </label>
-            </>
-        );
-    } else if (meta.type === 'slide' && optionPanelBlockTypes.has('slide')) {
-        label = 'Slide options';
-        controls = (
-            <>
-                <label className="blockOptionsToggle">
-                    <input
-                        type="checkbox"
-                        checked={meta.showTitle}
-                        aria-label="Show slide title"
-                        onChange={(event) => onSetSlideShowTitle(event.currentTarget.checked)}
-                    />
-                    Show title
-                </label>
-                <label className="blockOptionsField">
-                    <span>Transition</span>
-                    <select
-                        className="blockOptionsSelect"
-                        value={meta.transition}
-                        aria-label="Slide transition"
-                        onChange={(event) => onSetSlideTransition(event.currentTarget.value as SlideTransition)}
-                    >
-                        <option value="none">None</option>
-                        <option value="fade">Fade</option>
-                        <option value="slide">Slide</option>
-                    </select>
-                </label>
-            </>
-        );
+    const pluginPanels: ReactElement[] = [];
+    for (const panel of registry.optionPanels.get(block.meta.type) ?? []) {
+        const rendered = panel.render(block, {
+            state,
+            registry,
+            blockId,
+            updateBlockMeta: (targetBlockId, nextMeta) => {
+                if (targetBlockId === blockId) onUpdateBlockMeta(nextMeta);
+            },
+            updateBlockStyle: (targetBlockId, attribute, value) => {
+                if (targetBlockId === blockId) onSetBlockStyle(attribute, value);
+            },
+            dispatch: onRunCommand,
+        });
+        if (!rendered) continue;
+        if (label === 'Block style options' && panel.label) label = panel.label;
+        pluginPanels.push(<Fragment key={panel.id}>{rendered}</Fragment>);
     }
 
-    const styleControls = (
+    const controls = (
         <>
-            <label className="blockOptionsField">
-                <span>Text</span>
-                <input
-                    className="blockOptionsText"
-                    value={richBlockStyleValue(style, 'color') ?? ''}
-                    placeholder="default"
-                    aria-label="Block text color"
-                    onChange={(event) => onSetBlockStyle('color', event.currentTarget.value || null)}
-                />
-            </label>
-            <label className="blockOptionsField">
-                <span>Background</span>
-                <input
-                    className="blockOptionsText"
-                    value={richBlockStyleValue(style, 'background-color') ?? ''}
-                    placeholder="default"
-                    aria-label="Block background color"
-                    onChange={(event) => onSetBlockStyle('background-color', event.currentTarget.value || null)}
-                />
-            </label>
-            <label className="blockOptionsField">
-                <span>Size</span>
-                <select
-                    className="blockOptionsSelect"
-                    value={richBlockStyleValue(style, 'font-size') ?? ''}
-                    aria-label="Block font size"
-                    onChange={(event) => onSetBlockStyle('font-size', event.currentTarget.value || null)}
-                >
-                    <option value="">Default</option>
-                    <option value="xsmall">Extra small</option>
-                    <option value="small">Small</option>
-                    <option value="normal">Normal</option>
-                    <option value="large">Large</option>
-                    <option value="xlarge">Extra large</option>
-                </select>
-            </label>
-            <label className="blockOptionsField">
-                <span>Padding</span>
-                <select
-                    className="blockOptionsSelect"
-                    value={richBlockStyleValue(style, 'padding') ?? ''}
-                    aria-label="Block padding"
-                    onChange={(event) => onSetBlockStyle('padding', event.currentTarget.value || null)}
-                >
-                    <option value="">Default</option>
-                    <option value="xsmall">Extra small</option>
-                    <option value="small">Small</option>
-                    <option value="normal">Normal</option>
-                    <option value="large">Large</option>
-                    <option value="xlarge">Extra large</option>
-                </select>
-            </label>
-        </>
-    );
-    const legacyControls = pluginPanels.length ? null : controls;
-    controls = (
-        <>
-            {pluginPanels.map((panel, index) => (
-                <Fragment key={index}>{panel}</Fragment>
-            ))}
-            {legacyControls}
-            {styleControls}
+            {pluginPanels}
+            <BlockStyleControls style={style} onSetBlockStyle={onSetBlockStyle} />
         </>
     );
 

@@ -48,7 +48,6 @@ export const todosPlugin: BlockEditorPlugin<RichBlockMeta> = {
     markdownShortcuts: todoMarkdownShortcuts,
     commands: [{id: 'todo:toggle', handle: () => undefined}],
     blockRenderers: [editableBlockRenderer('render:todo', 'todo')],
-    optionPanels: [{id: 'options:todo', blockType: 'todo', render: () => null}],
     clipboard: [blockClipboardHooks('clipboard:todos', [simpleBlockClipboardHook('todo')])],
     styles: [bundledPluginStyle('todos', 'todos.css', 70)],
 };

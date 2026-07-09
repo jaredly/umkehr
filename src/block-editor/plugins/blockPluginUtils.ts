@@ -8,7 +8,6 @@ import type {
     BlockEditorClipboardBlockHook,
     BlockEditorClipboardHooks,
     BlockEditorEditableBlockOptions,
-    BlockEditorOptionPanelSpec,
     BlockEditorRenderedBlockNode,
 } from './types.js';
 
@@ -64,12 +63,6 @@ export const groupedBlockRenderer = (
             context.blocks.renderEditableBlock(node),
             ...context.blocks.renderChildren(node),
         ),
-});
-
-export const declarationOptionPanel = (id: string, blockType: string): BlockEditorOptionPanelSpec<RichBlockMeta> => ({
-    id,
-    blockType,
-    render: () => null,
 });
 
 export const blockClipboardHooks = (

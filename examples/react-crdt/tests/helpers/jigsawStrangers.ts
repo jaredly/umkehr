@@ -54,7 +54,7 @@ export async function createPublicJigsawGame(
     await page.getByRole('button', {name: 'Start public game'}).click();
     await expect(page.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
     await expect(page.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
-    return gameIdFromPage(page);
+    return waitForGameIdFromPage(page);
 }
 
 export async function setJigsawPieceCount(page: Page, pieceCount: string) {
@@ -110,7 +110,7 @@ export async function joinFirstPublicJigsawGame(
     await expect(page.getByText(/Aurora|NASA|image-only|nasa-iss/)).toHaveCount(0);
     await page.getByRole('button', {name: 'Join'}).click();
     await expectJigsawStrangersReady(page, {sourceText: 'Joined public game', peers, pieceCount});
-    return gameIdFromPage(page);
+    return waitForGameIdFromPage(page);
 }
 
 export async function expectJigsawStrangersReady(
@@ -147,6 +147,16 @@ export function gameIdFromPage(page: Page) {
     const gameId = new URL(page.url()).searchParams.get('game');
     expect(gameId).toBeTruthy();
     return gameId!;
+}
+
+export async function waitForGameIdFromPage(page: Page) {
+    await expect
+        .poll(() => new URL(page.url()).searchParams.get('game'), {
+            message: 'page URL should contain a game id',
+            timeout: 5_000,
+        })
+        .toBeTruthy();
+    return gameIdFromPage(page);
 }
 
 export async function expectNoJigsawAlerts(page: Page) {

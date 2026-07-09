@@ -14,13 +14,13 @@ import type {RetainedSelectionSet} from '../selectionSet.js';
 import type {BlockEditorCommand, BlockEditorCommandContext, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
 import {
     blockClipboardHooks,
-    declarationOptionPanel,
     simpleRichBlockTypeSpec,
     simpleBlockClipboardHook,
 } from './blockPluginUtils.js';
 import {codeMarkToggleCommand} from './inlineCommandHandlers.js';
 import {blockSlashCommand, toolbarItem} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
+import {codeOptionPanel} from './codeOptionPanel.js';
 
 let mermaidInitialized = false;
 let mermaidLoadPromise: Promise<typeof import('mermaid')> | null = null;
@@ -155,7 +155,7 @@ const codeBlockLanguageCommand: BlockEditorCommandSpec<
     id: 'code:set-language',
     handle: (command, context) => {
         const block = context.state.state.blocks[command.payload.blockId];
-        if (!block || block.meta.type !== 'code' || !context.registry.optionPanels.has('code')) {
+        if (!block || block.meta.type !== 'code') {
             return {state: context.state, ops: [], selection: context.selection};
         }
         const nextMeta = codeMetaWithPreviewForRegistry(
@@ -180,7 +180,7 @@ const codeBlockPreviewCommand: BlockEditorCommandSpec<
     id: 'code:set-preview',
     handle: (command, context) => {
         const block = context.state.state.blocks[command.payload.blockId];
-        if (!block || block.meta.type !== 'code' || !context.registry.optionPanels.has('code')) {
+        if (!block || block.meta.type !== 'code') {
             return {state: context.state, ops: [], selection: context.selection};
         }
         const result = setBlockMeta(
@@ -217,7 +217,7 @@ export const codePlugin: BlockEditorPlugin<RichBlockMeta> = {
     ],
     blockRenderers: [codeBlockRenderer],
     inlineRenderers: [codeInlineRenderer],
-    optionPanels: [declarationOptionPanel('options:code', 'code')],
+    optionPanels: [codeOptionPanel],
     clipboard: [
         blockClipboardHooks('clipboard:code', [
             simpleBlockClipboardHook('code', {htmlTag: () => 'pre'}),

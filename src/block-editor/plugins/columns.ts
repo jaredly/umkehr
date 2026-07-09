@@ -4,7 +4,6 @@ import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from
 import {blockClipboardHooks, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {
     structuralBlockTypeSpec,
-    structuralOptionPanels,
     structuralSlashCommands,
     structuralToolbarItems,
 } from './structuralHelpers.js';
@@ -16,6 +15,7 @@ import {
 } from './structuralCommandHandlers.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 import {columnsBlockRenderer} from './columnsRenderer.js';
+import {columnsOptionPanel} from './columnsOptionPanel.js';
 
 type ColumnsSetDisplayPayload = {
     blockId: string;
@@ -46,7 +46,7 @@ const columnsSetDisplayCommand: BlockEditorCommandSpec<
     id: 'columns:set-display',
     handle: (command, context) => {
         const block = context.state.state.blocks[command.payload.blockId];
-        if (!block || block.meta.type !== 'columns' || !context.registry.optionPanels.has('columns')) {
+        if (!block || block.meta.type !== 'columns') {
             return noStructuralChange(context);
         }
         const result = setBlockMeta(context.state, command.payload.blockId, {
@@ -76,7 +76,7 @@ export const columnsPlugin: BlockEditorPlugin<RichBlockMeta> = {
         columnsSetDisplayCommand,
     ],
     blockRenderers: [columnsBlockRenderer],
-    optionPanels: structuralOptionPanels([{id: 'columns', blockType: 'columns'}]),
+    optionPanels: [columnsOptionPanel],
     clipboard: [blockClipboardHooks('clipboard:columns', [simpleBlockClipboardHook('columns')])],
     styles: [bundledPluginStyle('columns', 'columns.css', 160)],
 };

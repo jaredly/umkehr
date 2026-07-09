@@ -113,7 +113,29 @@ describe('simple block plugins', () => {
         );
         expect(registry.optionPanels.get('callout')?.map((panel) => panel.id)).toEqual(['options:callout']);
         expect(registry.optionPanels.get('image')?.map((panel) => panel.id)).toEqual(['options:image']);
-        expect(registry.optionPanels.get('preview')?.map((panel) => panel.id)).toEqual(['options:preview']);
+        expect(registry.optionPanels.has('preview')).toBe(false);
+        expect(registry.optionPanels.get('callout')?.[0]?.render(
+            emptyState({type: 'callout', kind: 'info', ts: '1'}).state.blocks.b1,
+            {
+                state: emptyState({type: 'callout', kind: 'info', ts: '1'}),
+                registry,
+                blockId: 'b1',
+                updateBlockMeta: () => {},
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            },
+        )).not.toBeNull();
+        expect(registry.optionPanels.get('image')?.[0]?.render(
+            emptyState({type: 'image', attachmentId: 'i1', size: 'medium', ts: '1'}).state.blocks.b1,
+            {
+                state: emptyState({type: 'image', attachmentId: 'i1', size: 'medium', ts: '1'}),
+                registry,
+                blockId: 'b1',
+                updateBlockMeta: () => {},
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            },
+        )).not.toBeNull();
     });
 
     it('gates markdown shortcuts by registered plugin', () => {

@@ -6,7 +6,6 @@ import {PreviewBlockCard} from '../mediaBlocks.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {
     blockClipboardHooks,
-    declarationOptionPanel,
     isPreviewMetadata,
     simpleRichBlockTypeSpec,
     simpleBlockClipboardHook,
@@ -99,7 +98,6 @@ export const linkPreviewPlugin: BlockEditorPlugin<RichBlockMeta> = {
     slashCommands: withOrder([blockSlashCommand('preview', 'Preview', ['link', 'card', 'url'])]),
     commands: [previewSetUrlCommand, previewSetMetadataCommand],
     blockRenderers: [linkPreviewBlockRenderer],
-    optionPanels: [declarationOptionPanel('options:preview', 'preview')],
     clipboard: [
         blockClipboardHooks('clipboard:preview', [
             simpleBlockClipboardHook('preview', {

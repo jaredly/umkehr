@@ -25,11 +25,11 @@ import type {
 import {blockClipboardHooks, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {
     structuralBlockTypeSpec,
-    structuralOptionPanels,
     structuralToolbarItems,
 } from './structuralHelpers.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 import {pollBlockRenderer} from './pollRenderer.js';
+import {pollOptionPanel} from './pollOptionPanel.js';
 
 type PollVotePayload = {
     blockId: string;
@@ -84,7 +84,7 @@ const pollMetaForCommand = (
     blockId: string,
 ) => {
     const block = context.state.state.blocks[blockId];
-    if (!block || block.meta.type !== 'poll' || !context.registry.optionPanels.has('poll')) return null;
+    if (!block || block.meta.type !== 'poll') return null;
     return block.meta;
 };
 
@@ -366,7 +366,7 @@ export const pollsPlugin: BlockEditorPlugin<RichBlockMeta> = {
         pollSetRatingPresentationCommand,
     ],
     blockRenderers: [pollBlockRenderer],
-    optionPanels: structuralOptionPanels([{id: 'poll', blockType: 'poll'}]),
+    optionPanels: [pollOptionPanel],
     clipboard: [blockClipboardHooks('clipboard:polls', [simpleBlockClipboardHook('poll')])],
     crdt: {
         mergeBlockMetaTypes: ['poll'],

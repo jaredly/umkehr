@@ -3,7 +3,6 @@ import type {ClipboardEvent, KeyboardEvent, MutableRefObject, ReactElement} from
 import type {FormattedBlock, FormattedRun, VirtualBlockParentConfig} from '../../block-crdt/index.js';
 import type {
     Block,
-    BlockStyle,
     CachedState,
     JsonValue,
     Lamport,
@@ -591,8 +590,9 @@ export type BlockEditorDestinationRenderContext<Meta extends TimestampedBlockMet
 
 export type BlockEditorOptionPanelRenderContext<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> =
     BlockEditorRenderContext<Meta> & {
+        blockId: string;
         updateBlockMeta(blockId: string, meta: Meta): void;
-        updateBlockStyle(blockId: string, style: BlockStyle | undefined): void;
+        updateBlockStyle(blockId: string, attribute: RichBlockStyleAttribute, value: string | null): void;
         dispatch(command: BlockEditorCommand): void;
     };
 
@@ -640,6 +640,7 @@ export type BlockEditorOptionPanelSpec<Meta extends TimestampedBlockMeta = Times
     id: string;
     pluginId?: BlockEditorPluginId;
     blockType: string;
+    label?: string;
     render(block: Block<Meta>, context: BlockEditorOptionPanelRenderContext<Meta>): ReactElement | null;
 };
 

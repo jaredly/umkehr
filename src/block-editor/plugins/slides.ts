@@ -14,7 +14,6 @@ import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from
 import {blockClipboardHooks, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {
     structuralBlockTypeSpec,
-    structuralOptionPanels,
     structuralSlashCommands,
     structuralToolbarItems,
 } from './structuralHelpers.js';
@@ -26,6 +25,7 @@ import {
 } from './structuralCommandHandlers.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 import {slideBlockRenderer, slideDeckBlockRenderer} from './slideRenderer.js';
+import {slideDeckOptionPanel, slideOptionPanel} from './slidesOptionPanel.js';
 
 type SlidesAddSlidePayload = {
     deckId: string;
@@ -121,7 +121,7 @@ const slidesSetDeckSizeCommand: BlockEditorCommandSpec<
     id: 'slides:set-deck-size',
     handle: (command, context) => {
         const block = context.state.state.blocks[command.payload.blockId];
-        if (!block || block.meta.type !== 'slide_deck' || !context.registry.optionPanels.has('slide_deck')) {
+        if (!block || block.meta.type !== 'slide_deck') {
             return noStructuralChange(context);
         }
         const size = normalizeSlideDeckSize(command.payload.width, command.payload.height);
@@ -142,7 +142,7 @@ const slidesSetDeckFooterCommand: BlockEditorCommandSpec<
     id: 'slides:set-deck-footer',
     handle: (command, context) => {
         const block = context.state.state.blocks[command.payload.blockId];
-        if (!block || block.meta.type !== 'slide_deck' || !context.registry.optionPanels.has('slide_deck')) {
+        if (!block || block.meta.type !== 'slide_deck') {
             return noStructuralChange(context);
         }
         const result = setBlockMeta(context.state, command.payload.blockId, {
@@ -161,7 +161,7 @@ const slidesSetTitleVisibilityCommand: BlockEditorCommandSpec<
     id: 'slides:set-title-visibility',
     handle: (command, context) => {
         const block = context.state.state.blocks[command.payload.blockId];
-        if (!block || block.meta.type !== 'slide' || !context.registry.optionPanels.has('slide')) {
+        if (!block || block.meta.type !== 'slide') {
             return noStructuralChange(context);
         }
         const result = setBlockMeta(context.state, command.payload.blockId, {
@@ -180,7 +180,7 @@ const slidesSetTransitionCommand: BlockEditorCommandSpec<
     id: 'slides:set-transition',
     handle: (command, context) => {
         const block = context.state.state.blocks[command.payload.blockId];
-        if (!block || block.meta.type !== 'slide' || !context.registry.optionPanels.has('slide')) {
+        if (!block || block.meta.type !== 'slide') {
             return noStructuralChange(context);
         }
         const result = setBlockMeta(context.state, command.payload.blockId, {
@@ -224,10 +224,7 @@ export const slidesPlugin: BlockEditorPlugin<RichBlockMeta> = {
         slidesSetTransitionCommand,
     ],
     blockRenderers: [slideDeckBlockRenderer, slideBlockRenderer],
-    optionPanels: structuralOptionPanels([
-        {id: 'slide-deck', blockType: 'slide_deck'},
-        {id: 'slide', blockType: 'slide'},
-    ]),
+    optionPanels: [slideDeckOptionPanel, slideOptionPanel],
     clipboard: [
         blockClipboardHooks('clipboard:slides', [
             simpleBlockClipboardHook('slide_deck'),
