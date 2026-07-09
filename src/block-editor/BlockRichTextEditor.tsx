@@ -308,7 +308,7 @@ import {
     type BlockEditorRegistry,
     type BlockEditorSlideDeckUiState,
 } from './plugins/index.js';
-import {blockTypeMenuItemsFromToolbarSpecs} from './plugins/legacyRichTextUi.js';
+import {blockTypeMenuItemsFromToolbarSpecs} from './plugins/blockTypeMenu.js';
 import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
 import {richTextVirtualParentsFromRegistry} from './editorCrdtConfig.js';
 import {BlockStyleControls} from './blockOptionControls.js';

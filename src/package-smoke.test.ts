@@ -4,7 +4,9 @@ import {
     basicMarksPlugin,
     BlockRichTextEditor,
     createBlockEditorRegistry,
+    defaultBlockEditorCrdtPlugins,
     defaultBlockEditorPlugins,
+    defaultBlockEditorUiPlugin,
     headingsPlugin,
     linksPlugin,
     styleImportsFromRegistry,
@@ -85,7 +87,12 @@ describe('package exports', () => {
         expect(blockEditorPkg.basicMarksPlugin.id).toBe('basic-marks');
         expect(blockEditorPkg.linksPlugin.id).toBe('links');
         expect(blockEditorPkg.headingsPlugin.id).toBe('headings');
+        expect(blockEditorPkg.defaultBlockEditorUiPlugin.id).toBe('default-block-editor-ui');
         expect('legacyRichTextPlugins' in blockEditorPkg).toBe(false);
+        expect('legacyRichTextUiPlugin' in blockEditorPkg).toBe(false);
+        expect('legacyRichTextBlocksPlugin' in blockEditorPkg).toBe(false);
+        expect('legacyRichTextCrdtPlugins' in blockEditorPkg).toBe(false);
+        expect('legacyRichTextCrdtRegistry' in blockEditorPkg).toBe(false);
         expect(blockEditorPkg.defaultBlockEditorPlugins.map((plugin: {id: string}) => plugin.id)).toContain('table');
     }, packageImportTimeoutMs);
 
@@ -142,8 +149,15 @@ describe('package exports', () => {
         expect(existsSync('dist/src/block-editor/style.css')).toBe(true);
         expect(existsSync('dist/src/block-editor/defaultBlockEditorPlugins.css')).toBe(true);
         expect(existsSync('dist/src/block-editor/plugins/annotations.css')).toBe(true);
+        expect(existsSync('dist/src/block-editor/plugins/defaultBlockEditorUi.css')).toBe(true);
         expect(readFileSync('dist/src/block-editor/defaultBlockEditorPlugins.css', 'utf8')).toContain(
             "@import './plugins/table.css';",
+        );
+        expect(readFileSync('dist/src/block-editor/defaultBlockEditorPlugins.css', 'utf8')).toContain(
+            "@import './plugins/defaultBlockEditorUi.css';",
+        );
+        expect(readFileSync('dist/src/block-editor/defaultBlockEditorPlugins.css', 'utf8')).not.toContain(
+            'legacyRichText',
         );
     });
 
@@ -152,6 +166,13 @@ describe('package exports', () => {
         expect(basicMarksPlugin.id).toBe('basic-marks');
         expect(linksPlugin.id).toBe('links');
         expect(headingsPlugin.id).toBe('headings');
+        expect(defaultBlockEditorUiPlugin.id).toBe('default-block-editor-ui');
+        expect(defaultBlockEditorCrdtPlugins.map((plugin) => plugin.id)).toEqual([
+            'annotations',
+            'polls',
+            'table-selection',
+            'table',
+        ]);
         expect(defaultBlockEditorPlugins.map((plugin) => plugin.id)).toContain('table');
     });
 

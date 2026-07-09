@@ -1,5 +1,5 @@
 import type {DefaultBlockEditorMeta} from './defaultBlockEditorMeta.js';
-import {legacyRichTextCrdtPlugins} from './editorCrdtConfig.js';
+import {defaultBlockEditorCrdtPlugins} from './editorCrdtConfig.js';
 import {
     basicMarksPlugin,
     codeMermaidPlugin,
@@ -11,8 +11,7 @@ import {
     imagesPlugin,
     inlineDatePlugin,
     ingredientsPlugin,
-    legacyRichTextBlocksPlugin,
-    legacyRichTextUiPlugin,
+    defaultBlockEditorUiPlugin,
     linkPreviewPlugin,
     linksPlugin,
     listsPlugin,
@@ -34,8 +33,7 @@ export const defaultBlockEditorPlugins: readonly BlockEditorPlugin<DefaultBlockE
     imagesPlugin,
     inlineDatePlugin,
     ingredientsPlugin,
-    legacyRichTextBlocksPlugin,
-    legacyRichTextUiPlugin,
+    defaultBlockEditorUiPlugin,
     linkPreviewPlugin,
     linksPlugin,
     listsPlugin,
@@ -43,5 +41,5 @@ export const defaultBlockEditorPlugins: readonly BlockEditorPlugin<DefaultBlockE
     quotePlugin,
     slidesPlugin,
     todosPlugin,
-    ...legacyRichTextCrdtPlugins,
+    ...defaultBlockEditorCrdtPlugins,
 ];

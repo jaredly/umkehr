@@ -3,7 +3,7 @@ import type {HeadingBlockMeta} from './headingsMeta.js';
 import {isHeadingLevel} from './headingsMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 export const headingBlockTypeSpec = simpleRichBlockTypeSpec<HeadingBlockMeta>('heading', (meta) =>

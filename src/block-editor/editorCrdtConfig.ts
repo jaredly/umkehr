@@ -11,23 +11,15 @@ import {
 } from './plugins/index.js';
 import {tableSelectionPluginBundle} from './tableSelectionPlugin.js';
 
-export const legacyAnnotationsCrdtPlugin = annotationsPlugin;
-
-export const legacyStructuralCrdtPlugin: BlockEditorPlugin<RichBlockMeta> = {
-    id: 'legacy-structural-crdt',
-};
-
-export const legacyPollsCrdtPlugin: BlockEditorPlugin<RichBlockMeta> = pollsPlugin;
-
-export const legacyRichTextCrdtPlugins: readonly BlockEditorPlugin<RichBlockMeta>[] = [
-    legacyAnnotationsCrdtPlugin,
-    legacyPollsCrdtPlugin,
+export const defaultBlockEditorCrdtPlugins: readonly BlockEditorPlugin<RichBlockMeta>[] = [
+    annotationsPlugin,
+    pollsPlugin,
     tableSelectionPluginBundle,
     tablePlugin,
 ];
 
-export const legacyRichTextCrdtRegistry: BlockEditorRegistry<RichBlockMeta> =
-    createBlockEditorRegistry(legacyRichTextCrdtPlugins);
+export const defaultBlockEditorCrdtRegistry: BlockEditorRegistry<RichBlockMeta> =
+    createBlockEditorRegistry(defaultBlockEditorCrdtPlugins);
 
 export const blockEditorCrdtConfigFromRegistry = <Meta extends RichBlockMeta>(
     registry: BlockEditorRegistry<Meta>,
@@ -40,7 +32,7 @@ export const richTextVirtualParentsFromRegistry = (
 
 export const richTextCrdtConfig = (
     _state: CachedState<RichBlockMeta>,
-    registry: BlockEditorRegistry<RichBlockMeta> = legacyRichTextCrdtRegistry,
+    registry: BlockEditorRegistry<RichBlockMeta> = defaultBlockEditorCrdtRegistry,
 ): VirtualBlockParentConfig<RichBlockMeta> => ({
     ...registry.crdtConfig(),
 });

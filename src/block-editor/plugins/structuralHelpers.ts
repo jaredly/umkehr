@@ -3,7 +3,7 @@ import {
     declarationBlockRenderer,
     simpleRichBlockTypeSpec,
 } from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import type {
     BlockEditorBlockRenderer,
     BlockEditorBlockTypeSpec,

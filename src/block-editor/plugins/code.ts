@@ -19,7 +19,7 @@ import {
     simpleBlockClipboardHook,
 } from './blockPluginUtils.js';
 import {codeMarkToggleCommand} from './inlineCommandHandlers.js';
-import {blockSlashCommand, toolbarItem} from './legacyRichTextUi.js';
+import {blockSlashCommand, toolbarItem} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 import {codeOptionPanel} from './codeOptionPanel.js';
 

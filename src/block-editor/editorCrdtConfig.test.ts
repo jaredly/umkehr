@@ -4,9 +4,8 @@ import {createBlockEditorRegistry} from './plugins/registry';
 import {blockEditorDocumentCompatibilityIssues} from './plugins/compatibility';
 import {
     blockEditorCrdtConfigFromRegistry,
-    legacyRichTextCrdtPlugins,
-    legacyRichTextCrdtRegistry,
-    legacyStructuralCrdtPlugin,
+    defaultBlockEditorCrdtPlugins,
+    defaultBlockEditorCrdtRegistry,
     richTextCrdtConfig,
 } from './editorCrdtConfig';
 import type {CachedState} from '../block-crdt/types';
@@ -31,7 +30,7 @@ const emptyState = (): CachedState<RichBlockMeta> => ({
 });
 
 describe('richTextCrdtConfig', () => {
-    it('is backed by the legacy rich-text CRDT plugin registry', () => {
+    it('is backed by the default block editor CRDT plugin registry', () => {
         const state = emptyState();
         const config = richTextCrdtConfig(state);
 
@@ -79,25 +78,22 @@ describe('richTextCrdtConfig', () => {
     });
 
     it('can build a CRDT config from an explicit registry', () => {
-        const registry = createBlockEditorRegistry(legacyRichTextCrdtPlugins);
+        const registry = createBlockEditorRegistry(defaultBlockEditorCrdtPlugins);
 
         expect(blockEditorCrdtConfigFromRegistry(registry).markBehavior).toEqual(
-            legacyRichTextCrdtRegistry.crdtConfig().markBehavior,
+            defaultBlockEditorCrdtRegistry.crdtConfig().markBehavior,
         );
     });
 
-    it('keeps annotation CRDT hooks separate from transitional structural virtual parents', () => {
+    it('keeps annotation CRDT hooks scoped to the annotations plugin', () => {
         const annotationsRegistry = createBlockEditorRegistry([annotationsPlugin]);
-        const structuralRegistry = createBlockEditorRegistry([legacyStructuralCrdtPlugin]);
 
         expect(annotationsRegistry.crdtConfig().markBehavior).toEqual({annotation: 'stacking'});
         expect(annotationsRegistry.crdtConfig().virtualParents).toBeUndefined();
-        expect(structuralRegistry.crdtConfig().markBehavior).toBeUndefined();
-        expect(structuralRegistry.crdtConfig().virtualParents).toBeUndefined();
     });
 
-    it('declares annotation mark compatibility through the legacy annotations plugin', () => {
-        const registry = createBlockEditorRegistry(legacyRichTextCrdtPlugins);
+    it('declares annotation mark compatibility through the default CRDT plugins', () => {
+        const registry = createBlockEditorRegistry(defaultBlockEditorCrdtPlugins);
         const state = emptyState();
         state.state.marks.annotation = {
             id: [1, 'a'],

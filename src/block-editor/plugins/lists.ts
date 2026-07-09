@@ -3,7 +3,7 @@ import type {ListItemBlockMeta} from './listsMeta.js';
 import {isListItemKind} from './listsMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 export const listBlockTypeSpec = simpleRichBlockTypeSpec<ListItemBlockMeta>('list_item', (meta) =>

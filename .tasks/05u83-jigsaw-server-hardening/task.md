@@ -1,0 +1,1 @@
+examples/jigsaw-strangers-lobby is nearing readiness for publishing, but we need to make sure it's security hardened. Can you take a look and see if there's anything we need to do to tighten things up? For example, we should implement IP-based rate limiting.

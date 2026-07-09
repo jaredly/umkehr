@@ -2,13 +2,13 @@ import {useRef} from 'react';
 
 import type {AnnotationPresentation} from './annotations';
 import type {BlockTypeMenuValue, PendingInlineMarks} from './blockEditorTypes';
-import {legacyBlockTypeMenuItems, type LegacyBlockTypeMenuItem} from './plugins/index.js';
+import {defaultBlockTypeMenuItems, type BlockTypeMenuItem} from './plugins/index.js';
 
 export function Toolbar({
     canUndo,
     canRedo,
     blockType,
-    blockTypeItems = legacyBlockTypeMenuItems,
+    blockTypeItems = defaultBlockTypeMenuItems,
     toolbarItemIds,
     activeMarks,
     onUndo,
@@ -31,7 +31,7 @@ export function Toolbar({
     canUndo: boolean;
     canRedo: boolean;
     blockType: BlockTypeMenuValue;
-    blockTypeItems?: readonly LegacyBlockTypeMenuItem[];
+    blockTypeItems?: readonly BlockTypeMenuItem[];
     toolbarItemIds?: ReadonlySet<string>;
     activeMarks: PendingInlineMarks;
     onUndo(): void;

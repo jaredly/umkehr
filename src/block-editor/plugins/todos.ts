@@ -2,7 +2,7 @@ import type {RichBlockMeta} from '../blockMeta.js';
 import type {TodoBlockMeta} from './todosMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
 import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 export const todoBlockTypeSpec = simpleRichBlockTypeSpec<TodoBlockMeta>(

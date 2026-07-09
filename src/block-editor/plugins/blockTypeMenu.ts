@@ -1,13 +1,10 @@
 import type {BlockTypeMenuValue} from '../blockEditorTypes.js';
-import type {RichBlockMeta} from '../blockMeta.js';
 import type {
-    BlockEditorPlugin,
     BlockEditorSlashCommandSpec,
     BlockEditorToolbarItemSpec,
 } from './types.js';
-import {bundledPluginStyle} from './pluginStyles.js';
 
-export type LegacyBlockTypeMenuItem = {
+export type BlockTypeMenuItem = {
     value: BlockTypeMenuValue;
     label: string;
 };
@@ -75,39 +72,13 @@ export function withOrder<Item extends {order?: number}>(items: readonly Item[])
     return items.map((item, order) => ({...item, order: item.order ?? order}));
 }
 
-export const legacyBlockTypeMenuItems: readonly LegacyBlockTypeMenuItem[] = [
-    {value: 'paragraph', label: 'Paragraph'},
-];
-
-export const legacySlashCommandSpecs: readonly BlockEditorSlashCommandSpec[] = withOrder([
-    blockSlashCommand('paragraph', 'Paragraph', ['text']),
-]);
-
-export const legacyToolbarItemSpecs: readonly BlockEditorToolbarItemSpec[] = withOrder([
-    toolbarItem('history:undo', 'History', 'Undo'),
-    toolbarItem('history:redo', 'History', 'Redo'),
-    ...legacyBlockTypeMenuItems.map((item) =>
-        toolbarItem(`block-type:${item.value}`, 'Block type', item.label, `block-type:${item.value}`),
-    ),
-]);
-
-export const legacyRichTextUiPlugin: BlockEditorPlugin<RichBlockMeta> = {
-    id: 'legacy-rich-text-ui',
-    toolbarItems: legacyToolbarItemSpecs,
-    slashCommands: legacySlashCommandSpecs,
-    styles: [bundledPluginStyle('legacy-rich-text-ui', 'legacyRichTextUi.css', 190)],
-};
-
 export const blockTypeMenuItemsFromToolbarSpecs = (
     specs: readonly BlockEditorToolbarItemSpec[],
-): LegacyBlockTypeMenuItem[] =>
+): BlockTypeMenuItem[] =>
     specs.flatMap((spec) => {
         const value = blockTypeValueFromCommandId(spec.commandId);
         return value && spec.label ? [{value, label: spec.label}] : [];
     });
-
-export const legacyBlockTypeMenuItemsFromToolbarSpecs = (): LegacyBlockTypeMenuItem[] =>
-    blockTypeMenuItemsFromToolbarSpecs(legacyToolbarItemSpecs);
 
 function blockTypeValueFromCommandId(commandId: string | undefined): BlockTypeMenuValue | null {
     if (!commandId?.startsWith('block-type:')) return null;

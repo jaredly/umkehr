@@ -5,17 +5,19 @@ import {defaultBlockEditorPlugins} from '../defaultBlockEditorPlugins';
 import {createBlockEditorRegistry} from './registry';
 import {
     blockTypeMenuItemsFromToolbarSpecs,
-    legacyBlockTypeMenuItems,
-    legacyBlockTypeMenuItemsFromToolbarSpecs,
-    legacyRichTextUiPlugin,
-    legacySlashCommandSpecs,
-    legacyToolbarItemSpecs,
-} from './legacyRichTextUi';
+} from './blockTypeMenu';
+import {
+    defaultBlockEditorSlashCommandSpecs,
+    defaultBlockEditorToolbarItemSpecs,
+    defaultBlockEditorUiPlugin,
+    defaultBlockTypeMenuItems,
+    defaultBlockTypeMenuItemsFromToolbarSpecs,
+} from './defaultBlockEditorUi';
 import type {RichBlockMeta} from '../blockMeta';
 
-describe('legacy rich text UI plugin', () => {
-    it('declares the legacy-owned slash command subset', () => {
-        expect(slashCommandsFromSpecs(legacySlashCommandSpecs)).toEqual(
+describe('default block editor UI plugin', () => {
+    it('declares the default UI slash command subset', () => {
+        expect(slashCommandsFromSpecs(defaultBlockEditorSlashCommandSpecs)).toEqual(
             DEFAULT_SLASH_COMMANDS.filter(
                 (command) =>
                     command.commandId !== 'inline-embed:date' &&
@@ -74,10 +76,10 @@ describe('legacy rich text UI plugin', () => {
     });
 
     it('declares block type toolbar menu items matching block slash command values', () => {
-        const blockSlashValues = slashCommandsFromSpecs(legacySlashCommandSpecs)
+        const blockSlashValues = slashCommandsFromSpecs(defaultBlockEditorSlashCommandSpecs)
             .filter((command) => command.type === 'block')
             .map((command) => (command.type === 'block' ? command.value : null));
-        const slashBackedMenuItems = legacyBlockTypeMenuItems
+        const slashBackedMenuItems = defaultBlockTypeMenuItems
             .map((item) => item.value)
             .filter((value) => !value.startsWith('poll-'));
 
@@ -85,13 +87,13 @@ describe('legacy rich text UI plugin', () => {
     });
 
     it('declares toolbar item ids without duplicates', () => {
-        const ids = legacyToolbarItemSpecs.map((item) => item.id);
+        const ids = defaultBlockEditorToolbarItemSpecs.map((item) => item.id);
 
         expect(new Set(ids).size).toBe(ids.length);
     });
 
     it('derives block type menu items from toolbar specs', () => {
-        expect(legacyBlockTypeMenuItemsFromToolbarSpecs()).toEqual(legacyBlockTypeMenuItems);
+        expect(defaultBlockTypeMenuItemsFromToolbarSpecs()).toEqual(defaultBlockTypeMenuItems);
     });
 
     it('ignores non-block-type toolbar specs when deriving menu items', () => {
@@ -104,17 +106,17 @@ describe('legacy rich text UI plugin', () => {
         ).toEqual([{value: 'paragraph', label: 'Paragraph'}]);
     });
 
-    it('can be combined with existing legacy CRDT plugins without conflicts', async () => {
-        const {legacyRichTextCrdtPlugins} = await import('../editorCrdtConfig');
+    it('can be combined with existing default CRDT plugins without conflicts', async () => {
+        const {defaultBlockEditorCrdtPlugins} = await import('../editorCrdtConfig');
 
         const registry = createBlockEditorRegistry<RichBlockMeta>([
-            ...legacyRichTextCrdtPlugins,
-            legacyRichTextUiPlugin,
+            ...defaultBlockEditorCrdtPlugins,
+            defaultBlockEditorUiPlugin,
         ]);
 
         expect(registry.plugins.map((plugin) => plugin.id)).toEqual([
             'annotations',
-            'legacy-rich-text-ui',
+            'default-block-editor-ui',
             'polls',
             'table-selection',
             'table',

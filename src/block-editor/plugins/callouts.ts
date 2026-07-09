@@ -10,7 +10,7 @@ import {
     simpleBlockClipboardHook,
 } from './blockPluginUtils.js';
 import {calloutOptionPanel} from './calloutOptionPanel.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 export const calloutBlockTypeSpec = simpleRichBlockTypeSpec<CalloutBlockMeta>('callout', (meta) =>

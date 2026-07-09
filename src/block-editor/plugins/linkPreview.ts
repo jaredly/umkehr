@@ -11,7 +11,7 @@ import {
     simpleRichBlockTypeSpec,
     simpleBlockClipboardHook,
 } from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 export const linkPreviewBlockTypeSpec = simpleRichBlockTypeSpec<LinkPreviewBlockMeta>(
