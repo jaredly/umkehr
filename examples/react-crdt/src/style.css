@@ -351,11 +351,25 @@
     white-space: nowrap;
 }
 
-.jigsawSubBoardTabs button:first-child {
+.jigsawSubBoardTabs .jigsawSubBoardCreateButton {
+    grid-template-columns: 1fr;
+    place-items: center;
     flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    max-width: none;
+    padding: 0;
     border-color: #0f766e;
     color: #0f3d3a;
     background: #ccfbf1;
+    font-size: 20px;
+    line-height: 1;
+}
+
+.jigsawSubBoardTabs .jigsawSubBoardCreateIcon {
+    overflow: visible;
+    line-height: 1;
+    transform: translateY(-1px);
 }
 
 .jigsawSubBoardTabs button.active {
@@ -381,6 +395,34 @@
     line-height: 1.4;
     text-align: center;
     font-variant-numeric: tabular-nums;
+}
+
+.jigsawSubBoardCreatePopover {
+    position: absolute;
+    z-index: 2;
+    top: var(--jigsaw-create-popover-top);
+    left: var(--jigsaw-create-popover-left);
+    transform: translate(-50%, -100%);
+    border-radius: 5px;
+    padding: 5px 8px;
+    color: #ffffff;
+    background: #1f2937;
+    box-shadow: 0 8px 18px rgb(15 23 42 / 20%);
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.2;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.jigsawSubBoardCreatePopover::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: #1f2937;
 }
 
 @media (max-width: 620px) {

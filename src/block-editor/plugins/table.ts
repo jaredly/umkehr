@@ -12,13 +12,20 @@ import {
     moveTableCellsToNewRow,
     type MoveTarget,
 } from '../blockCommands.js';
-import {materializedBlockParent} from '../../block-crdt/index.js';
+import {blockContents, materializedBlockParent} from '../../block-crdt/index.js';
 import type {Op} from '../../block-crdt/types.js';
 import {lamportToString} from '../../block-crdt/utils.js';
 import {tableVirtualParentsForBlock, type RichBlockMeta} from '../blockMeta.js';
-import {focusPoint, type EditorSelection} from '../selectionModel.js';
+import {
+    focusPoint,
+    tableCellRectangleForSelection,
+    tableCellsForSelection,
+    tableRowsForSelection,
+    type EditorSelection,
+} from '../selectionModel.js';
 import {tableCellSelectionForCell} from '../tableRenderHelpers.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
+import {blockClipboardHooks, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {
     structuralBlockTypeSpec,
     structuralCommands,
@@ -304,6 +311,25 @@ const tableKeyboardNavigationCommand: BlockEditorCommandSpec<
     },
 };
 
+const tableClipboardHooks = blockClipboardHooks('clipboard:table', [
+    simpleBlockClipboardHook('table'),
+]);
+
+tableClipboardHooks.selections = [
+    {
+        id: 'clipboard:selection:table-cells',
+        selectionType: 'table-cells',
+        sourceSelectionType: 'table-cells',
+        selectedBlockIds({state, selection}) {
+            return tableCellRectangleForSelection(state, selection)?.cellIds ?? [];
+        },
+        serialize({state, selection}) {
+            const tsv = tableSelectionToTsv(state, selection);
+            return tsv ? {tsv} : null;
+        },
+    },
+];
+
 export const tablePlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'table',
     requires: ['table-selection'],
@@ -326,12 +352,43 @@ export const tablePlugin: BlockEditorPlugin<RichBlockMeta> = {
             'table:clear-cells',
             'table:split-row-header',
             'table:delete-row-header',
-            'table:clipboard',
         ]),
     ],
     blockRenderers: [tableBlockRenderer],
+    clipboard: [tableClipboardHooks],
     crdt: {
         virtualParents: tableVirtualParentsForBlock,
     },
     styles: [bundledPluginStyle('table', 'table.css', 180)],
+};
+
+const tableSelectionToTsv = (
+    state: Parameters<typeof tableCellRectangleForSelection>[0],
+    selection: EditorSelection,
+): string | null => {
+    const rectangle = tableCellRectangleForSelection(state, selection);
+    if (!rectangle) return null;
+    const rows = tableRowsForSelection(state, rectangle.tableId);
+    const lines: string[] = [];
+    for (let rowIndex = rectangle.startRowIndex; rowIndex <= rectangle.endRowIndex; rowIndex++) {
+        const rowId = rows[rowIndex];
+        if (!rowId) continue;
+        const cells = tableCellsForSelection(state, rowId);
+        const values: string[] = [];
+        for (
+            let columnIndex = rectangle.startColumnIndex;
+            columnIndex <= rectangle.endColumnIndex;
+            columnIndex++
+        ) {
+            const cellId = cells[columnIndex];
+            values.push(tsvCell(cellId ? blockContents(state, cellId) : ''));
+        }
+        lines.push(values.join('\t'));
+    }
+    return lines.length ? lines.join('\n') : null;
+};
+
+const tsvCell = (value: string): string => {
+    if (!/[\t\n"]/.test(value)) return value;
+    return `"${value.replace(/"/g, '""')}"`;
 };

@@ -1,6 +1,6 @@
 import type {RichBlockMeta} from '../blockMeta.js';
 import type {BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {groupedBlockRenderer, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
+import {blockClipboardHooks, groupedBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
@@ -16,5 +16,10 @@ export const quotePlugin: BlockEditorPlugin<RichBlockMeta> = {
     toolbarItems: quoteToolbarItems,
     slashCommands: withOrder([blockSlashCommand('blockquote', 'Blockquote', ['quote'])]),
     blockRenderers: [groupedBlockRenderer('render:blockquote', 'blockquote', 'groupedSubtree blockquoteGroup')],
+    clipboard: [
+        blockClipboardHooks('clipboard:quote', [
+            simpleBlockClipboardHook('blockquote', {htmlTag: () => 'blockquote'}),
+        ]),
+    ],
     styles: [bundledPluginStyle('quote', 'quote.css', 80)],
 };

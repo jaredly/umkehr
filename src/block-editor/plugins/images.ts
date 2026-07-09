@@ -1,13 +1,25 @@
 import {createElement} from 'react';
 
-import type {ImageAttachment} from '../attachments.js';
+import {isSerializedImageAttachment, type ImageAttachment} from '../attachments.js';
 import {setBlockMeta} from '../blockCommands.js';
 import type {ImagePresentationSize, RichBlockMeta} from '../blockMeta.js';
 import {ImagePreview} from '../mediaBlocks.js';
 import {insertImageBlockEverywhere} from '../multiSelectionCommands.js';
 import {primarySelection, resolveSelectionSet, type RetainedSelectionSet} from '../selectionSet.js';
-import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {declarationOptionPanel, isImagePresentationSize, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
+import type {
+    BlockEditorClipboardResourceHook,
+    BlockEditorCommand,
+    BlockEditorCommandSpec,
+    BlockEditorPlugin,
+    BlockEditorToolbarItemSpec,
+} from './types.js';
+import {
+    blockClipboardHooks,
+    declarationOptionPanel,
+    isImagePresentationSize,
+    simpleRichBlockTypeSpec,
+    simpleBlockClipboardHook,
+} from './blockPluginUtils.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 type ImageSetSizePayload = {
@@ -48,6 +60,25 @@ const imageBlockRenderer = {
         );
     },
 } satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['blockRenderers']>[number];
+
+const imageAttachmentResourceHook: BlockEditorClipboardResourceHook<RichBlockMeta> = {
+    id: 'clipboard:resource:image-attachments',
+    collect({fragments, attachments}) {
+        const attachmentIds = imageAttachmentIdsForFragments(fragments);
+        const copiedAttachments = (attachments ?? [])
+            .filter(isSerializedImageAttachment)
+            .filter((attachment) => attachmentIds.has(attachment.id));
+        return copiedAttachments.length ? {attachments: copiedAttachments} : null;
+    },
+    filter({payload, fragments}) {
+        const attachmentIds = imageAttachmentIdsForFragments(fragments);
+        const attachments = payload.attachments?.filter((attachment) => attachmentIds.has(attachment.id));
+        return attachments?.length ? {attachments} : {attachments: undefined};
+    },
+    paste({payload}) {
+        return payload.attachments?.length ? {attachments: payload.attachments} : null;
+    },
+};
 
 const imageUploadCommand: BlockEditorCommandSpec<RichBlockMeta, BlockEditorCommand<'image:upload', undefined>> = {
     id: 'image:upload',
@@ -111,6 +142,22 @@ export const imagesPlugin: BlockEditorPlugin<RichBlockMeta> = {
     ],
     blockRenderers: [imageBlockRenderer],
     optionPanels: [declarationOptionPanel('options:image', 'image')],
-    clipboard: [{id: 'clipboard:image'}],
+    clipboard: [
+        {
+            ...blockClipboardHooks('clipboard:image', [
+                simpleBlockClipboardHook('image', {preserveEmpty: true}),
+            ]),
+            resources: [imageAttachmentResourceHook],
+        },
+    ],
     styles: [bundledPluginStyle('images', 'images.css', 120)],
 };
+
+const imageAttachmentIdsForFragments = (fragments: readonly {meta: RichBlockMeta}[]): Set<string> =>
+    new Set(
+        fragments
+            .map((fragment) =>
+                fragment.meta.type === 'image' ? fragment.meta.attachmentId : null,
+            )
+            .filter((id): id is string => Boolean(id)),
+    );

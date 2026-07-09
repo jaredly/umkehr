@@ -143,9 +143,33 @@ describe('JigsawStrangersPlaying host flow', () => {
 
         const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
 
-        expect(view.getByRole('alert').textContent).toBe('PeerJS signaling unavailable');
+        expect(view.getByRole('alert').textContent).toBe('1 error');
+        expect(view.getByRole('alert').getAttribute('aria-label')).toContain('PeerJS signaling unavailable');
+        expect(view.getByText('PeerJS signaling unavailable')).toBeTruthy();
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
         expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', false);
+    });
+
+    it('summarizes multiple header errors and exposes their details', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-multiple-header-errors',
+            now: '2026-07-05T12:00:00.000Z',
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'error', message: 'PeerJS signaling unavailable'};
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {writeText: vi.fn().mockRejectedValue(new Error('denied'))},
+        });
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
+        fireEvent.click(view.getByRole('button', {name: 'Copy invite'}));
+
+        await waitFor(() => {
+            expect(view.getByRole('alert').textContent).toBe('2 errors');
+        });
+        expect(view.getByText('PeerJS signaling unavailable')).toBeTruthy();
+        expect(await view.findByText(/Copy failed:/)).toBeTruthy();
     });
 
     it('opens chat, sends a plain-text social message, and keeps the local message visible', async () => {

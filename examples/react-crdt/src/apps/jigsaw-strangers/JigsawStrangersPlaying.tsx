@@ -33,6 +33,11 @@ import type {SerializedArtifact} from '../../lib/artifacts';
 import {currentJigsawImage, type JigsawState} from '../jigsaw/model';
 import type {JigsawGameSession, JigsawGameSource, JigsawStrangersRoute} from './types';
 
+type JigsawHeaderNotice = {
+    title: string;
+    detail?: string;
+};
+
 export function JigsawStrangersPlaying({
     session,
     source,
@@ -417,6 +422,18 @@ export function JigsawStrangersGame({
     const openConnections = connections.filter((connection) => connection.open).length;
     const inviteReady = Boolean(localPeerId);
     const inviteTitle = inviteReady ? inviteUrl : 'Invite will be ready after PeerJS connects.';
+    const statusNotices = headerStatusNotices({
+        inviteCopyStatus,
+        publicLobbyStatus,
+    });
+    const errorNotices = headerErrorNotices({
+        inviteReady,
+        inviteCopyStatus,
+        inviteUrl,
+        saveError,
+        publicLobbyStatus,
+        meshState,
+    });
     const history = editor.useLocalHistory();
     const social = useJigsawStrangersSocialLayer({
         editor,
@@ -438,21 +455,14 @@ export function JigsawStrangersGame({
     return (
         <main className="jigsawStrangersGameShell">
             <header className="jigsawStrangersHeader">
-                <div>
+                <div className="jigsawStrangersHeaderInfo">
                     <strong>{session.title}</strong>
                     <span>{sourceLabel(source)}</span>
                     {stats ? <span>{stats.solvedConnections}/{stats.totalConnections} joins</span> : null}
                     <span>{meshStatusLabel(meshState, openConnections)}</span>
-                    {!inviteReady ? <span>Invite connecting</span> : null}
-                    {inviteCopyStatus === 'copied' ? <span role="status">Invite copied</span> : null}
-                    {inviteCopyStatus === 'fallback' && inviteReady ? (
-                        <span role="status">Copy failed: {inviteUrl}</span>
-                    ) : null}
-                    {saveError ? <span role="alert">{saveError}</span> : null}
-                    {publicLobbyStatus ? <span role="status">{publicLobbyStatus}</span> : null}
-                    {meshState.kind === 'error' ? <span role="alert">{meshState.message}</span> : null}
                 </div>
                 <div className="jigsawStrangersHeaderActions">
+                    <JigsawStrangersHeaderNotices statuses={statusNotices} errors={errorNotices} />
                     <JigsawStrangersPresence
                         state={social.state}
                         localActor={localActor}
@@ -535,6 +545,108 @@ export function JigsawStrangersGame({
             ) : null}
         </main>
     );
+}
+
+function JigsawStrangersHeaderNotices({
+    statuses,
+    errors,
+}: {
+    statuses: readonly JigsawHeaderNotice[];
+    errors: readonly JigsawHeaderNotice[];
+}) {
+    const hasErrors = errors.length > 0;
+    const notices = hasErrors ? errors : statuses;
+    if (!notices.length) return null;
+
+    const summary = hasErrors
+        ? `${errors.length} ${errors.length === 1 ? 'error' : 'errors'}`
+        : statuses.length === 1
+            ? statuses[0]!.title
+            : `${statuses.length} updates`;
+    const detailSummary = notices.map(noticeText).join('; ');
+    const accessibleSummary = hasErrors || notices.length > 1 || notices.some((notice) => notice.detail)
+        ? `${summary}: ${detailSummary}`
+        : summary;
+
+    return (
+        <div className={hasErrors ? 'jigsawStrangersHeaderNotices error' : 'jigsawStrangersHeaderNotices'}>
+            <div
+                className="jigsawStrangersHeaderNoticeSummary"
+                role={hasErrors ? 'alert' : 'status'}
+                tabIndex={0}
+                aria-label={accessibleSummary}
+            >
+                {summary}
+            </div>
+            <div className="jigsawStrangersHeaderNoticePanel">
+                <strong>{hasErrors ? 'Errors' : 'Updates'}</strong>
+                <ul>
+                    {notices.map((notice, index) => (
+                        <li key={`${notice.title}:${index}`}>
+                            <span className="jigsawStrangersHeaderNoticeTitle">
+                                {notice.title}{notice.detail ? ':' : null}
+                            </span>
+                            {notice.detail ? (
+                                <span className="jigsawStrangersHeaderNoticeDetail">{notice.detail}</span>
+                            ) : null}
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        </div>
+    );
+}
+
+function headerStatusNotices({
+    inviteCopyStatus,
+    publicLobbyStatus,
+}: {
+    inviteCopyStatus: 'idle' | 'copied' | 'fallback';
+    publicLobbyStatus?: string | null;
+}) {
+    const notices: JigsawHeaderNotice[] = [];
+    if (inviteCopyStatus === 'copied') notices.push({title: 'Invite copied'});
+    if (publicLobbyStatus && !publicLobbyStatusIsError(publicLobbyStatus)) {
+        notices.push({title: publicLobbyStatus});
+    }
+    return notices;
+}
+
+function headerErrorNotices({
+    inviteReady,
+    inviteCopyStatus,
+    inviteUrl,
+    saveError,
+    publicLobbyStatus,
+    meshState,
+}: {
+    inviteReady: boolean;
+    inviteCopyStatus: 'idle' | 'copied' | 'fallback';
+    inviteUrl: string;
+    saveError: string | null;
+    publicLobbyStatus?: string | null;
+    meshState: PeerMeshState;
+}) {
+    const notices: JigsawHeaderNotice[] = [];
+    if (inviteCopyStatus === 'fallback' && inviteReady) {
+        notices.push({title: 'Copy failed', detail: inviteUrl});
+    }
+    if (saveError) notices.push({title: saveError});
+    if (publicLobbyStatus && publicLobbyStatusIsError(publicLobbyStatus)) {
+        notices.push({title: publicLobbyStatus});
+    }
+    if (meshState.kind === 'error') {
+        notices.push({title: 'Connection issue', detail: meshState.message});
+    }
+    return notices;
+}
+
+function publicLobbyStatusIsError(message: string) {
+    return message === 'Public lobby metadata is missing.' || message.startsWith('Public lobby setup failed:');
+}
+
+function noticeText(notice: JigsawHeaderNotice) {
+    return notice.detail ? `${notice.title}: ${notice.detail}` : notice.title;
 }
 
 function sameCrdtDocumentContents<TState>(

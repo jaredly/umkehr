@@ -6,6 +6,7 @@ import type {
     BlockStyle,
     CachedState,
     JsonValue,
+    Lamport,
     Mark,
     Op,
     TimestampedBlockMeta,
@@ -32,6 +33,7 @@ import type {CodeTargetRange, LinkTargetRange} from '../inlineMarks.js';
 import type {MathRenderer} from '../mathRendering.js';
 import type {ActivePopover, PopoverPointerTransition} from '../useAnnotationPopoverController.js';
 import type {PollVoteCommandData} from '../pollBlocks.js';
+import type {ClipboardFragment, ClipboardMarkRange, RichClipboardPayload} from '../clipboard.js';
 
 export type BlockEditorPluginId = string;
 export type BlockEditorContributionId = string;
@@ -661,9 +663,112 @@ export type BlockEditorCrdtHooks<Meta extends TimestampedBlockMeta = Timestamped
     mergeBlockMetaTypes?: readonly string[];
 };
 
+export type BlockEditorClipboardTextHelpers = {
+    escapeHtml(value: string): string;
+    escapeAttribute(value: string): string;
+};
+
+export type BlockEditorClipboardMarkHook<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    id: string;
+    pluginId?: BlockEditorPluginId;
+    type: string;
+    markType?: string;
+    order?: number;
+    serialize?(context: {
+        run: FormattedRun;
+        startOffset: number;
+        endOffset: number;
+    }): ClipboardMarkRange | readonly ClipboardMarkRange[] | null | undefined;
+    matches?(mark: ClipboardMarkRange): boolean;
+    validate?(mark: ClipboardMarkRange): boolean;
+    dataForPaste?(mark: ClipboardMarkRange): JsonValue | undefined | null;
+    apply?(context: {
+        state: CachedState<Meta>;
+        blockId: string;
+        baseOffset: number;
+        mark: ClipboardMarkRange;
+        actor: string;
+        markId: Lamport;
+    }): Op<Meta> | null;
+    wrapHtml?(context: BlockEditorClipboardTextHelpers & {
+        html: string;
+        mark: ClipboardMarkRange;
+    }): string;
+    plainText?(context: {
+        mark: ClipboardMarkRange;
+        text: string;
+    }): string | null | undefined;
+    renderHtml?(context: BlockEditorClipboardTextHelpers & {
+        mark: ClipboardMarkRange;
+        plainText: string;
+    }): string | null | undefined;
+};
+
+export type BlockEditorClipboardHtmlDecoration = {
+    startOffset: number;
+    endOffset: number;
+    type: string;
+    data?: unknown;
+};
+
+export type BlockEditorClipboardBlockHook<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    id: string;
+    pluginId?: BlockEditorPluginId;
+    blockType: string;
+    preserveEmpty?: boolean;
+    htmlTag?(context: {fragment: ClipboardFragment}): string | null | undefined;
+    renderHtml?(context: BlockEditorClipboardTextHelpers & {
+        fragment: ClipboardFragment;
+        innerHtml: string;
+        attributes: string;
+    }): string | null | undefined;
+    htmlDecorations?(context: {fragment: ClipboardFragment}): readonly BlockEditorClipboardHtmlDecoration[];
+    wrapHtmlDecoration?(context: BlockEditorClipboardTextHelpers & {
+        html: string;
+        decoration: BlockEditorClipboardHtmlDecoration;
+        marks: readonly ClipboardMarkRange[];
+    }): string;
+};
+
+export type BlockEditorClipboardResourceHook<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    id: string;
+    pluginId?: BlockEditorPluginId;
+    collect?(context: {
+        state: CachedState<Meta>;
+        fragments: readonly ClipboardFragment[];
+        attachments?: readonly unknown[];
+    }): Partial<Pick<RichClipboardPayload, 'attachments'>> | null | undefined;
+    filter?(context: {
+        payload: RichClipboardPayload;
+        fragments: readonly ClipboardFragment[];
+    }): Partial<Pick<RichClipboardPayload, 'attachments'>> | null | undefined;
+    paste?(context: {payload: RichClipboardPayload}): Partial<Pick<RichClipboardPayload, 'attachments'>> | null | undefined;
+};
+
+export type BlockEditorClipboardSelectionHook<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    id: string;
+    pluginId?: BlockEditorPluginId;
+    selectionType: string;
+    sourceSelectionType?: RichClipboardPayload['sourceSelectionType'];
+    selectedBlockIds?(context: {
+        state: CachedState<Meta>;
+        selection: EditorSelection;
+        registry: BlockEditorRegistry<Meta>;
+    }): readonly string[];
+    serialize?(context: {
+        state: CachedState<Meta>;
+        selection: EditorSelection;
+    }): Pick<RichClipboardPayload, 'tsv'> | null | undefined;
+};
+
 export type BlockEditorClipboardHooks<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
     id: string;
     pluginId?: BlockEditorPluginId;
+    marks?: readonly BlockEditorClipboardMarkHook<Meta>[];
+    inlineEmbeds?: readonly BlockEditorClipboardMarkHook<Meta>[];
+    blocks?: readonly BlockEditorClipboardBlockHook<Meta>[];
+    resources?: readonly BlockEditorClipboardResourceHook<Meta>[];
+    selections?: readonly BlockEditorClipboardSelectionHook<Meta>[];
     serialize?(context: {state: CachedState<Meta>}): JsonValue | undefined;
     deserialize?(context: {state: CachedState<Meta>; data: JsonValue}): Array<Op<Meta>>;
 };

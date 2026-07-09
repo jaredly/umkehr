@@ -1419,11 +1419,40 @@ function JigsawSubBoardDock({
     deleteSubBoard(id: string): void;
     setHeight(height: number): void;
 }) {
+    const dockRef = useRef<HTMLDivElement>(null);
+    const createSubBoardButtonRef = useRef<HTMLButtonElement>(null);
+    const [createPopoverPosition, setCreatePopoverPosition] = useState<{left: number; top: number} | null>(null);
     const subBoardById = new Map(subBoards);
     const openEntries = localState.openIds
         .filter((id) => subBoardById.has(id))
         .map((id): [string, JigsawSubBoard] => [id, subBoardById.get(id)!]);
     const height = clampSubBoardHeight(localState.height);
+
+    const updateCreatePopoverPosition = useCallback(() => {
+        const dock = dockRef.current;
+        const button = createSubBoardButtonRef.current;
+        if (!dock || !button) return;
+        const dockRect = dock.getBoundingClientRect();
+        const buttonRect = button.getBoundingClientRect();
+        setCreatePopoverPosition({
+            left: buttonRect.left - dockRect.left + buttonRect.width / 2,
+            top: buttonRect.top - dockRect.top - 8,
+        });
+    }, []);
+
+    const showCreatePopover = () => updateCreatePopoverPosition();
+    const hideCreatePopover = () => setCreatePopoverPosition(null);
+    const createPopoverVisible = createPopoverPosition !== null;
+
+    useLayoutEffect(() => {
+        if (!createPopoverVisible) return;
+        window.addEventListener('resize', updateCreatePopoverPosition);
+        window.addEventListener('scroll', updateCreatePopoverPosition, true);
+        return () => {
+            window.removeEventListener('resize', updateCreatePopoverPosition);
+            window.removeEventListener('scroll', updateCreatePopoverPosition, true);
+        };
+    }, [createPopoverVisible, updateCreatePopoverPosition]);
 
     const startResize = (event: PointerEvent<HTMLDivElement>) => {
         event.preventDefault();
@@ -1449,6 +1478,7 @@ function JigsawSubBoardDock({
 
     return (
         <div
+            ref={dockRef}
             className={`jigsawSubBoardDock ${openEntries.length ? 'expanded' : 'collapsed'} ${
                 openEntries.length === 2 ? 'twoOpen' : 'oneOpen'
             }`}
@@ -1503,9 +1533,22 @@ function JigsawSubBoardDock({
                     })}
                 </div>
             ) : null}
-            <div className="jigsawSubBoardTabs">
-                <button type="button" disabled={readOnly} onClick={createSubBoard}>
-                    New board
+            <div className="jigsawSubBoardTabs" onScroll={createPopoverVisible ? updateCreatePopoverPosition : undefined}>
+                <button
+                    ref={createSubBoardButtonRef}
+                    type="button"
+                    className="jigsawSubBoardCreateButton"
+                    disabled={readOnly}
+                    aria-label="New sub-board"
+                    onClick={createSubBoard}
+                    onPointerEnter={showCreatePopover}
+                    onPointerLeave={hideCreatePopover}
+                    onFocus={showCreatePopover}
+                    onBlur={hideCreatePopover}
+                >
+                    <span className="jigsawSubBoardCreateIcon" aria-hidden="true">
+                        +
+                    </span>
                 </button>
                 {subBoards.map(([id, subBoard]) => {
                     const open = openEntries.some(([openId]) => openId === id);
@@ -1525,6 +1568,19 @@ function JigsawSubBoardDock({
                     );
                 })}
             </div>
+            {createPopoverPosition ? (
+                <div
+                    className="jigsawSubBoardCreatePopover"
+                    style={
+                        {
+                            '--jigsaw-create-popover-left': `${createPopoverPosition.left}px`,
+                            '--jigsaw-create-popover-top': `${createPopoverPosition.top}px`,
+                        } as CSSProperties
+                    }
+                >
+                    new sub-board
+                </div>
+            ) : null}
         </div>
     );
 }

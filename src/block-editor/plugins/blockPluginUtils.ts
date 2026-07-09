@@ -5,6 +5,8 @@ import {sameTypeWithTs} from '../blockMeta.js';
 import type {
     BlockEditorBlockRenderer,
     BlockEditorBlockTypeSpec,
+    BlockEditorClipboardBlockHook,
+    BlockEditorClipboardHooks,
     BlockEditorEditableBlockOptions,
     BlockEditorOptionPanelSpec,
     BlockEditorRenderedBlockNode,
@@ -68,6 +70,23 @@ export const declarationOptionPanel = (id: string, blockType: string): BlockEdit
     id,
     blockType,
     render: () => null,
+});
+
+export const blockClipboardHooks = (
+    id: string,
+    blocks: readonly BlockEditorClipboardBlockHook<RichBlockMeta>[],
+): BlockEditorClipboardHooks<RichBlockMeta> => ({
+    id,
+    blocks,
+});
+
+export const simpleBlockClipboardHook = (
+    blockType: RichBlockMeta['type'],
+    options: Omit<BlockEditorClipboardBlockHook<RichBlockMeta>, 'id' | 'blockType'> = {},
+): BlockEditorClipboardBlockHook<RichBlockMeta> => ({
+    id: `clipboard:block:${blockType}`,
+    blockType,
+    ...options,
 });
 
 export const isImagePresentationSize = (value: unknown): value is ImagePresentationSize =>

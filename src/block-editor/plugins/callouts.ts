@@ -1,6 +1,12 @@
 import type {RichBlockMeta} from '../blockMeta.js';
 import type {BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {declarationOptionPanel, groupedBlockRenderer, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
+import {
+    blockClipboardHooks,
+    declarationOptionPanel,
+    groupedBlockRenderer,
+    simpleRichBlockTypeSpec,
+    simpleBlockClipboardHook,
+} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
@@ -37,6 +43,7 @@ export const calloutsPlugin: BlockEditorPlugin<RichBlockMeta> = {
         }),
     ],
     optionPanels: [declarationOptionPanel('options:callout', 'callout')],
+    clipboard: [blockClipboardHooks('clipboard:callouts', [simpleBlockClipboardHook('callout')])],
     styles: [bundledPluginStyle('callouts', 'callouts.css', 90)],
 };
 

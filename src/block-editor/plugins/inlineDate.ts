@@ -1,3 +1,4 @@
+import type {JsonValue} from '../../block-crdt/types.js';
 import type {RichBlockMeta} from '../blockMeta.js';
 import {commandApplied, insertInlineEmbed, setInlineEmbedDataByCharId} from '../blockCommands.js';
 import {
@@ -5,13 +6,14 @@ import {
     INLINE_EMBED_TEXT,
     inlineEmbedDataForRun,
     inlineEmbedPlugins,
+    isInlineEmbedData,
     plainTextForInlineEmbed,
     renderInlineEmbed,
 } from '../inlineEmbeds.js';
 import {segmentText} from '../selectionModel.js';
 import {primarySelection, resolveSelectionSet} from '../selectionSet.js';
 
-import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
+import type {BlockEditorClipboardMarkHook, BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 import {
     resolveRetainedEntrySelection,
@@ -41,6 +43,32 @@ const inlineDateRenderer = {
         });
     },
 } satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['inlineRenderers']>[number];
+
+const inlineDateClipboardHook: BlockEditorClipboardMarkHook<RichBlockMeta> = {
+    id: 'clipboard:inline-embed:date',
+    type: 'embed',
+    markType: INLINE_EMBED_MARK,
+    order: 1,
+    matches: (mark) => isInlineEmbedData(mark.data) && mark.data.type === 'date',
+    serialize({run, startOffset, endOffset}) {
+        const data = inlineEmbedDataForRun(run);
+        return data?.type === 'date' ? {type: 'embed', startOffset, endOffset, data} : null;
+    },
+    validate: (mark) => isInlineEmbedData(mark.data) && mark.data.type === 'date',
+    dataForPaste: (mark) => isInlineEmbedData(mark.data) && mark.data.type === 'date' ? mark.data as JsonValue : null,
+    plainText({mark}) {
+        return plainTextForInlineEmbed(
+            isInlineEmbedData(mark.data) ? mark.data : null,
+            inlineEmbedPlugins,
+            {ambientMarks: {}},
+        );
+    },
+    renderHtml({mark, escapeAttribute, escapeHtml}) {
+        if (!isInlineEmbedData(mark.data)) return null;
+        const plainText = plainTextForInlineEmbed(mark.data, inlineEmbedPlugins, {ambientMarks: {}});
+        return `<span data-umkehr-embed-type="${escapeAttribute(mark.data.type)}">${escapeHtml(plainText)}</span>`;
+    },
+};
 
 const inlineDateCommand: BlockEditorCommandSpec<RichBlockMeta> = {
     id: 'inline-embed:date',
@@ -110,6 +138,7 @@ export const inlineDatePlugin: BlockEditorPlugin<RichBlockMeta> = {
     inlineEmbeds: [{id: 'date', label: 'Date'}],
     commands: [inlineDateCommand, inlineDateUpdateCommand],
     inlineRenderers: [inlineDateRenderer],
+    clipboard: [{id: 'clipboard:inline-date', inlineEmbeds: [inlineDateClipboardHook]}],
     toolbarItems: [
         {id: 'inline-embed:date', group: 'Inline marks', label: 'Date', commandId: 'inline-embed:date', order: 10},
     ],

@@ -10,7 +10,7 @@ import {
     type AnnotationMarkData,
     type AnnotationPresentation,
 } from '../annotations.js';
-import type {BlockEditorPlugin} from './types.js';
+import type {BlockEditorClipboardMarkHook, BlockEditorPlugin} from './types.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 import {
     renderAnnotationFloating,
@@ -64,6 +64,31 @@ const annotationInlineRenderer = {
     },
 } satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['inlineRenderers']>[number];
 
+const annotationClipboardMarkHook: BlockEditorClipboardMarkHook<RichBlockMeta> = {
+    id: 'clipboard:mark:annotation',
+    type: 'annotation',
+    markType: ANNOTATION_MARK,
+    order: 0,
+    serialize({run, startOffset, endOffset}) {
+        return annotationDataForRun(run).map((data) => ({
+            type: 'annotation' as const,
+            startOffset,
+            endOffset,
+            data: {
+                originalId: lamportToString(data.id),
+                presentation: data.presentation,
+                ...(data.resolved ? {resolved: true} : {}),
+            },
+        }));
+    },
+    validate: (mark) => isClipboardAnnotationRef(mark.data),
+    wrapHtml({html, mark, escapeAttribute}) {
+        if (!isClipboardAnnotationRef(mark.data)) return html;
+        const resolved = mark.data.resolved ? ` data-umkehr-annotation-resolved="true"` : '';
+        return `<span data-umkehr-annotation-id="${escapeAttribute(mark.data.originalId)}" data-umkehr-annotation-presentation="${escapeAttribute(mark.data.presentation)}"${resolved}>${html}</span>`;
+    },
+};
+
 export const annotationsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'annotations',
     marks: [{id: ANNOTATION_MARK, label: 'Annotation'}],
@@ -109,6 +134,7 @@ export const annotationsPlugin: BlockEditorPlugin<RichBlockMeta> = {
         {id: 'annotation:body-remove-code', handle: () => undefined},
     ],
     inlineRenderers: [annotationInlineRenderer],
+    clipboard: [{id: 'clipboard:annotations', marks: [annotationClipboardMarkHook]}],
     destinationRenderers: [
         {id: 'annotations.sidebar', destination: 'sidebar', order: 20, render: renderAnnotationSidebar},
         {id: 'annotations.footer', destination: 'footer', order: 20, render: renderAnnotationFooter},
@@ -144,6 +170,17 @@ const uniqueIds = (ids: readonly string[]): string[] => {
     }
     return result;
 };
+
+const isClipboardAnnotationRef = (
+    value: unknown,
+): value is {originalId: string; presentation: AnnotationPresentation; resolved?: boolean} =>
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as {originalId?: unknown}).originalId === 'string' &&
+    ['sidebar', 'footnote', 'popover'].includes((value as {presentation?: string}).presentation ?? '') &&
+    ((value as {resolved?: unknown}).resolved === undefined ||
+        typeof (value as {resolved?: unknown}).resolved === 'boolean');
 
 const renderFootnoteReferenceNumber = (number: number): HTMLElement => {
     const sup = document.createElement('sup');

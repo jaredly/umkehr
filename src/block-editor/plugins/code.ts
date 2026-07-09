@@ -12,7 +12,12 @@ import {type EditorSelection} from '../selectionModel.js';
 import type {RetainedSelectionSet} from '../selectionSet.js';
 
 import type {BlockEditorCommand, BlockEditorCommandContext, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
-import {declarationOptionPanel, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
+import {
+    blockClipboardHooks,
+    declarationOptionPanel,
+    simpleRichBlockTypeSpec,
+    simpleBlockClipboardHook,
+} from './blockPluginUtils.js';
 import {codeMarkToggleCommand} from './inlineCommandHandlers.js';
 import {blockSlashCommand, toolbarItem} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
@@ -213,6 +218,11 @@ export const codePlugin: BlockEditorPlugin<RichBlockMeta> = {
     blockRenderers: [codeBlockRenderer],
     inlineRenderers: [codeInlineRenderer],
     optionPanels: [declarationOptionPanel('options:code', 'code')],
+    clipboard: [
+        blockClipboardHooks('clipboard:code', [
+            simpleBlockClipboardHook('code', {htmlTag: () => 'pre'}),
+        ]),
+    ],
     toolbarItems: [
         toolbarItem('block-type:code', 'Block type', 'Code'),
         {id: 'mark:code', group: 'Inline marks', label: 'Code', commandId: 'mark:code', order: 6},

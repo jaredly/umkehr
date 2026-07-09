@@ -75,9 +75,9 @@ describe('structural block plugins', () => {
                 'columns:set-display',
                 'slides:add-slide',
                 'table:keyboard-navigation',
-                'table:clipboard',
             ]),
         );
+        expect([...registry.clipboard.keys()]).toEqual(expect.arrayContaining(['clipboard:table']));
     });
 
     it('gates structural metadata compatibility by registered plugin', () => {

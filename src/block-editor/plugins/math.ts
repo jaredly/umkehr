@@ -1,8 +1,9 @@
-import {MATH_MARK, type MathRenderMode, mathModeForRun} from '../inlineMarks.js';
+import type {JsonValue} from '../../block-crdt/types.js';
+import {MATH_MARK, type MathRenderMode, mathMarkValueForMode, mathModeForRun} from '../inlineMarks.js';
 import type {RichBlockMeta} from '../blockMeta.js';
 import type {MathRenderer} from '../mathRendering.js';
 
-import type {BlockEditorPlugin} from './types.js';
+import type {BlockEditorClipboardMarkHook, BlockEditorPlugin} from './types.js';
 import {mathMarkToggleCommand} from './inlineCommandHandlers.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
@@ -35,6 +36,48 @@ const mathInlineRenderer = {
     },
 } satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['inlineRenderers']>[number];
 
+const mathClipboardMarkHook: BlockEditorClipboardMarkHook<RichBlockMeta> = {
+    id: 'clipboard:mark:math',
+    type: 'math',
+    markType: MATH_MARK,
+    order: 3,
+    serialize({run, startOffset, endOffset}) {
+        const mode = mathModeForRun(run);
+        if (!mode) return null;
+        return {
+            type: 'math',
+            startOffset,
+            endOffset,
+            ...(mode === 'display' ? {data: {display: true}} : {}),
+        };
+    },
+    validate: (mark) =>
+        mark.data === undefined ||
+        (typeof mark.data === 'object' &&
+            mark.data !== null &&
+            !Array.isArray(mark.data) &&
+            ((mark.data as {display?: unknown}).display === undefined ||
+                typeof (mark.data as {display?: unknown}).display === 'boolean')),
+    dataForPaste: (mark) => {
+        const display =
+            typeof mark.data === 'object' &&
+            mark.data !== null &&
+            !Array.isArray(mark.data) &&
+            (mark.data as {display?: unknown}).display === true;
+        return mathMarkValueForMode(display ? 'display' : 'inline') as JsonValue;
+    },
+    wrapHtml({html, mark}) {
+        const display =
+            typeof mark.data === 'object' &&
+            mark.data !== null &&
+            !Array.isArray(mark.data) &&
+            (mark.data as {display?: unknown}).display === true
+                ? 'true'
+                : 'false';
+        return `<span data-umkehr-math-display="${display}">${html}</span>`;
+    },
+};
+
 export const mathPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'math',
     marks: [{id: MATH_MARK, label: 'Math'}],
@@ -43,6 +86,7 @@ export const mathPlugin: BlockEditorPlugin<RichBlockMeta> = {
         mathMarkToggleCommand('mark:display-math', 'display'),
     ],
     inlineRenderers: [mathInlineRenderer],
+    clipboard: [{id: 'clipboard:math', marks: [mathClipboardMarkHook]}],
     toolbarItems: [
         {id: 'mark:math', group: 'Inline marks', label: 'Math', commandId: 'mark:math', order: 7},
         {

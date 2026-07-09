@@ -1,6 +1,6 @@
 import type {RichBlockMeta} from '../blockMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {editableBlockRenderer, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
+import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
@@ -41,5 +41,12 @@ export const headingsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     ]),
     markdownShortcuts: headingMarkdownShortcuts,
     blockRenderers: [editableBlockRenderer('render:heading', 'heading')],
+    clipboard: [
+        blockClipboardHooks('clipboard:headings', [
+            simpleBlockClipboardHook('heading', {
+                htmlTag: ({fragment}) => fragment.meta.type === 'heading' ? `h${fragment.meta.level}` : 'p',
+            }),
+        ]),
+    ],
     styles: [bundledPluginStyle('headings', 'headings.css', 50)],
 };

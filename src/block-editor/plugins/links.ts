@@ -15,7 +15,13 @@ import {removeLinkMarkEverywhere, setLinkMarkEverywhere} from '../multiSelection
 import {normalizeSelectionSegments, type EditorSelection} from '../selectionModel.js';
 import {resolveSelectionSet, retainSelectionSet, type RetainedSelectionSet} from '../selectionSet.js';
 
-import type {BlockEditorCommand, BlockEditorCommandContext, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
+import type {
+    BlockEditorClipboardMarkHook,
+    BlockEditorCommand,
+    BlockEditorCommandContext,
+    BlockEditorCommandSpec,
+    BlockEditorPlugin,
+} from './types.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
 type LinkApplyPayload = {
@@ -45,6 +51,22 @@ const linkInlineRenderer = {
         };
     },
 } satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['inlineRenderers']>[number];
+
+const linkClipboardMarkHook: BlockEditorClipboardMarkHook<RichBlockMeta> = {
+    id: 'clipboard:mark:link',
+    type: 'link',
+    markType: LINK_MARK,
+    order: 2,
+    serialize({run, startOffset, endOffset}) {
+        const href = run.marks[LINK_MARK];
+        return typeof href === 'string' ? {type: 'link', startOffset, endOffset, data: href} : null;
+    },
+    validate: (mark) => typeof mark.data === 'string',
+    dataForPaste: (mark) => typeof mark.data === 'string' ? mark.data : null,
+    wrapHtml({html, mark, escapeAttribute}) {
+        return typeof mark.data === 'string' ? `<a href="${escapeAttribute(mark.data)}">${html}</a>` : html;
+    },
+};
 
 const primitiveCommandContext = (context: BlockEditorCommandContext<RichBlockMeta>) => ({
     actor: context.clock.actor,
@@ -156,6 +178,7 @@ export const linksPlugin: BlockEditorPlugin<RichBlockMeta> = {
     toolbarItems: [{id: 'link:edit', group: 'Inline marks', label: 'Link', commandId: 'link:edit', order: 9}],
     commands: [linkEditCommand, linkApplyCommand, linkRemoveCommand],
     inlineRenderers: [linkInlineRenderer],
+    clipboard: [{id: 'clipboard:links', marks: [linkClipboardMarkHook]}],
     styles: [bundledPluginStyle('links', 'links.css', 20)],
 };
 

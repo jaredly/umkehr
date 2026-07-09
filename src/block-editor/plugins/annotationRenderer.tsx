@@ -41,12 +41,11 @@ import {
 import type {RichBlockMeta} from '../blockMeta.js';
 import {
     BLOCK_RICH_TEXT_MIME,
+    clipboardPlanFromRegistry,
     htmlWithClipboardPayload,
     parseBlockRichTextClipboardHtml,
     parseBlockRichTextClipboardPayload,
     serializeSelectionToClipboardPayload,
-    type ClipboardBooleanMarkType,
-    type ClipboardInlineFeatureSet,
     type RichClipboardPayload,
 } from '../clipboard.js';
 import {readSelectionFromDom} from '../domSelection.js';
@@ -86,32 +85,9 @@ import type {
     LinkPopoverState,
 } from '../blockEditorTypes.js';
 import {pasteRichClipboardEverywhere} from '../multiSelectionCommands.js';
-import type {BlockEditorDestinationRenderContext, BlockEditorRegistry} from './types.js';
+import type {BlockEditorDestinationRenderContext} from './types.js';
 
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
-
-const CLIPBOARD_BOOLEAN_MARKS: readonly ClipboardBooleanMarkType[] = ['bold', 'italic', 'strikethrough', 'underline'];
-
-const inlineClipboardFeaturesFromRegistry = (
-    registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'inlineRenderers'>,
-): ClipboardInlineFeatureSet => {
-    const renderedMarks = new Set(
-        registry.inlineRenderers
-            .map((renderer) => renderer.markType)
-            .filter((markType): markType is string => typeof markType === 'string'),
-    );
-    return {
-        booleanMarks: new Set(CLIPBOARD_BOOLEAN_MARKS.filter((mark) => renderedMarks.has(mark))),
-        links: renderedMarks.has(LINK_MARK),
-        math: renderedMarks.has(MATH_MARK),
-        annotations: renderedMarks.has(ANNOTATION_MARK),
-        inlineEmbeds: new Set(
-            registry.inlineRenderers
-                .map((renderer) => renderer.embedType)
-                .filter((embedType): embedType is string => typeof embedType === 'string'),
-        ),
-    };
-};
 
 export const renderAnnotationSidebar = (
     context: BlockEditorDestinationRenderContext<RichBlockMeta>,
@@ -373,6 +349,9 @@ export function AnnotationBodyBlock({
         [block.id, block.text.length, services],
     );
 
+    const registry = services.registry();
+    const clipboardPlan = useMemo(() => clipboardPlanFromRegistry(registry), [registry]);
+
     const copyBodySelection = useCallback(
         (event: ClipboardEvent<HTMLDivElement>) => {
             const selected = readSelectionFromDom(event.currentTarget) ?? selection;
@@ -380,7 +359,9 @@ export function AnnotationBodyBlock({
                 state,
                 singleRetainedSelectionSet(state, selected),
                 [],
-                inlineClipboardFeaturesFromRegistry(services.registry()),
+                undefined,
+                undefined,
+                registry,
             );
             if (!payload) return;
             event.preventDefault();
@@ -388,7 +369,7 @@ export function AnnotationBodyBlock({
             event.clipboardData.setData('text/plain', payload.plainText);
             event.clipboardData.setData('text/html', htmlWithClipboardPayload(payload));
         },
-        [selection, services, state],
+        [registry, selection, state],
     );
 
     const focusRequest = services.focusRequest();
@@ -441,7 +422,9 @@ export function AnnotationBodyBlock({
                 state,
                 singleRetainedSelectionSet(state, selected),
                 [],
-                inlineClipboardFeaturesFromRegistry(services.registry()),
+                undefined,
+                undefined,
+                registry,
             );
             if (!payload) return;
             event.preventDefault();
@@ -452,7 +435,7 @@ export function AnnotationBodyBlock({
                 replaceAnnotationBodySelection(currentState, activeSelection, '', commandContext),
             );
         },
-        [run, selection, services, state],
+        [registry, run, selection, services, state],
     );
 
     const rangeSelection = useCallback(
@@ -614,8 +597,6 @@ export function AnnotationBodyBlock({
         [cancelBodyCodeHoverHide],
     );
 
-    const registry = services.registry();
-    const inlineClipboardFeatures = inlineClipboardFeaturesFromRegistry(registry);
     const popoverTextById = services.popoverTextById() as Map<string, string>;
     const footnoteNumberById = services.footnoteNumberById() as Map<string, number>;
 
@@ -699,7 +680,7 @@ export function AnnotationBodyBlock({
                                 singleRetainedSelectionSet(state, activeSelection),
                                 rich,
                                 commandContext,
-                                inlineClipboardFeatures,
+                                clipboardPlan,
                             );
                             return {
                                 state: result.state,

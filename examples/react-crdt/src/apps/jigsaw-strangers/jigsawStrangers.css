@@ -270,15 +270,114 @@
     background: #fdfefe;
 }
 
-.jigsawStrangersHeader > div:first-child {
+.jigsawStrangersHeaderInfo {
+    flex: 1 1 auto;
     min-width: 0;
-    display: grid;
-    gap: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+}
+
+.jigsawStrangersHeaderInfo strong {
+    min-width: 0;
+    max-width: min(420px, 36vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .jigsawStrangersHeader span {
     color: #667085;
     font-size: 12px;
+}
+
+.jigsawStrangersHeaderNotices {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.jigsawStrangersHeaderNoticeSummary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    max-width: 220px;
+    overflow: hidden;
+    border: 1px solid #b8c2d2;
+    border-radius: 6px;
+    padding: 0 10px;
+    color: #344054;
+    background: #f6f8fb;
+    font-size: 13px;
+    line-height: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    outline: none;
+}
+
+.jigsawStrangersHeaderNotices.error .jigsawStrangersHeaderNoticeSummary {
+    border-color: #fda29b;
+    color: #912018;
+    background: #fef3f2;
+    font-weight: 700;
+}
+
+.jigsawStrangersHeaderNoticeSummary:focus-visible {
+    box-shadow: 0 0 0 3px rgb(15 118 110 / 18%);
+}
+
+.jigsawStrangersHeaderNoticePanel {
+    position: absolute;
+    z-index: 24;
+    top: calc(100% + 8px);
+    right: 0;
+    display: none;
+    width: min(360px, calc(100vw - 24px));
+    border: 1px solid #c8d2df;
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #ffffff;
+    box-shadow: 0 16px 40px rgb(25 42 62 / 16%);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.jigsawStrangersHeaderNotices:hover .jigsawStrangersHeaderNoticePanel,
+.jigsawStrangersHeaderNotices:focus-within .jigsawStrangersHeaderNoticePanel {
+    display: grid;
+    gap: 8px;
+}
+
+.jigsawStrangersHeaderNoticePanel strong {
+    font-size: 12px;
+    line-height: 1.2;
+}
+
+.jigsawStrangersHeaderNoticePanel ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jigsawStrangersHeaderNoticePanel li {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.jigsawStrangersHeaderNoticeTitle,
+.jigsawStrangersHeaderNoticeDetail {
+    display: block;
+}
+
+.jigsawStrangersHeaderNoticeTitle {
+    color: #344054;
+    font-weight: 700;
+}
+
+.jigsawStrangersHeaderNoticeDetail {
+    color: #667085;
 }
 
 .jigsawStrangersBoardPlaceholder {
@@ -512,6 +611,25 @@
     .jigsawStrangersHeader {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .jigsawStrangersHeaderInfo strong {
+        max-width: 100%;
+    }
+
+    .jigsawStrangersHeaderNotices {
+        flex: 1 1 120px;
+    }
+
+    .jigsawStrangersHeaderNoticeSummary {
+        width: 100%;
+        max-width: none;
+        justify-content: center;
+    }
+
+    .jigsawStrangersHeaderNoticePanel {
+        right: auto;
+        left: 0;
     }
 
     .jigsawStrangersHeaderActions button {

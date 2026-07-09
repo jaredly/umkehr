@@ -11,6 +11,7 @@ import {
 import {focusPoint} from '../selectionModel.js';
 import {replacePrimarySelection} from '../selectionSet.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
+import {blockClipboardHooks, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {
     structuralBlockTypeSpec,
     structuralOptionPanels,
@@ -227,5 +228,11 @@ export const slidesPlugin: BlockEditorPlugin<RichBlockMeta> = {
         {id: 'slide-deck', blockType: 'slide_deck'},
         {id: 'slide', blockType: 'slide'},
     ]),
+    clipboard: [
+        blockClipboardHooks('clipboard:slides', [
+            simpleBlockClipboardHook('slide_deck'),
+            simpleBlockClipboardHook('slide'),
+        ]),
+    ],
     styles: [bundledPluginStyle('slides', 'slides.css', 170)],
 };

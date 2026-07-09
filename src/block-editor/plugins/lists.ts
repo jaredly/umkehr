@@ -1,6 +1,6 @@
 import type {RichBlockMeta} from '../blockMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {editableBlockRenderer, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
+import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
@@ -52,5 +52,10 @@ export const listsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     ]),
     markdownShortcuts: listMarkdownShortcuts,
     blockRenderers: [editableBlockRenderer('render:list-item', 'list_item')],
+    clipboard: [
+        blockClipboardHooks('clipboard:lists', [
+            simpleBlockClipboardHook('list_item', {htmlTag: () => 'li'}),
+        ]),
+    ],
     styles: [bundledPluginStyle('lists', 'lists.css', 60)],
 };

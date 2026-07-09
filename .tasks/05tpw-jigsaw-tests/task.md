@@ -1,0 +1,1 @@
+I think the "jigsaw puzzles with strangers" app is nearly ready for production, but I'd like to have some detailed smoke tests with people joining public games, refreshing their tab (should rejoin the game they were on), etc.

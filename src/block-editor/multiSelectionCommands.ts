@@ -53,8 +53,7 @@ import {
     type CommandContext,
     type RetainedInlineMarkSession,
 } from './blockCommands';
-import {LINK_MARK, MATH_MARK, mathMarkValueForMode, type BareInlineMark, type BooleanInlineMark} from './inlineMarks';
-import {INLINE_EMBED_MARK, isInlineEmbedData} from './inlineEmbeds';
+import type {BareInlineMark, BooleanInlineMark} from './inlineMarks';
 import {resolveSelection, retainSelection} from './retainedSelection';
 import {
     dedupeSelectionSet,
@@ -89,14 +88,15 @@ import {
 } from './virtualParents';
 import {annotationVirtualParents} from './annotations';
 import {
-    filterRichClipboardPayloadInlineFeatures,
+    clipboardMarkHooksForMark,
+    clipboardPlanFromFeatures,
+    filterRichClipboardPayloadForPlan,
     isClipboardAnnotationRef,
-    isClipboardMathData,
     type ClipboardAnnotation,
     type ClipboardAnnotationRef,
     type ClipboardFragment,
-    type ClipboardInlineFeatureSet,
     type ClipboardMarkRange,
+    type BlockEditorClipboardPlan,
     type RichClipboardPayload,
 } from './clipboard';
 import type {PollVoteCommandData} from './pollBlocks';
@@ -251,12 +251,10 @@ export const pasteRichClipboardEverywhere = (
     selection: RetainedSelectionSet,
     payload: RichClipboardPayload,
     context: CommandContext,
-    inlineFeatures?: ClipboardInlineFeatureSet,
+    clipboardPlan: BlockEditorClipboardPlan = clipboardPlanFromFeatures(),
 ): MultiCommandResult => {
-    const pastePayload = inlineFeatures
-        ? filterRichClipboardPayloadInlineFeatures(payload, inlineFeatures)
-        : payload;
-    const blockLevelPaste = pasteRichClipboardIntoBlockSelection(state, selection, pastePayload, context);
+    const pastePayload = filterRichClipboardPayloadForPlan(payload, clipboardPlan);
+    const blockLevelPaste = pasteRichClipboardIntoBlockSelection(state, selection, pastePayload, context, clipboardPlan);
     if (blockLevelPaste) return blockLevelPaste;
 
     const deduped = dedupeSelectionSet(state, selection);
@@ -273,6 +271,7 @@ export const pasteRichClipboardEverywhere = (
             resolveSelection(working, entry.selection),
             pastePayload,
             context,
+            clipboardPlan,
         );
         working = pasted.state;
         ops.push(...pasted.ops);
@@ -294,6 +293,7 @@ const pasteRichClipboardIntoBlockSelection = (
     selection: RetainedSelectionSet,
     payload: RichClipboardPayload,
     context: CommandContext,
+    clipboardPlan: BlockEditorClipboardPlan,
 ): MultiCommandResult | null => {
     const resolved = resolveSelectionSet(state, selection);
     const primary = primarySelection(resolved);
@@ -310,6 +310,7 @@ const pasteRichClipboardIntoBlockSelection = (
             payload,
             rectangle.cellIds[0],
             context,
+            clipboardPlan,
         );
     }
     const rows = tableRowsForSelection(state, rectangle.tableId);
@@ -327,7 +328,15 @@ const pasteRichClipboardIntoBlockSelection = (
         rectangle.startColumnIndex === rectangle.endColumnIndex;
 
     if (isFullRow) {
-        return pasteRichClipboardAsTableRow(state, selection, payload, primary.tableId, rows[rectangle.endRowIndex], context);
+        return pasteRichClipboardAsTableRow(
+            state,
+            selection,
+            payload,
+            primary.tableId,
+            rows[rectangle.endRowIndex],
+            context,
+            clipboardPlan,
+        );
     }
     if (isFullColumn) {
         return pasteRichClipboardAsTableColumn(
@@ -337,6 +346,7 @@ const pasteRichClipboardIntoBlockSelection = (
             primary.tableId,
             rectangle.endColumnIndex + 1,
             context,
+            clipboardPlan,
         );
     }
     return noOp;
@@ -348,12 +358,14 @@ const pasteRichClipboardAsCellChildren = (
     payload: RichClipboardPayload,
     cellId: string,
     context: CommandContext,
+    clipboardPlan: BlockEditorClipboardPlan,
 ): MultiCommandResult => {
     let working = state;
     const ops: Array<Op<RichBlockMeta>> = [];
     const richContext: RichPasteContext = {
         actor: context.actor,
         nextTs: context.nextTs,
+        clipboardPlan,
         payloadAnnotations: new Map(payload.annotations.map((annotation) => [annotation.originalId, annotation])),
         annotationIds: new Map(),
         freshAnnotationIds: new Set(),
@@ -420,6 +432,7 @@ const pasteRichClipboardAsTableRow = (
     tableId: string,
     afterRowId: string | undefined,
     context: CommandContext,
+    clipboardPlan: BlockEditorClipboardPlan,
 ): MultiCommandResult => {
     const added = addTableRow(state, tableId, context, afterRowId);
     let working = added.state;
@@ -429,7 +442,7 @@ const pasteRichClipboardAsTableRow = (
         ? lamportToString(materializedBlockParent(working, firstCellId, annotationVirtualParents(working)))
         : null;
     const cells = rowId ? tableCellsForSelection(working, rowId) : [];
-    const pasted = pasteFragmentsIntoCells(working, cells, payload, context);
+    const pasted = pasteFragmentsIntoCells(working, cells, payload, context, clipboardPlan);
     working = pasted.state;
     ops.push(...pasted.ops);
     const nextSelection = pasted.selection ?? added.selection;
@@ -450,6 +463,7 @@ const pasteRichClipboardAsTableColumn = (
     tableId: string,
     columnIndex: number,
     context: CommandContext,
+    clipboardPlan: BlockEditorClipboardPlan,
 ): MultiCommandResult => {
     const added = addTableColumn(state, tableId, context, columnIndex);
     let working = added.state;
@@ -458,7 +472,7 @@ const pasteRichClipboardAsTableColumn = (
     const cells = rows
         .map((rowId) => tableCellsForSelection(working, rowId)[columnIndex])
         .filter((cellId): cellId is string => Boolean(cellId));
-    const pasted = pasteFragmentsIntoCells(working, cells, payload, context);
+    const pasted = pasteFragmentsIntoCells(working, cells, payload, context, clipboardPlan);
     working = pasted.state;
     ops.push(...pasted.ops);
     const nextSelection = pasted.selection ?? added.selection;
@@ -477,6 +491,7 @@ const pasteFragmentsIntoCells = (
     cellIds: string[],
     payload: RichClipboardPayload,
     context: CommandContext,
+    clipboardPlan: BlockEditorClipboardPlan,
 ): {state: CachedState<RichBlockMeta>; ops: Array<Op<RichBlockMeta>>; selection: EditorSelection | null} => {
     let working = state;
     const ops: Array<Op<RichBlockMeta>> = [];
@@ -490,6 +505,7 @@ const pasteFragmentsIntoCells = (
             caret(cellId, 0),
             {...payload, fragments: [fragment]},
             context,
+            clipboardPlan,
         );
         working = pasted.state;
         ops.push(...pasted.ops);
@@ -1087,6 +1103,7 @@ const lastPointForSelection = (state: CachedState<RichBlockMeta>, selection: Edi
 type RichPasteContext = {
     actor: string;
     nextTs(): string;
+    clipboardPlan: BlockEditorClipboardPlan;
     payloadAnnotations: Map<string, ClipboardAnnotation>;
     annotationIds: Map<string, Lamport>;
     freshAnnotationIds: Set<string>;
@@ -1123,6 +1140,7 @@ const pasteRichClipboardAtSelection = (
     selection: EditorSelection,
     payload: RichClipboardPayload,
     context: CommandContext,
+    clipboardPlan: BlockEditorClipboardPlan,
 ): CommandResult => {
     const text = payload.fragments.map((fragment) => fragment.text).join('\n');
     const pasted = pastePlainTextDetailed(state, selection, text, context);
@@ -1131,6 +1149,7 @@ const pasteRichClipboardAtSelection = (
     const richContext: RichPasteContext = {
         actor: context.actor,
         nextTs: context.nextTs,
+        clipboardPlan,
         payloadAnnotations: new Map(payload.annotations.map((annotation) => [annotation.originalId, annotation])),
         annotationIds: new Map(),
         freshAnnotationIds: new Set(),
@@ -1213,19 +1232,6 @@ const clipboardMarkOp = (
 ): Op<RichBlockMeta> | null => {
     const startOffset = baseOffset + mark.startOffset;
     const endOffset = baseOffset + mark.endOffset;
-    if (mark.type === 'link') {
-        if (typeof mark.data !== 'string') return null;
-        return markRangeOp(
-            state,
-            parseLamportString(blockId),
-            startOffset,
-            endOffset,
-            LINK_MARK,
-            mark.data,
-            false,
-            [state.state.maxSeenCount + 1, context.actor],
-        );
-    }
     if (mark.type === 'annotation') {
         if (!isClipboardAnnotationRef(mark.data)) return null;
         const annotationId = destinationAnnotationId(state, mark.data, context);
@@ -1245,41 +1251,23 @@ const clipboardMarkOp = (
             [state.state.maxSeenCount + 1, context.actor],
         );
     }
-    if (mark.type === 'embed') {
-        if (!isInlineEmbedData(mark.data)) return null;
-        return markRangeOp(
-            state,
-            parseLamportString(blockId),
-            startOffset,
-            endOffset,
-            INLINE_EMBED_MARK,
-            mark.data as unknown as JsonValue,
-            false,
-            [state.state.maxSeenCount + 1, context.actor],
-        );
-    }
-    if (mark.type === 'math') {
-        const mode = isClipboardMathData(mark.data) && mark.data.display ? 'display' : 'inline';
-        return markRangeOp(
-            state,
-            parseLamportString(blockId),
-            startOffset,
-            endOffset,
-            MATH_MARK,
-            mathMarkValueForMode(mode) as JsonValue,
-            false,
-            [state.state.maxSeenCount + 1, context.actor],
-        );
-    }
+    const hook = clipboardMarkHooksForMark(context.clipboardPlan, mark)
+        .find((candidate) => !candidate.validate || candidate.validate(mark));
+    if (!hook) return null;
+    const markId: Lamport = [state.state.maxSeenCount + 1, context.actor];
+    const custom = hook.apply?.({state, blockId, baseOffset, mark, actor: context.actor, markId});
+    if (custom !== undefined) return custom;
+    const data = hook.dataForPaste ? hook.dataForPaste(mark) : mark.data as JsonValue | undefined;
+    if (data === null) return null;
     return markRangeOp(
         state,
         parseLamportString(blockId),
         startOffset,
         endOffset,
-        mark.type,
-        undefined,
+        hook.markType ?? mark.type,
+        data,
         false,
-        [state.state.maxSeenCount + 1, context.actor],
+        markId,
     );
 };
 

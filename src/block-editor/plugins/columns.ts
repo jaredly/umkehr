@@ -1,6 +1,7 @@
 import {convertBlockToColumns, setBlockMeta} from '../blockCommands.js';
 import type {ColumnsDisplayMode, RichBlockMeta} from '../blockMeta.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
+import {blockClipboardHooks, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {
     structuralBlockTypeSpec,
     structuralOptionPanels,
@@ -76,5 +77,6 @@ export const columnsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     ],
     blockRenderers: [columnsBlockRenderer],
     optionPanels: structuralOptionPanels([{id: 'columns', blockType: 'columns'}]),
+    clipboard: [blockClipboardHooks('clipboard:columns', [simpleBlockClipboardHook('columns')])],
     styles: [bundledPluginStyle('columns', 'columns.css', 160)],
 };

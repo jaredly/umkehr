@@ -149,12 +149,13 @@ import {
     BLOCK_RICH_TEXT_MIME,
     blockDomIdForBlockId,
     blockLinkHrefForClipboardPayload,
-    filterRichClipboardPayloadBlockFeatures,
+    clipboardPlanFromRegistry,
+    filterRichClipboardPayloadForPlan,
     htmlWithClipboardPayload,
     parseBlockRichTextClipboardHtml,
     parseBlockRichTextClipboardPayload,
     serializeSelectionToClipboardPayload,
-    type ClipboardInlineFeatureSet,
+    serializedAttachmentsForClipboardPaste,
     type RichClipboardPayload,
 } from './clipboard.js';
 import {useBlockReorder, type DropTarget} from './useBlockReorder.js';
@@ -368,27 +369,6 @@ const blockRenderFeaturesFromRegistry = (
     registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'blockRenderers'>,
 ): BlockRenderFeatures => new Set([...registry.blockRenderers.keys()] as RichBlockMeta['type'][]);
 
-const inlineClipboardFeaturesFromRegistry = (
-    registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'inlineRenderers'>,
-): ClipboardInlineFeatureSet => {
-    const renderedMarks = new Set(
-        registry.inlineRenderers
-            .map((renderer) => renderer.markType)
-            .filter((markType): markType is string => typeof markType === 'string'),
-    );
-    return {
-        booleanMarks: new Set(BOOLEAN_INLINE_MARKS.filter((mark) => renderedMarks.has(mark))),
-        links: renderedMarks.has(LINK_MARK),
-        math: renderedMarks.has(MATH_MARK),
-        annotations: renderedMarks.has(ANNOTATION_MARK),
-        inlineEmbeds: new Set(
-            registry.inlineRenderers
-                .map((renderer) => renderer.embedType)
-                .filter((embedType): embedType is string => typeof embedType === 'string'),
-        ),
-    };
-};
-
 export type BlockEditorId = 'left' | 'right' | string;
 
 export type BlockEditorReplica = {
@@ -517,7 +497,7 @@ export function BlockRichTextEditor({
     );
     const activeInlineMarkTypes = useMemo(() => activeInlineMarkTypesFromRegistry(registry), [registry]);
     const inlineRenderers = registry.inlineRenderers;
-    const inlineClipboardFeatures = useMemo(() => inlineClipboardFeaturesFromRegistry(registry), [registry]);
+    const clipboardPlan = useMemo(() => clipboardPlanFromRegistry(registry), [registry]);
     const blockRenderFeatures = useMemo(() => blockRenderFeaturesFromRegistry(registry), [registry]);
     const floatingDestinationEnabled = useMemo(
         () => Boolean(registry.destinationRenderers.get('floating')?.length),
@@ -1651,12 +1631,12 @@ export function BlockRichTextEditor({
                 replica.state,
                 selection,
                 serializeAttachments(attachments),
-                inlineClipboardFeatures,
-                {blockTypes: blockRenderFeatures},
+                undefined,
+                undefined,
                 registry,
             );
         },
-        [attachments, blockRenderFeatures, inlineClipboardFeatures, liveSelectionSet, registry, replica, resolvedSelectionSet],
+        [attachments, liveSelectionSet, registry, replica, resolvedSelectionSet],
     );
 
     const writeCurrentSelectionToClipboard = useCallback(async () => {
@@ -1716,12 +1696,11 @@ export function BlockRichTextEditor({
 
     const pasteRichPayload = useCallback(
         (rich: RichClipboardPayload) => {
-            const filteredRich = filterRichClipboardPayloadBlockFeatures(rich, {
-                blockTypes: blockRenderFeatures,
-            });
+            const filteredRich = filterRichClipboardPayloadForPlan(rich, clipboardPlan);
             if (!filteredRich.fragments.length) return;
-            if (filteredRich.attachments?.length) {
-                onMergeSerializedAttachments(filteredRich.attachments);
+            const attachmentsToMerge = serializedAttachmentsForClipboardPaste(filteredRich, clipboardPlan);
+            if (attachmentsToMerge.length) {
+                onMergeSerializedAttachments(attachmentsToMerge);
             }
             submitCommand((current) => {
                 resetVerticalCaretIntent();
@@ -1734,7 +1713,7 @@ export function BlockRichTextEditor({
                     : liveSelectionSet(current);
                 const pastePrimary = primarySelection(resolveSelectionSet(current.state, selection));
                 const isBlockLinkPaste =
-                    isToolbarCommandAvailable('link:edit') &&
+                    clipboardPlan.markHooksByType.has('link') &&
                     pastePrimary.type === 'range' &&
                     !isCollapsed(pastePrimary) &&
                     (filteredRich.sourceSelectionType === 'block' ||
@@ -1760,7 +1739,7 @@ export function BlockRichTextEditor({
                     selection,
                     filteredRich,
                     makeCommandContext(current),
-                    inlineClipboardFeatures,
+                    clipboardPlan,
                 );
                 const primaryResultSelection = primarySelection(
                     resolveSelectionSet(result.state, result.selection),
@@ -1775,9 +1754,7 @@ export function BlockRichTextEditor({
             onMergeSerializedAttachments,
             resetVerticalCaretIntent,
             scheduleSelectionRestore,
-            inlineClipboardFeatures,
-            blockRenderFeatures,
-            isToolbarCommandAvailable,
+            clipboardPlan,
         ],
     );
 

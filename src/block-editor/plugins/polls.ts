@@ -22,6 +22,7 @@ import type {
     BlockEditorCommandSpec,
     BlockEditorPlugin,
 } from './types.js';
+import {blockClipboardHooks, simpleBlockClipboardHook} from './blockPluginUtils.js';
 import {
     structuralBlockTypeSpec,
     structuralOptionPanels,
@@ -366,6 +367,7 @@ export const pollsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     ],
     blockRenderers: [pollBlockRenderer],
     optionPanels: structuralOptionPanels([{id: 'poll', blockType: 'poll'}]),
+    clipboard: [blockClipboardHooks('clipboard:polls', [simpleBlockClipboardHook('poll')])],
     crdt: {
         mergeBlockMetaTypes: ['poll'],
         mergeBlockMeta: mergeRichBlockMeta,

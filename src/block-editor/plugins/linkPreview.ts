@@ -4,7 +4,13 @@ import {setPreviewBlockData} from '../blockCommands.js';
 import type {PreviewMetadata, RichBlockMeta} from '../blockMeta.js';
 import {PreviewBlockCard} from '../mediaBlocks.js';
 import type {BlockEditorCommand, BlockEditorCommandSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {declarationOptionPanel, isPreviewMetadata, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
+import {
+    blockClipboardHooks,
+    declarationOptionPanel,
+    isPreviewMetadata,
+    simpleRichBlockTypeSpec,
+    simpleBlockClipboardHook,
+} from './blockPluginUtils.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
@@ -94,6 +100,18 @@ export const linkPreviewPlugin: BlockEditorPlugin<RichBlockMeta> = {
     commands: [previewSetUrlCommand, previewSetMetadataCommand],
     blockRenderers: [linkPreviewBlockRenderer],
     optionPanels: [declarationOptionPanel('options:preview', 'preview')],
-    clipboard: [{id: 'clipboard:preview'}],
+    clipboard: [
+        blockClipboardHooks('clipboard:preview', [
+            simpleBlockClipboardHook('preview', {
+                renderHtml({fragment, innerHtml, attributes, escapeHtml, escapeAttribute}) {
+                    if (fragment.meta.type !== 'preview') return null;
+                    const title = fragment.meta.preview?.title || fragment.meta.url;
+                    const link = `<a href="${escapeAttribute(fragment.meta.url)}">${escapeHtml(title)}</a>`;
+                    const body = innerHtml ? `${link}<br>${innerHtml}` : link;
+                    return `<p${attributes} data-umkehr-preview-url="${escapeAttribute(fragment.meta.url)}">${body}</p>`;
+                },
+            }),
+        ]),
+    ],
     styles: [bundledPluginStyle('link-preview', 'linkPreview.css', 130)],
 };
