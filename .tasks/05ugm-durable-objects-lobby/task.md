@@ -1,0 +1,1 @@
+Let's try making a 'cloudflare worker / durable objects' version of the examples/peer-mesh-lobby server. If we need to change the API surface/shape of peer-mesh-lobby so that it is easier to make a cloudflare workers version, that's fine.
