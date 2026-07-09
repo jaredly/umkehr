@@ -1,7 +1,7 @@
 import type {HLC} from '../block-crdt/types.js';
-import type {RichBlockMeta} from './blockMeta';
-import type {PollChoiceMode, PollMeta, PollVote} from './plugins/pollsMeta';
-export {isPollMeta, isPollVote} from './plugins/pollsMeta';
+import type {RichBlockMeta} from './blockMeta.js';
+import type {PollChoiceMode, PollMeta, PollVote} from './plugins/pollsMeta.js';
+export {isPollMeta, isPollVote} from './plugins/pollsMeta.js';
 
 export type PollResult = {
     optionId: string;

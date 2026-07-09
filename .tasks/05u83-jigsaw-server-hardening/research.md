@@ -196,12 +196,24 @@ This is not directly a security issue, but accurate docs matter for hardening be
 ## Open Questions
 
 - Will production run exactly one Bun process behind nginx, or can there be multiple processes/instances? This decides whether an in-memory limiter is acceptable.
+    - one bun process behind caddy
 - Can the Bun service be made unreachable except from nginx on the same host? If yes, bind to loopback and trust only nginx-provided IP headers.
+    - yes, behind caddy
 - What are the desired public rate limits? The numbers above are starting points, but production limits should match expected lobby traffic.
+    - those look good for now
 - Should public games have an owner/archive token, or should manual public archive be removed?
+    - let's remove the /archive endpoint
+    - additionally, any game that goes longer than 2 minutes without any active peers should be archived
+    - the /api/games list should only list games that have at least one active peer
 - Should `/peers` require a join/admission token before a new peer id can be registered?
+    - seems reasonable
 - Is saved-game `/resume` intentionally public for anyone with the game id, or should it require a token persisted by the original participant?
+    - could we use the same admission token?
 - What exact public metadata values should be accepted for `boardType`, `surface`, `tabs`, and `pieceCount`?
+    - use your judgement
 - How long should expired lobby rows and creator IPs be retained?
+    - 30 minutes
 - Is the PeerJS relay part of the same publishing effort? The lobby can be hardened while the relay remains a separate abuse surface.
+    - we'll be using a public relay for production
 - Should production be same-origin only, or do we need cross-origin public API access?
+    - let's allow cross-origin from specific hosts

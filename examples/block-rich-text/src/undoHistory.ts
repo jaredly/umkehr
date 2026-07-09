@@ -13,15 +13,15 @@ import {
     type EditorId,
     type Replica,
 } from './blockEditorRuntime';
-import type {RichBlockMeta} from 'umkehr/block-editor';
-import {richTextCrdtConfig} from 'umkehr/block-editor';
+import type {RichBlockMeta} from './editorInternals';
+import {richTextCrdtConfig} from './editorInternals';
 import {
     type BlockCommandInfo,
     type HistoryAction,
     type HistoryState,
 } from './history';
-import type {RetainedSelectionSet} from 'umkehr/block-editor';
-import {deletedPollVote, type PollVoteCommandData} from 'umkehr/block-editor';
+import type {RetainedSelectionSet} from './editorInternals';
+import {deletedPollVote, type PollVoteCommandData} from './editorInternals';
 
 type DerivedBlockCommand = {
     id: string;

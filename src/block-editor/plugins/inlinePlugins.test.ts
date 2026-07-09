@@ -1,15 +1,15 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState} from '../../block-crdt/types';
-import type {RichBlockMeta} from '../blockMeta';
-import {INLINE_EMBED_MARK} from '../inlineEmbeds';
-import {LINK_MARK, MATH_MARK} from '../inlineMarks';
+import type {CachedState} from '../../block-crdt/types.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import {INLINE_EMBED_MARK} from '../inlineEmbeds.js';
+import {LINK_MARK, MATH_MARK} from '../inlineMarks.js';
 
-import {blockEditorDocumentCompatibilityIssues} from './compatibility';
-import {createBlockEditorRegistry} from './registry';
-import {inlineDatePlugin} from './inlineDate';
-import {linksPlugin} from './links';
-import {mathPlugin} from './math';
+import {blockEditorDocumentCompatibilityIssues} from './compatibility.js';
+import {createBlockEditorRegistry} from './registry.js';
+import {inlineDatePlugin} from './inlineDate.js';
+import {linksPlugin} from './links.js';
+import {mathPlugin} from './math.js';
 
 const emptyState = (): CachedState<RichBlockMeta> => ({
     state: {

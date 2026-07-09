@@ -1,20 +1,20 @@
 import type {CachedState, FormattedBlock} from '../block-crdt/index.js';
 
-import type {RichBlockMeta} from './blockMeta';
-import type {PendingInlineMarks} from './blockEditorTypes';
+import type {RichBlockMeta} from './blockMeta.js';
+import type {PendingInlineMarks} from './blockEditorTypes.js';
 import {
     focusPoint,
     normalizeSelectionSegments,
     segmentText,
     type EditorSelection,
-} from './selectionModel';
+} from './selectionModel.js';
 import {
     CODE_MARK,
     isCodeMarkValue,
     type BareInlineMark,
     type BooleanInlineMark,
-} from './inlineMarks';
-import type {BlockEditorRegistry} from './plugins/types';
+} from './inlineMarks.js';
+import type {BlockEditorRegistry} from './plugins/types.js';
 
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
 

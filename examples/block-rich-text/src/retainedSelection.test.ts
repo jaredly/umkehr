@@ -8,9 +8,9 @@ import {
     pastePlainText,
     splitBlock,
     type CommandContext,
-} from 'umkehr/block-editor';
-import {caret} from 'umkehr/block-editor';
-import {resolveSelection, retainSelection} from 'umkehr/block-editor';
+} from './editorInternals';
+import {caret} from './editorInternals';
+import {resolveSelection, retainSelection} from './editorInternals';
 
 const ctx = (actor = 'left'): CommandContext => {
     let i = 1;

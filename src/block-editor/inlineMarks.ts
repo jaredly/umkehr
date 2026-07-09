@@ -1,7 +1,7 @@
 import type {FormattedBlock} from '../block-crdt/index.js';
-import type {RichBlockMeta} from './blockMeta';
-import {segmentText, type SelectionSegment} from './selectionModel';
-import {normalizeCodeLanguage} from './syntaxHighlight';
+import type {RichBlockMeta} from './blockMeta.js';
+import {segmentText, type SelectionSegment} from './selectionModel.js';
+import {normalizeCodeLanguage} from './syntaxHighlight.js';
 
 export type BooleanInlineMark = 'bold' | 'italic' | 'strikethrough' | 'underline';
 export type BareInlineMark = BooleanInlineMark | 'code';

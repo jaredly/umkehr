@@ -20,6 +20,26 @@ import {
     runSelectionCommandForPlugin,
 } from './structuralCommandHandlers.js';
 
+export {
+    INLINE_EMBED_MARK,
+    INLINE_EMBED_TEXT,
+    inlineEmbedDataForRun,
+    inlineEmbedPluginForType,
+    inlineEmbedPlugins,
+    isInlineEmbedData,
+    isInlineEmbedText,
+    plainTextForInlineEmbed,
+    renderInlineEmbed,
+    renderUnknownInlineEmbed,
+} from '../inlineEmbeds.js';
+export type {
+    InlineEmbedAmbientMarks,
+    InlineEmbedData,
+    InlineEmbedPlainTextContext,
+    InlineEmbedPlugin,
+    InlineEmbedRenderContext,
+} from '../inlineEmbeds.js';
+
 const DEFAULT_DATE_EMBED_DATA = {type: 'date', value: '2026-06-23'} as const;
 
 const inlineDateRenderer = {

@@ -6,6 +6,10 @@ import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, sim
 import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export {highlightIngredientLine} from '../ingredientHighlight.js';
+export type {IngredientHighlightClassName, IngredientHighlightToken} from '../ingredientHighlight.js';
+export type {IngredientBlockMeta} from './ingredientsMeta.js';
+
 export const ingredientBlockTypeSpec = simpleRichBlockTypeSpec<IngredientBlockMeta>('recipe_ingredient', () => true);
 
 export const ingredientToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([

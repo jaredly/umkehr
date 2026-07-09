@@ -1,6 +1,6 @@
 import {orderedCharIdsForBlock} from '../block-crdt/index.js';
 import type {CachedState} from '../block-crdt/types.js';
-import type {RichBlockMeta} from './blockMeta';
+import type {RichBlockMeta} from './blockMeta.js';
 import type {BlockEditorRegistry} from './plugins/types.js';
 import {
     firstPointForSelection,
@@ -18,7 +18,7 @@ import {
     type EditorSelection,
     type SelectionSegment,
     type TextSelection,
-} from './selectionModel';
+} from './selectionModel.js';
 import {
     initialRetainedSelection,
     resolvePoint,
@@ -26,7 +26,7 @@ import {
     retainSelection,
     type RetainedPoint,
     type RetainedSelection,
-} from './retainedSelection';
+} from './retainedSelection.js';
 import {
     blockLevelDecorationsForSelectionFromRegistry,
     compareSelectionsFromRegistry,

@@ -6,25 +6,25 @@ import {
     cachedState,
     insertTextOps,
     markRangeOp,
-} from '../block-crdt/index';
-import {initialState} from '../block-crdt/initialState';
-import {lamportToString} from '../block-crdt/utils';
+} from '../block-crdt/index.js';
+import {initialState} from '../block-crdt/initialState.js';
+import {lamportToString} from '../block-crdt/utils.js';
 
-import {INLINE_EMBED_MARK, INLINE_EMBED_TEXT} from './inlineEmbeds';
-import {LINK_MARK, MATH_MARK} from './inlineMarks';
-import {singleRetainedSelectionSet} from './selectionSet';
-import {convertBlockToTable, insertText} from './blockCommands';
-import {caret} from './selectionModel';
-import {tableCellsForSelection, tableRowsForSelection} from './selectionModel';
+import {INLINE_EMBED_MARK, INLINE_EMBED_TEXT} from './inlineEmbeds.js';
+import {LINK_MARK, MATH_MARK} from './inlineMarks.js';
+import {singleRetainedSelectionSet} from './selectionSet.js';
+import {convertBlockToTable, insertText} from './blockCommands.js';
+import {caret} from './selectionModel.js';
+import {tableCellsForSelection, tableRowsForSelection} from './selectionModel.js';
 import {
     filterRichClipboardPayloadBlockFeatures,
     filterRichClipboardPayloadInlineFeatures,
     serializeSelectionToClipboardPayload,
     type RichClipboardPayload,
-} from './clipboard';
-import {createBlockEditorRegistry} from './plugins/registry';
-import {tableSelectionPluginBundle} from './tableSelectionPlugin';
-import {tablePlugin} from './plugins/table';
+} from './clipboard.js';
+import {createBlockEditorRegistry} from './plugins/registry.js';
+import {tableSelectionPluginBundle} from './tableSelectionPlugin.js';
+import {tablePlugin} from './plugins/table.js';
 
 const ts = () => {
     let next = 2;

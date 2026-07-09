@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {highlightIngredientLine} from 'umkehr/block-editor';
+import {highlightIngredientLine} from './editorInternals';
 
 describe('ingredient highlighting', () => {
     it('highlights amount, unit, and ingredient', () => {

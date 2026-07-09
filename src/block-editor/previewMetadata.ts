@@ -1,4 +1,4 @@
-import type {PreviewMetadata} from './plugins/linkPreviewMeta';
+import type {PreviewMetadata} from './plugins/linkPreviewMeta.js';
 
 export type PreviewUrlInvalidReason = 'empty' | 'invalid' | 'unsupported-protocol';
 

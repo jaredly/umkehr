@@ -1,16 +1,16 @@
 import {describe, expect, it} from 'vitest';
 
-import {createBlockEditorRegistry} from './plugins/registry';
-import {blockEditorDocumentCompatibilityIssues} from './plugins/compatibility';
+import {createBlockEditorRegistry} from './plugins/registry.js';
+import {blockEditorDocumentCompatibilityIssues} from './plugins/compatibility.js';
 import {
     blockEditorCrdtConfigFromRegistry,
     defaultBlockEditorCrdtPlugins,
     defaultBlockEditorCrdtRegistry,
     richTextCrdtConfig,
-} from './editorCrdtConfig';
-import type {CachedState} from '../block-crdt/types';
-import type {RichBlockMeta} from './blockMeta';
-import {annotationsPlugin} from './plugins/annotations';
+} from './editorCrdtConfig.js';
+import type {CachedState} from '../block-crdt/types.js';
+import type {RichBlockMeta} from './blockMeta.js';
+import {annotationsPlugin} from './plugins/annotations.js';
 
 const emptyState = (): CachedState<RichBlockMeta> => ({
     state: {

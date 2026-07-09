@@ -22,7 +22,7 @@ vi.mock('mermaid', () => ({
 };
 
 import {App} from './App';
-import {BLOCK_RICH_TEXT_MIME, htmlWithClipboardPayload, type RichClipboardPayload} from 'umkehr/block-editor';
+import {BLOCK_RICH_TEXT_MIME, htmlWithClipboardPayload, type RichClipboardPayload} from './editorInternals';
 
 Object.defineProperty(globalThis, 'NodeFilter', {
     value: window.NodeFilter,

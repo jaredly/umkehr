@@ -1,19 +1,19 @@
 import {describe, expect, it} from 'vitest';
 
-import {DEFAULT_SLASH_COMMANDS, slashCommandsFromRegistry, slashCommandsFromSpecs} from '../slashCommands';
-import {defaultBlockEditorPlugins} from '../defaultBlockEditorPlugins';
-import {createBlockEditorRegistry} from './registry';
+import {DEFAULT_SLASH_COMMANDS, slashCommandsFromRegistry, slashCommandsFromSpecs} from '../slashCommands.js';
+import {defaultBlockEditorPlugins} from '../defaultBlockEditorPlugins.js';
+import {createBlockEditorRegistry} from './registry.js';
 import {
     blockTypeMenuItemsFromToolbarSpecs,
-} from './blockTypeMenu';
+} from './blockTypeMenu.js';
 import {
     defaultBlockEditorSlashCommandSpecs,
     defaultBlockEditorToolbarItemSpecs,
     defaultBlockEditorUiPlugin,
     defaultBlockTypeMenuItems,
     defaultBlockTypeMenuItemsFromToolbarSpecs,
-} from './defaultBlockEditorUi';
-import type {RichBlockMeta} from '../blockMeta';
+} from './defaultBlockEditorUi.js';
+import type {RichBlockMeta} from '../blockMeta.js';
 
 describe('default block editor UI plugin', () => {
     it('declares the default UI slash command subset', () => {

@@ -1,4 +1,4 @@
-import type {RichBlockMeta} from './blockMeta';
+import type {RichBlockMeta} from './blockMeta.js';
 import {headingMarkdownShortcuts} from './plugins/headings.js';
 import type {BlockEditorMarkdownShortcutSpec} from './plugins/index.js';
 import {listMarkdownShortcuts} from './plugins/lists.js';

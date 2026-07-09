@@ -1,14 +1,14 @@
 import {describe, expect, it} from 'vitest';
 
-import {createBlockEditorRegistry} from './registry';
+import {createBlockEditorRegistry} from './registry.js';
 import {
     assertBlockEditorDocumentPluginsAvailable,
     blockEditorDocumentCompatibilityIssues,
     BlockEditorPluginLoadError,
-} from './compatibility';
-import {codeMermaidPlugin, codePlugin, codeVegaPlugin} from './code';
-import type {BlockEditorPlugin} from './types';
-import type {CachedState} from '../../block-crdt/types';
+} from './compatibility.js';
+import {codeMermaidPlugin, codePlugin, codeVegaPlugin} from './code.js';
+import type {BlockEditorPlugin} from './types.js';
+import type {CachedState} from '../../block-crdt/types.js';
 
 type TestMeta =
     | {type: 'paragraph'; ts: string}

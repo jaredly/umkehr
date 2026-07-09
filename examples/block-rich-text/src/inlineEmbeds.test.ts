@@ -8,7 +8,7 @@ import {
     isInlineEmbedText,
     plainTextForInlineEmbed,
     renderInlineEmbed,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 
 describe('inline embed helpers', () => {
     it('uses the object replacement character as the embed text', () => {

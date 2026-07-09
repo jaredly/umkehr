@@ -18,6 +18,42 @@ import {
     renderAnnotationSidebar,
 } from './annotationRenderer.js';
 
+export {
+    ANNOTATION_MARK,
+    annotationBodyBlockIds,
+    annotationMarkBehavior,
+    annotationVirtualParents,
+    clearAnnotationBodyCodeLanguage,
+    createAnnotation,
+    deleteAnnotationBodyBackward,
+    deleteAnnotationBodyForward,
+    footnoteNumberByAnnotationId,
+    isActiveAnnotationData,
+    isAnnotationData,
+    pasteAnnotationBodyTextWithMarkdownShortcuts,
+    popoverTextByAnnotationId,
+    removeAnnotationBodyBlock,
+    removeAnnotationBodyCodeMark,
+    removeAnnotationBodyLink,
+    renderedAnnotationMapById,
+    renderedAnnotations,
+    renderedAnnotationsByPresentation,
+    replaceAnnotationBodySelection,
+    resolveAnnotation,
+    setAnnotationBodyCodeMark,
+    setAnnotationBodyLink,
+    setAnnotationBodyText,
+    splitAnnotationBodyBlock,
+    toggleAnnotationBodyCodeMark,
+    toggleAnnotationBodyMark,
+} from '../annotations.js';
+export type {
+    AnnotationMarkData,
+    AnnotationPresentation,
+    CreateAnnotationResult,
+    RenderedAnnotation,
+} from '../annotations.js';
+
 export const annotationMarkVirtualParents = (mark: {
     type: string;
     remove: boolean;
@@ -146,8 +182,6 @@ export const annotationsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     },
     styles: [bundledPluginStyle('annotations', 'annotations.css', 140)],
 };
-
-export type {AnnotationMarkData, AnnotationPresentation};
 
 const annotationDataForRun = (run: FormattedRun): AnnotationMarkData[] =>
     formattedMarkValues(run, ANNOTATION_MARK).filter(isActiveAnnotationData);

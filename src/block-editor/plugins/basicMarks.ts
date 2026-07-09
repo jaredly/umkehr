@@ -10,6 +10,8 @@ import type {
 import {bundledPluginStyle} from './pluginStyles.js';
 import {booleanMarkToggleCommand} from './inlineCommandHandlers.js';
 
+export type {BooleanInlineMark} from '../inlineMarks.js';
+
 export const basicMarkIds = ['bold', 'italic', 'strikethrough', 'underline'] as const;
 
 export type BasicMarkId = (typeof basicMarkIds)[number];

@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {blockContents, cachedState, rootBlockIds} from 'umkehr/block-crdt';
 import {initialState} from 'umkehr/block-crdt/initialState';
 import type {CachedState} from 'umkehr/block-crdt/types';
-import {deleteBackward, insertText, moveBlock, pastePlainText, type CommandContext} from 'umkehr/block-editor';
+import {deleteBackward, insertText, moveBlock, pastePlainText, type CommandContext} from './editorInternals';
 import {
     BlockEditorSelectionPluginError,
     caret,
@@ -12,7 +12,7 @@ import {
     type PluginEditorSelection,
     type PluginRetainedSelection,
     type RetainedSelection,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     appendSelection,
     blockLevelDecorationsForSelectionSet,
@@ -26,7 +26,7 @@ import {
     resolveSelectionSetFromRegistry,
     singleRetainedSelectionSet,
     singleRetainedSelectionSetFromRegistry,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 
 const ctx = (actor = 'left'): CommandContext => {
     let i = 1;

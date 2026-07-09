@@ -103,13 +103,113 @@
             "types": "./dist/src/block-editor/index.d.ts",
             "import": "./dist/src/block-editor/index.js"
         },
+        "./block-editor/plugins": {
+            "types": "./dist/src/block-editor/plugins/index.d.ts",
+            "import": "./dist/src/block-editor/plugins/index.js"
+        },
+        "./block-editor/plugins/annotations": {
+            "types": "./dist/src/block-editor/plugins/annotations.d.ts",
+            "import": "./dist/src/block-editor/plugins/annotations.js"
+        },
+        "./block-editor/plugins/basicMarks": {
+            "types": "./dist/src/block-editor/plugins/basicMarks.d.ts",
+            "import": "./dist/src/block-editor/plugins/basicMarks.js"
+        },
+        "./block-editor/plugins/blockTypeMenu": {
+            "types": "./dist/src/block-editor/plugins/blockTypeMenu.d.ts",
+            "import": "./dist/src/block-editor/plugins/blockTypeMenu.js"
+        },
+        "./block-editor/plugins/callouts": {
+            "types": "./dist/src/block-editor/plugins/callouts.d.ts",
+            "import": "./dist/src/block-editor/plugins/callouts.js"
+        },
+        "./block-editor/plugins/code": {
+            "types": "./dist/src/block-editor/plugins/code.d.ts",
+            "import": "./dist/src/block-editor/plugins/code.js"
+        },
+        "./block-editor/plugins/columns": {
+            "types": "./dist/src/block-editor/plugins/columns.d.ts",
+            "import": "./dist/src/block-editor/plugins/columns.js"
+        },
+        "./block-editor/plugins/compatibility": {
+            "types": "./dist/src/block-editor/plugins/compatibility.d.ts",
+            "import": "./dist/src/block-editor/plugins/compatibility.js"
+        },
+        "./block-editor/plugins/defaultBlockEditorUi": {
+            "types": "./dist/src/block-editor/plugins/defaultBlockEditorUi.d.ts",
+            "import": "./dist/src/block-editor/plugins/defaultBlockEditorUi.js"
+        },
+        "./block-editor/plugins/headings": {
+            "types": "./dist/src/block-editor/plugins/headings.d.ts",
+            "import": "./dist/src/block-editor/plugins/headings.js"
+        },
+        "./block-editor/plugins/images": {
+            "types": "./dist/src/block-editor/plugins/images.d.ts",
+            "import": "./dist/src/block-editor/plugins/images.js"
+        },
+        "./block-editor/plugins/ingredients": {
+            "types": "./dist/src/block-editor/plugins/ingredients.d.ts",
+            "import": "./dist/src/block-editor/plugins/ingredients.js"
+        },
+        "./block-editor/plugins/inlineDate": {
+            "types": "./dist/src/block-editor/plugins/inlineDate.d.ts",
+            "import": "./dist/src/block-editor/plugins/inlineDate.js"
+        },
+        "./block-editor/plugins/linkPreview": {
+            "types": "./dist/src/block-editor/plugins/linkPreview.d.ts",
+            "import": "./dist/src/block-editor/plugins/linkPreview.js"
+        },
+        "./block-editor/plugins/links": {
+            "types": "./dist/src/block-editor/plugins/links.d.ts",
+            "import": "./dist/src/block-editor/plugins/links.js"
+        },
+        "./block-editor/plugins/lists": {
+            "types": "./dist/src/block-editor/plugins/lists.d.ts",
+            "import": "./dist/src/block-editor/plugins/lists.js"
+        },
+        "./block-editor/plugins/math": {
+            "types": "./dist/src/block-editor/plugins/math.d.ts",
+            "import": "./dist/src/block-editor/plugins/math.js"
+        },
+        "./block-editor/plugins/metadata": {
+            "types": "./dist/src/block-editor/plugins/metadata.d.ts",
+            "import": "./dist/src/block-editor/plugins/metadata.js"
+        },
+        "./block-editor/plugins/pluginStyles": {
+            "types": "./dist/src/block-editor/plugins/pluginStyles.d.ts",
+            "import": "./dist/src/block-editor/plugins/pluginStyles.js"
+        },
+        "./block-editor/plugins/polls": {
+            "types": "./dist/src/block-editor/plugins/polls.d.ts",
+            "import": "./dist/src/block-editor/plugins/polls.js"
+        },
+        "./block-editor/plugins/quote": {
+            "types": "./dist/src/block-editor/plugins/quote.d.ts",
+            "import": "./dist/src/block-editor/plugins/quote.js"
+        },
+        "./block-editor/plugins/registry": {
+            "types": "./dist/src/block-editor/plugins/registry.d.ts",
+            "import": "./dist/src/block-editor/plugins/registry.js"
+        },
+        "./block-editor/plugins/slides": {
+            "types": "./dist/src/block-editor/plugins/slides.d.ts",
+            "import": "./dist/src/block-editor/plugins/slides.js"
+        },
+        "./block-editor/plugins/table": {
+            "types": "./dist/src/block-editor/plugins/table.d.ts",
+            "import": "./dist/src/block-editor/plugins/table.js"
+        },
+        "./block-editor/plugins/todos": {
+            "types": "./dist/src/block-editor/plugins/todos.d.ts",
+            "import": "./dist/src/block-editor/plugins/todos.js"
+        },
+        "./block-editor/plugins/types": {
+            "types": "./dist/src/block-editor/plugins/types.d.ts",
+            "import": "./dist/src/block-editor/plugins/types.js"
+        },
         "./block-editor/style.css": "./dist/src/block-editor/style.css",
         "./block-editor/defaultBlockEditorPlugins.css": "./dist/src/block-editor/defaultBlockEditorPlugins.css",
         "./block-editor/plugins/*.css": "./dist/src/block-editor/plugins/*.css",
-        "./block-editor/*": {
-            "types": "./dist/src/block-editor/*.d.ts",
-            "import": "./dist/src/block-editor/*.js"
-        },
         "./react-rich-text": {
             "types": "./dist/src/react-rich-text/index.d.ts",
             "import": "./dist/src/react-rich-text/index.js"

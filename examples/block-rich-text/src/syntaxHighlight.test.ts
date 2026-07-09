@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {highlightCode, normalizeCodeLanguage} from 'umkehr/block-editor';
+import {highlightCode, normalizeCodeLanguage} from './editorInternals';
 
 describe('syntax highlighting', () => {
     it('normalizes common language aliases', () => {

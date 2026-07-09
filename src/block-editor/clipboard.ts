@@ -10,19 +10,19 @@ import {
 } from '../block-crdt/index.js';
 import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
 import type {JsonValue, Lamport} from '../block-crdt/types.js';
-import {annotationBodyBlockIds} from './annotations';
-import {LINK_MARK, MATH_MARK, mathDisplayModeFromMarkValue, mathMarkValueForMode} from './inlineMarks';
+import {annotationBodyBlockIds} from './annotations.js';
+import {LINK_MARK, MATH_MARK, mathDisplayModeFromMarkValue, mathMarkValueForMode} from './inlineMarks.js';
 import {
     INLINE_EMBED_MARK,
     INLINE_EMBED_TEXT,
     inlineEmbedPlugins,
     isInlineEmbedData,
     plainTextForInlineEmbed,
-} from './inlineEmbeds';
+} from './inlineEmbeds.js';
 import {
     highlightIngredientLine,
     type IngredientHighlightClassName,
-} from './ingredientHighlight';
+} from './ingredientHighlight.js';
 import {
     editableBlockIds,
     normalizeSelectionSegments,
@@ -34,7 +34,7 @@ import {
     tableRowsForSelection,
     visibleSubtreeBlockIds,
     type EditorSelection,
-} from './selectionModel';
+} from './selectionModel.js';
 import type {
     BlockEditorClipboardBlockHook,
     BlockEditorClipboardHtmlDecoration,
@@ -47,27 +47,27 @@ import {selectedBlockIdsFromRegistry} from './selectionPlugins.js';
 import {
     isDefaultClipboardBlockEditorMeta,
     type RichBlockMeta,
-} from './blockMeta';
+} from './blockMeta.js';
 import {
     blockStyleHasDocumentValues,
     documentStyleFromBlockStyle,
     normalizeRichBlockStyleValue,
     type RichBlockDocumentStyle,
     type RichBlockStyleAttribute,
-} from './blockStyle';
-import {isSerializedImageAttachment, type SerializedImageAttachment} from './attachments';
+} from './blockStyle.js';
+import {isSerializedImageAttachment, type SerializedImageAttachment} from './attachments.js';
 import {
     ANNOTATION_MARK,
     annotationMarkBehavior,
     richTextVirtualParents,
     type AnnotationMarkData,
     type AnnotationPresentation,
-} from './virtualParents';
+} from './virtualParents.js';
 import {
     mergeOverlappingRanges,
     resolveSelectionSet,
     type RetainedSelectionSet,
-} from './selectionSet';
+} from './selectionSet.js';
 import type {CachedState} from '../block-crdt/types.js';
 
 export const BLOCK_RICH_TEXT_MIME = 'application/x-umkehr-block-rich-text+json';

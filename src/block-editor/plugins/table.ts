@@ -47,6 +47,42 @@ import type {
 import {bundledPluginStyle} from './pluginStyles.js';
 import {tableBlockRenderer} from './tableRenderer.js';
 
+export {
+    addTableColumn,
+    addTableRow,
+    advanceFromTableCellEnd,
+    convertBlockToTable,
+    createMissingTableCell,
+    deleteEmptyTableRowBackward,
+    deleteTableCellSelection,
+    deleteTableRowHeaderBackward,
+    exitEmptyLastTableRow,
+    moveBlockToTableCellSlot,
+    moveCellRectangleOutToNewTable,
+    moveTableCell,
+    moveTableCellByTab,
+    moveTableCellRectangleContents,
+    moveTableCellsOutAsBlocks,
+    moveTableCellsToNewRow,
+    moveTableRow,
+    moveTableSelectionByArrow,
+    splitTableRowHeader,
+    splitTableTitleToParagraph,
+} from '../blockCommands.js';
+export {
+    isTableCellSelection,
+    tableSelectionPlugin,
+    tableSelectionPluginBundle,
+} from '../tableSelectionPlugin.js';
+export type {
+    RetainedTableCellSelection,
+    TableCellPosition,
+    TableCellRectangle,
+    TableCellSelection,
+} from '../tableSelectionPlugin.js';
+export {isTableBlock, tableVirtualParentsForBlock} from './tableMeta.js';
+export type {TableBlockMeta} from './tableMeta.js';
+
 type TableCreateMissingCellPayload = {
     tableId: string;
     rowId: string;

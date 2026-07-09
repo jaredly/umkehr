@@ -1,9 +1,9 @@
 import {applyMany, compareLamportStrings, type Op} from '../block-crdt/index.js';
 import type {CachedState, Lamport, TimestampedBlockMeta} from '../block-crdt/types.js';
 import {lamportToString} from '../block-crdt/utils.js';
-import type {RichBlockMeta} from './blockMeta';
-import {richTextVirtualParents} from './virtualParents';
-import {textSegments, visibleCharIdBeforeOffset} from './charUtils';
+import type {RichBlockMeta} from './blockMeta.js';
+import {richTextVirtualParents} from './virtualParents.js';
+import {textSegments, visibleCharIdBeforeOffset} from './charUtils.js';
 
 export const localInsertTextOps = <Meta extends TimestampedBlockMeta>(
     state: CachedState<Meta>,

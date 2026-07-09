@@ -7,7 +7,7 @@ import {
     parsePreviewMetadataHtml,
     previewAssetUrl,
     previewFetchUrl,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 
 Object.defineProperty(globalThis, 'DOMParser', {
     value: window.DOMParser,

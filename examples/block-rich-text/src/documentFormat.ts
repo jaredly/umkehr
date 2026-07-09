@@ -20,7 +20,7 @@ import {
     annotationVirtualParents,
     isActiveAnnotationData,
     type AnnotationPresentation,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     CODE_PREVIEW_LANGUAGES,
     codePreviewKindForLanguage,
@@ -46,9 +46,9 @@ import {
     type RichBlockStyleAttribute,
     type SlideDeckFooterMode,
     type SlideTransition,
-} from 'umkehr/block-editor';
-import {isPollVote} from 'umkehr/block-editor';
-import type {CommandContext} from 'umkehr/block-editor';
+} from './editorInternals';
+import {isPollVote} from './editorInternals';
+import type {CommandContext} from './editorInternals';
 import {
     CODE_MARK,
     MATH_MARK,
@@ -57,8 +57,8 @@ import {
     mathMarkValueForMode,
     LINK_MARK,
     normalizeStoredCodeLanguage,
-} from 'umkehr/block-editor';
-import {applyCharInsertOps} from 'umkehr/block-editor';
+} from './editorInternals';
+import {applyCharInsertOps} from './editorInternals';
 
 export type DocumentBlockType = RichBlockMeta['type'];
 

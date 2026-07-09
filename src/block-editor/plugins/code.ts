@@ -23,6 +23,27 @@ import {blockSlashCommand, toolbarItem} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 import {codeOptionPanel} from './codeOptionPanel.js';
 
+export {
+    CODE_MARK,
+    codeLanguageForSelectionSegments,
+    codeLanguageFromMarkValue,
+    codeRangeAroundOffset,
+    codeRangeAroundOffsetInRuns,
+    isCodeMarkValue,
+    normalizeStoredCodeLanguage,
+} from '../inlineMarks.js';
+export type {CodeTargetRange} from '../inlineMarks.js';
+export {highlightCode, normalizeCodeLanguage} from '../syntaxHighlight.js';
+export type {SyntaxToken} from '../syntaxHighlight.js';
+export {PreviewableCodeBlock} from '../mediaBlocks.js';
+export {
+    CODE_PREVIEW_LANGUAGES,
+    codeMetaWithPreviewForLanguage,
+    codePreviewKindForLanguage,
+    isPreviewableCodeMeta,
+} from './codeMeta.js';
+export type {CodeBlockMeta, CodePreviewKind} from './codeMeta.js';
+
 let mermaidInitialized = false;
 let mermaidLoadPromise: Promise<typeof import('mermaid')> | null = null;
 

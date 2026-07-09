@@ -1,10 +1,10 @@
 import type {FormattedBlock} from '../block-crdt/index.js';
 import type {CachedState} from '../block-crdt/types.js';
 
-import type {MoveTarget} from './blockCommands';
-import type {RichBlockMeta} from './blockMeta';
-import {editableBlockIds} from './selectionModel';
-import type {DropTarget} from './useBlockReorder';
+import type {MoveTarget} from './blockCommands.js';
+import type {RichBlockMeta} from './blockMeta.js';
+import {editableBlockIds} from './selectionModel.js';
+import type {DropTarget} from './useBlockReorder.js';
 
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
 

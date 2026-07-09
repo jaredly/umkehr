@@ -3,10 +3,10 @@ import type {FormattedBlock} from '../block-crdt/index.js';
 import {
     paragraphMeta,
     type RichBlockMeta,
-} from './blockMeta';
-import {defaultRatingPollMeta} from './plugins/pollsMeta';
-import {defaultSlideDeckMeta, defaultSlideMeta} from './plugins/slidesMeta';
-import type {BlockTypeMenuValue} from './blockEditorTypes';
+} from './blockMeta.js';
+import {defaultRatingPollMeta} from './plugins/pollsMeta.js';
+import {defaultSlideDeckMeta, defaultSlideMeta} from './plugins/slidesMeta.js';
+import type {BlockTypeMenuValue} from './blockEditorTypes.js';
 import type {BlockEditorRegistry} from './plugins/index.js';
 
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;

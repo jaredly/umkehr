@@ -1,14 +1,14 @@
 import {describe, expect, it} from 'vitest';
 
-import {createBlockEditorRegistry} from './registry';
+import {createBlockEditorRegistry} from './registry.js';
 import {
     blockEditorMetaIsCore,
     blockEditorMetaType,
     blockEditorMetaWithTs,
     coreParagraphMeta,
     validateBlockEditorMeta,
-} from './metadata';
-import type {BlockEditorPlugin} from './types';
+} from './metadata.js';
+import type {BlockEditorPlugin} from './types.js';
 
 type TestMeta =
     | {type: 'card'; title: string; ts: string}

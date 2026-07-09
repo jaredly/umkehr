@@ -13,11 +13,11 @@ import {
     isSlideDeckFooterMode,
     isSlideTransition,
     type RichBlockMeta,
-} from 'umkehr/block-editor';
-import {richTextCrdtConfig} from 'umkehr/block-editor';
-import {isPollMeta, isPollVote, type PollVoteCommandData} from 'umkehr/block-editor';
-import type {RetainedSelectionSet} from 'umkehr/block-editor';
-import {isSerializedImageAttachment, type SerializedImageAttachment} from 'umkehr/block-editor';
+} from './editorInternals';
+import {richTextCrdtConfig} from './editorInternals';
+import {isPollMeta, isPollVote, type PollVoteCommandData} from './editorInternals';
+import type {RetainedSelectionSet} from './editorInternals';
+import {isSerializedImageAttachment, type SerializedImageAttachment} from './editorInternals';
 import type {ImportDocument} from './documentFormat';
 
 export type HistoryAction =

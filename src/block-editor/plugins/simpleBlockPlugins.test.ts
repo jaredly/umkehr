@@ -1,11 +1,11 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState} from '../../block-crdt/types';
-import type {RichBlockMeta} from '../blockMeta';
-import {blockTypeMenuValueFromRegistry, blockTypeMetaFromRegistry} from '../blockTypeHelpers';
-import {markdownShortcutPrefixFromSpecs} from '../markdownShortcuts';
-import {blockEditorDocumentCompatibilityIssues} from './compatibility';
-import {createBlockEditorRegistry} from './registry';
+import type {CachedState} from '../../block-crdt/types.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import {blockTypeMenuValueFromRegistry, blockTypeMetaFromRegistry} from '../blockTypeHelpers.js';
+import {markdownShortcutPrefixFromSpecs} from '../markdownShortcuts.js';
+import {blockEditorDocumentCompatibilityIssues} from './compatibility.js';
+import {createBlockEditorRegistry} from './registry.js';
 import {
     calloutsPlugin,
     headingsPlugin,
@@ -15,7 +15,7 @@ import {
     listsPlugin,
     quotePlugin,
     todosPlugin,
-} from './index';
+} from './index.js';
 
 const emptyState = (meta: RichBlockMeta): CachedState<RichBlockMeta> => ({
     state: {

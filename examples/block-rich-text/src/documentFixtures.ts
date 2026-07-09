@@ -1,4 +1,4 @@
-import type {AttachmentStore, ImageAttachment} from 'umkehr/block-editor';
+import type {AttachmentStore, ImageAttachment} from './editorInternals';
 import type {
     DocumentAnnotation,
     DocumentBlock,

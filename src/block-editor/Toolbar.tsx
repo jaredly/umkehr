@@ -1,7 +1,7 @@
 import {useRef} from 'react';
 
-import type {AnnotationPresentation} from './annotations';
-import type {BlockTypeMenuValue, PendingInlineMarks} from './blockEditorTypes';
+import type {AnnotationPresentation} from './annotations.js';
+import type {BlockTypeMenuValue, PendingInlineMarks} from './blockEditorTypes.js';
 import {defaultBlockTypeMenuItems, type BlockTypeMenuItem} from './plugins/index.js';
 
 export function Toolbar({

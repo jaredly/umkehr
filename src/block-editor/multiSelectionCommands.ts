@@ -13,9 +13,9 @@ import {
     type Op,
 } from '../block-crdt/index.js';
 import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
-import type {RichBlockMeta} from './blockMeta';
-import type {RichBlockDocumentStyle, RichBlockStyleAttribute} from './blockStyle';
-import type {ImagePresentationSize} from './plugins/imagesMeta';
+import type {RichBlockMeta} from './blockMeta.js';
+import type {RichBlockDocumentStyle, RichBlockStyleAttribute} from './blockStyle.js';
+import type {ImagePresentationSize} from './plugins/imagesMeta.js';
 import {
     deleteBackward,
     deleteTableRowHeaderBackward,
@@ -54,9 +54,9 @@ import {
     type CommandResult,
     type CommandContext,
     type RetainedInlineMarkSession,
-} from './blockCommands';
-import type {BareInlineMark, BooleanInlineMark} from './inlineMarks';
-import {resolveSelection, retainSelection} from './retainedSelection';
+} from './blockCommands.js';
+import type {BareInlineMark, BooleanInlineMark} from './inlineMarks.js';
+import {resolveSelection, retainSelection} from './retainedSelection.js';
 import {
     dedupeSelectionSet,
     mergeOverlappingRanges,
@@ -65,7 +65,7 @@ import {
     resolveSelectionSet,
     type RetainedSelectionEntry,
     type RetainedSelectionSet,
-} from './selectionSet';
+} from './selectionSet.js';
 import {
     caret,
     editableBlockIds,
@@ -81,14 +81,14 @@ import {
     tableRowsForSelection,
     type BlockPoint,
     type EditorSelection,
-} from './selectionModel';
-import {isTableCellSelection} from './tableSelectionPlugin';
+} from './selectionModel.js';
+import {isTableCellSelection} from './tableSelectionPlugin.js';
 import {
     ANNOTATION_MARK,
     richTextVirtualParents,
     type AnnotationMarkData,
-} from './virtualParents';
-import {annotationVirtualParents} from './annotations';
+} from './virtualParents.js';
+import {annotationVirtualParents} from './annotations.js';
 import {
     clipboardMarkHooksForMark,
     clipboardPlanFromFeatures,
@@ -100,8 +100,8 @@ import {
     type ClipboardMarkRange,
     type BlockEditorClipboardPlan,
     type RichClipboardPayload,
-} from './clipboard';
-import type {PollVoteCommandData} from './pollBlocks';
+} from './clipboard.js';
+import type {PollVoteCommandData} from './pollBlocks.js';
 import type {BlockEditorMarkdownShortcutSpec} from './plugins/index.js';
 
 export type MultiCommandResult = {

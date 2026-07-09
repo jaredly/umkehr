@@ -29,6 +29,37 @@ import {bundledPluginStyle} from './pluginStyles.js';
 import {slideBlockRenderer, slideDeckBlockRenderer} from './slideRenderer.js';
 import {slideDeckOptionPanel, slideOptionPanel} from './slidesOptionPanel.js';
 
+export {
+    addSlide,
+    convertBlockToSlide,
+    convertBlockToSlideDeck,
+    isSlideChildOfDeck,
+    slideChildren,
+    slideDeckForSlide,
+} from '../blockCommands.js';
+export {
+    constrainSelectionToFullscreenSlide,
+} from '../slidePresentationSelection.js';
+export type {
+    SlidePresentationSelectionConstraint,
+    SlidePresentationSelectionUi,
+} from '../slidePresentationSelection.js';
+export {
+    MAX_SLIDE_DECK_ASPECT_RATIO,
+    MIN_SLIDE_DECK_ASPECT_RATIO,
+    defaultSlideDeckMeta,
+    defaultSlideMeta,
+    isSlideBlock,
+    isSlideDeckBlock,
+    isSlideDeckFooterMode,
+    isSlideHexColor,
+    isSlideTransition,
+    normalizeSlideDeckSize,
+    normalizeSlideHexColor,
+    slideDeckAspectRatioIsValid,
+} from './slidesMeta.js';
+export type {SlideDeckFooterMode, SlideDeckMeta, SlideMeta, SlideTransition} from './slidesMeta.js';
+
 type SlidesAddSlidePayload = {
     deckId: string;
     afterSlideId?: string;

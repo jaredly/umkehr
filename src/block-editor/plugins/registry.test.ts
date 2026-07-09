@@ -1,8 +1,8 @@
 import {describe, expect, it} from 'vitest';
 
-import {createBlockEditorRegistry} from './registry';
-import {styleImportsFromRegistry, styleTextFromRegistry} from './pluginStyles';
-import {BlockEditorPluginRegistryError, type BlockEditorCommandContext, type BlockEditorPlugin, type BlockEditorRegistry} from './types';
+import {createBlockEditorRegistry} from './registry.js';
+import {styleImportsFromRegistry, styleTextFromRegistry} from './pluginStyles.js';
+import {BlockEditorPluginRegistryError, type BlockEditorCommandContext, type BlockEditorPlugin, type BlockEditorRegistry} from './types.js';
 
 type TestMeta =
     | {type: 'paragraph'; ts: string}

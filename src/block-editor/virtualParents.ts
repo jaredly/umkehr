@@ -1,7 +1,7 @@
 import type {VirtualBlockParentConfig} from '../block-crdt/index.js';
 import type {CachedState, Lamport} from '../block-crdt/types.js';
-import type {RichBlockMeta} from './blockMeta';
-import {tableVirtualParentsForBlock} from './plugins/tableMeta';
+import type {RichBlockMeta} from './blockMeta.js';
+import {tableVirtualParentsForBlock} from './plugins/tableMeta.js';
 
 export const ANNOTATION_MARK = 'annotation';
 

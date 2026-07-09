@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {calculateSlideScale, slideFooterText} from './slideRenderer';
+import {calculateSlideScale, slideFooterText} from './slideRenderer.js';
 
 describe('slide renderer helpers', () => {
     it('calculates slide scale from viewport and deck size', () => {

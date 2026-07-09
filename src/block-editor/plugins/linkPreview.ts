@@ -14,6 +14,23 @@ import {
 import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export {
+    fetchPreviewMetadata,
+    normalizePreviewUrl,
+    parsePreviewMetadataHtml,
+    previewAssetUrl,
+    previewDomain,
+    previewFetchUrl,
+} from '../previewMetadata.js';
+export type {
+    PreviewMetadataResult,
+    PreviewUrlInvalidReason,
+    PreviewUrlValidation,
+} from '../previewMetadata.js';
+export {PreviewBlockCard} from '../mediaBlocks.js';
+export {isPreviewMetadata} from './linkPreviewMeta.js';
+export type {LinkPreviewBlockMeta, PreviewMetadata} from './linkPreviewMeta.js';
+
 export const linkPreviewBlockTypeSpec = simpleRichBlockTypeSpec<LinkPreviewBlockMeta>(
     'preview',
     (meta) => typeof meta.url === 'string' && (meta.preview === null || isPreviewMetadata(meta.preview)),

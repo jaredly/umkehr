@@ -1,17 +1,17 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState} from '../../block-crdt/types';
-import type {RichBlockMeta} from '../blockMeta';
-import {blockTypeMetaFromRegistry} from '../blockTypeHelpers';
-import {blockEditorDocumentCompatibilityIssues} from './compatibility';
+import type {CachedState} from '../../block-crdt/types.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import {blockTypeMetaFromRegistry} from '../blockTypeHelpers.js';
+import {blockEditorDocumentCompatibilityIssues} from './compatibility.js';
 import {
     columnsPlugin,
     createBlockEditorRegistry,
     pollsPlugin,
     slidesPlugin,
     tablePlugin,
-} from './index';
-import {tableSelectionPluginBundle} from '../tableSelectionPlugin';
+} from './index.js';
+import {tableSelectionPluginBundle} from '../tableSelectionPlugin.js';
 
 const emptyState = (meta: RichBlockMeta): CachedState<RichBlockMeta> => ({
     state: {

@@ -1,8 +1,10 @@
 # Block Editor Plugins
 
-The block editor is exported from `umkehr/block-editor`. The package surface includes the React
-editor component, registry helpers, built-in plugins, the full bundled preset, document
-compatibility helpers, selection plugin helpers, and style collection helpers.
+The block editor root is exported from `umkehr/block-editor`. The root package surface includes the
+React editor component, registry helpers, built-in plugin objects, the full bundled preset, document
+compatibility helpers, selection plugin helpers, clipboard helpers, and style collection helpers.
+Feature-specific metadata and helpers are exported from the owning plugin module, such as
+`umkehr/block-editor/plugins/code` or `umkehr/block-editor/plugins/polls`.
 
 ## Base Editor Usage
 
@@ -78,7 +80,7 @@ const minimalMarksOnlyPreset = [
 
 ## Built-In Plugins
 
-Each built-in plugin is exported individually from `umkehr/block-editor`:
+Each built-in plugin object is exported individually from `umkehr/block-editor`:
 
 ```ts
 import {
@@ -103,6 +105,14 @@ import {
     tablePlugin,
     todosPlugin,
 } from 'umkehr/block-editor';
+```
+
+The same plugin objects, plus feature-owned metadata and helpers, are available from the plugin
+aggregate or a concrete owner module:
+
+```ts
+import {codePlugin, highlightCode, type CodeBlockMeta} from 'umkehr/block-editor/plugins/code';
+import {pollsPlugin, choiceResults, type PollMeta} from 'umkehr/block-editor/plugins/polls';
 ```
 
 Code preview renderers are sub-plugins. A persisted code block with Mermaid preview metadata needs
@@ -205,9 +215,18 @@ Plugins can also declare `styles` entries. `styleImportsFromRegistry(registry)` 
 package CSS hrefs in registry order, and `styleTextFromRegistry(registry)` returns concatenated
 custom CSS text. The editor does not inject these styles at runtime.
 
-## Central Feature Execution
+## Public Feature APIs
 
-Feature declarations are plugin-owned, but several renderer, command, clipboard, and option-panel
-implementations are still centrally executed inside the editor component and command modules. The
-registry is the public ownership surface; some internal execution paths will remain centralized
-until the corresponding plugin service APIs and renderer extraction points exist.
+The root entrypoint intentionally avoids re-exporting central implementation modules such as command
+helpers, render helpers, syntax helpers, media helpers, poll helpers, and feature metadata. Import
+feature APIs from the plugin that owns them. Examples:
+
+```ts
+import {createAnnotation, renderedAnnotations} from 'umkehr/block-editor/plugins/annotations';
+import {BrowserMathJaxRenderer} from 'umkehr/block-editor/plugins/math';
+import {createAttachmentFromFile} from 'umkehr/block-editor/plugins/images';
+import {tableSelectionPluginBundle} from 'umkehr/block-editor/plugins/table';
+```
+
+Central implementation files remain internal to the editor package. The package export map exposes
+the block editor root, the plugin aggregate, concrete plugin owner modules, and CSS entrypoints.

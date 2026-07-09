@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent} from 'react';
-import type {MoveTarget, TableCellSlotTarget} from './blockCommands';
+import type {MoveTarget, TableCellSlotTarget} from './blockCommands.js';
 
 const DRAG_START_THRESHOLD_PX = 4;
 

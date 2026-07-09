@@ -1,4 +1,4 @@
-import type {BareInlineMark, BooleanInlineMark, CodeTargetRange, LinkTargetRange} from './inlineMarks';
+import type {BareInlineMark, BooleanInlineMark, CodeTargetRange, LinkTargetRange} from './inlineMarks.js';
 
 export type PendingInlineMarks = Partial<Record<BareInlineMark, boolean>>;
 

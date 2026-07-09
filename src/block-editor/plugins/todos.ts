@@ -5,6 +5,8 @@ import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, sim
 import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export type {TodoBlockMeta} from './todosMeta.js';
+
 export const todoBlockTypeSpec = simpleRichBlockTypeSpec<TodoBlockMeta>(
     'todo',
     (meta) => typeof meta.checked === 'boolean',

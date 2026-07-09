@@ -23,6 +23,24 @@ import {
 import {imageOptionPanel} from './imageOptionPanel.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export {
+    cloneSerializedAttachment,
+    createAttachmentFromFile,
+    deserializeAttachments,
+    isSerializedImageAttachment,
+    revokeAttachments,
+    serializeAttachments,
+} from '../attachments.js';
+export type {
+    AttachmentStore,
+    ImageAttachment,
+    ImageAttachmentStatus,
+    SerializedImageAttachment,
+} from '../attachments.js';
+export {ImagePreview} from '../mediaBlocks.js';
+export {isImagePresentationSize} from './imagesMeta.js';
+export type {ImageBlockMeta, ImagePresentationSize} from './imagesMeta.js';
+
 type ImageSetSizePayload = {
     blockId: string;
     size: ImagePresentationSize;

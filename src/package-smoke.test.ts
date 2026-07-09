@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 import {
@@ -81,19 +82,117 @@ describe('package exports', () => {
     it('imports the built block editor entry point separately', async () => {
         expect(existsSync('dist/src/block-editor/index.js')).toBe(true);
 
-        const blockEditorPkg = await import('umkehr/block-editor');
+        const output = execFileSync(
+            process.execPath,
+            [
+                '-e',
+                [
+                    "const blockEditorPkg = await import('umkehr/block-editor');",
+                    'console.log(JSON.stringify({',
+                    '  componentType: typeof blockEditorPkg.BlockRichTextEditor,',
+                    '  basicMarksId: blockEditorPkg.basicMarksPlugin.id,',
+                    '  linksId: blockEditorPkg.linksPlugin.id,',
+                    '  headingsId: blockEditorPkg.headingsPlugin.id,',
+                    '  defaultUiId: blockEditorPkg.defaultBlockEditorUiPlugin.id,',
+                    "  hasInsertText: 'insertText' in blockEditorPkg,",
+                    "  hasCreateAnnotation: 'createAnnotation' in blockEditorPkg,",
+                    "  hasHighlightCode: 'highlightCode' in blockEditorPkg,",
+                    "  hasImagePreview: 'ImagePreview' in blockEditorPkg,",
+                    "  hasLegacyPreset: 'legacyRichTextPlugins' in blockEditorPkg,",
+                    "  hasLegacyUi: 'legacyRichTextUiPlugin' in blockEditorPkg,",
+                    "  hasLegacyBlocks: 'legacyRichTextBlocksPlugin' in blockEditorPkg,",
+                    "  hasLegacyCrdtPlugins: 'legacyRichTextCrdtPlugins' in blockEditorPkg,",
+                    "  hasLegacyCrdtRegistry: 'legacyRichTextCrdtRegistry' in blockEditorPkg,",
+                    '  defaultPluginIds: blockEditorPkg.defaultBlockEditorPlugins.map((plugin) => plugin.id),',
+                    '}));',
+                ].join('\n'),
+            ],
+            {encoding: 'utf8'},
+        );
+        const exported = JSON.parse(output) as {
+            componentType: string;
+            basicMarksId: string;
+            linksId: string;
+            headingsId: string;
+            defaultUiId: string;
+            hasInsertText: boolean;
+            hasCreateAnnotation: boolean;
+            hasHighlightCode: boolean;
+            hasImagePreview: boolean;
+            hasLegacyPreset: boolean;
+            hasLegacyUi: boolean;
+            hasLegacyBlocks: boolean;
+            hasLegacyCrdtPlugins: boolean;
+            hasLegacyCrdtRegistry: boolean;
+            defaultPluginIds: string[];
+        };
 
-        expect(typeof blockEditorPkg.BlockRichTextEditor).toBe('function');
-        expect(blockEditorPkg.basicMarksPlugin.id).toBe('basic-marks');
-        expect(blockEditorPkg.linksPlugin.id).toBe('links');
-        expect(blockEditorPkg.headingsPlugin.id).toBe('headings');
-        expect(blockEditorPkg.defaultBlockEditorUiPlugin.id).toBe('default-block-editor-ui');
-        expect('legacyRichTextPlugins' in blockEditorPkg).toBe(false);
-        expect('legacyRichTextUiPlugin' in blockEditorPkg).toBe(false);
-        expect('legacyRichTextBlocksPlugin' in blockEditorPkg).toBe(false);
-        expect('legacyRichTextCrdtPlugins' in blockEditorPkg).toBe(false);
-        expect('legacyRichTextCrdtRegistry' in blockEditorPkg).toBe(false);
-        expect(blockEditorPkg.defaultBlockEditorPlugins.map((plugin: {id: string}) => plugin.id)).toContain('table');
+        expect(exported.componentType).toBe('function');
+        expect(exported.basicMarksId).toBe('basic-marks');
+        expect(exported.linksId).toBe('links');
+        expect(exported.headingsId).toBe('headings');
+        expect(exported.defaultUiId).toBe('default-block-editor-ui');
+        expect(exported.hasInsertText).toBe(false);
+        expect(exported.hasCreateAnnotation).toBe(false);
+        expect(exported.hasHighlightCode).toBe(false);
+        expect(exported.hasImagePreview).toBe(false);
+        expect(exported.hasLegacyPreset).toBe(false);
+        expect(exported.hasLegacyUi).toBe(false);
+        expect(exported.hasLegacyBlocks).toBe(false);
+        expect(exported.hasLegacyCrdtPlugins).toBe(false);
+        expect(exported.hasLegacyCrdtRegistry).toBe(false);
+        expect(exported.defaultPluginIds).toContain('table');
+    }, packageImportTimeoutMs);
+
+    it('imports public block editor plugin owner modules separately', async () => {
+        expect(existsSync('dist/src/block-editor/plugins/code.js')).toBe(true);
+        expect(existsSync('dist/src/block-editor/plugins/polls.js')).toBe(true);
+        expect(existsSync('dist/src/block-editor/plugins/table.js')).toBe(true);
+
+        const output = execFileSync(
+            process.execPath,
+            [
+                '-e',
+                [
+                    "const [pluginsPkg, codePkg, pollsPkg, tablePkg] = await Promise.all([",
+                    "  import('umkehr/block-editor/plugins'),",
+                    "  import('umkehr/block-editor/plugins/code'),",
+                    "  import('umkehr/block-editor/plugins/polls'),",
+                    "  import('umkehr/block-editor/plugins/table'),",
+                    ']);',
+                    'console.log(JSON.stringify({',
+                    '  aggregateCodeId: pluginsPkg.codePlugin.id,',
+                    '  aggregateHighlightType: typeof pluginsPkg.highlightCode,',
+                    '  codeId: codePkg.codePlugin.id,',
+                    '  highlightType: typeof codePkg.highlightCode,',
+                    '  pollsId: pollsPkg.pollsPlugin.id,',
+                    '  choiceResultsType: typeof pollsPkg.choiceResults,',
+                    '  tableId: tablePkg.tablePlugin.id,',
+                    '  tableSelectionId: tablePkg.tableSelectionPluginBundle.id,',
+                    '}));',
+                ].join('\n'),
+            ],
+            {encoding: 'utf8'},
+        );
+        const exported = JSON.parse(output) as {
+            aggregateCodeId: string;
+            aggregateHighlightType: string;
+            codeId: string;
+            highlightType: string;
+            pollsId: string;
+            choiceResultsType: string;
+            tableId: string;
+            tableSelectionId: string;
+        };
+
+        expect(exported.aggregateCodeId).toBe('code');
+        expect(exported.aggregateHighlightType).toBe('function');
+        expect(exported.codeId).toBe('code');
+        expect(exported.highlightType).toBe('function');
+        expect(exported.pollsId).toBe('polls');
+        expect(exported.choiceResultsType).toBe('function');
+        expect(exported.tableId).toBe('table');
+        expect(exported.tableSelectionId).toBe('table-selection');
     }, packageImportTimeoutMs);
 
     it('imports the built React entry point separately', async () => {
@@ -143,6 +242,15 @@ describe('package exports', () => {
         expect(packageJson.exports['./block-editor/defaultBlockEditorPlugins.css']).toBe(
             './dist/src/block-editor/defaultBlockEditorPlugins.css',
         );
+        expect(packageJson.exports['./block-editor/plugins']).toEqual({
+            types: './dist/src/block-editor/plugins/index.d.ts',
+            import: './dist/src/block-editor/plugins/index.js',
+        });
+        expect(packageJson.exports['./block-editor/plugins/code']).toEqual({
+            types: './dist/src/block-editor/plugins/code.d.ts',
+            import: './dist/src/block-editor/plugins/code.js',
+        });
+        expect(packageJson.exports['./block-editor/*']).toBeUndefined();
         expect(packageJson.exports['./block-editor/legacyRichTextPlugins.css']).toBeUndefined();
         expect(packageJson.exports['./block-editor/plugins/*.css']).toBe('./dist/src/block-editor/plugins/*.css');
         expect(packageJson.sideEffects).toEqual(['**/*.css']);

@@ -32,7 +32,7 @@ bun add umkehr
 | `umkehr/react` | React contexts, hooks, and updater types |
 | `umkehr/remix` | Remix 3 client component contexts and updater types |
 | `umkehr/block-crdt` | Block-structured rich text CRDT ops, materialization, and change helpers |
-| `umkehr/block-editor` | React block editor components, commands, bundled plugins, and plugin registries |
+| `umkehr/block-editor` | React block editor components, the default preset, bundled plugin objects, and plugin registries |
 
 React and Remix are optional peer dependencies. Non-React and non-Remix users should import from
 `umkehr`.

@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {blockContents, materializeFormattedBlocks, rootBlockIds, visibleBlockChildren} from 'umkehr/block-crdt';
 import {makeCommandContext, nextReplicaTs, type EditorId, type Replica} from './blockEditorRuntime';
-import {createTable} from 'umkehr/block-editor';
+import {createTable} from './editorInternals';
 import {
     appendHistoryAction,
     initialHistoryState,
@@ -16,12 +16,12 @@ import {
     setBlockTypeEverywhere,
     splitBlockEverywhere,
     type MultiCommandResult,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {deriveUndoState, createRedoAction, createUndoAction} from './undoHistory';
-import {annotationVirtualParents, createAnnotation, renderedAnnotations} from 'umkehr/block-editor';
-import {primarySelection, replacePrimarySelection, resolveSelectionSet, singleRetainedSelectionSet} from 'umkehr/block-editor';
-import {caret} from 'umkehr/block-editor';
-import type {RichClipboardPayload} from 'umkehr/block-editor';
+import {annotationVirtualParents, createAnnotation, renderedAnnotations} from './editorInternals';
+import {primarySelection, replacePrimarySelection, resolveSelectionSet, singleRetainedSelectionSet} from './editorInternals';
+import {caret} from './editorInternals';
+import type {RichClipboardPayload} from './editorInternals';
 
 const appendEdit = (
     history: HistoryState,

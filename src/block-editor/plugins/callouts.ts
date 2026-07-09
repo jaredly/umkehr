@@ -13,6 +13,9 @@ import {calloutOptionPanel} from './calloutOptionPanel.js';
 import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export {isCalloutKind} from './calloutsMeta.js';
+export type {CalloutBlockMeta, CalloutKind} from './calloutsMeta.js';
+
 export const calloutBlockTypeSpec = simpleRichBlockTypeSpec<CalloutBlockMeta>('callout', (meta) =>
     isCalloutKind(meta.kind),
 );

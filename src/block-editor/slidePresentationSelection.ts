@@ -1,8 +1,8 @@
 import type {CachedState} from '../block-crdt/types.js';
-import {slideChildren} from './blockCommands';
-import type {RichBlockMeta} from './blockMeta';
-import {primarySelection, replacePrimarySelection, resolveSelectionSet, type RetainedSelectionSet} from './selectionSet';
-import {blockSelection, selectedBlockIdsForSelection, visibleSubtreeBlockIds, type EditorSelection} from './selectionModel';
+import {slideChildren} from './blockCommands.js';
+import type {RichBlockMeta} from './blockMeta.js';
+import {primarySelection, replacePrimarySelection, resolveSelectionSet, type RetainedSelectionSet} from './selectionSet.js';
+import {blockSelection, selectedBlockIdsForSelection, visibleSubtreeBlockIds, type EditorSelection} from './selectionModel.js';
 
 export type SlidePresentationSelectionUi = Record<
     string,

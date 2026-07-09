@@ -1,10 +1,10 @@
 import {describe, expect, it} from 'vitest';
 import {rootBlockIds} from 'umkehr/block-crdt';
-import {addSlide, convertBlockToSlideDeck, slideChildren, type CommandContext} from 'umkehr/block-editor';
+import {addSlide, convertBlockToSlideDeck, slideChildren, type CommandContext} from './editorInternals';
 import {createDemoState} from './blockEditorRuntime';
-import {caret} from 'umkehr/block-editor';
-import {primarySelection, resolveSelectionSet, singleRetainedSelectionSet} from 'umkehr/block-editor';
-import {constrainSelectionToFullscreenSlide, type SlidePresentationSelectionUi} from 'umkehr/block-editor';
+import {caret} from './editorInternals';
+import {primarySelection, resolveSelectionSet, singleRetainedSelectionSet} from './editorInternals';
+import {constrainSelectionToFullscreenSlide, type SlidePresentationSelectionUi} from './editorInternals';
 
 const ctx = (actor = 'left'): CommandContext => {
     let i = 1;

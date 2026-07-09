@@ -6,6 +6,9 @@ import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, sim
 import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export {isHeadingLevel} from './headingsMeta.js';
+export type {HeadingBlockMeta} from './headingsMeta.js';
+
 export const headingBlockTypeSpec = simpleRichBlockTypeSpec<HeadingBlockMeta>('heading', (meta) =>
     isHeadingLevel(meta.level),
 );

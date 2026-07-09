@@ -24,6 +24,16 @@ import type {
 } from './types.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export {
+    LINK_MARK,
+    isLinkLikeText,
+    linkHrefForSelectionSegments,
+    linkRangeAroundOffset,
+    linkRangeAroundOffsetInRuns,
+    textForSelectionSegments,
+} from '../inlineMarks.js';
+export type {LinkTargetRange} from '../inlineMarks.js';
+
 type LinkApplyPayload = {
     ranges: readonly LinkTargetRange[];
     href: string;

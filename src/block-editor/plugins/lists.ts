@@ -6,6 +6,9 @@ import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, sim
 import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export {isListItemKind} from './listsMeta.js';
+export type {ListItemBlockMeta, ListItemKind} from './listsMeta.js';
+
 export const listBlockTypeSpec = simpleRichBlockTypeSpec<ListItemBlockMeta>('list_item', (meta) =>
     isListItemKind(meta.kind),
 );

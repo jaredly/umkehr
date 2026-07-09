@@ -33,13 +33,13 @@ import {
     paragraphMeta,
     sameTypeWithTs,
     type RichBlockMeta,
-} from './blockMeta';
-import {richBlockStyleValue, type RichBlockStyleAttribute} from './blockStyle';
-import type {ColumnsDisplayMode} from './plugins/columnsMeta';
-import type {ImagePresentationSize} from './plugins/imagesMeta';
-import type {PreviewMetadata} from './plugins/linkPreviewMeta';
-import {defaultSlideDeckMeta, defaultSlideMeta} from './plugins/slidesMeta';
-import {annotationVirtualParents} from './annotations';
+} from './blockMeta.js';
+import {richBlockStyleValue, type RichBlockStyleAttribute} from './blockStyle.js';
+import type {ColumnsDisplayMode} from './plugins/columnsMeta.js';
+import type {ImagePresentationSize} from './plugins/imagesMeta.js';
+import type {PreviewMetadata} from './plugins/linkPreviewMeta.js';
+import {defaultSlideDeckMeta, defaultSlideMeta} from './plugins/slidesMeta.js';
+import {annotationVirtualParents} from './annotations.js';
 import {
     CODE_MARK,
     MATH_MARK,
@@ -51,12 +51,12 @@ import {
     type BareInlineMark,
     type BooleanInlineMark,
     type MathRenderMode,
-} from './inlineMarks';
+} from './inlineMarks.js';
 import {
     legacyMarkdownShortcutSpecs,
     markdownShortcutPrefixFromSpecs,
     type MarkdownShortcutMatch,
-} from './markdownShortcuts';
+} from './markdownShortcuts.js';
 import type {BlockEditorMarkdownShortcutSpec} from './plugins/index.js';
 import {
     caret,
@@ -72,11 +72,11 @@ import {
     visibleBlockIds,
     type BlockPoint,
     type EditorSelection,
-} from './selectionModel';
-import {isTableCellSelection} from './tableSelectionPlugin';
-import {textSegments} from './charUtils';
-import {applyCharInsertOpsOrApplyMany, localInsertTextOps} from './localTextOps';
-import {INLINE_EMBED_MARK, INLINE_EMBED_TEXT, type InlineEmbedData} from './inlineEmbeds';
+} from './selectionModel.js';
+import {isTableCellSelection} from './tableSelectionPlugin.js';
+import {textSegments} from './charUtils.js';
+import {applyCharInsertOpsOrApplyMany, localInsertTextOps} from './localTextOps.js';
+import {INLINE_EMBED_MARK, INLINE_EMBED_TEXT, type InlineEmbedData} from './inlineEmbeds.js';
 
 export type CommandContext = {
     actor: string;

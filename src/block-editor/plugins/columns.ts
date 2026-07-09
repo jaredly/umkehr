@@ -19,6 +19,19 @@ import {bundledPluginStyle} from './pluginStyles.js';
 import {columnsBlockRenderer} from './columnsRenderer.js';
 import {columnsOptionPanel} from './columnsOptionPanel.js';
 
+export {
+    columnsCardContext,
+    columnsCards,
+    columnsColumnContext,
+    columnsColumns,
+    convertBlockToColumns,
+    isColumnsCard,
+    isColumnsColumn,
+} from '../blockCommands.js';
+export type {ColumnsCardContext, ColumnsColumnContext} from '../blockCommands.js';
+export {columnsMeta, isColumnsBlock, isColumnsDisplayMode} from './columnsMeta.js';
+export type {ColumnsBlockMeta, ColumnsDisplayMode} from './columnsMeta.js';
+
 type ColumnsSetDisplayPayload = {
     blockId: string;
     display: ColumnsDisplayMode;

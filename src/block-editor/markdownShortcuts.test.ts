@@ -4,8 +4,8 @@ import {
     legacyMarkdownShortcutSpecs,
     markdownShortcutPrefix,
     markdownShortcutPrefixFromSpecs,
-} from './markdownShortcuts';
-import type {RichBlockMeta} from './blockMeta';
+} from './markdownShortcuts.js';
+import type {RichBlockMeta} from './blockMeta.js';
 
 const paragraph = (ts = '0'): RichBlockMeta => ({type: 'paragraph', ts});
 

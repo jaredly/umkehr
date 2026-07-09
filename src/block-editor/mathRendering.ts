@@ -1,4 +1,4 @@
-import type {MathRenderMode} from './inlineMarks';
+import type {MathRenderMode} from './inlineMarks.js';
 
 export type MathRenderResult =
     | {type: 'html'; html: string}

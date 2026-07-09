@@ -32,6 +32,38 @@ import {bundledPluginStyle} from './pluginStyles.js';
 import {pollBlockRenderer} from './pollRenderer.js';
 import {pollOptionPanel} from './pollOptionPanel.js';
 
+export {
+    activePollVotes,
+    choiceResults,
+    currentUserVote,
+    deletedPollVote,
+    isPollMeta,
+    isPollVote,
+    matrixPollResults,
+    mergePollMeta,
+    mergeRichBlockMeta,
+    nextMatrixPollAnswers,
+    normalizeUserId,
+    normalizedRatingMax,
+    pollMetaWithChoiceMode,
+    ratingOptionIds,
+    singleChoiceMatrixPollVotes,
+    singleChoicePollVotes,
+    singleChoiceResults,
+    togglePollOptionId,
+    votedOptionIds,
+} from '../pollBlocks.js';
+export type {PollResult, PollVoteCommandData} from '../pollBlocks.js';
+export {defaultRatingPollMeta} from './pollsMeta.js';
+export type {
+    PollChoiceMode,
+    PollDisplayMode,
+    PollKind,
+    PollMeta,
+    PollRatingPresentation,
+    PollVote,
+} from './pollsMeta.js';
+
 type PollVotePayload = {
     blockId: string;
     optionId: string;

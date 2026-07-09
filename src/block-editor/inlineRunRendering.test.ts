@@ -1,16 +1,16 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState, FormattedBlock} from '../block-crdt/index';
+import type {CachedState, FormattedBlock} from '../block-crdt/index.js';
 
-import type {RichBlockMeta} from './blockMeta';
-import type {PendingInlineMarks} from './blockEditorTypes';
-import {createBlockEditorRegistry} from './plugins/registry';
-import {basicMarksPlugin} from './plugins/basicMarks';
-import {codePlugin} from './plugins/code';
+import type {RichBlockMeta} from './blockMeta.js';
+import type {PendingInlineMarks} from './blockEditorTypes.js';
+import {createBlockEditorRegistry} from './plugins/registry.js';
+import {basicMarksPlugin} from './plugins/basicMarks.js';
+import {codePlugin} from './plugins/code.js';
 import {
     activeInlineMarkTypesFromRegistry,
     deriveActiveInlineMarks,
-} from './inlineRunRendering';
+} from './inlineRunRendering.js';
 
 const emptyState = (): CachedState<RichBlockMeta> => ({
     state: {

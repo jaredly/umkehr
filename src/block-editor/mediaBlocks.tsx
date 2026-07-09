@@ -1,16 +1,16 @@
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 
-import type {RichBlockMeta} from './blockMeta';
-import type {PreviewMetadata} from './plugins/linkPreviewMeta';
-import type {ImageAttachment} from './attachments';
+import type {RichBlockMeta} from './blockMeta.js';
+import type {PreviewMetadata} from './plugins/linkPreviewMeta.js';
+import type {ImageAttachment} from './attachments.js';
 import {
     fetchPreviewMetadata,
     normalizePreviewUrl,
     previewAssetUrl,
     previewDomain,
     type PreviewUrlInvalidReason,
-} from './previewMetadata';
-import {stopEditorControlEvent} from './editorUiUtils';
+} from './previewMetadata.js';
+import {stopEditorControlEvent} from './editorUiUtils.js';
 import type {BlockEditorCodePreviewRenderer} from './plugins/index.js';
 
 type CodePreviewRenderState =

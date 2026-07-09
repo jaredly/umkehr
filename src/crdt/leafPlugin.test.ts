@@ -11,7 +11,8 @@ import {
     cachedBlockRichTextValue,
     type BlockRichText,
 } from '../block-richtext/index.js';
-import type {PollMeta, RichBlockMeta} from '../block-editor/index.js';
+import type {RichBlockMeta} from '../block-editor/index.js';
+import type {PollMeta} from '../block-editor/plugins/polls.js';
 import {schemaFingerprintInput} from '../migration/index.js';
 import {
     applyCrdtUpdate,

@@ -1,4 +1,4 @@
-import {segmentText} from './selectionModel';
+import {segmentText} from './selectionModel.js';
 
 export type IngredientHighlightClassName =
     | 'ingredient-amount'

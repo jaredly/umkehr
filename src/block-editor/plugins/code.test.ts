@@ -1,17 +1,17 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState} from '../../block-crdt/types';
-import type {RichBlockMeta} from '../blockMeta';
+import type {CachedState} from '../../block-crdt/types.js';
+import type {RichBlockMeta} from '../blockMeta.js';
 import {
     codeMetaWithPreviewForRegistry,
     codePreviewRendererForLanguage,
     isPreviewableCodeMetaFromRegistry,
-} from '../codePreviewRegistry';
-import {CODE_MARK} from '../inlineMarks';
+} from '../codePreviewRegistry.js';
+import {CODE_MARK} from '../inlineMarks.js';
 
-import {blockEditorDocumentCompatibilityIssues} from './compatibility';
-import {codeMermaidPlugin, codePlugin, codeVegaPlugin} from './code';
-import {createBlockEditorRegistry} from './registry';
+import {blockEditorDocumentCompatibilityIssues} from './compatibility.js';
+import {codeMermaidPlugin, codePlugin, codeVegaPlugin} from './code.js';
+import {createBlockEditorRegistry} from './registry.js';
 
 const emptyState = (): CachedState<RichBlockMeta> => ({
     state: {

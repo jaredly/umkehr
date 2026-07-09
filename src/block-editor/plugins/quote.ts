@@ -5,6 +5,8 @@ import {blockClipboardHooks, groupedBlockRenderer, simpleRichBlockTypeSpec, simp
 import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export type {QuoteBlockMeta} from './quoteMeta.js';
+
 export const quoteBlockTypeSpec = simpleRichBlockTypeSpec<QuoteBlockMeta>('blockquote', () => true);
 
 export const quoteToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([

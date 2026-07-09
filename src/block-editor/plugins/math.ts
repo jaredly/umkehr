@@ -7,6 +7,19 @@ import type {BlockEditorClipboardMarkHook, BlockEditorPlugin} from './types.js';
 import {mathMarkToggleCommand} from './inlineCommandHandlers.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
+export {
+    MATH_MARK,
+    isMathMarkValue,
+    mathDisplayModeFromMarkValue,
+    mathMarkValueForMode,
+    mathModeForRun,
+    mathRangeAroundOffset,
+    mathRangeAroundOffsetInRuns,
+} from '../inlineMarks.js';
+export type {MathMarkData, MathRenderMode} from '../inlineMarks.js';
+export {BrowserMathJaxRenderer, FakeMathRenderer} from '../mathRendering.js';
+export type {MathRenderer, MathRenderResult} from '../mathRendering.js';
+
 const mathInlineRenderer = {
     id: 'render:math',
     markType: MATH_MARK,

@@ -1,8 +1,8 @@
 import type {CachedState, JsonValue} from '../block-crdt/types.js';
 import {isDeleted, orderedCharIdsForBlock, visibleBlockOutline} from '../block-crdt/index.js';
-import {isEditableBlock} from './blockMeta';
-import type {RichBlockMeta} from './blockMeta';
-import {richTextVirtualParents} from './virtualParents';
+import {isEditableBlock} from './blockMeta.js';
+import type {RichBlockMeta} from './blockMeta.js';
+import {richTextVirtualParents} from './virtualParents.js';
 import {
     selectedCellIdsForSelection as selectedTableCellIdsForSelection,
     clampTableCellSelection,
@@ -14,8 +14,8 @@ import {
     type TableCellPosition,
     type TableCellRectangle,
     type TableCellSelection,
-} from './tableSelectionPlugin';
-import {BlockEditorSelectionPluginError} from './selectionPluginError';
+} from './tableSelectionPlugin.js';
+import {BlockEditorSelectionPluginError} from './selectionPluginError.js';
 
 export type DecorationAffinity = 'beforeDecorations' | 'afterDecorations';
 

@@ -1,6 +1,6 @@
 import type {CachedState, TimestampedBlockMeta} from '../block-crdt/types.js';
 import {isDeleted} from '../block-crdt/index.js';
-import {segmentText} from './selectionModel';
+import {segmentText} from './selectionModel.js';
 
 export const textSegments = (text: string): string[] => {
     if (/^[\x00-\x7F]*$/.test(text)) return text.split('');
