@@ -1,16 +1,16 @@
 import {
     LobbyStoreError,
-    PUBLIC_MAX_PIECE_COUNT,
+    PUBLIC_METADATA_KEY_MAX_LENGTH,
+    PUBLIC_METADATA_MAX_KEYS,
+    PUBLIC_METADATA_VALUE_MAX_LENGTH,
     type CreatePublicGameInput,
-    type JigsawBoardType,
-    type JigsawSurface,
+    type PublicGameMetadata,
     type PublicLobbyStore,
     type UpsertPublicPeerInput,
 } from './store';
+import {isValidLobbyId} from './config';
 
 const MAX_BODY_BYTES = 8192;
-const allowedBoardTypes = new Set<JigsawBoardType>(['voronoi', 'monotile']);
-const allowedSurfaces = new Set<JigsawSurface>(['plane', 'torus', 'mobius']);
 const forbiddenImageKeys = new Set(['image', 'imageUrl', 'imageId', 'imageData', 'dataUrl', 'attribution']);
 const idPattern = /^[A-Za-z0-9._:-]+$/;
 
@@ -35,7 +35,8 @@ export type LobbyRateLimiter = {
 
 type LobbyRoute =
     | {kind: 'health'}
-    | {kind: 'listGames'}
+    | {kind: 'listKinds'}
+    | {kind: 'listGames'; filterKind?: string}
     | {kind: 'createGame'}
     | {kind: 'joinGame'; gameId: string}
     | {kind: 'resumeGame'; gameId: string}
@@ -96,8 +97,11 @@ export async function handleLobbyRequest(
         if (route.kind === 'health') {
             return json({ok: true}, request, options);
         }
+        if (route.kind === 'listKinds') {
+            return json({kinds: await store.listKinds()}, request, options);
+        }
         if (route.kind === 'listGames') {
-            return json({games: await store.listGames(now)}, request, options);
+            return json({games: await store.listGames(now, {kind: route.filterKind})}, request, options);
         }
         if (route.kind === 'createGame') {
             const input = validateCreateBody(await readJsonBody(request));
@@ -177,16 +181,13 @@ async function readJsonBody(request: Request): Promise<unknown> {
 function validateCreateBody(input: unknown): CreatePublicGameInput {
     rejectImageFields(input);
     if (!isRecord(input)) throw new ProtocolError('bad_request', 'Create request must be an object.');
-    rejectUnknownFields(input, ['gameId', 'creatorPeerId', 'actor', 'boardType', 'surface', 'tabs', 'pieceCount']);
+    rejectUnknownFields(input, ['kind', 'gameId', 'creatorPeerId', 'actor', 'metadata']);
+    const kind = validateKind(input.kind);
     const gameId = validateGameId(input.gameId);
     const creatorPeerId = validatePeerId(input.creatorPeerId, 'creatorPeerId');
     const actor = validateOptionalActor(input.actor);
-    const boardType = validateBoardType(input.boardType);
-    const surface = validateSurface(input.surface);
-    const tabs = validateBoolean(input.tabs, 'tabs');
-    const pieceCount = validatePieceCount(input.pieceCount);
-    validateBoardSurface(boardType, surface);
-    return {gameId, creatorPeerId, ...(actor ? {actor} : {}), boardType, surface, tabs, pieceCount};
+    const metadata = validateMetadata(input.metadata);
+    return {kind, gameId, creatorPeerId, ...(actor ? {actor} : {}), metadata};
 }
 
 function validateJoinBody(input: unknown) {
@@ -228,8 +229,15 @@ function validatePeerId(input: unknown, field: string) {
 }
 
 function validateGameId(input: unknown) {
-    if (!isValidId(input)) {
+    if (!isValidLobbyId(input)) {
         throw new ProtocolError('bad_request', 'gameId must be a short string.');
+    }
+    return input;
+}
+
+function validateKind(input: unknown) {
+    if (!isValidLobbyId(input)) {
+        throw new ProtocolError('bad_request', 'kind must be a short string.');
     }
     return input;
 }
@@ -247,32 +255,6 @@ function optionalActorField(input: unknown) {
     return actor ? {actor} : {};
 }
 
-function validateBoardType(input: unknown): JigsawBoardType {
-    if (!allowedBoardTypes.has(input as JigsawBoardType)) {
-        throw new ProtocolError('bad_request', 'Choose a valid board type.');
-    }
-    return input as JigsawBoardType;
-}
-
-function validateSurface(input: unknown): JigsawSurface {
-    if (!allowedSurfaces.has(input as JigsawSurface)) {
-        throw new ProtocolError('bad_request', 'Choose a valid surface.');
-    }
-    return input as JigsawSurface;
-}
-
-function validateBoolean(input: unknown, field: string) {
-    if (typeof input !== 'boolean') throw new ProtocolError('bad_request', `${field} must be boolean.`);
-    return input;
-}
-
-function validatePieceCount(input: unknown) {
-    if (typeof input !== 'number' || !Number.isInteger(input) || input <= 0 || input > PUBLIC_MAX_PIECE_COUNT) {
-        throw new ProtocolError('bad_request', 'Choose a valid piece count.');
-    }
-    return input;
-}
-
 function validateAdmissionToken(input: unknown) {
     if (typeof input !== 'string' || input.length < 16 || input.length > 256 || !/^[A-Za-z0-9_-]+$/.test(input)) {
         throw new ProtocolError('bad_request', 'admissionToken must be a short token string.');
@@ -280,10 +262,30 @@ function validateAdmissionToken(input: unknown) {
     return input;
 }
 
-function validateBoardSurface(boardType: JigsawBoardType, surface: JigsawSurface) {
-    if (boardType === 'monotile' && surface !== 'plane') {
-        throw new ProtocolError('bad_request', 'Monotile public games must use a plane surface.');
+function validateMetadata(input: unknown): PublicGameMetadata {
+    rejectImageFields(input);
+    if (!isRecord(input)) throw new ProtocolError('bad_request', 'metadata must be an object.');
+    const entries = Object.entries(input);
+    if (entries.length > PUBLIC_METADATA_MAX_KEYS) {
+        throw new ProtocolError('bad_request', `metadata must include at most ${PUBLIC_METADATA_MAX_KEYS} fields.`);
     }
+    const metadata: PublicGameMetadata = {};
+    for (const [key, value] of entries) {
+        if (
+            key.length < 1 ||
+            key.length > PUBLIC_METADATA_KEY_MAX_LENGTH ||
+            !idPattern.test(key) ||
+            forbiddenImageKeys.has(key) ||
+            /image|attribution|dataurl/i.test(key)
+        ) {
+            throw new ProtocolError('bad_request', 'metadata keys must be short public display keys.');
+        }
+        if (typeof value !== 'string' || value.length > PUBLIC_METADATA_VALUE_MAX_LENGTH) {
+            throw new ProtocolError('bad_request', 'metadata values must be short strings.');
+        }
+        metadata[key] = value;
+    }
+    return metadata;
 }
 
 function rejectUnknownFields(input: Record<string, unknown>, allowed: string[]) {
@@ -303,6 +305,7 @@ function statusForStoreError(error: LobbyStoreError) {
     if (error.code === 'rate_limited') return 429;
     if (error.code === 'active_limit') return 503;
     if (error.code === 'unauthorized') return 403;
+    if (error.code === 'bad_kind') return 400;
     if (error.code === 'not_found') return 404;
     if (error.code === 'expired' || error.code === 'full' || error.code === 'archived' || error.code === 'no_peers') {
         return 409;
@@ -339,7 +342,14 @@ function rateLimitError(retryAfterSeconds: number, request: Request, options: Lo
 
 function lobbyRoute(request: Request, url: URL): LobbyRoute {
     if (request.method === 'GET' && url.pathname === '/health') return {kind: 'health'};
-    if (request.method === 'GET' && url.pathname === '/api/games') return {kind: 'listGames'};
+    if (request.method === 'GET' && url.pathname === '/api/kinds') return {kind: 'listKinds'};
+    if (request.method === 'GET' && url.pathname === '/api/games') {
+        const filterKind = url.searchParams.get('kind')?.trim() || undefined;
+        if (filterKind !== undefined && !isValidLobbyId(filterKind)) {
+            throw new ProtocolError('bad_request', 'kind must be a short string.');
+        }
+        return {kind: 'listGames', ...(filterKind ? {filterKind} : {})};
+    }
     if (request.method === 'POST' && url.pathname === '/api/games') return {kind: 'createGame'};
     const joinMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/join$/);
     if (request.method === 'POST' && joinMatch) return {kind: 'joinGame', gameId: validateRouteGameId(joinMatch[1])};

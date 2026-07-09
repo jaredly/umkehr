@@ -1,12 +1,12 @@
 import {expect, test} from '@playwright/test';
-import {createTempLobbyDbPath, startJigsawLobby} from '../helpers/lobby';
+import {createTempPeerMeshLobbyDbPath, startPeerMeshLobby} from '../helpers/lobby';
 import {startPeerServer} from '../helpers/peer';
 import {createPublicJigsawGame, routeCatalogImages} from '../helpers/jigsawStrangers';
 
 test('built jigsaw strangers app can create a public game', async ({browser}, testInfo) => {
     test.setTimeout(120_000);
     const peerServer = await startPeerServer();
-    const lobby = await startJigsawLobby({dbPath: await createTempLobbyDbPath(testInfo)});
+    const lobby = await startPeerMeshLobby({dbPath: await createTempPeerMeshLobbyDbPath(testInfo)});
     const context = await browser.newContext();
 
     try {

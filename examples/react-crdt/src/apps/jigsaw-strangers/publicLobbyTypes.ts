@@ -1,71 +1,31 @@
-import type {JigsawSurface} from '../jigsaw/model';
+import type {
+    CreatePublicGameRequest as GenericCreatePublicGameRequest,
+    CreatePublicGameResponse as GenericCreatePublicGameResponse,
+    JoinPublicGameResponse as GenericJoinPublicGameResponse,
+    PublicLobbyClient as GenericPublicLobbyClient,
+    PublicLobbyGame,
+    PublicLobbyMetadata,
+    ResumePublicGameResponse as GenericResumePublicGameResponse,
+} from '../../lib/peerjs/lobbyTypes';
 
-export type PublicJigsawBoardType = 'voronoi' | 'monotile';
+export const PUBLIC_JIGSAW_KIND = 'jigsaw';
 
-export type PublicGameLobbyEntry = {
-    gameId: string;
-    createdAt: string;
-    expiresAt: string;
-    joinCount: number;
-    activePeerCount: number;
-    maxPlayers: number;
-    boardType: PublicJigsawBoardType;
-    surface: JigsawSurface;
-    tabs: boolean;
-    pieceCount: number;
-};
-
-export type PublicLobbyPeer = {
-    peerId: string;
-    actor?: string;
-    firstSeenAt: string;
-    lastSeenAt: string;
-};
-
-export type CreatePublicGameRequest = {
-    gameId: string;
-    creatorPeerId: string;
-    actor?: string;
-    boardType: PublicJigsawBoardType;
-    surface: JigsawSurface;
-    tabs: boolean;
-    pieceCount: number;
-};
-
-export type JoinPublicGameRequest = Record<string, never>;
-
-export type CreatePublicGameResponse = {
-    game: PublicGameLobbyEntry;
-    admissionToken: string;
-};
-
-export type JoinPublicGameResponse = {
-    game: PublicGameLobbyEntry;
-    bootstrapPeers: PublicLobbyPeer[];
-    admissionToken: string;
-};
-
-export type ResumePublicGameResponse = {
-    game: PublicGameLobbyEntry;
-    peer: PublicLobbyPeer;
-    bootstrapPeers: PublicLobbyPeer[];
-    admissionToken: string;
-};
-
-export type UpsertPublicPeerRequest = {
-    peerId: string;
-    actor?: string;
-    admissionToken: string;
-};
-
-export type UpsertPublicPeerResponse = {
-    peer: PublicLobbyPeer;
-};
-
-export type PublicLobbyClient = {
-    listGames(): Promise<PublicGameLobbyEntry[]>;
-    createGame(input: CreatePublicGameRequest): Promise<CreatePublicGameResponse>;
-    joinGame(gameId: string, input?: JoinPublicGameRequest): Promise<JoinPublicGameResponse>;
-    resumeGame(gameId: string, input: UpsertPublicPeerRequest): Promise<ResumePublicGameResponse>;
-    upsertPeer(gameId: string, input: UpsertPublicPeerRequest): Promise<UpsertPublicPeerResponse>;
-};
+export type PublicJigsawLobbyMetadata = PublicLobbyMetadata;
+export type PublicGameLobbyEntry = PublicLobbyGame<PublicJigsawLobbyMetadata>;
+export type PublicLobbyClient = GenericPublicLobbyClient<PublicJigsawLobbyMetadata>;
+export type PublicJigsawCreateGameRequest = GenericCreatePublicGameRequest<PublicJigsawLobbyMetadata>;
+export type PublicJigsawCreateGameResponse = GenericCreatePublicGameResponse<PublicJigsawLobbyMetadata>;
+export type PublicJigsawJoinGameResponse = GenericJoinPublicGameResponse<PublicJigsawLobbyMetadata>;
+export type PublicJigsawResumeGameResponse = GenericResumePublicGameResponse<PublicJigsawLobbyMetadata>;
+export type CreatePublicGameRequest = PublicJigsawCreateGameRequest;
+export type CreatePublicGameResponse = PublicJigsawCreateGameResponse;
+export type JoinPublicGameResponse = PublicJigsawJoinGameResponse;
+export type ResumePublicGameResponse = PublicJigsawResumeGameResponse;
+export type {
+    JoinPublicGameRequest,
+    ListPublicGamesOptions,
+    PublicLobbyKind,
+    PublicLobbyPeer,
+    UpsertPublicPeerRequest,
+    UpsertPublicPeerResponse,
+} from '../../lib/peerjs/lobbyTypes';

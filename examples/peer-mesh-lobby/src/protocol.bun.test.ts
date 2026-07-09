@@ -13,30 +13,54 @@ afterEach(() => {
 });
 
 describe('lobby protocol', () => {
-    it('serves health', async () => {
-        const response = await request('GET', '/health');
-        expect(response.status).toBe(200);
-        expect(await response.json()).toEqual({ok: true});
+    it('serves health and configured kinds', async () => {
+        const health = await request('GET', '/health');
+        expect(health.status).toBe(200);
+        expect(await health.json()).toEqual({ok: true});
+
+        const kinds = await request('GET', '/api/kinds');
+        expect(kinds.status).toBe(200);
+        expect(await kinds.json()).toEqual({
+            kinds: [
+                {
+                    kind: 'jigsaw',
+                    title: 'Jigsaw Strangers',
+                    joinUrlPattern: 'https://jigsaws.example/join?game={id}',
+                },
+            ],
+        });
     });
 
-    it('creates, lists, joins, heartbeats, and archives with image-free responses', async () => {
+    it('creates, lists, joins, heartbeats, and omits image data', async () => {
         const created = await jsonRequest('POST', '/api/games', createBody('peer-one'));
         expect(created.status).toBe(201);
         const createdBody = await created.json();
-        expect(createdBody.game.joinCount).toBe(1);
-        expect(createdBody.game.activePeerCount).toBe(1);
+        expect(createdBody.game).toMatchObject({
+            kind: 'jigsaw',
+            kindTitle: 'Jigsaw Strangers',
+            activePeerCount: 1,
+            maxPlayers: 10,
+            metadata: {pieces: '60', board: 'Voronoi', surface: 'Plane', tabs: 'Off'},
+        });
+        expect(createdBody.game.joinUrl).toBe(`https://jigsaws.example/join?game=${createdBody.game.gameId}`);
         expect(typeof createdBody.admissionToken).toBe('string');
         expect(JSON.stringify(createdBody)).not.toContain('image');
 
         const listed = await jsonRequest('GET', '/api/games');
         const listedBody = await listed.json();
         expect(listedBody.games).toHaveLength(1);
+        expect(listedBody.games[0].kind).toBe('jigsaw');
         expect(JSON.stringify(listedBody)).not.toContain('image');
+
+        const filtered = await jsonRequest('GET', '/api/games?kind=jigsaw');
+        expect((await filtered.json()).games).toHaveLength(1);
+
+        const unknownKind = await jsonRequest('GET', '/api/games?kind=unknown-kind');
+        expect((await unknownKind.json()).games).toEqual([]);
 
         const joined = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/join`, {});
         const joinedBody = await joined.json();
         expect(typeof joinedBody.admissionToken).toBe('string');
-        expect(joinedBody.game.joinCount).toBe(1);
         expect(joinedBody.game.activePeerCount).toBe(1);
         expect(joinedBody.bootstrapPeers[0].peerId).toBe('peer-one');
         expect(JSON.stringify(joinedBody)).not.toContain('image');
@@ -49,7 +73,7 @@ describe('lobby protocol', () => {
         const resumedBody = await resumed.json();
         expect(resumed.status).toBe(200);
         expect(resumedBody.peer.peerId).toBe('peer-two');
-        expect(resumedBody.game.joinCount).toBe(2);
+        expect(resumedBody.game.activePeerCount).toBe(2);
         expect(resumedBody.bootstrapPeers.map((peer: {peerId: string}) => peer.peerId)).toEqual(['peer-one']);
         expect(JSON.stringify(resumedBody)).not.toContain('image');
 
@@ -68,22 +92,31 @@ describe('lobby protocol', () => {
     it('rejects malformed and oversized requests', async () => {
         expect((await request('POST', '/api/games', '{', {'content-type': 'application/json'})).status).toBe(400);
         expect((await request('POST', '/api/games', 'x'.repeat(9000), {'content-type': 'application/json'})).status).toBe(413);
-        const invalid = await jsonRequest('POST', '/api/games', {...createBody('peer-one'), pieceCount: 0});
+        const invalid = await jsonRequest('POST', '/api/games', {...createBody('peer-one'), metadata: {pieces: 60}});
         expect(invalid.status).toBe(400);
         expect((await invalid.json()).error.code).toBe('bad_request');
     });
 
-    it('rejects image-bearing requests', async () => {
-        const response = await jsonRequest('POST', '/api/games', {
-            ...createBody('peer-one'),
-            imageUrl: 'https://example.test/image.jpg',
+    it('rejects unknown kinds, excess metadata, and image-bearing requests', async () => {
+        const unknownKind = await jsonRequest('POST', '/api/games', {...createBody('peer-one'), kind: 'unknown-kind'});
+        expect(unknownKind.status).toBe(400);
+        expect((await unknownKind.json()).error.code).toBe('bad_kind');
+
+        const tooMuchMetadata = await jsonRequest('POST', '/api/games', {
+            ...createBody('peer-two'),
+            metadata: Object.fromEntries(Array.from({length: 11}, (_value, index) => [`field${index}`, 'value'])),
         });
+        expect(tooMuchMetadata.status).toBe(400);
 
-        expect(response.status).toBe(400);
-        expect((await response.json()).error.code).toBe('image_forbidden');
+        const imageField = await jsonRequest('POST', '/api/games', {
+            ...createBody('peer-three'),
+            metadata: {imageUrl: 'https://example.test/image.jpg'},
+        });
+        expect(imageField.status).toBe(400);
+        expect((await imageField.json()).error.code).toBe('image_forbidden');
 
-        await jsonRequest('POST', '/api/games', createBody('peer-two'));
-        const resume = await jsonRequest('POST', '/api/games/game-peer-two/resume', {
+        await jsonRequest('POST', '/api/games', createBody('peer-four'));
+        const resume = await jsonRequest('POST', '/api/games/game-peer-four/resume', {
             peerId: 'peer-resume',
             imageData: 'hidden',
         });
@@ -213,12 +246,15 @@ function request(method: string, path: string, body?: BodyInit, headers: Headers
 
 function createBody(peerId: string) {
     return {
+        kind: 'jigsaw',
         gameId: `game-${peerId}`,
         creatorPeerId: peerId,
         actor: `actor-${peerId}`,
-        boardType: 'voronoi',
-        surface: 'plane',
-        tabs: false,
-        pieceCount: 60,
+        metadata: {
+            pieces: '60',
+            board: 'Voronoi',
+            surface: 'Plane',
+            tabs: 'Off',
+        },
     };
 }

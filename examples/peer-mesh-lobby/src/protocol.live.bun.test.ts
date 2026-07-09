@@ -1,6 +1,10 @@
 import {describe, expect, it} from 'bun:test';
 
-const baseUrl = (process.env.JIGSAW_LOBBY_TEST_URL ?? 'http://127.0.0.1:8788').replace(/\/+$/, '');
+const baseUrl = (
+    process.env.PEER_MESH_LOBBY_TEST_URL ??
+        process.env.JIGSAW_LOBBY_TEST_URL ??
+        'http://127.0.0.1:8788'
+).replace(/\/+$/, '');
 
 describe('live lobby protocol', () => {
     it('creates a lobby record with the requested local game id', async () => {
@@ -13,12 +17,15 @@ describe('live lobby protocol', () => {
             },
             body: JSON.stringify({
                 gameId: requestedGameId,
+                kind: 'jigsaw',
                 creatorPeerId: `live-peer-${crypto.randomUUID()}`,
                 actor: `live-actor-${crypto.randomUUID()}`,
-                boardType: 'voronoi',
-                surface: 'plane',
-                tabs: false,
-                pieceCount: 60,
+                metadata: {
+                    pieces: '60',
+                    board: 'Voronoi',
+                    surface: 'Plane',
+                    tabs: 'Off',
+                },
             }),
         });
         const body = await response.json();
@@ -27,6 +34,7 @@ describe('live lobby protocol', () => {
         expect(body).toMatchObject({
             game: {
                 gameId: requestedGameId,
+                kind: 'jigsaw',
                 activePeerCount: 1,
             },
         });

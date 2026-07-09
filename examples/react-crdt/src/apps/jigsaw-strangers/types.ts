@@ -4,8 +4,8 @@ import type {
     JigsawBoardOptions,
     JigsawImageArtifact,
     JigsawState,
-    JigsawSurface,
 } from '../jigsaw/model';
+import type {PublicJigsawLobbyMetadata} from './publicLobbyTypes';
 
 export type JigsawGameVisibility = 'private' | 'public';
 type JigsawBoardSettings = JigsawBoardOptions extends infer Option
@@ -29,10 +29,8 @@ export type JigsawGameSession = {
     publicCreatedAt?: string;
     publicExpiresAt?: string;
     publicLobby?: {
-        boardType: JigsawBoardOptions['type'];
-        surface: JigsawSurface;
-        tabs: boolean;
-        pieceCount: number;
+        kind: 'jigsaw';
+        metadata: PublicJigsawLobbyMetadata;
     };
     history: CrdtLocalHistory<JigsawState>;
     artifacts: SerializedArtifact[];

@@ -1,5 +1,9 @@
 import {expect, test} from '@playwright/test';
-import {createTempLobbyDbPath, E2E_JIGSAW_LOBBY_URL, startJigsawLobby} from '../helpers/lobby';
+import {
+    createTempPeerMeshLobbyDbPath,
+    E2E_PEER_MESH_LOBBY_URL,
+    startPeerMeshLobby,
+} from '../helpers/lobby';
 import {startPeerServer} from '../helpers/peer';
 import {
     activeTransformAnimations,
@@ -7,6 +11,7 @@ import {
     firstHitTestablePiece,
     movePointerOverBoard,
     pieceBoundingBox,
+    publicJigsawGameHeading,
     routeCatalogImages,
     setJigsawPieceCount,
 } from '../helpers/jigsawStrangers';
@@ -140,7 +145,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
 }, testInfo) => {
     test.setTimeout(100_000);
     const peerServer = await startPeerServer();
-    const lobby = await startJigsawLobby({dbPath: await createTempLobbyDbPath(testInfo)});
+    const lobby = await startPeerMeshLobby({dbPath: await createTempPeerMeshLobbyDbPath(testInfo)});
     const hostContext = await browser.newContext();
     const guestContext = await browser.newContext();
 
@@ -161,7 +166,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
         await expect(hostPage.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
 
-        const lobbyResponse = await hostPage.request.get(`${E2E_JIGSAW_LOBBY_URL}/api/games`);
+        const lobbyResponse = await hostPage.request.get(`${E2E_PEER_MESH_LOBBY_URL}/api/games`);
         expect(lobbyResponse.ok()).toBe(true);
         const lobbyPayload = await lobbyResponse.json();
         expect(lobbyPayload.games).toHaveLength(1);
@@ -170,7 +175,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
         const guestPage = await guestContext.newPage();
         await guestPage.goto('/jigsaw-strangers.html');
         await guestPage.getByRole('button', {name: 'Public lobby'}).click();
-        await expect(guestPage.getByText('9 piece Voronoi')).toBeVisible({timeout: 10_000});
+        await expect(publicJigsawGameHeading(guestPage, 9)).toBeVisible({timeout: 10_000});
         await expect(guestPage.getByText(/Aurora|NASA|image-only|nasa-iss/)).toHaveCount(0);
         await guestPage.getByRole('button', {name: 'Join'}).click();
         await expect(guestPage.getByText('Joined public game')).toBeVisible({timeout: 20_000});

@@ -1,10 +1,11 @@
 {
+  "name": "peer-mesh-lobby",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "bun run src/index.ts",
     "start": "bun run src/index.ts",
-    "test": "bun test src/store.bun.test.ts src/protocol.bun.test.ts",
+    "test": "bun test src/config.bun.test.ts src/store.bun.test.ts src/protocol.bun.test.ts",
     "test:live": "bun test src/protocol.live.bun.test.ts",
     "typecheck": "bunx tsc -p tsconfig.json --noEmit"
   },

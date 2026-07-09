@@ -140,10 +140,8 @@ function JigsawStrangersPublicJoiningLoaded({
                     publicCreatedAt: init.admission.game.createdAt,
                     publicExpiresAt: init.admission.game.expiresAt,
                     publicLobby: {
-                        boardType: init.admission.game.boardType,
-                        surface: init.admission.game.surface,
-                        tabs: init.admission.game.tabs,
-                        pieceCount: init.admission.game.pieceCount,
+                        kind: 'jigsaw',
+                        metadata: init.admission.game.metadata,
                     },
                 };
                 ensureJigsawSessionArtifactsLoaded(publicSession);

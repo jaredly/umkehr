@@ -1,5 +1,9 @@
 import {expect, test} from '@playwright/test';
-import {createTempLobbyDbPath, E2E_JIGSAW_LOBBY_URL, startJigsawLobby} from '../helpers/lobby';
+import {
+    createTempPeerMeshLobbyDbPath,
+    E2E_PEER_MESH_LOBBY_URL,
+    startPeerMeshLobby,
+} from '../helpers/lobby';
 import {startPeerServer} from '../helpers/peer';
 import {
     copyInviteUrl,
@@ -20,7 +24,7 @@ import {
 test('public guest refreshes and rejoins the live puzzle', async ({browser}, testInfo) => {
     test.setTimeout(120_000);
     const peerServer = await startPeerServer();
-    const lobby = await startJigsawLobby({dbPath: await createTempLobbyDbPath(testInfo)});
+    const lobby = await startPeerMeshLobby({dbPath: await createTempPeerMeshLobbyDbPath(testInfo)});
     const hostContext = await browser.newContext();
     const guestContext = await browser.newContext();
 
@@ -57,7 +61,7 @@ test('public guest refreshes and rejoins the live puzzle', async ({browser}, tes
 test('public host refreshes while a guest remains connected', async ({browser}, testInfo) => {
     test.setTimeout(120_000);
     const peerServer = await startPeerServer();
-    const lobby = await startJigsawLobby({dbPath: await createTempLobbyDbPath(testInfo)});
+    const lobby = await startPeerMeshLobby({dbPath: await createTempPeerMeshLobbyDbPath(testInfo)});
     const hostContext = await browser.newContext();
     const guestContext = await browser.newContext();
 
@@ -99,7 +103,7 @@ test('public host refreshes while a guest remains connected', async ({browser}, 
 test('public game continues when manual lobby archive endpoint is unavailable', async ({browser}, testInfo) => {
     test.setTimeout(100_000);
     const peerServer = await startPeerServer();
-    const lobby = await startJigsawLobby({dbPath: await createTempLobbyDbPath(testInfo)});
+    const lobby = await startPeerMeshLobby({dbPath: await createTempPeerMeshLobbyDbPath(testInfo)});
     const hostContext = await browser.newContext();
     const guestContext = await browser.newContext();
 
@@ -112,11 +116,11 @@ test('public game continues when manual lobby archive endpoint is unavailable', 
         const gameId = await createPublicJigsawGame(hostPage);
         await joinFirstPublicJigsawGame(guestPage);
 
-        const archiveResponse = await hostPage.request.post(`${E2E_JIGSAW_LOBBY_URL}/api/games/${gameId}/archive`, {
+        const archiveResponse = await hostPage.request.post(`${E2E_PEER_MESH_LOBBY_URL}/api/games/${gameId}/archive`, {
             data: {},
         });
         expect(archiveResponse.status()).toBe(404);
-        const listResponse = await hostPage.request.get(`${E2E_JIGSAW_LOBBY_URL}/api/games`);
+        const listResponse = await hostPage.request.get(`${E2E_PEER_MESH_LOBBY_URL}/api/games`);
         expect((await listResponse.json()).games.map((game: {gameId: string}) => game.gameId)).toContain(gameId);
 
         const moved = await dragFirstHitTestablePiece(hostPage, {x: 70, y: 34});
@@ -132,7 +136,7 @@ test('public game continues when manual lobby archive endpoint is unavailable', 
 test('public guest rejoins after the original creator leaves', async ({browser}, testInfo) => {
     test.setTimeout(140_000);
     const peerServer = await startPeerServer();
-    const lobby = await startJigsawLobby({dbPath: await createTempLobbyDbPath(testInfo)});
+    const lobby = await startPeerMeshLobby({dbPath: await createTempPeerMeshLobbyDbPath(testInfo)});
     const hostContext = await browser.newContext();
     const guestAContext = await browser.newContext();
     const guestBContext = await browser.newContext();
@@ -178,7 +182,7 @@ test('public guest rejoins after the original creator leaves', async ({browser},
 test('repeated public refresh does not immediately fill the lobby', async ({browser}, testInfo) => {
     test.setTimeout(120_000);
     const peerServer = await startPeerServer();
-    const lobby = await startJigsawLobby({dbPath: await createTempLobbyDbPath(testInfo)});
+    const lobby = await startPeerMeshLobby({dbPath: await createTempPeerMeshLobbyDbPath(testInfo)});
     const hostContext = await browser.newContext();
 
     try {
@@ -190,13 +194,14 @@ test('repeated public refresh does not immediately fill the lobby', async ({brow
             await resumeCurrentJigsawGameAfterReload(hostPage);
         }
 
-        const listResponse = await hostPage.request.get(`${E2E_JIGSAW_LOBBY_URL}/api/games`);
+        const listResponse = await hostPage.request.get(`${E2E_PEER_MESH_LOBBY_URL}/api/games`);
         expect(listResponse.ok()).toBe(true);
         const payload = await listResponse.json();
         const game = payload.games.find((entry: {gameId: string}) => entry.gameId === gameId);
         expect(game).toBeTruthy();
         expect(game.activePeerCount).toBeGreaterThanOrEqual(1);
-        expect(game.joinCount).toBe(game.activePeerCount);
+        expect(game.maxPlayers).toBeGreaterThanOrEqual(game.activePeerCount);
+        expect(game.kind).toBe('jigsaw');
     } finally {
         await hostContext.close().catch(() => {});
         await lobby.stop();

@@ -8,20 +8,27 @@ import {fileURLToPath} from 'node:url';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const reactCrdtDir = path.resolve(testDir, '../..');
-const lobbyDir = path.resolve(reactCrdtDir, '../jigsaw-strangers-lobby');
+const lobbyDir = path.resolve(reactCrdtDir, '../peer-mesh-lobby');
 
-export const E2E_JIGSAW_LOBBY_PORT = Number(process.env.UMKEHR_E2E_JIGSAW_LOBBY_PORT ?? 18888);
-export const E2E_JIGSAW_LOBBY_URL = `http://127.0.0.1:${E2E_JIGSAW_LOBBY_PORT}`;
+export const E2E_PEER_MESH_LOBBY_PORT = Number(
+    process.env.UMKEHR_E2E_PEER_MESH_LOBBY_PORT ?? process.env.UMKEHR_E2E_JIGSAW_LOBBY_PORT ?? 18888,
+);
+export const E2E_PEER_MESH_LOBBY_URL = `http://127.0.0.1:${E2E_PEER_MESH_LOBBY_PORT}`;
 
-export async function createTempLobbyDbPath(testInfo: TestInfo) {
-    const dir = testInfo.outputPath('jigsaw-lobby-db');
+export const E2E_JIGSAW_LOBBY_PORT = E2E_PEER_MESH_LOBBY_PORT;
+export const E2E_JIGSAW_LOBBY_URL = E2E_PEER_MESH_LOBBY_URL;
+
+export async function createTempPeerMeshLobbyDbPath(testInfo: TestInfo) {
+    const dir = testInfo.outputPath('peer-mesh-lobby-db');
     await mkdir(dir, {recursive: true});
-    return path.join(dir, 'jigsaw-strangers-lobby.sqlite');
+    return path.join(dir, 'peer-mesh-lobby.sqlite');
 }
 
-export async function startJigsawLobby({
+export const createTempLobbyDbPath = createTempPeerMeshLobbyDbPath;
+
+export async function startPeerMeshLobby({
     dbPath,
-    port = E2E_JIGSAW_LOBBY_PORT,
+    port = E2E_PEER_MESH_LOBBY_PORT,
 }: {
     dbPath: string;
     port?: number;
@@ -35,8 +42,8 @@ export async function startJigsawLobby({
                 ? process.env.PATH
                 : `${path.dirname(bunPath)}${path.delimiter}${process.env.PATH ?? ''}`,
             PORT: String(port),
-            JIGSAW_LOBBY_DB: dbPath,
-            JIGSAW_LOBBY_DEV_CORS: '1',
+            PEER_MESH_LOBBY_DB: dbPath,
+            PEER_MESH_LOBBY_DEV_CORS: '1',
             NODE_ENV: 'test',
         },
         stdio: 'pipe',
@@ -58,6 +65,8 @@ export async function startJigsawLobby({
         },
     };
 }
+
+export const startJigsawLobby = startPeerMeshLobby;
 
 async function waitForHealth(url: string) {
     const deadline = Date.now() + 10_000;

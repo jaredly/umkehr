@@ -8,6 +8,9 @@ declare const Bun: {
         port: number;
         fetch(request: Request): Response | Promise<Response>;
     }): unknown;
+    file(path: string): {
+        text(): Promise<string>;
+    };
 };
 
 declare module 'bun:sqlite' {

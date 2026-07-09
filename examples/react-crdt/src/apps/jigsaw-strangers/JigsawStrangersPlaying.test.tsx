@@ -225,15 +225,19 @@ describe('JigsawStrangersPlaying host flow', () => {
             gameId: 'public-create-failure',
             now: '2026-07-05T12:00:00.000Z',
             publicLobby: {
-                boardType: 'voronoi',
-                surface: 'plane',
-                tabs: false,
-                pieceCount: 120,
+                kind: 'jigsaw',
+                metadata: {
+                    pieces: '120',
+                    board: 'Voronoi',
+                    surface: 'Plane',
+                    tabs: 'Off',
+                },
             },
         });
         peerMock.localPeerId = 'peer-current';
         peerMock.state = {kind: 'ready', peerId: 'peer-current'};
         setPublicLobbyClientForTests({
+            listKinds: async () => [],
             listGames: async () => [],
             createGame: async () => {
                 throw new Error('Lobby offline');
@@ -266,10 +270,13 @@ describe('JigsawStrangersPlaying host flow', () => {
             publicCreatedAt: new Date(Date.now() - 60_000).toISOString(),
             publicExpiresAt: expiresAt,
             publicLobby: {
-                boardType: 'voronoi',
-                surface: 'plane',
-                tabs: false,
-                pieceCount: 12,
+                kind: 'jigsaw',
+                metadata: {
+                    pieces: '12',
+                    board: 'Voronoi',
+                    surface: 'Plane',
+                    tabs: 'Off',
+                },
             },
         });
         peerMock.localPeerId = 'peer-current';
@@ -277,15 +284,19 @@ describe('JigsawStrangersPlaying host flow', () => {
         const resumeGame = vi.fn(async () => ({
             game: {
                 gameId: 'public-resume-game',
+                kind: 'jigsaw',
+                kindTitle: 'Jigsaw Strangers',
+                joinUrl: 'https://jigsaws.example/join?game=public-resume-game',
                 createdAt: session.publicCreatedAt!,
                 expiresAt,
-                joinCount: 2,
                 activePeerCount: 2,
                 maxPlayers: 10,
-                boardType: 'voronoi' as const,
-                surface: 'plane' as const,
-                tabs: false,
-                pieceCount: 12,
+                metadata: {
+                    pieces: '12',
+                    board: 'Voronoi',
+                    surface: 'Plane',
+                    tabs: 'Off',
+                },
             },
             admissionToken: 'token-resume',
             peer: {
@@ -304,6 +315,7 @@ describe('JigsawStrangersPlaying host flow', () => {
             ],
         }));
         setPublicLobbyClientForTests({
+            listKinds: async () => [],
             listGames: async () => [],
             createGame: async () => {
                 throw new Error('unused');
@@ -353,10 +365,13 @@ describe('JigsawStrangersPlaying host flow', () => {
             publicCreatedAt: new Date(Date.now() - 60_000).toISOString(),
             publicExpiresAt: expiresAt,
             publicLobby: {
-                boardType: 'voronoi',
-                surface: 'plane',
-                tabs: false,
-                pieceCount: 12,
+                kind: 'jigsaw',
+                metadata: {
+                    pieces: '12',
+                    board: 'Voronoi',
+                    surface: 'Plane',
+                    tabs: 'Off',
+                },
             },
         });
         peerMock.localPeerId = 'peer-current';
@@ -365,6 +380,7 @@ describe('JigsawStrangersPlaying host flow', () => {
             throw new Error('Lobby offline');
         });
         setPublicLobbyClientForTests({
+            listKinds: async () => [],
             listGames: async () => [],
             createGame: async () => {
                 throw new Error('unused');

@@ -208,10 +208,11 @@ export function JigsawStrangersMeshPlaying({
         publicCreateStarted.current = true;
         const requestedGameId = initialSession.gameId;
         const createRequest = {
+            kind: publicLobby.kind,
             gameId: requestedGameId,
             creatorPeerId: localPeerId,
             actor: meshMetadata.localActor,
-            ...publicLobby,
+            metadata: publicLobby.metadata,
         };
         console.info('[Jigsaw public lobby] Creating public game', {
             gameId: requestedGameId,

@@ -288,21 +288,17 @@ function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null
 
 function validatePublicLobbyMetadata(input: unknown): JigsawGameSession['publicLobby'] | null {
     if (!isRecord(input)) return null;
-    if (
-        (input.boardType !== 'voronoi' && input.boardType !== 'monotile') ||
-        (input.surface !== 'plane' && input.surface !== 'torus' && input.surface !== 'mobius') ||
-        typeof input.tabs !== 'boolean' ||
-        typeof input.pieceCount !== 'number' ||
-        !Number.isInteger(input.pieceCount) ||
-        input.pieceCount <= 0
-    ) {
-        return null;
+    if (input.kind !== 'jigsaw' || !isRecord(input.metadata)) return null;
+    const metadata: Record<string, string> = {};
+    const entries = Object.entries(input.metadata);
+    if (entries.length > 10) return null;
+    for (const [key, value] of entries) {
+        if (typeof value !== 'string' || key.length === 0 || key.length > 40 || value.length > 160) return null;
+        metadata[key] = value;
     }
     return {
-        boardType: input.boardType,
-        surface: input.surface,
-        tabs: input.tabs,
-        pieceCount: input.pieceCount,
+        kind: 'jigsaw',
+        metadata,
     };
 }
 

@@ -106,11 +106,17 @@ export async function joinFirstPublicJigsawGame(
 ) {
     await page.goto('/jigsaw-strangers.html');
     await page.getByRole('button', {name: 'Public lobby'}).click();
-    await expect(page.getByText(`${pieceCount} piece Voronoi`)).toBeVisible({timeout: 10_000});
+    await expect(publicJigsawGameHeading(page, pieceCount)).toBeVisible({timeout: 10_000});
     await expect(page.getByText(/Aurora|NASA|image-only|nasa-iss/)).toHaveCount(0);
     await page.getByRole('button', {name: 'Join'}).click();
     await expectJigsawStrangersReady(page, {sourceText: 'Joined public game', peers, pieceCount});
     return waitForGameIdFromPage(page);
+}
+
+export function publicJigsawGameHeading(page: Page, pieceCount: number | string) {
+    return page
+        .getByRole('list', {name: 'Active public games'})
+        .getByRole('heading', {name: new RegExp(`^${Number(pieceCount).toLocaleString()} piece\\b`)});
 }
 
 export async function expectJigsawStrangersReady(

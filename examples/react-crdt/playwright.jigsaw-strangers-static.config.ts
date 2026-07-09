@@ -3,7 +3,9 @@ import {defineConfig, devices} from '@playwright/test';
 const appPort = Number(process.env.UMKEHR_E2E_STATIC_APP_PORT ?? 5193);
 const peerPort = Number(process.env.UMKEHR_E2E_PEER_PORT ?? 9000);
 const peerPath = process.env.UMKEHR_E2E_PEER_PATH ?? '/peerjs';
-const jigsawLobbyPort = Number(process.env.UMKEHR_E2E_JIGSAW_LOBBY_PORT ?? 18888);
+const peerMeshLobbyPort = Number(
+    process.env.UMKEHR_E2E_PEER_MESH_LOBBY_PORT ?? process.env.UMKEHR_E2E_JIGSAW_LOBBY_PORT ?? 18888,
+);
 
 export default defineConfig({
     testDir: './tests/static',
@@ -20,7 +22,7 @@ export default defineConfig({
     },
     projects: [{name: 'chromium'}],
     webServer: {
-        command: `VITE_UMKEHR_PEERJS_HOST=127.0.0.1 VITE_UMKEHR_PEERJS_PORT=${peerPort} VITE_UMKEHR_PEERJS_PATH=${peerPath} VITE_UMKEHR_PEERJS_SECURE=false VITE_JIGSAW_LOBBY_URL=http://127.0.0.1:${jigsawLobbyPort}/api npm run build:jigsaw-strangers && npm run preview:jigsaw-strangers -- --host 127.0.0.1 --port ${appPort}`,
+        command: `VITE_UMKEHR_PEERJS_HOST=127.0.0.1 VITE_UMKEHR_PEERJS_PORT=${peerPort} VITE_UMKEHR_PEERJS_PATH=${peerPath} VITE_UMKEHR_PEERJS_SECURE=false VITE_PEER_MESH_LOBBY_URL=http://127.0.0.1:${peerMeshLobbyPort}/api npm run build:jigsaw-strangers && npm run preview:jigsaw-strangers -- --host 127.0.0.1 --port ${appPort}`,
         url: `http://127.0.0.1:${appPort}/jigsaw-strangers.html`,
         reuseExistingServer: false,
         timeout: 180_000,

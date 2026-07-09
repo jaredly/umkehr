@@ -101,11 +101,15 @@ function jigsawGameTitle(settings: JigsawGameSettings) {
 
 export function publicLobbyMetadataForJigsawSettings(settings: JigsawGameSettings): JigsawGameSession['publicLobby'] {
     const boardOptions = boardOptionsForSettings(settings);
+    const pieceCount = generateJigsawBoard(boardOptions).pieceCount;
     return {
-        boardType: lobbyBoardType(boardOptions),
-        surface: boardOptions.type === 'voronoi' ? boardOptions.surface : 'plane',
-        tabs: boardOptions.tabs,
-        pieceCount: generateJigsawBoard(boardOptions).pieceCount,
+        kind: 'jigsaw',
+        metadata: {
+            pieces: String(pieceCount),
+            board: boardShapeTitle(boardOptions),
+            surface: surfaceTitle(boardOptions),
+            tabs: boardOptions.tabs ? 'On' : 'Off',
+        },
     };
 }
 
@@ -121,15 +125,18 @@ function boardOptionsForSettings(settings: JigsawGameSettings): JigsawBoardOptio
     return boardOptions as JigsawBoardOptions;
 }
 
-function lobbyBoardType(settings: JigsawBoardOptions): NonNullable<JigsawGameSession['publicLobby']>['boardType'] {
-    return settings.type;
-}
-
 function boardShapeTitle(settings: JigsawBoardOptions) {
     if (settings.type === 'monotile') return 'Hat monotile';
     if (settings.fundamentalShape === 'hex' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'Hexagons';
     if (settings.fundamentalShape === 'square' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'Rectangular';
     return 'Voronoi';
+}
+
+function surfaceTitle(settings: JigsawBoardOptions) {
+    if (settings.type !== 'voronoi') return 'Plane';
+    if (settings.surface === 'torus') return 'Torus';
+    if (settings.surface === 'mobius') return 'Mobius strip';
+    return 'Plane';
 }
 
 function randomGameId() {

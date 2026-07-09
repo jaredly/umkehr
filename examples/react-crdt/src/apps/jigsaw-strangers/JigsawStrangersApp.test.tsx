@@ -163,23 +163,13 @@ describe('JigsawStrangersApp', () => {
 
     it('shows empty public lobby state', async () => {
         setPublicLobbyClientForTests({
+            listKinds: async () => [],
             listGames: async () => [],
             createGame: async () => {
                 throw new Error('unused');
             },
             joinGame: async () => ({
-                game: {
-                    gameId: 'public-game-one',
-                    createdAt: new Date(Date.now()).toISOString(),
-                    expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-                    joinCount: 3,
-                    activePeerCount: 1,
-                    maxPlayers: 10,
-                    boardType: 'voronoi',
-                    surface: 'plane',
-                    tabs: true,
-                    pieceCount: 60,
-                },
+                game: publicLobbyGame('public-game-one', {activePeerCount: 1}),
                 admissionToken: 'token-join',
                 bootstrapPeers: [{peerId: 'peer-one', actor: 'actor-one', firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString()}],
             }),
@@ -200,36 +190,15 @@ describe('JigsawStrangersApp', () => {
 
     it('lists public lobby games without image metadata and routes join', async () => {
         setPublicLobbyClientForTests({
+            listKinds: async () => [],
             listGames: async () => [
-                {
-                    gameId: 'public-game-one',
-                    createdAt: new Date(Date.now()).toISOString(),
-                    expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-                    joinCount: 2,
-                    activePeerCount: 1,
-                    maxPlayers: 10,
-                    boardType: 'voronoi',
-                    surface: 'plane',
-                    tabs: true,
-                    pieceCount: 60,
-                },
+                publicLobbyGame('public-game-one', {activePeerCount: 1, metadata: {tabs: 'On'}}),
             ],
             createGame: async () => {
                 throw new Error('unused');
             },
             joinGame: async () => ({
-                game: {
-                    gameId: 'public-game-one',
-                    createdAt: new Date(Date.now()).toISOString(),
-                    expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-                    joinCount: 3,
-                    activePeerCount: 1,
-                    maxPlayers: 10,
-                    boardType: 'voronoi',
-                    surface: 'plane',
-                    tabs: true,
-                    pieceCount: 60,
-                },
+                game: publicLobbyGame('public-game-one', {activePeerCount: 1, metadata: {tabs: 'On'}}),
                 admissionToken: 'token-join',
                 bootstrapPeers: [
                     {
@@ -253,7 +222,7 @@ describe('JigsawStrangersApp', () => {
 
         expect(await view.findByText('60 piece Voronoi')).toBeTruthy();
         expect(view.getByText('1')).toBeTruthy();
-        expect(view.getByText('2/10')).toBeTruthy();
+        expect(view.getByText('1/10')).toBeTruthy();
         expect(view.queryByText(/Aurora|NASA|image-only|nasa-iss/)).toBeNull();
         fireEvent.click(view.getByRole('button', {name: 'Join'}));
         expect(await view.findByRole('heading', {name: 'Joining Public Game'})).toBeTruthy();
@@ -262,6 +231,7 @@ describe('JigsawStrangersApp', () => {
 
     it('shows public lobby load errors', async () => {
         setPublicLobbyClientForTests({
+            listKinds: async () => [],
             listGames: async () => {
                 throw new Error('Lobby offline');
             },
@@ -445,10 +415,13 @@ describe('JigsawStrangersApp', () => {
             gameId: 'public-setup-game',
             now: '2026-07-05T12:00:00.000Z',
             publicLobby: {
-                boardType: 'voronoi',
-                surface: 'plane',
-                tabs: false,
-                pieceCount: 12,
+                kind: 'jigsaw',
+                metadata: {
+                    pieces: '12',
+                    board: 'Voronoi',
+                    surface: 'Plane',
+                    tabs: 'Off',
+                },
             },
         });
         const view = render(
@@ -546,6 +519,29 @@ describe('JigsawStrangersApp', () => {
         expect(view.queryByTestId('jigsaw-viewport')).toBeNull();
     });
 });
+
+function publicLobbyGame(
+    gameId: string,
+    overrides: {activePeerCount?: number; metadata?: Partial<Record<string, string>>} = {},
+) {
+    return {
+        gameId,
+        kind: 'jigsaw',
+        kindTitle: 'Jigsaw Strangers',
+        joinUrl: `https://jigsaws.example/join?game=${gameId}`,
+        createdAt: new Date(Date.now()).toISOString(),
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        activePeerCount: overrides.activePeerCount ?? 1,
+        maxPlayers: 10,
+        metadata: {
+            pieces: '60',
+            board: 'Voronoi',
+            surface: 'Plane',
+            tabs: 'Off',
+            ...overrides.metadata,
+        },
+    };
+}
 
 function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {
     const grid = gridForTestPieceCount(pieceCount);

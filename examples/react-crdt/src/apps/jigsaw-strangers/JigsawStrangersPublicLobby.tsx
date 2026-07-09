@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {createPublicLobbyClient} from './publicLobbyClient';
-import type {PublicGameLobbyEntry, PublicLobbyClient} from './publicLobbyTypes';
+import {PUBLIC_JIGSAW_KIND, type PublicGameLobbyEntry, type PublicLobbyClient} from './publicLobbyTypes';
 import type {JigsawStrangersRoute} from './types';
 
 let publicLobbyClientForTests: PublicLobbyClient | null = null;
@@ -23,14 +23,14 @@ export function JigsawStrangersPublicLobby({
 
     const load = () => {
         setState({kind: 'loading'});
-        publicLobbyClient().listGames()
+        publicLobbyClient().listGames({kind: PUBLIC_JIGSAW_KIND})
             .then((games) => setState(games.length ? {kind: 'ready', games} : {kind: 'empty'}))
             .catch((error) => setState({kind: 'error', message: errorMessage(error)}));
     };
 
     useEffect(() => {
         let cancelled = false;
-        publicLobbyClient().listGames()
+        publicLobbyClient().listGames({kind: PUBLIC_JIGSAW_KIND})
             .then((games) => {
                 if (!cancelled) setState(games.length ? {kind: 'ready', games} : {kind: 'empty'});
             })
@@ -85,15 +85,15 @@ export function JigsawStrangersPublicLobby({
                                         </div>
                                         <div>
                                             <dt>Slots</dt>
-                                            <dd>{game.joinCount}/{game.maxPlayers}</dd>
+                                            <dd>{game.activePeerCount}/{game.maxPlayers}</dd>
                                         </div>
                                         <div>
                                             <dt>Surface</dt>
-                                            <dd>{surfaceLabel(game.surface)}</dd>
+                                            <dd>{metadataValue(game, 'surface', 'Plane')}</dd>
                                         </div>
                                         <div>
                                             <dt>Tabs</dt>
-                                            <dd>{game.tabs ? 'On' : 'Off'}</dd>
+                                            <dd>{metadataValue(game, 'tabs', 'Off')}</dd>
                                         </div>
                                         <div>
                                             <dt>Time</dt>
@@ -126,14 +126,12 @@ export function publicLobbyClient() {
 }
 
 function boardLabel(game: PublicGameLobbyEntry) {
-    const shape = game.boardType === 'monotile' ? 'Monotile' : 'Voronoi';
-    return `${game.pieceCount} piece ${shape}`;
+    return `${metadataValue(game, 'pieces', '?')} piece ${metadataValue(game, 'board', game.kindTitle)}`;
 }
 
-function surfaceLabel(surface: PublicGameLobbyEntry['surface']) {
-    if (surface === 'torus') return 'Torus';
-    if (surface === 'mobius') return 'Mobius strip';
-    return 'Plane';
+function metadataValue(game: PublicGameLobbyEntry, key: string, fallback: string) {
+    const value = game.metadata[key]?.trim();
+    return value || fallback;
 }
 
 function timeRemaining(expiresAt: string) {
