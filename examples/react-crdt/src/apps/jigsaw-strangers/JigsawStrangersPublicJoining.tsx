@@ -13,7 +13,7 @@ import {
 import {privateJigsawSessionFromRemoteSnapshot} from './meshSession';
 import {ensureJigsawSessionArtifactsLoaded} from './privateGame';
 import {loadJigsawGameSession, saveJigsawGameSession} from './privateGamePersistence';
-import {JigsawStrangersGame, jigsawMeshProtocol} from './JigsawStrangersPlaying';
+import {JigsawStrangersGame, jigsawMeshProtocol, replaceCurrentUrlWithGame} from './JigsawStrangersPlaying';
 import {publicLobbyClient} from './JigsawStrangersPublicLobby';
 import type {JoinPublicGameResponse} from './publicLobbyTypes';
 import type {JigsawGameSession, JigsawStrangersRoute} from './types';
@@ -158,6 +158,11 @@ function JigsawStrangersPublicJoiningLoaded({
     });
     const meshState = useStore(mesh.stateStore);
     const localPeerId = useStore(mesh.localPeerIdStore);
+
+    useEffect(() => {
+        if (!session) return;
+        replaceCurrentUrlWithGame(gameId);
+    }, [gameId, session]);
 
     useEffect(() => {
         if (!localPeerId) return;

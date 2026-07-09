@@ -768,7 +768,7 @@ function copyInvite(url: string, setInviteCopyStatus: (status: 'idle' | 'copied'
         .catch(() => setInviteCopyStatus('fallback'));
 }
 
-function replaceCurrentUrlWithGame(gameId: string) {
+export function replaceCurrentUrlWithGame(gameId: string) {
     if (typeof window === 'undefined') return;
     const url = new URL(window.location.href);
     url.search = '';
