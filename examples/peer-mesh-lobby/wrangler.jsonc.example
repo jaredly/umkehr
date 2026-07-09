@@ -18,11 +18,11 @@
     }
   ],
   "vars": {
-    "PEER_MESH_LOBBY_ALLOWED_ORIGINS": "",
+    "PEER_MESH_LOBBY_ALLOWED_ORIGINS": "https://jigsaws.example",
     "PEER_MESH_LOBBY_CONFIG": {
       "kinds": {
         "jigsaw": {
-          "title": "Jigsaw Strangers",
+          "title": "Jigsaw with Strangers",
           "joinUrlPattern": "https://jigsaws.example/join?game={id}",
           "maxPlayers": 10,
           "joinWindowMs": 1200000,
