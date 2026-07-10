@@ -147,6 +147,12 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await subBoardPanel.getByRole('button', {name: 'Reset sub-board view'}).click();
     await expect.poll(() => inlineTransform(subBoardCanvas)).toBe('translate(0px, 0px) scale(0.55)');
 
+    const beforeCommandWheelSubBoard = await inlineTransform(subBoardCanvas);
+    const beforeCommandWheelMain = await inlineTransform(mainCanvas);
+    await commandWheelSurface(subBoardSurface);
+    await expect.poll(() => inlineTransform(subBoardCanvas)).not.toBe(beforeCommandWheelSubBoard);
+    await expect.poll(() => inlineTransform(mainCanvas)).toBe(beforeCommandWheelMain);
+
     const beforeWheelTransform = await inlineTransform(mainCanvas);
     await page.mouse.move(surfaceBox!.x + surfaceBox!.width / 2, surfaceBox!.y + surfaceBox!.height / 2);
     const initialScrollY = await page.evaluate(() => window.scrollY);
@@ -484,6 +490,23 @@ async function pinchZoomSurface(locator: import('@playwright/test').Locator) {
         fire('pointermove', 102, 210, 80, false);
         fire('pointerup', 101, 90, 80, true);
         fire('pointerup', 102, 210, 80, false);
+    });
+}
+
+async function commandWheelSurface(locator: import('@playwright/test').Locator) {
+    await locator.evaluate((element) => {
+        const surface = element as HTMLElement;
+        const rect = surface.getBoundingClientRect();
+        surface.dispatchEvent(
+            new WheelEvent('wheel', {
+                bubbles: true,
+                cancelable: true,
+                ctrlKey: true,
+                deltaY: -120,
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.top + rect.height / 2,
+            }),
+        );
     });
 }
 

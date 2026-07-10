@@ -602,6 +602,8 @@ export function JigsawBoard({
         const onWheel = (event: WheelEvent) => {
             event.preventDefault();
             if (event.ctrlKey || event.metaKey) {
+                const subBoardId = subBoardIdForEventTarget(event.target);
+                if (subBoardId && zoomSubBoardAt(subBoardId, event)) return;
                 const rect = element.getBoundingClientRect();
                 const before = screenToCanvas(event.clientX, event.clientY, rect, viewport);
                 const nextZoom = clamp(
@@ -628,7 +630,15 @@ export function JigsawBoard({
         };
         element.addEventListener('wheel', onWheel, {passive: false});
         return () => element.removeEventListener('wheel', onWheel);
-    }, [canWheelPanSurface, isSurfaceBoard, maxViewportZoom, panOuterBy, panSurfaceBy, viewport]);
+    }, [
+        canWheelPanSurface,
+        isSurfaceBoard,
+        maxViewportZoom,
+        panOuterBy,
+        panSurfaceBy,
+        subBoardLocalState,
+        viewport,
+    ]);
 
     useEffect(() => {
         setViewport((current) =>
@@ -1348,6 +1358,41 @@ export function JigsawBoard({
             x: (event.clientX - rect.left - subViewport.panX) / subViewport.zoom,
             y: (event.clientY - rect.top - subViewport.panY) / subViewport.zoom,
         };
+    }
+
+    function subBoardIdForEventTarget(target: EventTarget | null): string | null {
+        if (!(target instanceof Node)) return null;
+        for (const id of [...subBoardLocalState.openIds].reverse()) {
+            const element = subBoardSurfaceRefs.current.get(id);
+            if (element?.contains(target)) return id;
+        }
+        return null;
+    }
+
+    function zoomSubBoardAt(id: string, event: WheelEvent) {
+        const element = subBoardSurfaceRefs.current.get(id);
+        if (!element) return false;
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return false;
+        const localPoint = {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
+        };
+        updateSubBoardViewport(id, (current) => {
+            const nextZoom = clampSubBoardZoom(
+                current.zoom * (event.deltaY > 0 ? wheelZoomOutFactor : wheelZoomInFactor),
+            );
+            const before = {
+                x: (localPoint.x - current.panX) / current.zoom,
+                y: (localPoint.y - current.panY) / current.zoom,
+            };
+            return {
+                zoom: nextZoom,
+                panX: localPoint.x - before.x * nextZoom,
+                panY: localPoint.y - before.y * nextZoom,
+            };
+        });
+        return true;
     }
 
     function targetForPiece(piece: number, placed: boolean): PlacementTarget {
