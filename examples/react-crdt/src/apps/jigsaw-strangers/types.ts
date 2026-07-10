@@ -52,9 +52,6 @@ export type JigsawGameSource =
 export type JigsawStrangersRoute =
     | {kind: 'home'}
     | {kind: 'create'; visibility: JigsawGameVisibility}
-    | {kind: 'create-private'}
-    | {kind: 'public-lobby'}
-    | {kind: 'saved-games'}
     | {kind: 'resuming'; gameId: string}
     | {kind: 'joining'; gameId: string; peerId: string}
     | {kind: 'joining-public'; gameId: string}
@@ -63,4 +60,4 @@ export type JigsawStrangersRoute =
           session: JigsawGameSession;
           source: JigsawGameSource;
       }
-    | {kind: 'error'; message: string; recoverTo?: 'home' | 'saved-games'};
+    | {kind: 'error'; message: string; recoverTo?: 'home'};

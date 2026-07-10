@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {
     errorMessage,
     maxJigsawUploadBytes,
@@ -6,6 +6,7 @@ import {
     processJigsawImageFile,
 } from '../jigsaw/jigsawImageProcessing';
 import {
+    defaultMonotileJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
     type JigsawBoardOptions,
     type JigsawImageArtifact,
@@ -25,14 +26,15 @@ type ImageStatus = 'idle' | 'loading' | 'ready' | 'error';
 type ImageMode = 'upload' | 'stock' | 'catalog' | 'random-catalog';
 
 export function JigsawStrangersCreate({
-    visibility = 'private',
+    visibility: initialVisibility = 'private',
     setRoute,
 }: {
     visibility?: JigsawGameVisibility;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
+    const [visibility, setVisibility] = useState<JigsawGameVisibility>(initialVisibility);
     const [settings, setSettings] = useState<JigsawBoardOptions>(() => defaultVoronoiJigsawBoardOptions());
-    const [imageMode, setImageMode] = useState<ImageMode>(visibility === 'public' ? 'random-catalog' : 'upload');
+    const [imageMode, setImageMode] = useState<ImageMode>(initialVisibility === 'public' ? 'random-catalog' : 'upload');
     const [catalogImageId, setCatalogImageId] = useState(puzzleCatalogImages[0]?.id ?? '');
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [image, setImage] = useState<JigsawImageArtifact | undefined>();
@@ -40,12 +42,20 @@ export function JigsawStrangersCreate({
     const [imageError, setImageError] = useState<string | undefined>();
     const [formError, setFormError] = useState<string | undefined>();
     const [saveStatus, setSaveStatus] = useState<'idle' | 'saving'>('idle');
+    const [confirmPublicSwitch, setConfirmPublicSwitch] = useState(false);
+    const confirmPublicSwitchTitleId = useId();
     const imageRequest = useRef(0);
     const isProcessingImage = imageStatus === 'loading';
     const isSaving = saveStatus === 'saving';
     const isPublic = visibility === 'public';
     const usesUpload = !isPublic && imageMode === 'upload';
     const usesCatalog = imageMode === 'catalog' || imageMode === 'random-catalog';
+    const hasUploadState =
+        imageMode === 'upload' &&
+        (imageFile !== null ||
+            image !== undefined ||
+            imageStatus !== 'idle' ||
+            settings.imageName !== undefined);
     const processingSurface = settings.type === 'voronoi' ? settings.surface : 'plane';
     const processingMobiusOrientation =
         settings.type === 'voronoi' && settings.surface === 'mobius' ? settings.mobiusOrientation : null;
@@ -89,6 +99,15 @@ export function JigsawStrangersCreate({
         settings.type,
     ]);
 
+    useEffect(() => {
+        if (!confirmPublicSwitch) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setConfirmPublicSwitch(false);
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [confirmPublicSwitch]);
+
     const updateImage = (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.currentTarget.files?.[0] ?? null;
         imageRequest.current++;
@@ -111,6 +130,41 @@ export function JigsawStrangersCreate({
         }
         setImageFile(file);
         setImageStatus('loading');
+    };
+
+    const changeVisibility = (nextVisibility: JigsawGameVisibility) => {
+        if (nextVisibility === visibility || isSaving) return;
+        if (nextVisibility === 'public') {
+            if (hasUploadState) {
+                setConfirmPublicSwitch(true);
+                return;
+            }
+            switchToPublic(false);
+            return;
+        }
+        setVisibility('private');
+        setFormError(undefined);
+    };
+
+    const switchToPublic = (clearUpload: boolean) => {
+        setVisibility('public');
+        setFormError(undefined);
+        if (imageMode === 'upload') setImageMode('random-catalog');
+        if (clearUpload) clearUploadedImage();
+    };
+
+    const clearUploadedImage = () => {
+        imageRequest.current++;
+        setImageFile(null);
+        setImage(undefined);
+        setImageStatus('idle');
+        setImageError(undefined);
+        setSettings(clearUploadSettings);
+    };
+
+    const confirmSwitchToPublic = () => {
+        setConfirmPublicSwitch(false);
+        switchToPublic(true);
     };
 
     const createTitle = isPublic ? 'Create Public Game' : 'Create Private Game';
@@ -167,6 +221,31 @@ export function JigsawStrangersCreate({
                     <h1 id="jigsaw-strangers-create-title">{createTitle}</h1>
                 </div>
                 <form onSubmit={startGame}>
+                    <fieldset className="jigsawStrangersVisibilityToggle">
+                        <legend>Game visibility</legend>
+                        <label>
+                            <input
+                                type="radio"
+                                name="jigsaw-game-visibility"
+                                value="private"
+                                checked={!isPublic}
+                                disabled={isSaving}
+                                onChange={() => changeVisibility('private')}
+                            />
+                            <span>Private</span>
+                        </label>
+                        <label>
+                            <input
+                                type="radio"
+                                name="jigsaw-game-visibility"
+                                value="public"
+                                checked={isPublic}
+                                disabled={isSaving}
+                                onChange={() => changeVisibility('public')}
+                            />
+                            <span>Public</span>
+                        </label>
+                    </fieldset>
                     <JigsawBoardCreator
                         value={settings}
                         onChange={(next) => {
@@ -187,7 +266,7 @@ export function JigsawStrangersCreate({
                                     }}
                                 >
                                     {isPublic ? null : <option value="upload">Upload</option>}
-                                    {isPublic ? null : <option value="stock">Stock colors</option>}
+                                    <option value="stock">Stock colors</option>
                                     <option value="catalog">Preset image</option>
                                     <option value="random-catalog">Random preset</option>
                                 </select>
@@ -238,9 +317,53 @@ export function JigsawStrangersCreate({
                         </button>
                     </div>
                 </form>
+                {confirmPublicSwitch ? (
+                    <div className="jigsawPresetModalOverlay" onMouseDown={() => setConfirmPublicSwitch(false)}>
+                        <section
+                            className="jigsawPresetModal"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby={confirmPublicSwitchTitleId}
+                            onMouseDown={(event) => event.stopPropagation()}
+                        >
+                            <header className="jigsawPresetModalHeader">
+                                <h2 id={confirmPublicSwitchTitleId}>Switch to public game?</h2>
+                                <button type="button" onClick={() => setConfirmPublicSwitch(false)}>
+                                    Keep private
+                                </button>
+                            </header>
+                            <p>
+                                Custom uploaded images are only supported for private games. Switching to public
+                                will discard the uploaded image for this setup.
+                            </p>
+                            <div className="jigsawStrangersActions">
+                                <button type="button" onClick={confirmSwitchToPublic}>
+                                    Switch to public
+                                </button>
+                                <button type="button" onClick={() => setConfirmPublicSwitch(false)}>
+                                    Cancel
+                                </button>
+                            </div>
+                        </section>
+                    </div>
+                ) : null}
             </section>
         </main>
     );
+}
+
+function clearUploadSettings(options: JigsawBoardOptions): JigsawBoardOptions {
+    const {image: _image, imageName: _imageName, ...coreOptions} = options;
+    return {
+        ...coreOptions,
+        imageSize: defaultImageSizeForBoard(options),
+    } as JigsawBoardOptions;
+}
+
+function defaultImageSizeForBoard(options: JigsawBoardOptions) {
+    return options.type === 'monotile'
+        ? defaultMonotileJigsawBoardOptions().imageSize
+        : defaultVoronoiJigsawBoardOptions().imageSize;
 }
 
 function contentSizeForProcessedImage(

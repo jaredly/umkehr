@@ -282,9 +282,6 @@ function JoiningStatus({
                         <button type="button" onClick={() => setRoute({kind: 'home'})}>
                             Home
                         </button>
-                        <button type="button" onClick={() => setRoute({kind: 'saved-games'})}>
-                            Saved games
-                        </button>
                     </div>
                 ) : null}
             </section>

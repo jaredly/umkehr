@@ -58,9 +58,6 @@ export function JigsawStrangersResuming({
                     <h1 id="jigsaw-strangers-resume-error-title">Unable To Open Game</h1>
                     <p>{state.message}</p>
                     <div className="jigsawStrangersActions">
-                        <button type="button" onClick={() => setRoute({kind: 'saved-games'})}>
-                            Saved games
-                        </button>
                         <button type="button" onClick={() => setRoute({kind: 'home'})}>
                             Home
                         </button>

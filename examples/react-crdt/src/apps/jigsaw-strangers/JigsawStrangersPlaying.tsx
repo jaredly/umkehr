@@ -22,7 +22,7 @@ import {
 } from './meshPersistence';
 import {ensureJigsawSessionArtifactsLoaded} from './privateGame';
 import {saveJigsawGameSession} from './privateGamePersistence';
-import {publicLobbyClient} from './JigsawStrangersPublicLobby';
+import {publicLobbyClient} from './publicLobbyClientForApp';
 import {
     JigsawStrangersChat,
     JigsawStrangersCursors,

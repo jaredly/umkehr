@@ -5,6 +5,9 @@
 - [x] more example photos
 - [x] custom table background
 - [ ] the fancy tilingssss
+- [ ] home screen should report percent completion
+- [ ] in-game completion reporting should be '# of tiles - # of components' / '# of tiles', instead of connection count. Determining your contribution would be '# your connections / # all created connections'
+
 
 nowwww do we split it up maybe
 

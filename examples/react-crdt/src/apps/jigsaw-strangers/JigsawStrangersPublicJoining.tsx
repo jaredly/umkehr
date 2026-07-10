@@ -14,7 +14,7 @@ import {privateJigsawSessionFromRemoteSnapshot} from './meshSession';
 import {ensureJigsawSessionArtifactsLoaded} from './privateGame';
 import {loadJigsawGameSession, saveJigsawGameSession} from './privateGamePersistence';
 import {JigsawStrangersGame, jigsawMeshProtocol, replaceCurrentUrlWithGame} from './JigsawStrangersPlaying';
-import {publicLobbyClient} from './JigsawStrangersPublicLobby';
+import {publicLobbyClient} from './publicLobbyClientForApp';
 import type {JoinPublicGameResponse} from './publicLobbyTypes';
 import type {JigsawGameSession, JigsawStrangersRoute} from './types';
 
@@ -239,7 +239,7 @@ function PublicJoinStatus({
         <main className="jigsawStrangersScreen">
             <section className="jigsawStrangersPanel" aria-labelledby="jigsaw-strangers-public-joining-title">
                 <div className="jigsawStrangersTitleRow">
-                    <button type="button" className="jigsawStrangersTextButton" onClick={() => setRoute({kind: 'public-lobby'})}>
+                    <button type="button" className="jigsawStrangersTextButton" onClick={() => setRoute({kind: 'home'})}>
                         Cancel
                     </button>
                     <h1 id="jigsaw-strangers-public-joining-title">Joining Public Game</h1>

@@ -21,6 +21,10 @@
     box-shadow: 0 12px 28px rgb(25 42 62 / 10%);
 }
 
+.jigsawStrangersHomePanel {
+    width: min(980px, 100%);
+}
+
 .jigsawStrangersPanel h1,
 .jigsawStrangersBoardPlaceholder h1 {
     margin: 0;
@@ -49,6 +53,10 @@
 
 .jigsawStrangersActions {
     margin-top: 18px;
+}
+
+.jigsawStrangersHomeActions {
+    margin-top: 0;
 }
 
 .jigsawStrangersActions button,
@@ -89,6 +97,71 @@
 
 .jigsawStrangersTextButton {
     padding: 6px 10px;
+}
+
+.jigsawStrangersVisibilityToggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 16px;
+    padding: 0;
+    border: 0;
+}
+
+.jigsawStrangersVisibilityToggle legend {
+    margin-right: 4px;
+    color: #475467;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.jigsawStrangersVisibilityToggle label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #98a8bb;
+    border-radius: 6px;
+    padding: 7px 10px;
+    background: #ffffff;
+    cursor: pointer;
+}
+
+.jigsawStrangersVisibilityToggle label:has(input:checked) {
+    border-color: #0f766e;
+    background: #ccfbf1;
+    font-weight: 700;
+}
+
+.jigsawStrangersVisibilityToggle input {
+    margin: 0;
+}
+
+.jigsawStrangersHomeIntro,
+.jigsawStrangersSectionHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.jigsawStrangersHomeIntro {
+    margin-bottom: 22px;
+}
+
+.jigsawStrangersHomeSection {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.jigsawStrangersSectionHeader {
+    align-items: center;
+}
+
+.jigsawStrangersSectionHeader h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.2;
 }
 
 .jigsawStrangersFormGrid {

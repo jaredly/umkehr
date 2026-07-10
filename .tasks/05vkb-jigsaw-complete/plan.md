@@ -1,11 +1,14 @@
-# Plan: Jigsaw Puzzle Completion State
+# Plan: Derived Jigsaw Puzzle Completion
 
 ## Decisions From Research
 
-- Completion is explicit document state on `JigsawState`.
-- Completion should be tracked in normal umkehr CRDT history, so undo can undo the completed value.
+- Completion is derived from the current `JigsawState` graph, not stored as a CRDT attribute.
+- Do not add `completed`, `completedAt`, or a completion timestamp to `JigsawState`.
+- Undo, remote sync, and later edits should change completion only by changing the underlying piece connections.
+- A puzzle is complete when all pieces are connected in one component.
+- Do not derive completion from solved/total connection counts.
 - Confetti may fire both when the puzzle becomes complete live and when opening an already completed saved game.
-- Existing saved-game compatibility is not required after the schema fingerprint changes.
+- Do not bump the jigsaw schema fingerprint just for completion.
 - Public completed games only need to disappear from listing. `archived_at` is enough; no `completed_at` lobby column or special completed error code is required.
 - Public completion quorum counts only currently active lobby peers.
 - If active peer count drops from two to one after one report, the next active single-peer report may archive the game.
@@ -13,67 +16,63 @@
 
 ## Phase 1: Jigsaw Completion Model
 
-Goal: make completion a typed, validated part of jigsaw state and centralize completion math.
+Goal: centralize completion math as a derived property of the current puzzle graph.
 
 Tasks:
 
 1. Update `examples/react-crdt/src/apps/jigsaw/schema.ts`.
-   - Add a `JigsawCompletionState` type with `completedAt: string`.
-   - Add optional `completed?: JigsawCompletionState` to `JigsawState`.
-   - Keep `initialJigsawState` without a completed field.
+   - Leave `JigsawState` unchanged.
+   - Do not add a completion field or timestamp.
 
 2. Update jigsaw app metadata.
-   - Bump `jigsawApp.schemaVersion` in `JigsawApp.tsx`.
-   - Do not add saved-game migration support for old schema fingerprints.
+   - Do not bump `jigsawApp.schemaVersion` solely for derived completion.
+   - Do not add saved-game migration support.
 
 3. Add completion helpers in `examples/react-crdt/src/apps/jigsaw/jigsaw.ts`.
-   - `totalJigsawConnections(board)`
-   - `solvedJigsawConnections(board, state)`
+   - A helper that builds valid current connection edges from `board` and `state`.
+   - A helper that counts connected components across all board pieces/artifacts.
    - `isJigsawPuzzleComplete(board, state)`
-   - `completedPatch(state, completedAt)`
-   - A helper to append a completion patch to a move/clue patch list when the resulting state completes the puzzle.
+   - If useful for UI effects, a small helper that compares previous and next derived completion booleans.
 
-4. Define the authoritative completion count.
-   - Start from the current UI rule: solved valid connections equals total board connections.
-   - Add explicit mobius tests before relying on this rule, because mobius uses canonical paired connection keys in snap logic.
+4. Define the authoritative completion rule.
+   - Completion means every board piece/artifact is reachable from every other board piece/artifact through valid current connections.
+   - Do not use solved/total connection counts as the completion predicate.
+   - If solved/total counts stay in the UI, keep them as display-only stats.
+   - Add explicit torus and mobius tests, because wrapped boards use canonical paired connection keys in snap logic.
 
 5. Update `JigsawBoardStats`.
    - Include `completed: boolean`.
-   - Include optional `completedAt`.
-   - Use the new helpers for solved/total counts.
+   - Derive `completed` from the connected-component helper, not from connection counts.
+   - Keep any existing joined/total counters independent from completion.
 
 Tests:
 
-- Add coverage in `jigsaw.test.ts` for incomplete state, complete state, invalid connections, torus, mobius canonical behavior, and `completedPatch`.
+- Add coverage in `jigsaw.test.ts` for incomplete multi-component state, complete single-component state, invalid connections, torus, mobius canonical behavior, and count-based false positives/negatives.
 
-## Phase 2: Mark Completion In Normal CRDT Updates
+## Phase 2: Use Derived Completion During CRDT Updates
 
-Goal: completion is undoable with the move that completed the puzzle.
+Goal: completion always follows the current graph, including undo and remote updates.
 
 Tasks:
 
 1. Update drag-drop completion in `JigsawBoard.tsx`.
-   - When `finishDrag` builds patches, compute whether `latest + patches` completes the puzzle.
-   - If so, append `completedPatch(...)` to the same `editor.dispatch(patches)` call.
-   - Do not dispatch completion separately in the ordinary local final-move path.
+   - Keep `finishDrag` focused on connection/position patches.
+   - Do not append or dispatch completion metadata.
+   - Let `JigsawBoardStats.completed` update from the resulting graph.
 
 2. Update clue completion in `JigsawBoard.tsx` / `jigsaw.ts`.
-   - When `jigsawCluePatch` returns patches that complete the puzzle, include the completion patch in that same patch list.
+   - Keep `jigsawCluePatch` focused on connection/position patches.
    - Keep clue result shape compatible with existing UI pulse behavior.
 
-3. Add a conservative fallback marker.
-   - If the board opens with solved connections but missing `completed`, dispatch completion only when not `readOnly`.
-   - This is a repair path for odd states, not the normal final-move path.
-   - Be careful not to create an undo loop when a user undoes only a repair-completion update.
-
-4. Preserve remote behavior.
-   - Peers should receive the same completed field through CRDT sync.
-   - Do not use local storage or ephemeral messages as the source of truth.
+3. Preserve remote and undo behavior.
+   - Remote peers should derive the same completed boolean from the synced graph.
+   - Undo should make the puzzle incomplete whenever it splits the graph.
+   - Do not repair, backfill, or persist a separate completion marker.
 
 Tests:
 
-- Add or update board/component tests so final drag/clue completion produces a completed field.
-- Verify undo removes the completed field when it undoes the completing operation.
+- Add or update board/component tests so final drag/clue completion flips derived `completed` to true.
+- Verify undo of the completing operation flips derived `completed` back to false when the graph splits.
 
 ## Phase 3: Celebration UI
 
@@ -86,9 +85,10 @@ Tasks:
    - Render it inside/over the jigsaw viewport so both regular jigsaw and strangers games get it.
 
 2. Trigger celebration.
-   - Fire once when `completed` changes from absent/false to true.
+   - Fire once when derived `completed` changes from false to true.
    - Also fire once on mount if the loaded state is already completed.
    - Do not repeatedly fire on ordinary re-renders.
+   - If an undo makes the puzzle incomplete and a later move completes it again, allow a new celebration for that new false-to-true transition.
 
 3. Add CSS.
    - Put generic jigsaw styles in `examples/react-crdt/src/style.css`.
@@ -112,11 +112,10 @@ Tasks:
 
 1. Update `SavedJigsawGameSummary` in `privateGamePersistence.ts`.
    - Add `completed: boolean`.
-   - Add optional `completedAt`.
 
 2. Populate summary fields.
-   - Read from `record.history.doc.state.completed`.
-   - Do not derive completion for old saved games from joins and artifacts.
+   - Derive completion from each saved record's current board and `record.history.doc.state`.
+   - Do not persist a completion timestamp.
 
 3. Update saved-games UI.
    - Show a compact `Completed` badge in `JigsawStrangersSavedGames`.
@@ -132,25 +131,25 @@ Tests:
 
 ## Phase 5: Public Lobby Completion API
 
-Goal: let admitted public peers report completion, and archive public games after active-peer quorum.
+Goal: let admitted public peers report their current derived completion state, and archive public games after active-peer quorum.
 
 Tasks:
 
 1. Extend shared lobby types.
    - In `examples/peer-mesh-lobby/src/store.ts`, add:
-     - `CompletePublicGameInput`
-     - `CompletePublicGameResult`
-     - `completeGame(...)` on `PublicLobbyStore`
+     - `ReportPublicGameCompletionInput` with `completed: boolean`.
+     - `ReportPublicGameCompletionResult`
+     - `reportGameCompletion(...)` on `PublicLobbyStore`
    - Mirror public client types in `examples/react-crdt/src/lib/peerjs/lobbyTypes.ts`.
 
 2. Extend the React lobby client.
-   - Add `completeGame(gameId, input)` to `createPublicLobbyClient`.
+   - Add `reportGameCompletion(gameId, input)` to `createPublicLobbyClient`.
    - Validate response shape.
    - Keep image-field rejection behavior.
 
 3. Add the HTTP route in `examples/peer-mesh-lobby/src/protocol.ts`.
-   - Route: `POST /api/games/:gameId/completed`.
-   - Body shape: same as peer heartbeat/resume, `{peerId, actor?, admissionToken}`.
+   - Route: `POST /api/games/:gameId/completion`.
+   - Body shape: same as peer heartbeat/resume plus current derived status, `{peerId, actor?, admissionToken, completed}`.
    - Treat it as a mutation for CORS/content-type validation.
    - Add rate-limit buckets similar to peer heartbeat.
 
@@ -164,11 +163,12 @@ Tasks:
    - Cleanup first, require game, assert open.
    - Validate admission.
    - Upsert the reporting peer heartbeat.
-   - Insert/update one completion report per `(game_id, peer_id)`.
+   - If `completed` is true, insert/update one completion report per `(game_id, peer_id)`.
+   - If `completed` is false, delete that peer's completion report and do not archive.
    - Count active peers with the existing recent-peer cutoff.
    - Count only completion reports whose peer is currently active.
    - Required reports: `activePeerCount <= 1 ? 1 : 2`.
-   - If reports meet the requirement, call `archiveGameSync`.
+   - If `completed` is true and reports meet the requirement, call `archiveGameSync`.
    - Return counts computed before archive.
 
 6. Implement the same behavior in `store.cloudflare.ts`.
@@ -178,34 +178,36 @@ Tasks:
 
 Tests:
 
-- `protocol.bun.test.ts` covers malformed bodies, image-field rejection, admission validation, one-active-peer archive, two-active-peer quorum, and listing removal.
-- `store.bun.test.ts` covers distinct reports, stale reports not counting, active peer count dropping to one, and archive behavior.
+- `protocol.bun.test.ts` covers malformed bodies, image-field rejection, admission validation, report clearing, one-active-peer archive, two-active-peer quorum, and listing removal.
+- `store.bun.test.ts` covers distinct reports, stale reports not counting, clearing reports when a peer becomes incomplete, active peer count dropping to one, and archive behavior.
 - Add equivalent Worker/store coverage if the existing Cloudflare test path is active for this package.
 
 ## Phase 6: Public Game React Integration
 
-Goal: public games report completion exactly once per active peer/admission token.
+Goal: public games report current derived completion state without duplicate network churn.
 
 Tasks:
 
 1. Thread public completion reporting into playing state.
-   - Add a prop to `JigsawStrangersGame`, for example `onCompleted?()`.
-   - Call it when stats indicate completed.
-   - Allow it to run on completed saved-game mount as well as live transition.
+   - Add a prop to `JigsawStrangersGame`, for example `onCompletionChange?(completed: boolean)`.
+   - Call it when derived stats change between complete and incomplete.
+   - Also call once on mount when the loaded state is already completed.
 
 2. Wire created/resumed public games.
-   - In `JigsawStrangersMeshPlaying`, provide an `onCompleted` callback when:
+   - In `JigsawStrangersMeshPlaying`, provide an `onCompletionChange` callback when:
      - `initialSession.visibility === 'public'`
      - local PeerJS id exists
      - public lobby admission token exists
-   - Call `publicLobbyClient().completeGame(...)`.
-   - De-dupe by game id, peer id, admission token, and completed timestamp.
+   - Call `publicLobbyClient().reportGameCompletion(...)` with the current derived boolean.
+   - De-dupe by game id, peer id, admission token, and last reported completed boolean.
+   - If undo makes the local graph incomplete, send `completed: false` to clear the peer's report.
+   - If a later move completes it again, allow another `completed: true` report.
 
 3. Wire joined public games.
    - In `JigsawStrangersPublicJoiningLoaded`, provide the same completion callback using `init.admission.admissionToken`.
 
 4. Keep private games local.
-   - Private games should never call `completeGame`.
+   - Private games should never call `reportGameCompletion`.
 
 5. Handle archived heartbeat/report errors benignly.
    - Once the game is completed locally, lobby `archived`, `expired`, or `not_found` responses from heartbeat/reporting should not become scary header errors.
@@ -214,8 +216,8 @@ Tasks:
 Tests:
 
 - `JigsawStrangersPlaying.test.tsx` covers public completion reporting for created/resumed/joined paths.
-- The same test file covers no duplicate reports and no private-game report.
-- Update public lobby client mocks to include `completeGame`.
+- The same test file covers no duplicate reports, clearing reports on undo/incomplete transitions, and no private-game report.
+- Update public lobby client mocks to include `reportGameCompletion`.
 
 ## Phase 7: Validation And QA
 
@@ -255,4 +257,4 @@ Manual smoke checks:
 2. Open a completed saved puzzle and confirm confetti fires once.
 3. Complete a public puzzle with one active peer and confirm it disappears from public listing.
 4. Complete a public puzzle with two active peers and confirm it remains after one report, then disappears after the second active report.
-5. Confirm undo of the completing action removes the completed state.
+5. Confirm undo of the completing action makes the derived completed badge/status disappear when the graph splits.

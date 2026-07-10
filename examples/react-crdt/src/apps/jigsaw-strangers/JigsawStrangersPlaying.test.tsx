@@ -5,7 +5,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {CrdtDocument} from 'umkehr/crdt';
 import {createExternalStore} from '../../lib/store';
 import {createPrivateJigsawGameSession, createPublicJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
-import {setPublicLobbyClientForTests} from './JigsawStrangersPublicLobby';
+import {setPublicLobbyClientForTests} from './publicLobbyClientForApp';
 import {
     createMemoryPrivateJigsawMeshPersistenceDriver,
     loadPrivateJigsawMeshMetadata,

@@ -173,7 +173,6 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
 
         const guestPage = await guestContext.newPage();
         await guestPage.goto('/jigsaw-strangers.html');
-        await guestPage.getByRole('button', {name: 'Public lobby'}).click();
         await expect(publicJigsawGameHeading(guestPage, 9)).toBeVisible({timeout: 10_000});
         await expect(guestPage.getByText(catalogPrivacyPattern())).toHaveCount(0);
         await guestPage.getByRole('button', {name: 'Join'}).click();
@@ -186,7 +185,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
 
         const resumedHostPage = await hostContext.newPage();
         await resumedHostPage.goto('/jigsaw-strangers.html');
-        await expect(resumedHostPage.getByRole('heading', {name: 'Saved Games'})).toBeVisible();
+        await expect(resumedHostPage.getByRole('heading', {name: 'Puzzles With Strangers'})).toBeVisible();
         await resumedHostPage.getByRole('button', {name: 'Resume'}).click();
         await expect(resumedHostPage.getByText('Resumed public save')).toBeVisible();
         await expect(resumedHostPage.getByTestId('jigsaw-viewport')).toBeVisible();

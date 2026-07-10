@@ -121,7 +121,6 @@ export async function joinFirstPublicJigsawGame(
     {pieceCount = 9, peers = 2}: {pieceCount?: number; peers?: number} = {},
 ) {
     await page.goto('/jigsaw-strangers.html');
-    await page.getByRole('button', {name: 'Public lobby'}).click();
     await expect(publicJigsawGameHeading(page, pieceCount)).toBeVisible({timeout: 10_000});
     await expect(page.getByText(catalogPrivacyPattern())).toHaveCount(0);
     await page.getByRole('button', {name: 'Join'}).click();
