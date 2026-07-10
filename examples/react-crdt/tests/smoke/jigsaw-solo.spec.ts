@@ -21,6 +21,12 @@ test('contains jigsaw pieces and supports local canvas navigation', async ({page
     await expect(viewport).toBeVisible();
     await expect(minimap).toBeVisible();
     await expect(minimap.locator('svg path')).toHaveCount(12);
+    await expect(page.locator('.jigsawPiece svg .jigsawPieceBorder')).toHaveCount(12);
+    await expect(page.locator('.jigsawPieceCanvas')).toHaveCount(0);
+    const hitSample = await firstPieceMaskHitSample(page);
+    expect(hitSample).toBeTruthy();
+    expect(hitSample?.filledHitsPiece).toBe(true);
+    expect(hitSample?.emptyHitsPiece).toBe(false);
     const initialMinimapTransforms = await minimapPieceTransforms(minimap);
     await expect(viewport).toHaveCSS('overflow', 'hidden');
     await expectNoPieceHitOutsideViewport(page);
@@ -532,6 +538,45 @@ async function firstHitTestablePieceLabel(page: import('@playwright/test').Page)
             const top = document.elementsFromPoint(center.x, center.y)[0];
             if (top !== piece && !piece.contains(top)) continue;
             return piece.getAttribute('aria-label');
+        }
+        return null;
+    });
+}
+
+async function firstPieceMaskHitSample(page: import('@playwright/test').Page) {
+    return page.evaluate(() => {
+        const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
+        if (!viewport) return null;
+        const viewportRect = viewport.getBoundingClientRect();
+        const sampleFractions = [0.08, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92];
+        for (const piece of document.querySelectorAll<HTMLElement>('.jigsawPiece:not([aria-hidden="true"])')) {
+            const rect = piece.getBoundingClientRect();
+            let filledHitsPiece: boolean | null = null;
+            let emptyHitsPiece: boolean | null = null;
+            for (const xFraction of sampleFractions) {
+                for (const yFraction of sampleFractions) {
+                    const x = rect.left + rect.width * xFraction;
+                    const y = rect.top + rect.height * yFraction;
+                    if (
+                        x < viewportRect.left ||
+                        x > viewportRect.right ||
+                        y < viewportRect.top ||
+                        y > viewportRect.bottom
+                    ) {
+                        continue;
+                    }
+                    const top = document.elementsFromPoint(x, y)[0];
+                    const hitsPiece = top === piece || Boolean(top && piece.contains(top));
+                    if (hitsPiece) {
+                        filledHitsPiece = true;
+                    } else {
+                        emptyHitsPiece = false;
+                    }
+                    if (filledHitsPiece === true && emptyHitsPiece === false) {
+                        return {filledHitsPiece, emptyHitsPiece};
+                    }
+                }
+            }
         }
         return null;
     });

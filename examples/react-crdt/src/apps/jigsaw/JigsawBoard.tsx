@@ -2,6 +2,7 @@ import {
     memo,
     useCallback,
     useEffect,
+    useId,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -17,6 +18,7 @@ import type {AppEditorContext} from '../../lib/crdtApp';
 import type {CrdtMeta} from 'umkehr/crdt';
 import {currentJigsawBoard, currentJigsawImage, type JigsawBoardArtifact, type PieceBounds} from './artifacts';
 import type {Coord, JigsawEphemeralData, JigsawState, JigsawSubBoard, PathSegment} from './model';
+import {svgPathForMask} from '../../../../../src/jigsaw/index';
 import {
     add,
     arrangeUnplacedPieces,
@@ -57,6 +59,7 @@ import {
     validConnections,
     type ComponentPlacementSpace,
     type JigsawDragSpace,
+    type MobiusPieceCopy,
     type ProjectedPiece,
     type ProjectionRenderSpace,
     type SnapDiagnostic,
@@ -317,6 +320,13 @@ export function JigsawBoard({
     );
     const [viewport, setViewport] = useState<JigsawViewport>({panX: 0, panY: 0, zoom: 1});
     const [torusViewport, setTorusViewport] = useState<TorusViewport>({panX: 0, panY: 0});
+    const imageAtlas = useJigsawImageAtlas({
+        board,
+        source: sourceImage,
+        surfaceSize,
+        torusViewport,
+        mobiusOrientation,
+    });
     const [viewportInitialized, setViewportInitialized] = useState(false);
     const unplaced = useMemo(() => unplacedPieces(board, layout), [board, layout]);
     const [drag, setDrag] = useState<DragState | null>(null);
@@ -646,7 +656,7 @@ export function JigsawBoard({
         );
     }, [maxViewportZoom]);
 
-    const startDrag = (piece: number, event: PointerEvent<HTMLButtonElement>) => {
+    const startDrag = (piece: number, event: PointerEvent<Element>) => {
         if (readOnly) return;
         event.preventDefault();
         event.stopPropagation();
@@ -688,8 +698,7 @@ export function JigsawBoard({
     };
     const startDragRef = useRef(startDrag);
     startDragRef.current = startDrag;
-    const handlePiecePointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {
-        const piece = Number(event.currentTarget.dataset.piece);
+    const handlePiecePointerDown = useCallback((piece: number, event: PointerEvent<Element>) => {
         if (!Number.isInteger(piece)) return;
         startDragRef.current(piece, event);
     }, []);
@@ -985,6 +994,8 @@ export function JigsawBoard({
         elementRef = pieceElementRefs[index],
         sourceBand,
         mobiusSurface,
+        mobiusCopy,
+        renderScale = viewport.zoom,
     }: {
         index: number;
         position: Coord;
@@ -996,6 +1007,8 @@ export function JigsawBoard({
         elementRef?: (element: HTMLButtonElement | null) => void;
         sourceBand?: SourceBand;
         mobiusSurface?: MobiusSurfaceSource;
+        mobiusCopy?: MobiusPieceCopy;
+        renderScale?: number;
     }) => {
         const piece = board.pieces[index];
         if (!piece) return null;
@@ -1033,7 +1046,7 @@ export function JigsawBoard({
                 snapped={snapped}
                 snapPulseId={snapPulse?.id}
                 readOnly={readOnly}
-                source={sourceImage}
+                atlas={imageAtlas}
                 backgroundColor={pieceBackgroundColor}
                 pieceCenterX={piece.center.x}
                 pieceCenterY={piece.center.y}
@@ -1041,6 +1054,8 @@ export function JigsawBoard({
                 mask={piece.mask}
                 sourceBand={sourceBand}
                 mobiusSurface={mobiusSurface}
+                mobiusCopy={mobiusCopy}
+                renderScale={renderScale}
                 onPointerDown={handlePiecePointerDown}
             />
         );
@@ -1153,6 +1168,7 @@ export function JigsawBoard({
                                                     copyKey: copy.key,
                                                     copyPrimary: copy.primary,
                                                     elementRef: copy.primary ? pieceElementRefs[index] : undefined,
+                                                    mobiusCopy: copy,
                                                 }),
                                             );
                                         }
@@ -1230,6 +1246,9 @@ export function JigsawBoard({
                             placed: projected.space !== 'unplaced',
                             layer: 'panel',
                             keyPrefix: `sub-board-${projected.subBoardId ?? 'unknown'}`,
+                            renderScale: projected.subBoardId
+                                ? subBoardViewportFor(subBoardLocalState, projected.subBoardId).zoom
+                                : 1,
                         })
                     }
                     setSurfaceElement={setSubBoardSurfaceElement}
@@ -1272,7 +1291,7 @@ export function JigsawBoard({
             </div>
     );
 
-    function emitBoardPointerMove(event: PointerEvent<HTMLElement>, dragging: boolean) {
+    function emitBoardPointerMove(event: PointerEvent<Element>, dragging: boolean) {
         if (!onBoardPointerMove) return;
         const viewportElement = viewportRef.current;
         if (!viewportElement) return;
@@ -1298,7 +1317,7 @@ export function JigsawBoard({
         };
     }
 
-    function pointerToBoard(event: PointerEvent<HTMLElement>): Coord | null {
+    function pointerToBoard(event: PointerEvent<Element>): Coord | null {
         const viewportElement = viewportRef.current;
         if (!viewportElement) return null;
         const rect = viewportElement.getBoundingClientRect();
@@ -1309,7 +1328,7 @@ export function JigsawBoard({
         );
     }
 
-    function pointerToTorusLocal(event: PointerEvent<HTMLElement>): Coord | null {
+    function pointerToTorusLocal(event: PointerEvent<Element>): Coord | null {
         const viewportElement = viewportRef.current;
         if (!viewportElement) return null;
         const rect = viewportElement.getBoundingClientRect();
@@ -1321,7 +1340,7 @@ export function JigsawBoard({
     }
 
     function pointerToTorusImage(
-        event: PointerEvent<HTMLElement>,
+        event: PointerEvent<Element>,
         reference?: Coord,
     ): Coord | null {
         const local = pointerToTorusLocal(event);
@@ -1342,13 +1361,13 @@ export function JigsawBoard({
         return reference ? nearestEquivalentPoint(canonical, reference, surfaceSize) : canonical;
     }
 
-    function torusPointerIsInside(event: PointerEvent<HTMLElement>) {
+    function torusPointerIsInside(event: PointerEvent<Element>) {
         if (!isSurfaceBoard) return false;
         const local = pointerToTorusLocal(event);
         return local ? isInsideTorusViewport(local, surfaceSize) : false;
     }
 
-    function pointerToSubBoard(event: PointerEvent<HTMLElement>, id: string): Coord | null {
+    function pointerToSubBoard(event: PointerEvent<Element>, id: string): Coord | null {
         const element = subBoardSurfaceRefs.current.get(id);
         if (!element) return null;
         const rect = element.getBoundingClientRect();
@@ -1406,7 +1425,7 @@ export function JigsawBoard({
         return isSurfaceBoard ? {kind: 'outer'} : {kind: 'plane'};
     }
 
-    function targetForPointer(event: PointerEvent<HTMLElement>): PlacementTarget {
+    function targetForPointer(event: PointerEvent<Element>): PlacementTarget {
         for (const id of [...subBoardLocalState.openIds].reverse()) {
             const element = subBoardSurfaceRefs.current.get(id);
             if (!element) continue;
@@ -1425,7 +1444,7 @@ export function JigsawBoard({
     }
 
     function pointerForTarget(
-        event: PointerEvent<HTMLElement>,
+        event: PointerEvent<Element>,
         target: PlacementTarget,
         reference?: Coord,
     ) {
@@ -2281,6 +2300,20 @@ function removeLocalPositions(current: JigsawBoardLocalLayout, pieces: Set<numbe
     return changed ? {...current, positions} : current;
 }
 
+type JigsawImageAtlas =
+    | {kind: 'plane'; url: string; width: number; height: number}
+    | {kind: 'torus'; url: string; width: number; height: number; tileWidth: number; tileHeight: number}
+    | {
+          kind: 'mobius';
+          url: string;
+          width: number;
+          height: number;
+          surfaceWidth: number;
+          surfaceHeight: number;
+          orientation: 'vertical' | 'horizontal';
+          firstPeriod: number;
+      };
+
 type JigsawPieceViewProps = {
     elementRef?: (element: HTMLButtonElement | null) => void;
     piece: number;
@@ -2296,15 +2329,17 @@ type JigsawPieceViewProps = {
     snapped: boolean;
     snapPulseId?: number;
     readOnly: boolean;
-    source: HTMLCanvasElement;
+    atlas: JigsawImageAtlas | null;
     backgroundColor?: string;
     sourceBand?: SourceBand;
     mobiusSurface?: MobiusSurfaceSource;
+    mobiusCopy?: MobiusPieceCopy;
+    renderScale: number;
     pieceCenterX: number;
     pieceCenterY: number;
     bounds: PieceBounds;
     mask: PathSegment[];
-    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
+    onPointerDown: (piece: number, event: PointerEvent<Element>) => void;
 };
 
 const JigsawPieceView = memo(function JigsawPieceView({
@@ -2322,10 +2357,12 @@ const JigsawPieceView = memo(function JigsawPieceView({
     snapped,
     snapPulseId,
     readOnly,
-    source,
+    atlas,
     backgroundColor,
     sourceBand,
     mobiusSurface,
+    mobiusCopy,
+    renderScale,
     pieceCenterX,
     pieceCenterY,
     bounds,
@@ -2345,7 +2382,6 @@ const JigsawPieceView = memo(function JigsawPieceView({
             disabled={readOnly}
             tabIndex={copyPrimary ? undefined : -1}
             aria-hidden={copyPrimary ? undefined : true}
-            onPointerDown={onPointerDown}
             style={
                 {
                     '--piece-left': `${left}px`,
@@ -2357,14 +2393,17 @@ const JigsawPieceView = memo(function JigsawPieceView({
             }
             aria-label={`Piece ${piece + 1}`}
         >
-            <PieceCanvas
-                source={source}
+            <JigsawPieceSvg
+                piece={piece}
+                atlas={atlas}
                 backgroundColor={backgroundColor}
                 pieceCenter={{x: pieceCenterX, y: pieceCenterY}}
                 bounds={bounds}
                 mask={mask}
-                sourceBand={sourceBand}
-                mobiusSurface={mobiusSurface}
+                mobiusCopy={mobiusCopy}
+                renderScale={renderScale}
+                readOnly={readOnly}
+                onPointerDown={onPointerDown}
             />
         </button>
     );
@@ -2386,10 +2425,12 @@ function areJigsawPieceViewPropsEqual(previous: JigsawPieceViewProps, next: Jigs
         previous.snapped === next.snapped &&
         previous.snapPulseId === next.snapPulseId &&
         previous.readOnly === next.readOnly &&
-        previous.source === next.source &&
+        previous.atlas === next.atlas &&
         previous.backgroundColor === next.backgroundColor &&
         previous.sourceBand === next.sourceBand &&
         previous.mobiusSurface === next.mobiusSurface &&
+        previous.mobiusCopy === next.mobiusCopy &&
+        previous.renderScale === next.renderScale &&
         previous.pieceCenterX === next.pieceCenterX &&
         previous.pieceCenterY === next.pieceCenterY &&
         previous.bounds === next.bounds &&
@@ -2472,85 +2513,329 @@ function SolvedImageCanvas({
     );
 }
 
-function PieceCanvas({
-    source,
+function JigsawPieceSvg({
+    piece,
+    atlas,
     backgroundColor,
     pieceCenter,
     bounds,
     mask,
-    sourceBand,
-    mobiusSurface,
-    className = 'jigsawPieceCanvas',
+    mobiusCopy,
+    renderScale,
+    readOnly,
+    onPointerDown,
 }: {
-    source: HTMLCanvasElement;
+    piece: number;
+    atlas: JigsawImageAtlas | null;
     backgroundColor?: string;
     pieceCenter: Coord;
     bounds: PieceBounds;
     mask: PathSegment[];
-    sourceBand?: SourceBand;
-    mobiusSurface?: MobiusSurfaceSource;
-    className?: string;
+    mobiusCopy?: MobiusPieceCopy;
+    renderScale: number;
+    readOnly: boolean;
+    onPointerDown: (piece: number, event: PointerEvent<Element>) => void;
 }) {
-    const canvasRef = useRef<HTMLCanvasElement | null>(null);
-    const backingScale = canvasBackingScale();
-    const logicalWidth = Math.max(1, Math.round(bounds.width));
-    const logicalHeight = Math.max(1, Math.round(bounds.height));
-    const backingWidth = Math.max(1, Math.round(bounds.width * backingScale));
-    const backingHeight = Math.max(1, Math.round(bounds.height * backingScale));
-
-    useEffect(() => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        canvas.width = backingWidth;
-        canvas.height = backingHeight;
-        const context = canvas.getContext('2d');
-        if (!context) return;
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.scale(backingScale, backingScale);
-        context.imageSmoothingEnabled = true;
-        context.imageSmoothingQuality = 'high';
-        context.save();
-        drawMaskPath(context, mask, bounds);
-        context.clip();
-        if (backgroundColor) {
-            context.fillStyle = backgroundColor;
-            context.fillRect(0, 0, bounds.width, bounds.height);
-        }
-        const sourceX = pieceCenter.x + bounds.left;
-        const sourceY = pieceCenter.y + bounds.top;
-        if (mobiusSurface) {
-            drawMobiusWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height, mobiusSurface);
-        } else if (backgroundColor) {
-            drawImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height);
-        } else {
-            drawWrappedImageRegion(context, source, sourceX, sourceY, bounds.width, bounds.height, sourceBand);
-        }
-        context.restore();
-
-    }, [
-        backingHeight,
-        backingScale,
-        backingWidth,
-        bounds,
-        backgroundColor,
-        mask,
-        mobiusSurface,
-        pieceCenter.x,
-        pieceCenter.y,
-        source,
-        sourceBand,
-    ]);
+    const rawClipId = useId();
+    const clipId = `jigsaw-piece-clip-${rawClipId.replace(/:/g, '')}`;
+    const path = useMemo(() => svgPathForPieceBounds(mask, bounds), [bounds, mask]);
+    const image = atlas ? atlasImagePlacement(atlas, pieceCenter, bounds, mobiusCopy) : null;
+    const strokeWidth = Math.max(0.75, 1.35 / Math.max(0.1, renderScale));
 
     return (
-        <canvas
-            ref={canvasRef}
-            className={className}
-            width={backingWidth}
-            height={backingHeight}
-            style={{width: logicalWidth, height: logicalHeight}}
+        <svg
+            className="jigsawPieceSvg"
+            viewBox={`0 0 ${formatSvgNumber(bounds.width)} ${formatSvgNumber(bounds.height)}`}
             aria-hidden="true"
-        />
+            focusable="false"
+        >
+            <defs>
+                <clipPath id={clipId}>
+                    <path d={path} />
+                </clipPath>
+            </defs>
+            {backgroundColor ? (
+                <rect
+                    className="jigsawPieceSvgBackground"
+                    x={0}
+                    y={0}
+                    width={bounds.width}
+                    height={bounds.height}
+                    fill={backgroundColor}
+                    clipPath={`url(#${clipId})`}
+                />
+            ) : null}
+            {image ? (
+                <image
+                    className="jigsawPieceSvgImage"
+                    href={atlas!.url}
+                    x={image.x}
+                    y={image.y}
+                    width={image.width}
+                    height={image.height}
+                    preserveAspectRatio="none"
+                    clipPath={`url(#${clipId})`}
+                />
+            ) : null}
+            <path
+                className="jigsawPieceBorder"
+                d={path}
+                strokeWidth={strokeWidth}
+                vectorEffect="non-scaling-stroke"
+            />
+            <path
+                className="jigsawPieceHit"
+                d={path}
+                fill="transparent"
+                pointerEvents={readOnly ? 'none' : 'fill'}
+                onPointerDown={(event) => onPointerDown(piece, event)}
+            />
+        </svg>
     );
+}
+
+function svgPathForPieceBounds(mask: PathSegment[], bounds: PieceBounds) {
+    return svgPathForMask(mask, {x: -bounds.left, y: -bounds.top});
+}
+
+function atlasImagePlacement(
+    atlas: JigsawImageAtlas,
+    pieceCenter: Coord,
+    bounds: PieceBounds,
+    mobiusCopy: MobiusPieceCopy | undefined,
+) {
+    const sourceX = pieceCenter.x + bounds.left;
+    const sourceY = pieceCenter.y + bounds.top;
+    if (atlas.kind === 'torus') {
+        return {
+            x: -(sourceX + atlas.tileWidth),
+            y: -(sourceY + atlas.tileHeight),
+            width: atlas.width,
+            height: atlas.height,
+        };
+    }
+    if (atlas.kind === 'mobius') {
+        if (atlas.orientation === 'horizontal') {
+            const period = mobiusCopy?.period ?? Math.floor(sourceX / atlas.surfaceWidth);
+            const band = period - atlas.firstPeriod;
+            const localSourceX = sourceX - Math.floor(sourceX / atlas.surfaceWidth) * atlas.surfaceWidth;
+            return {
+                x: -(band * atlas.surfaceWidth + localSourceX),
+                y: -sourceY,
+                width: atlas.width,
+                height: atlas.height,
+            };
+        }
+        const period = mobiusCopy?.period ?? Math.floor(sourceY / atlas.surfaceHeight);
+        const band = period - atlas.firstPeriod;
+        const localSourceY = sourceY - Math.floor(sourceY / atlas.surfaceHeight) * atlas.surfaceHeight;
+        return {
+            x: -sourceX,
+            y: -(band * atlas.surfaceHeight + localSourceY),
+            width: atlas.width,
+            height: atlas.height,
+        };
+    }
+    return {
+        x: -sourceX,
+        y: -sourceY,
+        width: atlas.width,
+        height: atlas.height,
+    };
+}
+
+function useJigsawImageAtlas({
+    board,
+    source,
+    surfaceSize,
+    torusViewport,
+    mobiusOrientation,
+}: {
+    board: JigsawBoardArtifact;
+    source: HTMLCanvasElement;
+    surfaceSize: {width: number; height: number};
+    torusViewport: TorusViewport;
+    mobiusOrientation: 'vertical' | 'horizontal';
+}) {
+    const mobiusFirstPeriod =
+        board.surface === 'mobius'
+            ? firstMobiusAtlasPeriod(torusViewport, surfaceSize, mobiusOrientation)
+            : 0;
+    const atlasDescriptor = useMemo(
+        () => atlasDescriptorForBoard(board, surfaceSize, mobiusFirstPeriod, mobiusOrientation),
+        [board, mobiusFirstPeriod, mobiusOrientation, surfaceSize],
+    );
+    const [atlas, setAtlas] = useState<JigsawImageAtlas | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+            try {
+                const canvas = createAtlasCanvas(source, atlasDescriptor);
+                const url = await canvasToObjectUrl(canvas);
+                if (cancelled) {
+                    URL.revokeObjectURL(url);
+                    return;
+                }
+                setAtlas({...atlasDescriptor, url});
+            } catch {
+                if (!cancelled) setAtlas(null);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [atlasDescriptor, source]);
+
+    useEffect(() => {
+        return () => {
+            if (atlas) URL.revokeObjectURL(atlas.url);
+        };
+    }, [atlas]);
+
+    return atlas;
+}
+
+type JigsawImageAtlasDescriptor =
+    | Omit<Extract<JigsawImageAtlas, {kind: 'plane'}>, 'url'>
+    | Omit<Extract<JigsawImageAtlas, {kind: 'torus'}>, 'url'>
+    | Omit<Extract<JigsawImageAtlas, {kind: 'mobius'}>, 'url'>;
+
+function atlasDescriptorForBoard(
+    board: JigsawBoardArtifact,
+    surfaceSize: {width: number; height: number},
+    mobiusFirstPeriod: number,
+    mobiusOrientation: 'vertical' | 'horizontal',
+): JigsawImageAtlasDescriptor {
+    if (board.surface === 'torus') {
+        return {
+            kind: 'torus',
+            width: surfaceSize.width * 3,
+            height: surfaceSize.height * 3,
+            tileWidth: surfaceSize.width,
+            tileHeight: surfaceSize.height,
+        };
+    }
+    if (board.surface === 'mobius') {
+        return mobiusOrientation === 'horizontal'
+            ? {
+                  kind: 'mobius',
+                  width: surfaceSize.width * 3,
+                  height: surfaceSize.height,
+                  surfaceWidth: surfaceSize.width,
+                  surfaceHeight: surfaceSize.height,
+                  orientation: mobiusOrientation,
+                  firstPeriod: mobiusFirstPeriod,
+              }
+            : {
+                  kind: 'mobius',
+                  width: surfaceSize.width,
+                  height: surfaceSize.height * 3,
+                  surfaceWidth: surfaceSize.width,
+                  surfaceHeight: surfaceSize.height,
+                  orientation: mobiusOrientation,
+                  firstPeriod: mobiusFirstPeriod,
+              };
+    }
+    return {
+        kind: 'plane',
+        width: board.imageSize.width,
+        height: board.imageSize.height,
+    };
+}
+
+function firstMobiusAtlasPeriod(
+    pan: TorusViewport,
+    surfaceSize: {width: number; height: number},
+    orientation: 'vertical' | 'horizontal',
+) {
+    return orientation === 'horizontal'
+        ? Math.floor(pan.panX / surfaceSize.width) - 1
+        : Math.floor(pan.panY / surfaceSize.height) - 1;
+}
+
+function createAtlasCanvas(source: HTMLCanvasElement, descriptor: JigsawImageAtlasDescriptor) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(descriptor.width));
+    canvas.height = Math.max(1, Math.round(descriptor.height));
+    const context = canvas.getContext('2d');
+    if (!context) return canvas;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    if (descriptor.kind === 'torus') {
+        for (let row = 0; row < 3; row++) {
+            for (let col = 0; col < 3; col++) {
+                context.drawImage(
+                    source,
+                    0,
+                    0,
+                    descriptor.tileWidth,
+                    descriptor.tileHeight,
+                    col * descriptor.tileWidth,
+                    row * descriptor.tileHeight,
+                    descriptor.tileWidth,
+                    descriptor.tileHeight,
+                );
+            }
+        }
+        return canvas;
+    }
+    if (descriptor.kind === 'mobius') {
+        for (let tile = 0; tile < 3; tile++) {
+            const period = descriptor.firstPeriod + tile;
+            const back = mobiusPeriodBack(period);
+            context.save();
+            if (descriptor.orientation === 'horizontal') {
+                context.translate(tile * descriptor.surfaceWidth, 0);
+                if (back) {
+                    context.translate(0, descriptor.surfaceHeight);
+                    context.scale(1, -1);
+                }
+            } else {
+                context.translate(0, tile * descriptor.surfaceHeight);
+                if (back) {
+                    context.translate(descriptor.surfaceWidth, 0);
+                    context.scale(-1, 1);
+                }
+            }
+            drawMobiusWrappedImageRegion(
+                context,
+                source,
+                0,
+                0,
+                descriptor.surfaceWidth,
+                descriptor.surfaceHeight,
+                {
+                    surfaceSize: {
+                        width: descriptor.surfaceWidth,
+                        height: descriptor.surfaceHeight,
+                    },
+                    period,
+                    orientation: descriptor.orientation,
+                },
+            );
+            context.restore();
+        }
+        return canvas;
+    }
+    context.drawImage(source, 0, 0, descriptor.width, descriptor.height);
+    return canvas;
+}
+
+function canvasToObjectUrl(canvas: HTMLCanvasElement): Promise<string> {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+            if (!blob) {
+                reject(new Error('Could not create jigsaw image atlas.'));
+                return;
+            }
+            resolve(URL.createObjectURL(blob));
+        }, 'image/png');
+    });
+}
+
+function formatSvgNumber(value: number) {
+    return Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/\.?0+$/, '');
 }
 
 function canvasBackingScale() {

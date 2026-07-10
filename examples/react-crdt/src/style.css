@@ -157,14 +157,35 @@
     background: transparent;
     cursor: grab;
     overflow: visible;
+    pointer-events: none;
     touch-action: none;
 }
 
-.jigsawPieceCanvas {
+.jigsawPieceSvg {
     display: block;
     width: 100%;
     height: 100%;
+    overflow: visible;
+    pointer-events: none;
     transform-origin: center;
+}
+
+.jigsawPieceSvgImage,
+.jigsawPieceSvgBackground,
+.jigsawPieceBorder {
+    pointer-events: none;
+}
+
+.jigsawPieceBorder {
+    fill: none;
+    stroke: rgb(15 23 42 / 82%);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.jigsawPieceHit {
+    cursor: grab;
+    pointer-events: fill;
 }
 
 .jigsawPiece.unplaced {
@@ -179,7 +200,11 @@
     cursor: grabbing;
 }
 
-.jigsawPiece.snapped .jigsawPieceCanvas {
+.jigsawPiece.dragging .jigsawPieceHit {
+    cursor: grabbing;
+}
+
+.jigsawPiece.snapped .jigsawPieceSvg {
     animation: jigsawSnapPulse 200ms ease-out;
 }
 
