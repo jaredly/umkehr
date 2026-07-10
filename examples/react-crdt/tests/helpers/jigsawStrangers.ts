@@ -214,7 +214,13 @@ export async function firstHitTestablePiece(page: Page): Promise<JigsawPieceHit 
             ) {
                 continue;
             }
-            if (!document.elementsFromPoint(center.x, center.y).includes(piece)) continue;
+            if (
+                !document
+                    .elementsFromPoint(center.x, center.y)
+                    .some((element) => element === piece || piece.contains(element))
+            ) {
+                continue;
+            }
             const pieceId = Number(piece.dataset.piece);
             if (!Number.isInteger(pieceId)) continue;
             return {piece: pieceId, center};
