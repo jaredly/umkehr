@@ -1,10 +1,11 @@
 
-- adding a subboard should expand it
-- better initial UI / lobby stuff
-- higher res photos
-- more example photos
-- custom table background
+- [x] adding a subboard should expand it
+- [x] better initial UI / lobby stuff
+- [x] higher res photos
+- [x] more example photos
+- [x] custom table background
 
+nowwww do we split it up maybe
 
 
 - refactor block-rich-text so that

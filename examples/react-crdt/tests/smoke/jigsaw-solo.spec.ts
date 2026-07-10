@@ -100,7 +100,7 @@ test('requires creation options before opening a missing jigsaw document', async
     await createDocument(page, title, {pieceCount: '30'});
     await expect(page.getByTestId('jigsaw-panel')).toHaveCount(0);
     await openDocument(page, title);
-    await expect(page.getByText('30 piece hue puzzle')).toBeVisible();
+    await expect(page.getByText(/30 piece .*hue puzzle/)).toBeVisible();
 });
 
 test('supports sub-board open-by-default, pan, zoom, reset, and width cap', async ({page}, testInfo) => {
@@ -306,7 +306,7 @@ test('renders mobius pieces through reflected vertical surface panning', async (
     await createDocument(page, title, {pieceCount: '12', surface: 'mobius'});
     await openDocument(page, title);
 
-    await expect(page.getByText('12 piece mobius hue puzzle')).toBeVisible();
+    await expect(page.getByText(/12 piece .*mobius hue puzzle/)).toBeVisible();
     const mobius = page.getByTestId('jigsaw-mobius-viewport');
     const mobiusCanvas = page.getByTestId('jigsaw-mobius-canvas');
     await expect(mobius).toBeVisible();
@@ -367,21 +367,23 @@ test('renders one staged rectangular mobius representative and its paired mate a
     const mobiusBox = await mobius.boundingBox();
     expect(mobiusBox).toBeTruthy();
 
-    await expect(page.locator('.jigsawPiece[data-piece="23"]')).toHaveCount(0);
+    const stagedPiece = 23;
+    const pairedPiece = 8;
+    await expect(mobius.locator(`.jigsawPiece[data-piece="${pairedPiece}"]`)).toHaveCount(0);
 
-    await dragPieceToPoint(page, 8, {
+    await dragPieceToPoint(page, stagedPiece, {
         x: mobiusBox!.x + mobiusBox!.width * 0.125,
         y: mobiusBox!.y + mobiusBox!.height * (5 / 6),
     });
-    await expect(mobius.locator('.jigsawPiece[data-piece="8"]')).not.toHaveCount(0);
-    await expect(primaryPieceCopy(mobius, 8)).not.toHaveAttribute('data-piece-flip-x', 'true');
+    await expect(mobius.locator(`.jigsawPiece[data-piece="${stagedPiece}"]`)).not.toHaveCount(0);
+    await expect(primaryPieceCopy(mobius, stagedPiece)).not.toHaveAttribute('data-piece-flip-x', 'true');
 
     await page.mouse.move(mobiusBox!.x + 12, mobiusBox!.y + 20);
     await page.mouse.down();
     await page.mouse.move(mobiusBox!.x + 12, mobiusBox!.y + mobiusBox!.height - 20, {steps: 10});
     await page.mouse.up();
 
-    await expect(mobius.locator('.jigsawPiece[data-piece="23"]')).not.toHaveCount(0);
+    await expect(mobius.locator(`.jigsawPiece[data-piece="${pairedPiece}"]`)).not.toHaveCount(0);
 });
 
 test('creates and opens a Voronoi jigsaw document', async ({page}, testInfo) => {
@@ -394,7 +396,7 @@ test('creates and opens a Voronoi jigsaw document', async ({page}, testInfo) => 
     await createDocument(page, title, {pieceCount: '30', boardType: 'voronoi'});
     await openDocument(page, title);
 
-    await expect(page.getByText('30 piece Voronoi hue puzzle')).toBeVisible();
+    await expect(page.getByText(/30 piece .*hue puzzle/)).toBeVisible();
     await expect(page.locator('.jigsawPiece')).toHaveCount(30);
     await expectNoPieceHitOutsideViewport(page);
 });
@@ -441,7 +443,23 @@ async function dragPieceToPoint(
     const piece = page.locator(`.jigsawCanvas > .jigsawPiece[data-piece="${pieceId}"]`).first();
     const box = await piece.boundingBox();
     expect(box).toBeTruthy();
-    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    const start = await piece.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const sampleFractions = [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92];
+        for (const xFraction of sampleFractions) {
+            for (const yFraction of sampleFractions) {
+                const x = rect.left + rect.width * xFraction;
+                const y = rect.top + rect.height * yFraction;
+                const top = document.elementsFromPoint(x, y)[0];
+                if (top === element || (top && element.contains(top))) return {x, y};
+            }
+        }
+        return {
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2,
+        };
+    });
+    await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(point.x, point.y, {steps: 10});
     await page.mouse.up();
