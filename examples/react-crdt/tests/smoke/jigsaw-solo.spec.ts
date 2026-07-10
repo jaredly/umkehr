@@ -206,7 +206,7 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(1);
 
     await page.getByRole('button', {name: 'New sub-board'}).click();
-    const secondPanel = page.locator('.jigsawSubBoardPanel').filter({has: page.getByDisplayValue('Board 2')});
+    const secondPanel = page.locator('.jigsawSubBoardPanel[data-sub-board-placement="bottom-left"]').first();
     await expect(secondPanel).toBeVisible();
     await chooseSubBoardPlacement(secondPanel, 'Top right');
     const topRightPanels = page.locator('.jigsawSubBoardPanel[data-sub-board-placement="top-right"]');

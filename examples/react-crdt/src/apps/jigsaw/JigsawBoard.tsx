@@ -1673,6 +1673,13 @@ function JigsawSubBoardDock({
     const [placementMenuId, setPlacementMenuId] = useState<string | null>(null);
     const openIds = new Set(localState.openIds);
     const entriesByPlacement = groupedSubBoardEntries(subBoards, localState);
+    const hasTopEntries = Array.from(entriesByPlacement).some(
+        ([placement, entries]) => entries.length > 0 && subBoardPlacementVertical(placement) === 'top',
+    );
+    const hasBottomEntries = Array.from(entriesByPlacement).some(
+        ([placement, entries]) => entries.length > 0 && subBoardPlacementVertical(placement) === 'bottom',
+    );
+    const hasTopRightEntries = (entriesByPlacement.get('top-right')?.length ?? 0) > 0;
     const height = clampSubBoardHeight(localState.height);
     latestLocalStateRef.current = localState;
 
@@ -1975,7 +1982,13 @@ function JigsawSubBoardDock({
     return (
         <div
             ref={dockRef}
-            className="jigsawSubBoardOverlays"
+            className={[
+                'jigsawSubBoardOverlays',
+                hasTopEntries && hasBottomEntries ? 'hasTopAndBottomSubBoards' : '',
+                hasTopRightEntries ? 'hasTopRightSubBoards' : '',
+            ]
+                .filter(Boolean)
+                .join(' ')}
             style={{'--jigsaw-sub-board-height': `${height}px`} as CSSProperties}
             onPointerDown={(event) => event.stopPropagation()}
         >

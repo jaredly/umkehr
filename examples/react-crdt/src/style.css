@@ -389,6 +389,14 @@
     top: 60px;
 }
 
+.jigsawSubBoardOverlays.hasTopAndBottomSubBoards .jigsawSubBoardPlacementGroup {
+    height: clamp(132px, calc((100% - 24px) / 2), var(--jigsaw-sub-board-height, 220px));
+}
+
+.jigsawSubBoardOverlays.hasTopAndBottomSubBoards.hasTopRightSubBoards .jigsawSubBoardPlacementGroup {
+    height: clamp(132px, calc((100% - 76px) / 2), var(--jigsaw-sub-board-height, 220px));
+}
+
 .jigsawSubBoardPanel,
 .jigsawSubBoardPill {
     flex: 0 0 auto;
@@ -421,6 +429,10 @@
     border-radius: 6px;
     background: #f8fafc;
     box-shadow: 0 10px 24px rgb(15 23 42 / 16%);
+}
+
+.jigsawSubBoardOverlays.hasTopAndBottomSubBoards .jigsawSubBoardPanel {
+    height: 100%;
 }
 
 .jigsawSubBoardPanel.bottomPlacement {
@@ -675,6 +687,14 @@
 
     .jigsawSubBoardPlacementGroup[data-placement='top-right'] {
         top: 48px;
+    }
+
+    .jigsawSubBoardOverlays.hasTopAndBottomSubBoards .jigsawSubBoardPlacementGroup {
+        height: clamp(124px, calc((100% - 18px) / 2), min(var(--jigsaw-sub-board-height, 180px), 42dvh));
+    }
+
+    .jigsawSubBoardOverlays.hasTopAndBottomSubBoards.hasTopRightSubBoards .jigsawSubBoardPlacementGroup {
+        height: clamp(124px, calc((100% - 60px) / 2), min(var(--jigsaw-sub-board-height, 180px), 42dvh));
     }
 
     .jigsawSubBoardPlacementGroup[data-placement^='bottom'] {
