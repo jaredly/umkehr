@@ -9,7 +9,7 @@ test('contains jigsaw pieces and supports local canvas navigation', async ({page
         appId: 'jigsaw',
         docId: uniqueTestDocId(testInfo, 'jigsaw'),
     });
-    await createDocument(page, title, {pieceCount: '12'});
+    await createDocument(page, title);
     await openDocument(page, title);
 
     const panel = page.getByTestId('jigsaw-panel');
@@ -95,6 +95,65 @@ test('requires creation options before opening a missing jigsaw document', async
     await expect(page.getByTestId('jigsaw-panel')).toHaveCount(0);
     await openDocument(page, title);
     await expect(page.getByText('30 piece hue puzzle')).toBeVisible();
+});
+
+test('supports sub-board open-by-default, pan, zoom, reset, and width cap', async ({page}, testInfo) => {
+    const title = `Jigsaw sub-board nav ${Date.now()}`;
+    await openApp(page, {
+        mode: 'local-first',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-sub-board-nav'),
+    });
+    await createDocument(page, title);
+    await openDocument(page, title);
+
+    const viewport = page.getByTestId('jigsaw-viewport');
+    const mainCanvas = page.getByTestId('jigsaw-canvas');
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+
+    const subBoardPanel = page.locator('.jigsawSubBoardPanel').first();
+    const subBoardSurface = subBoardPanel.locator('.jigsawSubBoardSurface');
+    const subBoardCanvas = subBoardPanel.locator('.jigsawSubBoardCanvas');
+    await expect(subBoardPanel).toBeVisible();
+    await expect(subBoardCanvas).toBeVisible();
+    await expect.poll(() => inlineTransform(subBoardCanvas)).toBe('translate(0px, 0px) scale(0.55)');
+    await expect(subBoardPanel.getByRole('button', {name: 'Zoom out sub-board'})).toHaveCount(0);
+    await expect(subBoardPanel.getByRole('button', {name: 'Zoom in sub-board'})).toHaveCount(0);
+    await expect
+        .poll(async () => Math.ceil((await subBoardPanel.boundingBox())?.width ?? 0))
+        .toBeLessThanOrEqual(801);
+
+    const pieceInfo = await firstHitTestableUnplacedPiece(page);
+    expect(pieceInfo).toBeTruthy();
+    const surfaceBox = await subBoardSurface.boundingBox();
+    expect(surfaceBox).toBeTruthy();
+    await page.mouse.move(pieceInfo!.center.x, pieceInfo!.center.y);
+    await page.mouse.down();
+    await page.mouse.move(surfaceBox!.x + surfaceBox!.width / 2, surfaceBox!.y + surfaceBox!.height / 2, {steps: 8});
+    await page.mouse.up();
+    await expect(subBoardSurface.locator(`.jigsawPiece[data-piece="${pieceInfo!.piece}"]`)).toHaveCount(1);
+
+    const beforePinch = await inlineTransform(subBoardCanvas);
+    await pinchZoomSurface(subBoardSurface);
+    await expect.poll(() => inlineTransform(subBoardCanvas)).not.toBe(beforePinch);
+
+    const beforePan = await inlineTransform(subBoardCanvas);
+    await page.mouse.move(surfaceBox!.x + 16, surfaceBox!.y + 16);
+    await page.mouse.down();
+    await page.mouse.move(surfaceBox!.x + 58, surfaceBox!.y + 44, {steps: 6});
+    await page.mouse.up();
+    await expect.poll(() => inlineTransform(subBoardCanvas)).not.toBe(beforePan);
+
+    await subBoardPanel.getByRole('button', {name: 'Reset sub-board view'}).click();
+    await expect.poll(() => inlineTransform(subBoardCanvas)).toBe('translate(0px, 0px) scale(0.55)');
+
+    const beforeWheelTransform = await inlineTransform(mainCanvas);
+    await page.mouse.move(surfaceBox!.x + surfaceBox!.width / 2, surfaceBox!.y + surfaceBox!.height / 2);
+    const initialScrollY = await page.evaluate(() => window.scrollY);
+    await page.mouse.wheel(36, 24);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(initialScrollY);
+    await expect.poll(() => inlineTransform(mainCanvas)).not.toBe(beforeWheelTransform);
+    await expect(viewport).toHaveCSS('overflow', 'hidden');
 });
 
 test('renders torus pieces through wrapped sub-canvas interactions', async ({page}, testInfo) => {
@@ -390,6 +449,44 @@ async function backgroundPosition(locator: import('@playwright/test').Locator) {
     return locator.evaluate((element) => getComputedStyle(element).backgroundPosition);
 }
 
+async function inlineTransform(locator: import('@playwright/test').Locator) {
+    return locator.evaluate((element) => (element as HTMLElement).style.transform);
+}
+
+async function pinchZoomSurface(locator: import('@playwright/test').Locator) {
+    await locator.evaluate((element) => {
+        const surface = element as HTMLElement;
+        const rect = surface.getBoundingClientRect();
+        const fire = (
+            type: 'pointerdown' | 'pointermove' | 'pointerup',
+            pointerId: number,
+            x: number,
+            y: number,
+            isPrimary: boolean,
+        ) => {
+            surface.dispatchEvent(
+                new PointerEvent(type, {
+                    bubbles: true,
+                    cancelable: true,
+                    pointerId,
+                    pointerType: 'touch',
+                    isPrimary,
+                    button: 0,
+                    buttons: type === 'pointerup' ? 0 : 1,
+                    clientX: rect.left + x,
+                    clientY: rect.top + y,
+                }),
+            );
+        };
+        fire('pointerdown', 101, 120, 80, true);
+        fire('pointerdown', 102, 180, 80, false);
+        fire('pointermove', 101, 90, 80, true);
+        fire('pointermove', 102, 210, 80, false);
+        fire('pointerup', 101, 90, 80, true);
+        fire('pointerup', 102, 210, 80, false);
+    });
+}
+
 async function firstHitTestablePieceLabel(page: import('@playwright/test').Page) {
     return page.evaluate(() => {
         const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
@@ -409,7 +506,8 @@ async function firstHitTestablePieceLabel(page: import('@playwright/test').Page)
             ) {
                 continue;
             }
-            if (!document.elementsFromPoint(center.x, center.y).includes(piece)) continue;
+            const top = document.elementsFromPoint(center.x, center.y)[0];
+            if (top !== piece && !piece.contains(top)) continue;
             return piece.getAttribute('aria-label');
         }
         return null;
@@ -435,7 +533,8 @@ async function firstHitTestableUnplacedPiece(page: import('@playwright/test').Pa
             ) {
                 continue;
             }
-            if (!document.elementsFromPoint(center.x, center.y).includes(piece)) continue;
+            const top = document.elementsFromPoint(center.x, center.y)[0];
+            if (top !== piece && !piece.contains(top)) continue;
             const pieceId = Number(piece.dataset.piece);
             if (!Number.isInteger(pieceId)) continue;
             return {piece: pieceId, center};
@@ -465,7 +564,8 @@ async function firstHitTestableTorusPieceCopy(page: import('@playwright/test').P
             ) {
                 continue;
             }
-            if (!document.elementsFromPoint(center.x, center.y).includes(piece)) continue;
+            const top = document.elementsFromPoint(center.x, center.y)[0];
+            if (top !== piece && !piece.contains(top)) continue;
             return {center};
         }
         return null;

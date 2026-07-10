@@ -323,15 +323,18 @@
 }
 
 .jigsawSubBoardPanels {
+    --jigsaw-sub-board-panel-gap: 8px;
+
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    grid-template-columns: minmax(0, min(100%, 800px));
+    justify-content: center;
+    gap: var(--jigsaw-sub-board-panel-gap);
     min-height: 0;
     padding: 0 10px 8px;
 }
 
 .jigsawSubBoardDock.twoOpen .jigsawSubBoardPanels {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, min(calc((100% - var(--jigsaw-sub-board-panel-gap)) / 2), 800px)));
 }
 
 .jigsawSubBoardPanel {
@@ -348,7 +351,7 @@
 
 .jigsawSubBoardHeader {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
     gap: 6px;
     align-items: center;
     min-width: 0;
@@ -401,6 +404,20 @@
     background: #fff7f7;
 }
 
+.jigsawSubBoardViewControls {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.jigsawSubBoardViewControls button {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    padding: 0;
+    line-height: 1;
+}
+
 .jigsawSubBoardSurface {
     position: relative;
     min-height: 0;
@@ -409,8 +426,18 @@
         linear-gradient(var(--jigsaw-sub-board-surface-grid) 1px, transparent 1px),
         linear-gradient(90deg, var(--jigsaw-sub-board-surface-grid) 1px, transparent 1px),
         var(--jigsaw-sub-board-surface-bg);
+    background-position:
+        var(--jigsaw-sub-board-grid-x, 0) var(--jigsaw-sub-board-grid-y, 0),
+        var(--jigsaw-sub-board-grid-x, 0) var(--jigsaw-sub-board-grid-y, 0),
+        0 0;
     background-size: 28px 28px;
     touch-action: none;
+}
+
+.jigsawSubBoardCanvas {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
 }
 
 .jigsawSubBoardTabs {
@@ -567,22 +594,30 @@
     }
 
     .jigsawSubBoardPanels {
-        gap: 6px;
+        --jigsaw-sub-board-panel-gap: 6px;
+
         padding: 0 6px 6px;
     }
 
     .jigsawSubBoardHeader {
-        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-columns: minmax(0, 1fr) auto auto auto auto;
     }
 
     .jigsawSubBoardHeader .jigsawSubBoardDelete {
-        grid-column: 2 / 4;
+        grid-column: auto;
     }
 
     .jigsawSubBoardHeader button,
     .jigsawSubBoardTabs button {
         padding: 4px 6px;
         font-size: 11px;
+    }
+
+    .jigsawSubBoardViewControls button {
+        width: 22px;
+        height: 24px;
+        min-width: 22px;
+        padding: 0;
     }
 
     .jigsawSubBoardTabs {

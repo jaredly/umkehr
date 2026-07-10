@@ -111,9 +111,16 @@ export type JigsawBoardLocalLayout = {
     positions: Map<number, Coord>;
 };
 
+export type JigsawSubBoardViewport = {
+    panX: number;
+    panY: number;
+    zoom: number;
+};
+
 export type JigsawSubBoardLocalState = {
     openIds: string[];
     height: number;
+    viewports: Record<string, JigsawSubBoardViewport>;
 };
 
 export type JigsawBoardBackgroundMode = 'light' | 'dark';
@@ -167,6 +174,9 @@ const defaultSubBoardHeight = 220;
 const minSubBoardHeight = 140;
 const maxSubBoardHeight = 420;
 const maxOpenSubBoards = 2;
+const defaultSubBoardZoom = 0.55;
+const minSubBoardZoom = 0.25;
+const maxSubBoardZoom = 2.5;
 
 type EditorWithCrdtMeta = AppEditorContext<JigsawState, 'type', JigsawEphemeralData> & {
     useCrdtMeta(node: unknown): CrdtMeta | undefined;
@@ -885,9 +895,14 @@ export function JigsawBoard({
     function openSubBoard(id: string) {
         updateSubBoardLocalState((current) => {
             const withoutId = current.openIds.filter((openId) => openId !== id);
+            const viewports = current.viewports ?? {};
             return {
                 ...current,
                 openIds: [...withoutId, id].slice(-maxOpenSubBoards),
+                viewports: {
+                    ...viewports,
+                    [id]: viewports[id] ?? defaultSubBoardViewport(),
+                },
             };
         });
     }
@@ -906,6 +921,22 @@ export function JigsawBoard({
         }));
     }
 
+    function updateSubBoardViewport(
+        id: string,
+        updater: (current: JigsawSubBoardViewport) => JigsawSubBoardViewport,
+    ) {
+        updateSubBoardLocalState((current) => {
+            const viewports = current.viewports ?? {};
+            return {
+                ...current,
+                viewports: {
+                    ...viewports,
+                    [id]: clampSubBoardViewport(updater(subBoardViewportFor(current, id))),
+                },
+            };
+        });
+    }
+
     function createSubBoard() {
         if (readOnly) return;
         const latest = editor.latest();
@@ -915,6 +946,7 @@ export function JigsawBoard({
             name: `Board ${existing.length + 1}`,
             createdAt: new Date().toISOString(),
         }));
+        openSubBoard(id);
     }
 
     function renameSubBoard(id: string, name: string) {
@@ -1197,6 +1229,7 @@ export function JigsawBoard({
                     renameSubBoard={renameSubBoard}
                     deleteSubBoard={deleteSubBoard}
                     setHeight={setSubBoardHeight}
+                    updateViewport={updateSubBoardViewport}
                 />
                 <JigsawMinimap
                     board={board}
@@ -1310,9 +1343,10 @@ export function JigsawBoard({
         if (!element) return null;
         const rect = element.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return null;
+        const subViewport = subBoardViewportFor(subBoardLocalState, id);
         return {
-            x: event.clientX - rect.left,
-            y: event.clientY - rect.top,
+            x: (event.clientX - rect.left - subViewport.panX) / subViewport.zoom,
+            y: (event.clientY - rect.top - subViewport.panY) / subViewport.zoom,
         };
     }
 
@@ -1445,6 +1479,15 @@ function JigsawMoonIcon() {
     );
 }
 
+type SubBoardGesture = {
+    id: string;
+    pointers: Map<number, Coord>;
+    startViewport: JigsawSubBoardViewport;
+    startPoint?: Coord;
+    startDistance?: number;
+    startMidpoint?: Coord;
+};
+
 function JigsawSubBoardDock({
     subBoards,
     renderedSubBoards,
@@ -1458,6 +1501,7 @@ function JigsawSubBoardDock({
     renameSubBoard,
     deleteSubBoard,
     setHeight,
+    updateViewport,
 }: {
     subBoards: Array<[string, JigsawSubBoard]>;
     renderedSubBoards: Map<string, Map<number, ProjectedPiece>>;
@@ -1471,15 +1515,22 @@ function JigsawSubBoardDock({
     renameSubBoard(id: string, name: string): void;
     deleteSubBoard(id: string): void;
     setHeight(height: number): void;
+    updateViewport(
+        id: string,
+        updater: (current: JigsawSubBoardViewport) => JigsawSubBoardViewport,
+    ): void;
 }) {
     const dockRef = useRef<HTMLDivElement>(null);
     const createSubBoardButtonRef = useRef<HTMLButtonElement>(null);
+    const latestLocalStateRef = useRef(localState);
+    const gestureRef = useRef<SubBoardGesture | null>(null);
     const [createPopoverPosition, setCreatePopoverPosition] = useState<{left: number; top: number} | null>(null);
     const subBoardById = new Map(subBoards);
     const openEntries = localState.openIds
         .filter((id) => subBoardById.has(id))
         .map((id): [string, JigsawSubBoard] => [id, subBoardById.get(id)!]);
     const height = clampSubBoardHeight(localState.height);
+    latestLocalStateRef.current = localState;
 
     const updateCreatePopoverPosition = useCallback(() => {
         const dock = dockRef.current;
@@ -1529,6 +1580,117 @@ function JigsawSubBoardDock({
         window.addEventListener('pointercancel', onEnd);
     };
 
+    const startSubBoardGesture = (id: string, event: PointerEvent<HTMLDivElement>) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+            // Synthetic pointer events in tests do not always create capturable active pointers.
+        }
+        const currentGesture = gestureRef.current;
+        const gesture =
+            currentGesture?.id === id
+                ? currentGesture
+                : {
+                      id,
+                      pointers: new Map<number, Coord>(),
+                      startViewport: subBoardViewportFor(latestLocalStateRef.current, id),
+                  };
+        gesture.pointers.set(event.pointerId, surfacePointerPoint(event));
+        gestureRef.current = gesture;
+        resetSubBoardGestureStart(gesture);
+    };
+
+    const updateSubBoardGesture = (id: string, event: PointerEvent<HTMLDivElement>) => {
+        const gesture = gestureRef.current;
+        if (!gesture || gesture.id !== id || !gesture.pointers.has(event.pointerId)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        gesture.pointers.set(event.pointerId, surfacePointerPoint(event));
+        const points = Array.from(gesture.pointers.values());
+        if (points.length >= 2 && gesture.startDistance && gesture.startMidpoint) {
+            const [first, second] = points;
+            const distance = distanceBetween(first, second);
+            if (distance <= 0 || gesture.startDistance <= 0) return;
+            const midpoint = midpointBetween(first, second);
+            const nextZoom = clampSubBoardZoom(
+                gesture.startViewport.zoom * (distance / gesture.startDistance),
+            );
+            const logicalMidpoint = {
+                x: (gesture.startMidpoint.x - gesture.startViewport.panX) / gesture.startViewport.zoom,
+                y: (gesture.startMidpoint.y - gesture.startViewport.panY) / gesture.startViewport.zoom,
+            };
+            updateViewport(id, () => ({
+                zoom: nextZoom,
+                panX: midpoint.x - logicalMidpoint.x * nextZoom,
+                panY: midpoint.y - logicalMidpoint.y * nextZoom,
+            }));
+            return;
+        }
+        const point = points[0];
+        if (!point || !gesture.startPoint) return;
+        updateViewport(id, () => ({
+            ...gesture.startViewport,
+            panX: gesture.startViewport.panX + point.x - gesture.startPoint!.x,
+            panY: gesture.startViewport.panY + point.y - gesture.startPoint!.y,
+        }));
+    };
+
+    const finishSubBoardGesture = (id: string, event: PointerEvent<HTMLDivElement>) => {
+        const gesture = gestureRef.current;
+        if (!gesture || gesture.id !== id || !gesture.pointers.has(event.pointerId)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        gesture.pointers.delete(event.pointerId);
+        try {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        } catch {
+            // Ignore release failures for uncaptured synthetic pointers.
+        }
+        if (gesture.pointers.size === 0) {
+            gestureRef.current = null;
+            return;
+        }
+        resetSubBoardGestureStart(gesture);
+    };
+
+    const resetSubBoardGestureStart = (gesture: SubBoardGesture) => {
+        const points = Array.from(gesture.pointers.values());
+        gesture.startViewport = subBoardViewportFor(latestLocalStateRef.current, gesture.id);
+        if (points.length >= 2) {
+            const [first, second] = points;
+            gesture.startDistance = distanceBetween(first, second);
+            gesture.startMidpoint = midpointBetween(first, second);
+            gesture.startPoint = undefined;
+            return;
+        }
+        gesture.startPoint = points[0];
+        gesture.startDistance = undefined;
+        gesture.startMidpoint = undefined;
+    };
+
+    const resetSubBoardView = (id: string) => {
+        updateViewport(id, () => defaultSubBoardViewport());
+        const gesture = gestureRef.current;
+        if (gesture?.id === id) {
+            resetSubBoardGestureStart(gesture);
+        }
+    };
+
+    const stopControlPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+        event.stopPropagation();
+    };
+
+    function surfacePointerPoint(event: PointerEvent<HTMLDivElement>): Coord {
+        const rect = event.currentTarget.getBoundingClientRect();
+        return {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
+        };
+    }
+
     return (
         <div
             ref={dockRef}
@@ -1550,6 +1712,7 @@ function JigsawSubBoardDock({
                 <div className="jigsawSubBoardPanels">
                     {openEntries.map(([id, subBoard]) => {
                         const pieces = sortedProjectedPieces(renderedSubBoards.get(id));
+                        const subViewport = subBoardViewportFor(localState, id);
                         return (
                             <section className="jigsawSubBoardPanel" key={id}>
                                 <header className="jigsawSubBoardHeader">
@@ -1561,6 +1724,17 @@ function JigsawSubBoardDock({
                                         onChange={(event) => renameSubBoard(id, event.currentTarget.value)}
                                     />
                                     <span>{pieces.length}</span>
+                                    <div className="jigsawSubBoardViewControls" aria-label="Sub-board view controls">
+                                        <button
+                                            type="button"
+                                            aria-label="Reset sub-board view"
+                                            title="Reset view"
+                                            onPointerDown={stopControlPointerDown}
+                                            onClick={() => resetSubBoardView(id)}
+                                        >
+                                            0
+                                        </button>
+                                    </div>
                                     <button type="button" onClick={() => closeSubBoard(id)} aria-label="Close sub-board">
                                         Close
                                     </button>
@@ -1578,8 +1752,25 @@ function JigsawSubBoardDock({
                                     ref={(element) => setSurfaceElement(id, element)}
                                     className="jigsawSubBoardSurface"
                                     data-sub-board-id={id}
+                                    onPointerDown={(event) => startSubBoardGesture(id, event)}
+                                    onPointerMove={(event) => updateSubBoardGesture(id, event)}
+                                    onPointerUp={(event) => finishSubBoardGesture(id, event)}
+                                    onPointerCancel={(event) => finishSubBoardGesture(id, event)}
+                                    style={
+                                        {
+                                            '--jigsaw-sub-board-grid-x': `${subViewport.panX}px`,
+                                            '--jigsaw-sub-board-grid-y': `${subViewport.panY}px`,
+                                        } as CSSProperties
+                                    }
                                 >
-                                    {pieces.map(renderPiece)}
+                                    <div
+                                        className="jigsawSubBoardCanvas"
+                                        style={{
+                                            transform: `translate(${subViewport.panX}px, ${subViewport.panY}px) scale(${subViewport.zoom})`,
+                                        }}
+                                    >
+                                        {pieces.map(renderPiece)}
+                                    </div>
                                 </div>
                             </section>
                         );
@@ -1654,12 +1845,48 @@ export function createInitialJigsawSubBoardLocalState(): JigsawSubBoardLocalStat
     return {
         openIds: [],
         height: defaultSubBoardHeight,
+        viewports: {},
     };
 }
 
 function clampSubBoardHeight(height: number) {
     if (!Number.isFinite(height)) return defaultSubBoardHeight;
     return Math.max(minSubBoardHeight, Math.min(maxSubBoardHeight, Math.round(height)));
+}
+
+function defaultSubBoardViewport(): JigsawSubBoardViewport {
+    return {panX: 0, panY: 0, zoom: defaultSubBoardZoom};
+}
+
+function subBoardViewportFor(
+    localState: JigsawSubBoardLocalState,
+    id: string,
+): JigsawSubBoardViewport {
+    return clampSubBoardViewport(localState.viewports?.[id] ?? defaultSubBoardViewport());
+}
+
+function clampSubBoardViewport(viewport: JigsawSubBoardViewport): JigsawSubBoardViewport {
+    return {
+        panX: Number.isFinite(viewport.panX) ? viewport.panX : 0,
+        panY: Number.isFinite(viewport.panY) ? viewport.panY : 0,
+        zoom: clampSubBoardZoom(viewport.zoom),
+    };
+}
+
+function clampSubBoardZoom(zoom: number) {
+    if (!Number.isFinite(zoom)) return defaultSubBoardZoom;
+    return clamp(zoom, minSubBoardZoom, maxSubBoardZoom);
+}
+
+function distanceBetween(left: Coord, right: Coord) {
+    return Math.hypot(right.x - left.x, right.y - left.y);
+}
+
+function midpointBetween(left: Coord, right: Coord): Coord {
+    return {
+        x: (left.x + right.x) / 2,
+        y: (left.y + right.y) / 2,
+    };
 }
 
 function randomId() {
