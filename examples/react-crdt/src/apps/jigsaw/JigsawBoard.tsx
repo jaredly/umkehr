@@ -116,6 +116,8 @@ export type JigsawSubBoardLocalState = {
     height: number;
 };
 
+export type JigsawBoardBackgroundMode = 'light' | 'dark';
+
 export type JigsawBoardProps = {
     editor: AppEditorContext<JigsawState, 'type', JigsawEphemeralData>;
     readOnly?: boolean;
@@ -129,6 +131,8 @@ export type JigsawBoardProps = {
     onStatsChange?(stats: JigsawBoardStats): void;
     onBoardPointerMove?(event: JigsawBoardPointerEvent): void;
     overlay?(context: JigsawBoardOverlayContext): ReactNode;
+    boardBackgroundMode?: JigsawBoardBackgroundMode;
+    onBoardBackgroundModeChange?(mode: JigsawBoardBackgroundMode): void;
     className?: string;
 };
 
@@ -255,6 +259,8 @@ export function JigsawBoard({
     onStatsChange,
     onBoardPointerMove,
     overlay,
+    boardBackgroundMode = 'light',
+    onBoardBackgroundModeChange,
     className,
 }: JigsawBoardProps) {
     const board = currentJigsawBoard();
@@ -527,6 +533,18 @@ export function JigsawBoard({
             }) !== null,
         [board, localPositions, positionVersions, state],
     );
+    const nextBoardBackgroundMode: JigsawBoardBackgroundMode =
+        boardBackgroundMode === 'dark' ? 'light' : 'dark';
+    const boardBackgroundToggleLabel =
+        boardBackgroundMode === 'dark' ? 'Use light board background' : 'Use dark board background';
+    const viewportClassName = [
+        'jigsawViewport',
+        className,
+        subBoardLocalState.openIds.length ? 'hasOpenSubBoards' : '',
+        boardBackgroundMode === 'dark' ? 'darkBoardBackground' : '',
+    ]
+        .filter(Boolean)
+        .join(' ');
 
     useEffect(() => {
         onStatsChange?.({
@@ -989,9 +1007,7 @@ export function JigsawBoard({
     return (
             <div
                 ref={viewportRef}
-                className={`${className ? `jigsawViewport ${className}` : 'jigsawViewport'} ${
-                    subBoardLocalState.openIds.length ? 'hasOpenSubBoards' : ''
-                }`}
+                className={viewportClassName}
                 data-testid="jigsaw-viewport"
                 style={
                     {
@@ -1005,6 +1021,22 @@ export function JigsawBoard({
                 onPointerUp={finishDrag}
                 onPointerCancel={cancelDrag}
             >
+                <button
+                    type="button"
+                    className="jigsawBackgroundToggle"
+                    aria-label={boardBackgroundToggleLabel}
+                    aria-pressed={boardBackgroundMode === 'dark'}
+                    onPointerDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onBoardBackgroundModeChange?.(nextBoardBackgroundMode);
+                    }}
+                >
+                    <JigsawBoardBackgroundIcon mode={boardBackgroundMode} />
+                </button>
                 <div
                     className="jigsawCanvas"
                     data-testid="jigsaw-canvas"
@@ -1390,6 +1422,27 @@ export function JigsawBoard({
     function suppressLocalMoveAnimation() {
         setLocalMoveAnimationNonce((current) => current + 1);
     }
+}
+
+function JigsawBoardBackgroundIcon({mode}: {mode: JigsawBoardBackgroundMode}) {
+    return mode === 'dark' ? <JigsawSunIcon /> : <JigsawMoonIcon />;
+}
+
+function JigsawSunIcon() {
+    return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12" />
+        </svg>
+    );
+}
+
+function JigsawMoonIcon() {
+    return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20.1 14.6A7.8 7.8 0 0 1 9.4 3.9a8.4 8.4 0 1 0 10.7 10.7Z" />
+        </svg>
+    );
 }
 
 function JigsawSubBoardDock({

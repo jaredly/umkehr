@@ -4,6 +4,7 @@ import {
     createInitialJigsawSubBoardLocalState,
     JigsawBoard,
     reshuffleJigsawBoardLocalLayout,
+    type JigsawBoardBackgroundMode,
     type JigsawBoardLocalLayout,
     type JigsawBoardStats,
     type JigsawSubBoardLocalState,
@@ -494,6 +495,7 @@ export function JigsawStrangersGame({
     );
     const [stats, setStats] = useState<JigsawBoardStats | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
+    const [boardBackgroundMode, setBoardBackgroundMode] = useState<JigsawBoardBackgroundMode>('light');
     const inviteUrl = createInviteUrl(
         typeof window === 'undefined' ? 'http://localhost/jigsaw-strangers.html' : window.location.href,
         {gameId: session.gameId, peerId: localPeerId ?? 'peer-pending'},
@@ -606,6 +608,8 @@ export function JigsawStrangersGame({
                 clueRequestId={clueRequestId}
                 onStatsChange={setStats}
                 onBoardPointerMove={social.sendCursor}
+                boardBackgroundMode={boardBackgroundMode}
+                onBoardBackgroundModeChange={setBoardBackgroundMode}
                 overlay={({boardToViewport, viewportSize}) => (
                     <JigsawStrangersCursors
                         state={social.state}

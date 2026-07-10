@@ -58,17 +58,27 @@
 }
 
 .jigsawViewport {
+    --jigsaw-board-bg: #edf2f7;
+    --jigsaw-board-grid: #d8e0ea;
+    --jigsaw-board-border: #c8d2df;
+    --jigsaw-surface-bg: #e8edf3;
+    --jigsaw-surface-grid: #cbd5e1;
+    --jigsaw-surface-border: #475569;
+    --jigsaw-surface-inset: rgb(255 255 255 / 82%);
+    --jigsaw-surface-shadow: rgb(15 23 42 / 12%);
+    --jigsaw-sub-board-surface-bg: #eef3f8;
+    --jigsaw-sub-board-surface-grid: #d8e0ea;
     position: relative;
     width: 100%;
     height: min(56vh, 620px);
     height: min(56dvh, 620px);
     min-height: 360px;
     overflow: hidden;
-    border: 1px solid #c8d2df;
+    border: 1px solid var(--jigsaw-board-border);
     border-radius: 8px;
     background:
-        linear-gradient(#d8e0ea 1px, transparent 1px),
-        linear-gradient(90deg, #d8e0ea 1px, transparent 1px), #edf2f7;
+        linear-gradient(var(--jigsaw-board-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--jigsaw-board-grid) 1px, transparent 1px), var(--jigsaw-board-bg);
     background-position:
         var(--jigsaw-outer-grid-x, 0) var(--jigsaw-outer-grid-y, 0),
         var(--jigsaw-outer-grid-x, 0) var(--jigsaw-outer-grid-y, 0),
@@ -76,6 +86,19 @@
     background-size: 32px 32px;
     touch-action: none;
     user-select: none;
+}
+
+.jigsawViewport.darkBoardBackground {
+    --jigsaw-board-bg: #151719;
+    --jigsaw-board-grid: rgb(229 231 235 / 13%);
+    --jigsaw-board-border: #3b424b;
+    --jigsaw-surface-bg: #202426;
+    --jigsaw-surface-grid: rgb(226 232 240 / 15%);
+    --jigsaw-surface-border: #8793a2;
+    --jigsaw-surface-inset: rgb(255 255 255 / 10%);
+    --jigsaw-surface-shadow: rgb(0 0 0 / 30%);
+    --jigsaw-sub-board-surface-bg: #1e2225;
+    --jigsaw-sub-board-surface-grid: rgb(226 232 240 / 13%);
 }
 
 .jigsawCanvas {
@@ -89,19 +112,20 @@
 .jigsawTorusViewport {
     position: absolute;
     overflow: hidden;
-    border: 2px solid #475569;
+    border: 2px solid var(--jigsaw-surface-border);
     border-radius: 8px;
     background:
-        linear-gradient(#cbd5e1 1px, transparent 1px),
-        linear-gradient(90deg, #cbd5e1 1px, transparent 1px), #e8edf3;
+        linear-gradient(var(--jigsaw-surface-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--jigsaw-surface-grid) 1px, transparent 1px),
+        var(--jigsaw-surface-bg);
     background-position:
         var(--jigsaw-surface-grid-x, 0) var(--jigsaw-surface-grid-y, 0),
         var(--jigsaw-surface-grid-x, 0) var(--jigsaw-surface-grid-y, 0),
         0 0;
     background-size: 28px 28px;
     box-shadow:
-        0 0 0 1px rgb(255 255 255 / 82%) inset,
-        0 12px 28px rgb(15 23 42 / 12%);
+        0 0 0 1px var(--jigsaw-surface-inset) inset,
+        0 12px 28px var(--jigsaw-surface-shadow);
     touch-action: none;
 }
 
@@ -199,6 +223,64 @@
     display: block;
     width: 132px;
     height: 92px;
+}
+
+.jigsawBackgroundToggle {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 7100;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid #9aa8b8;
+    border-radius: 6px;
+    padding: 0;
+    color: #1f2937;
+    background: rgb(255 255 255 / 94%);
+    box-shadow: 0 8px 18px rgb(15 23 42 / 16%);
+    touch-action: none;
+    user-select: none;
+    cursor: pointer;
+}
+
+.jigsawBackgroundToggle:hover {
+    border-color: #64748b;
+    background: #ffffff;
+}
+
+.jigsawBackgroundToggle:focus-visible {
+    outline: 3px solid rgb(37 99 235 / 42%);
+    outline-offset: 2px;
+}
+
+.jigsawBackgroundToggle svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.jigsawBackgroundToggle svg circle,
+.jigsawBackgroundToggle svg path {
+    vector-effect: non-scaling-stroke;
+}
+
+.jigsawViewport.darkBoardBackground .jigsawBackgroundToggle {
+    border-color: #6b7280;
+    color: #f8fafc;
+    background: rgb(31 35 39 / 94%);
+    box-shadow: 0 10px 22px rgb(0 0 0 / 32%);
+}
+
+.jigsawViewport.darkBoardBackground .jigsawBackgroundToggle:hover {
+    border-color: #a7b0bd;
+    background: rgb(43 48 53 / 98%);
 }
 
 .jigsawViewport.hasOpenSubBoards .jigsawMinimap {
@@ -324,8 +406,9 @@
     min-height: 0;
     overflow: hidden;
     background:
-        linear-gradient(#d8e0ea 1px, transparent 1px),
-        linear-gradient(90deg, #d8e0ea 1px, transparent 1px), #eef3f8;
+        linear-gradient(var(--jigsaw-sub-board-surface-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--jigsaw-sub-board-surface-grid) 1px, transparent 1px),
+        var(--jigsaw-sub-board-surface-bg);
     background-size: 28px 28px;
     touch-action: none;
 }
@@ -461,6 +544,18 @@
     .jigsawMinimap {
         right: 8px;
         bottom: 8px;
+    }
+
+    .jigsawBackgroundToggle {
+        top: 8px;
+        right: 8px;
+        width: 34px;
+        height: 34px;
+    }
+
+    .jigsawBackgroundToggle svg {
+        width: 18px;
+        height: 18px;
     }
 
     .jigsawViewport.hasOpenSubBoards .jigsawMinimap {

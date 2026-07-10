@@ -7,6 +7,7 @@ import {
     downloadJigsawStateSnapshot,
     JigsawBoard,
     reshuffleJigsawBoardLocalLayout,
+    type JigsawBoardBackgroundMode,
     type JigsawBoardLocalLayout,
     type JigsawBoardStats,
     type JigsawSubBoardLocalState,
@@ -33,6 +34,7 @@ export function JigsawPanel({
     );
     const [stats, setStats] = useState<JigsawBoardStats | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
+    const [boardBackgroundMode, setBoardBackgroundMode] = useState<JigsawBoardBackgroundMode>('light');
 
     const reshuffle = useCallback(() => {
         setLocalLayout((current) => reshuffleJigsawBoardLocalLayout(current, editor.latest()));
@@ -96,6 +98,8 @@ export function JigsawPanel({
                 onSubBoardLocalStateChange={setSubBoardLocalState}
                 clueRequestId={clueRequestId}
                 onStatsChange={setStats}
+                boardBackgroundMode={boardBackgroundMode}
+                onBoardBackgroundModeChange={setBoardBackgroundMode}
             />
         </section>
     );

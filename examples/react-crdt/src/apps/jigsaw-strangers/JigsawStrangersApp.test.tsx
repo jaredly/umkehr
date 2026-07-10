@@ -89,11 +89,24 @@ describe('JigsawStrangersApp', () => {
         fireEvent.change(view.getByLabelText('Surface'), {target: {value: 'torus'}});
         fireEvent.change(view.getByLabelText('Jitter'), {target: {value: '0.18'}});
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
-        expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
+        const viewport = await view.findByTestId('jigsaw-viewport');
+        expect(viewport).toBeTruthy();
         expect(view.getByText('12 piece Voronoi puzzle')).toBeTruthy();
         expect(view.getByText('Created locally')).toBeTruthy();
         expect(view.getByRole('button', {name: 'Show preview'})).toBeTruthy();
         expect(view.getByRole('button', {name: 'Reshuffle'})).toBeTruthy();
+        const backgroundToggle = view.getByRole('button', {name: 'Use dark board background'});
+        expect(backgroundToggle.getAttribute('aria-pressed')).toBe('false');
+        expect(viewport.classList.contains('darkBoardBackground')).toBe(false);
+        fireEvent.click(backgroundToggle);
+        const lightBackgroundToggle = view.getByRole('button', {name: 'Use light board background'});
+        expect(lightBackgroundToggle.getAttribute('aria-pressed')).toBe('true');
+        expect(viewport.classList.contains('darkBoardBackground')).toBe(true);
+        fireEvent.click(lightBackgroundToggle);
+        expect(view.getByRole('button', {name: 'Use dark board background'}).getAttribute('aria-pressed')).toBe(
+            'false',
+        );
+        expect(viewport.classList.contains('darkBoardBackground')).toBe(false);
         expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', true);
         expect(view.queryByRole('button', {name: 'Undo'})).toBeNull();
         expect(view.queryByRole('button', {name: 'Redo'})).toBeNull();
