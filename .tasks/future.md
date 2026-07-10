@@ -3,6 +3,7 @@
 - better initial UI / lobby stuff
 - higher res photos
 - more example photos
+- custom table background
 
 
 
