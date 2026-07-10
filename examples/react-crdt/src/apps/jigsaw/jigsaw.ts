@@ -259,6 +259,12 @@ export function connectedComponents(board: JigsawBoardArtifact, connections: Val
     return components;
 }
 
+export function isJigsawPuzzleComplete(board: JigsawBoardArtifact, state: JigsawState) {
+    if (board.pieces.length === 0) return false;
+    const connections = effectiveConnections(board, validConnections(board, state.connections));
+    return connectedComponents(board, connections).length === 1;
+}
+
 export function pieceDepths(board: JigsawBoardArtifact, connections: ValidConnection[]) {
     const sccs = stronglyConnectedComponents(board.pieces.length, connections);
     const pieceToScc = new Map<number, number>();

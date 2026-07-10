@@ -41,6 +41,10 @@ export type UpsertPublicPeerInput = {
     admissionToken: string;
 };
 
+export type ReportPublicGameCompletionInput = UpsertPublicPeerInput & {
+    completed: boolean;
+};
+
 export type CreatePublicGameResult = {
     game: PublicGameLobbyEntry;
     admissionToken: string;
@@ -59,6 +63,15 @@ export type ResumePublicGameResult = {
     admissionToken: string;
 };
 
+export type ReportPublicGameCompletionResult = {
+    game: PublicGameLobbyEntry;
+    completed: boolean;
+    activePeerCount: number;
+    completedPeerCount: number;
+    requiredCompletedPeerCount: number;
+    archived: boolean;
+};
+
 export type ListPublicGamesInput = {
     kind?: string;
 };
@@ -70,6 +83,7 @@ export type PublicLobbyStore = {
     joinGame(gameId: string, now?: Date): Promise<JoinPublicGameResult>;
     resumeGame(gameId: string, input: UpsertPublicPeerInput, now?: Date): Promise<ResumePublicGameResult>;
     upsertPeer(gameId: string, input: UpsertPublicPeerInput, now?: Date): Promise<PublicGamePeer>;
+    reportGameCompletion(gameId: string, input: ReportPublicGameCompletionInput, now?: Date): Promise<ReportPublicGameCompletionResult>;
     close?(): void;
 };
 

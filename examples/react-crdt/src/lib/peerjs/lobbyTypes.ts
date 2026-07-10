@@ -63,6 +63,19 @@ export type UpsertPublicPeerResponse = {
     peer: PublicLobbyPeer;
 };
 
+export type ReportPublicGameCompletionRequest = UpsertPublicPeerRequest & {
+    completed: boolean;
+};
+
+export type ReportPublicGameCompletionResponse<TMetadata = PublicLobbyMetadata> = {
+    game: PublicLobbyGame<TMetadata>;
+    completed: boolean;
+    activePeerCount: number;
+    completedPeerCount: number;
+    requiredCompletedPeerCount: number;
+    archived: boolean;
+};
+
 export type ListPublicGamesOptions = {
     kind?: string;
 };
@@ -74,4 +87,5 @@ export type PublicLobbyClient<TMetadata = PublicLobbyMetadata> = {
     joinGame(gameId: string, input?: JoinPublicGameRequest): Promise<JoinPublicGameResponse<TMetadata>>;
     resumeGame(gameId: string, input: UpsertPublicPeerRequest): Promise<ResumePublicGameResponse<TMetadata>>;
     upsertPeer(gameId: string, input: UpsertPublicPeerRequest): Promise<UpsertPublicPeerResponse>;
+    reportGameCompletion(gameId: string, input: ReportPublicGameCompletionRequest): Promise<ReportPublicGameCompletionResponse<TMetadata>>;
 };

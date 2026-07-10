@@ -1,8 +1,11 @@
 import {describe, expect, it} from 'vitest';
 import {
+    catalogDifficultyForGeneratedEntry,
     catalogImageIdFromTitle,
     cleanWikimediaMetadataText,
     commonsFileTitleFromUrl,
+    generatedWikimediaCatalogSource,
+    parseGeneratedWikimediaCatalogSource,
     parseWikimediaStockImageSources,
     requestWidthForTargetMaxEdge,
 } from './wikimediaCatalogGenerator';
@@ -61,5 +64,29 @@ https://commons.wikimedia.org/wiki/File:%27Dactylorhiza_maculata.JPG | File:'Dac
         expect(requestWidthForTargetMaxEdge({width: 4000, height: 3000}, 3000)).toBe(3000);
         expect(requestWidthForTargetMaxEdge({width: 1793, height: 2689}, 1440)).toBe(960);
         expect(requestWidthForTargetMaxEdge({width: 640, height: 360}, 3000)).toBe(640);
+    });
+
+    it('parses generated catalog source and preserves previous difficulty', () => {
+        const previous = parseGeneratedWikimediaCatalogSource(
+            generatedWikimediaCatalogSource([
+                {id: 'alpha', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Alpha.jpg', difficulty: 'hard'},
+                {id: 'beta', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Beta.jpg', difficulty: 'medium'},
+                {id: 'gamma', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gamma.jpg', difficulty: 'expert'},
+            ]),
+        );
+
+        expect(catalogDifficultyForGeneratedEntry({id: 'alpha', sourceUrl: 'new-source'}, previous)).toBe('hard');
+        expect(
+            catalogDifficultyForGeneratedEntry(
+                {id: 'renamed-beta', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Beta.jpg'},
+                previous,
+            ),
+        ).toBe('medium');
+        expect(catalogDifficultyForGeneratedEntry({id: 'gamma', sourceUrl: 'other-source'}, previous)).toBe(
+            'uncategorized',
+        );
+        expect(catalogDifficultyForGeneratedEntry({id: 'new', sourceUrl: 'new-source'}, previous)).toBe(
+            'uncategorized',
+        );
     });
 });

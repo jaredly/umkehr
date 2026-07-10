@@ -32,7 +32,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2250
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "buckel-volvo-pv-544-in-noord-holland",
@@ -65,7 +66,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2143
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "dignity-and-unnamed-trawler-shipwrecks-hooe-lake-plymouth",
@@ -98,7 +100,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2649,
                 "height": 3629
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "dat-ole-hus-heidemuseum-wilsede-2024",
@@ -131,7 +134,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "equal-before-the-law-by-eldon-garnet-2011-toronto-ontario-2025-08-25-02",
@@ -164,7 +168,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2143
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "foline-galleriehollandermuhle-in-berlin",
@@ -197,7 +202,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2800,
                 "height": 4200
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "he-was-on-a-ride-to-a-safer-place-by-gillie-and-marc-2024-david-pecaut-square-to",
@@ -230,7 +236,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "homage-1989-by-derek-michael-besant-mount-royal-university-calgary-alberta-2025",
@@ -263,7 +270,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2127
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "morning-flight-by-gerald-gladstone-windsor-ontario-2025-05-31",
@@ -296,7 +304,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2000,
                 "height": 3000
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "obermuhle-in-schonenberg-an-der-thur",
@@ -329,7 +338,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2250
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "pod-snieznikiem-mountain-hostel",
@@ -362,7 +372,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2407,
                 "height": 1613
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "pullman-orient-express-love-and-peace-imgp2029p",
@@ -395,7 +406,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 3000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "pullman-orient-express-love-and-peace-imgp2035p",
@@ -428,7 +440,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3766,
                 "height": 3766
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "sunset-with-crab-fishermen-by-hendrik-willem-mesdag",
@@ -461,7 +474,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "tower-song-by-ted-bieler-windsor-ontario-2025-05-31",
@@ -494,7 +508,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2000,
                 "height": 3000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "weaving-fence-and-horn-by-john-mcewan-calgary-alberta-2025-07-14-02",
@@ -527,7 +542,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2222
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "wikimedia-image",
@@ -560,7 +576,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2592,
                 "height": 3888
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "wikimedia-image-87rrfj",
@@ -593,7 +610,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 4000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "wikimedia-image-1wbdrs",
@@ -626,7 +644,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1773,
                 "height": 1900
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "2017",
@@ -659,7 +678,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2250
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "wikimedia-image-1dovhl",
@@ -692,7 +712,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "wikimedia-image-rz071f",
@@ -725,7 +746,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3648,
                 "height": 5116
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "wikimedia-image-qwoqh",
@@ -758,7 +780,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3413,
                 "height": 2560
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "berfrestone-db-door-and-arch-st-nicholas-church-barfrestone-kent-england",
@@ -791,7 +814,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1907,
                 "height": 3000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "dactylorhiza-maculata",
@@ -824,7 +848,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1793,
                 "height": 2689
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "fritillaria-imperialis-maximea-lutea-at-feeringbury-manor-feering-essex-england",
@@ -857,7 +882,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "is-man-an-ape-or-angel-sculpture-in-addington-christchurch-new-zealand-02",
@@ -890,7 +916,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 1859
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "gisant-by-michel-smolders",
@@ -923,7 +950,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "fritillaria-imperialis-rubra-maxima-at-feeringbury-manor-feering-essex-england",
@@ -956,7 +984,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "artocarpus-heterophyllus-jack-fruits-on-simhachalam-hills-01",
@@ -989,7 +1018,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2805,
                 "height": 2104
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "albi-door-of-the-sainte-cecile-cathedral-canopy-vaults",
@@ -1022,7 +1052,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2414
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "porpita-porpita-blue-button-in-bay-of-bengal-03",
@@ -1055,7 +1086,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2899,
                 "height": 2174
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "rakhi-flower-passiflora-soi-fah-at-vuda-park-in-visakhapatnam",
@@ -1088,7 +1120,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2250
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "wikimedia-image-1kt980",
@@ -1121,7 +1154,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2953,
                 "height": 1998
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "unvollendeter-traum-von-elias-naman-syrien-litzendorf-hrs-20231022-rm-113855",
@@ -1154,7 +1188,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2368,
                 "height": 2999
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "0-bouillon-chateau-fort-et-pont-sur-la-semois-1",
@@ -1187,7 +1222,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 1996
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "0-grille-du-theatre-royal-de-mons",
@@ -1220,7 +1256,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3408,
                 "height": 2556
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "0-huy-grand-place-1",
@@ -1253,7 +1290,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1787,
                 "height": 1187
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "0-la-hulpe-etang-de-la-longue-queue-5",
@@ -1286,7 +1324,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3547,
                 "height": 2660
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "0-liquidambar-stiyraciflua-la-hulpe-2",
@@ -1319,7 +1358,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1704,
                 "height": 2272
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "0-lompret-village-3",
@@ -1352,7 +1392,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2272,
                 "height": 1704
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "0-parrotia-persica-parc-de-mariemont-1",
@@ -1385,7 +1426,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2260,
                 "height": 1507
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "0-prunus-serrulata-kalmthout-3",
@@ -1418,7 +1460,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "0-pterocarya-fraxinifolia-la-hulpe-1",
@@ -1451,7 +1494,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2272,
                 "height": 1704
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "001-2009-05-08-mobilitaetshilfen-fuer-behinderte",
@@ -1484,7 +1528,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2191,
                 "height": 2737
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-2008-08-31-das-blau-der-natur",
@@ -1517,7 +1562,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2965,
                 "height": 1686
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-2007-03-04-fruehling",
@@ -1550,7 +1596,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2687,
                 "height": 1860
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-2006-09-19-bruecken",
@@ -1583,7 +1630,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1809,
                 "height": 2762
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "001-2010-07-06-insekten",
@@ -1616,7 +1664,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3249,
                 "height": 1538
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "001-2010-04-26-blattadern",
@@ -1649,7 +1698,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2574,
                 "height": 1942
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-2011-10-02-mull-und-abfallmanagement",
@@ -1682,7 +1732,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2812,
                 "height": 1778
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-2011-12-03-bild-mit-hohem-dynamikbereich",
@@ -1715,7 +1766,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3094,
                 "height": 1616
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "001-2010-10-29-herbstfarbung",
@@ -1748,7 +1800,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2928,
                 "height": 2049
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-2010-11-01-oeffentliche-parks",
@@ -1781,7 +1834,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2803,
                 "height": 1783
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "001-2014-03-19-obst",
@@ -1814,7 +1868,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1872,
                 "height": 2671
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "001-chateau-de-chillon-and-dents-du-midi-photo-by-giles-laurent",
@@ -1847,7 +1902,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2001
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-golden-jackal-and-azureum-flowers-in-jim-corbett-national-park-photo-by-gile",
@@ -1880,7 +1936,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-greater-flamingo-in-flight-in-the-camargue-photo-by-giles-laurent",
@@ -1913,7 +1970,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-humpback-whale-breaching-in-ballena-marine-national-park-photo-by-giles-laur",
@@ -1946,7 +2004,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3261,
                 "height": 2174
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "001-juvenile-leopard-in-the-serengeti-national-park-photo-by-giles-laurent",
@@ -1979,7 +2038,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2002
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-marsh-deer-and-pink-ipe-tree-in-encontro-das-aguas-state-park-photo-by-giles",
@@ -2012,7 +2072,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2400,
                 "height": 3000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-olive-bellied-sunbird-starting-to-fly-at-kibale-national-park-photo-by-giles",
@@ -2045,7 +2106,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3106,
                 "height": 3882
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-dragline-excavator-e-10011",
@@ -2078,7 +2140,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "001-volcano-eruption-of-litli-hrutur-in-iceland-in-2023-photo-by-giles-laurent",
@@ -2111,7 +2174,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3041,
                 "height": 2027
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-2011-10-01-oeffentliche-parks",
@@ -2144,7 +2208,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1783,
                 "height": 2803
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-2015-06-08-schatten",
@@ -2177,7 +2242,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2605,
                 "height": 1919
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-2015-08-31-abriss",
@@ -2210,7 +2276,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2517,
                 "height": 1986
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-2019-06-23-schluessel-und-schluesselloecher",
@@ -2243,7 +2310,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1900,
                 "height": 2632
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-2017-11-14-wind",
@@ -2276,7 +2344,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2300,
                 "height": 2173
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-lesser-violetear-displaying-its-ears-to-a-green-crowned-brilliant-in-los-que",
@@ -2309,7 +2378,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-jabiru-feeding-its-babies-in-their-nest-in-encontro-das-aguas-state-park-pho",
@@ -2342,7 +2412,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-black-headed-weaver-building-its-nest-at-kibale-forest-national-park-photo-b",
@@ -2375,7 +2446,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3111,
                 "height": 3889
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-the-lion-king-snyggve-in-the-serengeti-national-park-photo-by-giles-laurent",
@@ -2408,7 +2480,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2001
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "002-wild-alpine-ibex-swiss-alps-and-creux-du-van-photo-by-giles-laurent",
@@ -2441,7 +2514,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "002-181904-whitesandsnm",
@@ -2474,7 +2548,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 1996
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "003-dragline-excavator-e-10011",
@@ -2507,7 +2582,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3264,
                 "height": 4896
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "003-04-2015-09-26-kulturdenkmaeler-forst",
@@ -2540,7 +2616,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2671,
                 "height": 1871
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "00249-fin-turku-st-michael-s-church-ne",
@@ -2573,7 +2650,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1645,
                 "height": 3000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "003-2013-07-15-insekten",
@@ -2606,7 +2684,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2331,
                 "height": 2144
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "003-2014-03-15-hoehlen-bergwerke-und-dolinen",
@@ -2639,7 +2718,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2882,
                 "height": 1734
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "003-2011-04-18-blattadern",
@@ -2672,7 +2752,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2236,
                 "height": 2236
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "003-2010-11-01-herbstfarbung",
@@ -2705,7 +2786,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3118,
                 "height": 1924
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "003-2014-03-16-unterwasserfotografie",
@@ -2738,7 +2820,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2236,
                 "height": 2236
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "003-2015-06-06-toepferei",
@@ -2771,7 +2854,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2357,
                 "height": 3394
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "003-2015-06-06-schatten",
@@ -2804,7 +2888,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2815,
                 "height": 1776
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "003-2016-05-23-wassersport",
@@ -2837,7 +2922,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3212,
                 "height": 1867
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "003-2016-11-30-allee",
@@ -2870,7 +2956,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1916,
                 "height": 2608
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "003-2019-09-27-wind",
@@ -2903,7 +2990,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3654,
                 "height": 2188
             }
-        ]
+        ],
+        "difficulty": "hard"
     },
     {
         "id": "003-2020-08-05-winkel-und-quadrate",
@@ -2936,7 +3024,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2983,
                 "height": 2011
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "003-olive-bellied-sunbird-in-flight-at-kibale-forest-national-park-photo-by-gile",
@@ -2969,7 +3058,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "004-2013-07-15-gliederfu-er",
@@ -3002,7 +3092,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3274,
                 "height": 1832
             }
-        ]
+        ],
+        "difficulty": "easy"
     },
     {
         "id": "004-2014-03-17-insekten",
@@ -3035,7 +3126,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2910,
                 "height": 1718
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "004-2014-12-29-pfeifenorgel",
@@ -3068,7 +3160,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2741,
                 "height": 4138
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "004-2015-07-17-huetten-und-schuppen",
@@ -3101,7 +3194,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2395,
                 "height": 2086
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "004-2017-11-10-geologie",
@@ -3134,7 +3228,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1853,
                 "height": 2698
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "004-2018-05-11-allee",
@@ -3167,7 +3262,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1825,
                 "height": 2738
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "004-2018-06-14-obst",
@@ -3200,7 +3296,8 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3109,
                 "height": 4403
             }
-        ]
+        ],
+        "difficulty": "medium"
     },
     {
         "id": "004-2021-06-07-nummer-fuenf",
@@ -3233,6 +3330,7 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2449,
                 "height": 2449
             }
-        ]
+        ],
+        "difficulty": "hard"
     }
 ] as const;

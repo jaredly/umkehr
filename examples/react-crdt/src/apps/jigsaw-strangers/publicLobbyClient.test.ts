@@ -38,6 +38,14 @@ describe('public lobby client', () => {
             }))
             .mockResolvedValueOnce(jsonResponse({
                 peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
+            }))
+            .mockResolvedValueOnce(jsonResponse({
+                game,
+                completed: true,
+                activePeerCount: 2,
+                completedPeerCount: 1,
+                requiredCompletedPeerCount: 2,
+                archived: false,
             }));
         const client = createPublicLobbyClient({baseUrl: 'https://example.test/api/', fetchImpl});
 
@@ -52,6 +60,11 @@ describe('public lobby client', () => {
         await client.joinGame('game one');
         await client.resumeGame('game one', {peerId: 'peer-two', admissionToken: 'token-join'});
         await client.upsertPeer('game one', {peerId: 'peer-two', admissionToken: 'token-join'});
+        await client.reportGameCompletion('game one', {
+            peerId: 'peer-two',
+            admissionToken: 'token-join',
+            completed: true,
+        });
 
         expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
             'https://example.test/api/kinds',
@@ -60,6 +73,7 @@ describe('public lobby client', () => {
             'https://example.test/api/games/game%20one/join',
             'https://example.test/api/games/game%20one/resume',
             'https://example.test/api/games/game%20one/peers',
+            'https://example.test/api/games/game%20one/completion',
         ]);
         expect(fetchImpl.mock.calls[2][1]).toMatchObject({method: 'POST'});
     });
@@ -79,6 +93,14 @@ describe('public lobby client', () => {
                 admissionToken: 'token-resume',
                 peer: {peerId: 'peer-two', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt},
                 bootstrapPeers: [{peerId: 'peer-one', firstSeenAt: game.createdAt, lastSeenAt: game.createdAt}],
+            }))
+            .mockResolvedValueOnce(jsonResponse({
+                game,
+                completed: true,
+                activePeerCount: 2,
+                completedPeerCount: 2,
+                requiredCompletedPeerCount: 2,
+                archived: true,
             }));
         const client = createPublicLobbyClient({baseUrl: '/api', fetchImpl});
 
@@ -94,6 +116,15 @@ describe('public lobby client', () => {
             peerId: 'peer-two',
             admissionToken: 'token-join',
         })).peer.peerId).toBe('peer-two');
+        expect(await client.reportGameCompletion('game-one', {
+            peerId: 'peer-two',
+            admissionToken: 'token-join',
+            completed: true,
+        })).toMatchObject({
+            completed: true,
+            completedPeerCount: 2,
+            archived: true,
+        });
     });
 
     it('throws structured errors', async () => {
@@ -125,6 +156,12 @@ describe('public lobby client', () => {
         })).rejects.toMatchObject({code: 'image_forbidden'});
         await expect(client.resumeGame('game-one', {
             peerId: 'peer-two',
+            imageUrl: 'nope',
+        } as never)).rejects.toMatchObject({code: 'image_forbidden'});
+        await expect(client.reportGameCompletion('game-one', {
+            peerId: 'peer-two',
+            admissionToken: 'token-join',
+            completed: true,
             imageUrl: 'nope',
         } as never)).rejects.toMatchObject({code: 'image_forbidden'});
     });

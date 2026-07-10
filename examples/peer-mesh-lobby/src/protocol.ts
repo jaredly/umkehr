@@ -6,6 +6,7 @@ import {
     type CreatePublicGameInput,
     type PublicGameMetadata,
     type PublicLobbyStore,
+    type ReportPublicGameCompletionInput,
     type UpsertPublicPeerInput,
 } from './store';
 import {isValidLobbyId} from './config';
@@ -41,6 +42,7 @@ type LobbyRoute =
     | {kind: 'joinGame'; gameId: string}
     | {kind: 'resumeGame'; gameId: string}
     | {kind: 'upsertPeer'; gameId: string}
+    | {kind: 'reportGameCompletion'; gameId: string}
     | {kind: 'notFound'};
 
 export class MemoryLobbyRateLimiter implements LobbyRateLimiter {
@@ -123,6 +125,11 @@ export async function handleLobbyRequest(
             const peer = await store.upsertPeer(route.gameId, input, now);
             return json({peer}, request, options);
         }
+        if (route.kind === 'reportGameCompletion') {
+            const input = validateCompletionBody(await readJsonBody(request));
+            const result = await store.reportGameCompletion(route.gameId, input, now);
+            return json(result, request, options);
+        }
         return jsonError('not_found', 'Route not found.', 404, request, options);
     } catch (error) {
         if (error instanceof ProtocolError) {
@@ -203,6 +210,21 @@ function validatePeerBody(input: unknown): UpsertPublicPeerInput {
     return {
         peerId: validatePeerId(input.peerId, 'peerId'),
         admissionToken: validateAdmissionToken(input.admissionToken),
+        ...optionalActorField(input.actor),
+    };
+}
+
+function validateCompletionBody(input: unknown): ReportPublicGameCompletionInput {
+    rejectImageFields(input);
+    if (!isRecord(input)) throw new ProtocolError('bad_request', 'Completion request must be an object.');
+    rejectUnknownFields(input, ['peerId', 'actor', 'admissionToken', 'completed']);
+    if (typeof input.completed !== 'boolean') {
+        throw new ProtocolError('bad_request', 'completed must be a boolean.');
+    }
+    return {
+        peerId: validatePeerId(input.peerId, 'peerId'),
+        admissionToken: validateAdmissionToken(input.admissionToken),
+        completed: input.completed,
         ...optionalActorField(input.actor),
     };
 }
@@ -357,6 +379,10 @@ function lobbyRoute(request: Request, url: URL): LobbyRoute {
     if (request.method === 'POST' && resumeMatch) return {kind: 'resumeGame', gameId: validateRouteGameId(resumeMatch[1])};
     const peersMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/peers$/);
     if (request.method === 'POST' && peersMatch) return {kind: 'upsertPeer', gameId: validateRouteGameId(peersMatch[1])};
+    const completionMatch = url.pathname.match(/^\/api\/games\/([^/]+)\/completion$/);
+    if (request.method === 'POST' && completionMatch) {
+        return {kind: 'reportGameCompletion', gameId: validateRouteGameId(completionMatch[1])};
+    }
     return {kind: 'notFound'};
 }
 
@@ -370,7 +396,11 @@ function validateRouteGameId(encoded: string) {
 }
 
 function isMutationRoute(route: LobbyRoute) {
-    return route.kind === 'createGame' || route.kind === 'joinGame' || route.kind === 'resumeGame' || route.kind === 'upsertPeer';
+    return route.kind === 'createGame' ||
+        route.kind === 'joinGame' ||
+        route.kind === 'resumeGame' ||
+        route.kind === 'upsertPeer' ||
+        route.kind === 'reportGameCompletion';
 }
 
 function checkRateLimits(
@@ -397,6 +427,9 @@ function checkRateLimits(
     } else if (route.kind === 'upsertPeer') {
         checks.push({key: `peers-ip:${ip}`, limit: 60, windowMs: 60_000});
         checks.push({key: `peers-game:${route.gameId}`, limit: 120, windowMs: 60_000});
+    } else if (route.kind === 'reportGameCompletion') {
+        checks.push({key: `completion-ip:${ip}`, limit: 60, windowMs: 60_000});
+        checks.push({key: `completion-game:${route.gameId}`, limit: 120, windowMs: 60_000});
     }
     for (const check of checks) {
         const result = rateLimiter.check({...check, now});

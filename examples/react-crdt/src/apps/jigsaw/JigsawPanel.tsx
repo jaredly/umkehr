@@ -57,9 +57,12 @@ export function JigsawPanel({
             <header className="jigsawHeader">
                 <div>
                     <h1>{title}</h1>
-                    <p>
-                        {stats?.title ?? 'Puzzle'} · {stats?.solvedConnections ?? 0}/
-                        {stats?.totalConnections ?? 0} joins
+                    <p className="jigsawStatusLine">
+                        <span>
+                            {stats?.title ?? 'Puzzle'} · {stats?.solvedConnections ?? 0}/
+                            {stats?.totalConnections ?? 0} joins
+                        </span>
+                        {stats?.completed ? <span className="jigsawCompletedBadge">Completed</span> : null}
                     </p>
                 </div>
                 <div className="jigsawActions">

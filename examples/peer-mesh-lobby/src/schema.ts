@@ -28,6 +28,14 @@ create table if not exists game_admissions (
     foreign key (game_id) references public_games(game_id) on delete cascade
 );
 
+create table if not exists game_completion_reports (
+    game_id text not null,
+    peer_id text not null,
+    reported_at text not null,
+    primary key (game_id, peer_id),
+    foreign key (game_id) references public_games(game_id) on delete cascade
+);
+
 create index if not exists public_games_creator_created_idx
     on public_games(creator_ip, created_at);
 
@@ -45,4 +53,7 @@ create index if not exists game_admissions_game_peer_idx
 
 create index if not exists game_admissions_last_used_idx
     on game_admissions(last_used_at);
+
+create index if not exists game_completion_reports_game_reported_idx
+    on game_completion_reports(game_id, reported_at);
 `;

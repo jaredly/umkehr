@@ -1,7 +1,13 @@
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {openDB} from 'idb';
 import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID, jigsawArtifactStore} from '../jigsaw/artifacts';
-import {defaultVoronoiJigsawBoardOptions, type JigsawBoardOptions, type JigsawImageArtifact} from '../jigsaw/model';
+import {connectionKey} from '../jigsaw/jigsaw';
+import {
+    defaultVoronoiJigsawBoardOptions,
+    type JigsawBoardArtifact,
+    type JigsawBoardOptions,
+    type JigsawImageArtifact,
+} from '../jigsaw/model';
 import {
     createPrivateJigsawGameSession,
     createPublicJigsawGameSession,
@@ -46,6 +52,7 @@ describe('private game persistence', () => {
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
                 artifactCount: 1,
+                completed: false,
             },
         ]);
     });
@@ -118,6 +125,7 @@ describe('private game persistence', () => {
                 publicCreatedAt: '2026-07-04T12:01:00.000Z',
                 publicExpiresAt: '2026-07-04T12:21:00.000Z',
                 artifactCount: 1,
+                completed: false,
             },
         ]);
         expect(await listSavedPrivateJigsawGames()).toEqual([]);
@@ -215,6 +223,25 @@ describe('private game persistence', () => {
         expect(await loadPrivateJigsawGameSession('game-missing-artifact')).toBeNull();
     });
 
+    it('derives completed saved-game summaries from saved board and state', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-complete',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        const board = session.artifacts.find((artifact) => artifact.id === JIGSAW_BOARD_ARTIFACT_ID)
+            ?.data as JigsawBoardArtifact;
+        session.history.doc.state.connections = spanningTreeConnectionsForBoard(board);
+
+        await savePrivateJigsawGameSession(session);
+
+        expect(await listSavedPrivateJigsawGames()).toEqual([
+            expect.objectContaining({
+                gameId: 'game-complete',
+                completed: true,
+            }),
+        ]);
+    });
+
     it('saves the session artifacts without regenerating them', async () => {
         const image: JigsawImageArtifact = {
             id: JIGSAW_IMAGE_ARTIFACT_ID,
@@ -305,6 +332,22 @@ async function rawArtifactsForGame(gameId: string) {
 
 function openRawDb() {
     return openDB('umkehr:jigsaw-strangers', 1);
+}
+
+function spanningTreeConnectionsForBoard(board: JigsawBoardArtifact) {
+    const connections: Record<string, number> = {};
+    const seen = new Set([0]);
+    const queue = [0];
+    while (queue.length) {
+        const from = queue.shift()!;
+        for (const neighbor of board.pieces[from]?.neighbors ?? []) {
+            if (seen.has(neighbor.piece)) continue;
+            seen.add(neighbor.piece);
+            queue.push(neighbor.piece);
+            connections[connectionKey(from, neighbor.piece)] = 1;
+        }
+    }
+    return connections;
 }
 
 function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {

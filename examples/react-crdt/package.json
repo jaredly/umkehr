@@ -12,6 +12,7 @@
     "build:jigsaw-strangers": "tsc -p tsconfig.json --noEmit && vite build --configLoader runner --config vite.jigsaw-strangers.config.ts",
     "preview:jigsaw-strangers": "vite preview --config vite.jigsaw-strangers.config.ts --outDir dist-jigsaw-strangers",
     "jigsaw:catalog": "bun scripts/generate-wikimedia-catalog.ts",
+    "jigsaw:catalog:difficulty": "bun scripts/categorize-wikimedia-difficulty.ts",
     "jigsaw:svg": "bun ../../src/jigsaw/jigsaw-board-svg.ts",
     "jigsaw:pack-benchmark": "bun scripts/jigsaw-pack-benchmark.ts",
     "test:e2e": "playwright test -c playwright.config.ts",

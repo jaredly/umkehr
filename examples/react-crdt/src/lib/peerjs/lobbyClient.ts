@@ -8,6 +8,8 @@ import type {
     PublicLobbyGame,
     PublicLobbyKind,
     PublicLobbyMetadata,
+    ReportPublicGameCompletionRequest,
+    ReportPublicGameCompletionResponse,
     ResumePublicGameResponse,
     UpsertPublicPeerRequest,
     UpsertPublicPeerResponse,
@@ -69,6 +71,14 @@ export function createPublicLobbyClient<TMetadata extends PublicLobbyMetadata = 
                 body: input,
             });
             return validatePeerResponse(body);
+        },
+        async reportGameCompletion(gameId, input: ReportPublicGameCompletionRequest) {
+            rejectImageFields(input);
+            const body = await request(fetchImpl, baseUrl, `/games/${encodeURIComponent(gameId)}/completion`, {
+                method: 'POST',
+                body: input,
+            });
+            return validateCompletionResponse<TMetadata>(body);
         },
     };
 }
@@ -143,6 +153,29 @@ function validateResumeResponse<TMetadata extends PublicLobbyMetadata>(input: un
 function validatePeerResponse(input: unknown): UpsertPublicPeerResponse {
     if (!isRecord(input)) throw invalidResponse();
     return {peer: validatePeer(input.peer)};
+}
+
+function validateCompletionResponse<TMetadata extends PublicLobbyMetadata>(
+    input: unknown,
+): ReportPublicGameCompletionResponse<TMetadata> {
+    if (
+        !isRecord(input) ||
+        typeof input.completed !== 'boolean' ||
+        typeof input.activePeerCount !== 'number' ||
+        typeof input.completedPeerCount !== 'number' ||
+        typeof input.requiredCompletedPeerCount !== 'number' ||
+        typeof input.archived !== 'boolean'
+    ) {
+        throw invalidResponse();
+    }
+    return {
+        game: validateGameEntry<TMetadata>(input.game),
+        completed: input.completed,
+        activePeerCount: input.activePeerCount,
+        completedPeerCount: input.completedPeerCount,
+        requiredCompletedPeerCount: input.requiredCompletedPeerCount,
+        archived: input.archived,
+    };
 }
 
 function validateGameEntry<TMetadata extends PublicLobbyMetadata>(input: unknown): PublicLobbyGame<TMetadata> {

@@ -3,9 +3,15 @@ import '../../../../../src/react/test-dom';
 import {cleanup, fireEvent, render, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {maxJigsawUploadBytes} from '../jigsaw/jigsawImageProcessing';
-import {JIGSAW_IMAGE_ARTIFACT_ID} from '../jigsaw/artifacts';
+import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID} from '../jigsaw/artifacts';
 import {puzzleCatalogImages} from '../jigsaw/catalogImages';
-import {defaultVoronoiJigsawBoardOptions, type JigsawBoardOptions, type JigsawImageArtifact} from '../jigsaw/model';
+import {connectionKey} from '../jigsaw/jigsaw';
+import {
+    defaultVoronoiJigsawBoardOptions,
+    type JigsawBoardArtifact,
+    type JigsawBoardOptions,
+    type JigsawImageArtifact,
+} from '../jigsaw/model';
 import {JigsawStrangersApp, JigsawStrangersRouteView} from './JigsawStrangersApp';
 import {setPublicLobbyClientForTests} from './publicLobbyClientForApp';
 import type {PublicLobbyClient} from './publicLobbyTypes';
@@ -197,6 +203,9 @@ describe('JigsawStrangersApp', () => {
             upsertPeer: async () => {
                 throw new Error('unused');
             },
+            reportGameCompletion: async () => {
+                throw new Error('unused');
+            },
         });
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
@@ -230,6 +239,9 @@ describe('JigsawStrangersApp', () => {
             upsertPeer: async () => {
                 throw new Error('unused');
             },
+            reportGameCompletion: async () => {
+                throw new Error('unused');
+            },
         });
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
@@ -260,6 +272,9 @@ describe('JigsawStrangersApp', () => {
             upsertPeer: async () => {
                 throw new Error('unused');
             },
+            reportGameCompletion: async () => {
+                throw new Error('unused');
+            },
         });
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
@@ -281,7 +296,7 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         expect(await view.findByText('60 piece Voronoi')).toBeTruthy();
-        expect(view.getByText('Saved locally')).toBeTruthy();
+        expect(await view.findByText('Saved locally')).toBeTruthy();
         expect(view.queryByText('60 piece Voronoi puzzle')).toBeNull();
         expect(view.getByRole('button', {name: 'Resume'})).toBeTruthy();
         expect(view.getByRole('button', {name: 'Clear local data'})).toBeTruthy();
@@ -331,6 +346,22 @@ describe('JigsawStrangersApp', () => {
 
         expect(await view.findByText('Resumed locally')).toBeTruthy();
         expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();
+    });
+
+    it('shows completed badges on completed saved games', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-complete',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        const board = session.artifacts.find((artifact) => artifact.id === JIGSAW_BOARD_ARTIFACT_ID)
+            ?.data as JigsawBoardArtifact;
+        session.history.doc.state.connections = spanningTreeConnectionsForBoard(board);
+        await savePrivateJigsawGameSession(session);
+
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(view.getByText('Completed')).toBeTruthy();
     });
 
     it('lists and resumes a saved public game as a local saved game', async () => {
@@ -648,12 +679,31 @@ function publicLobbyClientFixture(overrides: Partial<PublicLobbyClient> = {}): P
         upsertPeer: async () => {
             throw new Error('unused');
         },
+        reportGameCompletion: async () => {
+            throw new Error('unused');
+        },
         ...overrides,
     };
 }
 
 function imageSourceOptions(input: HTMLElement) {
     return Array.from((input as HTMLSelectElement).options).map((option) => option.value);
+}
+
+function spanningTreeConnectionsForBoard(board: JigsawBoardArtifact) {
+    const connections: Record<string, number> = {};
+    const seen = new Set([0]);
+    const queue = [0];
+    while (queue.length) {
+        const from = queue.shift()!;
+        for (const neighbor of board.pieces[from]?.neighbors ?? []) {
+            if (seen.has(neighbor.piece)) continue;
+            seen.add(neighbor.piece);
+            queue.push(neighbor.piece);
+            connections[connectionKey(from, neighbor.piece)] = 1;
+        }
+    }
+    return connections;
 }
 
 function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {

@@ -306,6 +306,121 @@ describe('SqlitePublicLobbyStore', () => {
         }, now())).rejects.toMatchObject({code: 'unauthorized'});
     });
 
+    it('archives completed games after one active peer report when only one peer is active', async () => {
+        const game = await createGame('peer-complete-one', '203.0.113.47');
+
+        const result = await store.reportGameCompletion(game.gameId, {
+            peerId: 'peer-complete-one',
+            admissionToken: creatorAdmissionToken(game.gameId),
+            completed: true,
+        }, confirmedAt());
+
+        expect(result).toMatchObject({
+            completed: true,
+            activePeerCount: 1,
+            completedPeerCount: 1,
+            requiredCompletedPeerCount: 1,
+            archived: true,
+        });
+        expect(await store.listGames(confirmedAt())).toEqual([]);
+        expect(peerRowCount(game.gameId)).toBe(0);
+        expect(completionReportCount(game.gameId)).toBe(1);
+        await expect(store.joinGame(game.gameId, confirmedAt())).rejects.toMatchObject({code: 'archived'});
+    });
+
+    it('archives completed games after two active peer reports when two peers are active', async () => {
+        const game = await createGame('peer-complete-two', '203.0.113.48');
+        const peerTwoToken = await admissionTokenForPeer(game.gameId, 'peer-two');
+        await store.upsertPeer(game.gameId, {peerId: 'peer-two', admissionToken: peerTwoToken}, confirmedAt());
+
+        const first = await store.reportGameCompletion(game.gameId, {
+            peerId: 'peer-complete-two',
+            admissionToken: creatorAdmissionToken(game.gameId),
+            completed: true,
+        }, confirmedAt());
+
+        expect(first).toMatchObject({
+            activePeerCount: 2,
+            completedPeerCount: 1,
+            requiredCompletedPeerCount: 2,
+            archived: false,
+        });
+        expect((await store.listGames(confirmedAt())).map((entry) => entry.gameId)).toContain(game.gameId);
+
+        const second = await store.reportGameCompletion(game.gameId, {
+            peerId: 'peer-two',
+            admissionToken: peerTwoToken,
+            completed: true,
+        }, confirmedAt());
+
+        expect(second).toMatchObject({
+            activePeerCount: 2,
+            completedPeerCount: 2,
+            requiredCompletedPeerCount: 2,
+            archived: true,
+        });
+        expect(await store.listGames(confirmedAt())).toEqual([]);
+    });
+
+    it('does not count stale completion reports and archives when active count drops to one', async () => {
+        const game = await createGame('peer-complete-stale', '203.0.113.49');
+        const peerTwoToken = await admissionTokenForPeer(game.gameId, 'peer-two');
+        await store.upsertPeer(game.gameId, {peerId: 'peer-two', admissionToken: peerTwoToken}, now());
+        await store.reportGameCompletion(game.gameId, {
+            peerId: 'peer-two',
+            admissionToken: peerTwoToken,
+            completed: true,
+        }, now());
+
+        const later = new Date('2026-07-04T12:01:10.000Z');
+        const result = await store.reportGameCompletion(game.gameId, {
+            peerId: 'peer-complete-stale',
+            admissionToken: creatorAdmissionToken(game.gameId),
+            completed: true,
+        }, later);
+
+        expect(result).toMatchObject({
+            activePeerCount: 1,
+            completedPeerCount: 1,
+            requiredCompletedPeerCount: 1,
+            archived: true,
+        });
+        expect(completionReportCount(game.gameId)).toBe(2);
+    });
+
+    it('clears completion reports when a peer reports incomplete', async () => {
+        const game = await createGame('peer-complete-clear', '203.0.113.51');
+        const peerTwoToken = await admissionTokenForPeer(game.gameId, 'peer-two');
+        await store.upsertPeer(game.gameId, {peerId: 'peer-two', admissionToken: peerTwoToken}, confirmedAt());
+        await store.reportGameCompletion(game.gameId, {
+            peerId: 'peer-two',
+            admissionToken: peerTwoToken,
+            completed: true,
+        }, confirmedAt());
+
+        const cleared = await store.reportGameCompletion(game.gameId, {
+            peerId: 'peer-two',
+            admissionToken: peerTwoToken,
+            completed: false,
+        }, laterConfirmedAt());
+
+        expect(cleared).toMatchObject({
+            completed: false,
+            activePeerCount: 2,
+            completedPeerCount: 0,
+            requiredCompletedPeerCount: 2,
+            archived: false,
+        });
+        expect(completionReportCount(game.gameId)).toBe(0);
+
+        const creatorOnly = await store.reportGameCompletion(game.gameId, {
+            peerId: 'peer-complete-clear',
+            admissionToken: creatorAdmissionToken(game.gameId),
+            completed: true,
+        }, laterConfirmedAt());
+        expect(creatorOnly.archived).toBe(false);
+    });
+
     it('archives games after two minutes without active peers', async () => {
         const game = await createGame('peer-stale', '203.0.113.46');
 
@@ -344,6 +459,10 @@ describe('SqlitePublicLobbyStore', () => {
 
 function peerRowCount(gameId: string) {
     return (store.db.query('select count(*) as count from game_peers where game_id = ?').get(gameId) as {count: number}).count;
+}
+
+function completionReportCount(gameId: string) {
+    return (store.db.query('select count(*) as count from game_completion_reports where game_id = ?').get(gameId) as {count: number}).count;
 }
 
 function createGame(

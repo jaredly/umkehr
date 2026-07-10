@@ -85,8 +85,58 @@ describe('lobby protocol', () => {
         expect(heartbeat.status).toBe(200);
         expect((await heartbeat.json()).peer.peerId).toBe('peer-two');
 
+        const completion = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/completion`, {
+            peerId: 'peer-two',
+            actor: 'actor-two',
+            admissionToken: joinedBody.admissionToken,
+            completed: true,
+        });
+        expect(completion.status).toBe(200);
+        expect(await completion.json()).toMatchObject({
+            completed: true,
+            activePeerCount: 2,
+            completedPeerCount: 1,
+            requiredCompletedPeerCount: 2,
+            archived: false,
+        });
+
+        const completionClear = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/completion`, {
+            peerId: 'peer-two',
+            actor: 'actor-two',
+            admissionToken: joinedBody.admissionToken,
+            completed: false,
+        });
+        expect(completionClear.status).toBe(200);
+        expect(await completionClear.json()).toMatchObject({
+            completed: false,
+            completedPeerCount: 0,
+            archived: false,
+        });
+
         const archiveGone = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/archive`, {});
         expect(archiveGone.status).toBe(404);
+    });
+
+    it('archives and removes a public game after a one-active-peer completion report', async () => {
+        const created = await jsonRequest('POST', '/api/games', createBody('peer-complete'));
+        const createdBody = await created.json();
+
+        const completion = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/completion`, {
+            peerId: 'peer-complete',
+            actor: 'actor-peer-complete',
+            admissionToken: createdBody.admissionToken,
+            completed: true,
+        });
+
+        expect(completion.status).toBe(200);
+        expect(await completion.json()).toMatchObject({
+            completed: true,
+            activePeerCount: 1,
+            completedPeerCount: 1,
+            requiredCompletedPeerCount: 1,
+            archived: true,
+        });
+        expect((await (await jsonRequest('GET', '/api/games')).json()).games).toEqual([]);
     });
 
     it('rejects malformed and oversized requests', async () => {
@@ -95,6 +145,14 @@ describe('lobby protocol', () => {
         const invalid = await jsonRequest('POST', '/api/games', {...createBody('peer-one'), metadata: {pieces: 60}});
         expect(invalid.status).toBe(400);
         expect((await invalid.json()).error.code).toBe('bad_request');
+
+        const invalidCompletion = await jsonRequest('POST', '/api/games/game-peer-one/completion', {
+            peerId: 'peer-one',
+            admissionToken: 'admission-token-peer',
+            completed: 'yes',
+        });
+        expect(invalidCompletion.status).toBe(400);
+        expect((await invalidCompletion.json()).error.code).toBe('bad_request');
     });
 
     it('rejects unknown kinds, excess metadata, and image-bearing requests', async () => {
@@ -122,6 +180,15 @@ describe('lobby protocol', () => {
         });
         expect(resume.status).toBe(400);
         expect((await resume.json()).error.code).toBe('image_forbidden');
+
+        const completion = await jsonRequest('POST', '/api/games/game-peer-four/completion', {
+            peerId: 'peer-resume',
+            admissionToken: 'admission-token-peer',
+            completed: true,
+            imageData: 'hidden',
+        });
+        expect(completion.status).toBe(400);
+        expect((await completion.json()).error.code).toBe('image_forbidden');
     });
 
     it('maps store errors to structured protocol errors', async () => {

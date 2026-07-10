@@ -185,6 +185,12 @@ export function JigsawStrangersMeshPlaying({
     const [publicCreateError, setPublicCreateError] = useState<string | null>(null);
     const publicCreateStarted = useRef(false);
     const publicResumeStarted = useRef(false);
+    const lastCompletionReportRef = useRef<{
+        gameId: string;
+        peerId: string;
+        admissionToken: string;
+        completed: boolean;
+    } | null>(null);
 
     useEffect(() => {
         if (!localPeerId) return;
@@ -352,6 +358,57 @@ export function JigsawStrangersMeshPlaying({
             .catch(() => setSaveError('Could not save the latest move.'));
     }, [mesh, sessionRef, setSaveError]);
 
+    const reportPublicCompletion = useCallback((completed: boolean) => {
+        if (initialSession.visibility !== 'public') return;
+        if (!localPeerId || !publicLobbyAdmissionToken) return;
+        if (publicExpiresAt && Date.parse(publicExpiresAt) <= Date.now()) return;
+        const report = {
+            gameId: initialSession.gameId,
+            peerId: localPeerId,
+            admissionToken: publicLobbyAdmissionToken,
+            completed,
+        };
+        const previous = lastCompletionReportRef.current;
+        if (
+            previous &&
+            previous.gameId === report.gameId &&
+            previous.peerId === report.peerId &&
+            previous.admissionToken === report.admissionToken &&
+            previous.completed === report.completed
+        ) {
+            return;
+        }
+        lastCompletionReportRef.current = report;
+        publicLobbyClient().reportGameCompletion(initialSession.gameId, {
+            peerId: localPeerId,
+            actor: meshMetadata.localActor,
+            admissionToken: publicLobbyAdmissionToken,
+            completed,
+        }).then((result) => {
+            if (result.archived) setPublicLobbyStatus('Public lobby listing closed');
+        }).catch((error) => {
+            lastCompletionReportRef.current = null;
+            const code = errorCode(error);
+            if (completed && (code === 'archived' || code === 'expired' || code === 'not_found')) {
+                setPublicLobbyStatus('Public lobby listing closed');
+                return;
+            }
+            console.info('[Jigsaw public lobby] Completion report failed', {
+                gameId: initialSession.gameId,
+                completed,
+                error,
+            });
+        });
+    }, [
+        initialSession.gameId,
+        initialSession.visibility,
+        localPeerId,
+        meshMetadata.localActor,
+        publicExpiresAt,
+        publicLobbyAdmissionToken,
+        setPublicLobbyStatus,
+    ]);
+
     if (source === 'created-public' && !publicCreateReady) {
         return (
             <PublicGameSetupStatus
@@ -381,6 +438,7 @@ export function JigsawStrangersMeshPlaying({
                 inviteCopyStatus={inviteCopyStatus}
                 setInviteCopyStatus={setInviteCopyStatus}
                 localActor={meshMetadata.localActor}
+                onCompletionChange={reportPublicCompletion}
                 setRoute={setRoute}
             />
         </jigsawCrdtRuntime.Provider>
@@ -469,6 +527,7 @@ export function JigsawStrangersGame({
     inviteCopyStatus,
     setInviteCopyStatus,
     localActor,
+    onCompletionChange,
     setRoute,
 }: {
     session: JigsawGameSession;
@@ -479,6 +538,7 @@ export function JigsawStrangersGame({
     inviteCopyStatus: 'idle' | 'copied' | 'fallback';
     setInviteCopyStatus(status: 'idle' | 'copied' | 'fallback'): void;
     localActor: string;
+    onCompletionChange?(completed: boolean): void;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const editor = jigsawCrdtRuntime.useEditorContext();
@@ -496,6 +556,7 @@ export function JigsawStrangersGame({
         createInitialJigsawSubBoardLocalState(subBoardLocalStorageKey),
     );
     const [stats, setStats] = useState<JigsawBoardStats | null>(null);
+    const previousCompletedRef = useRef<boolean | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
     const [boardBackgroundMode, setBoardBackgroundMode] = useState<JigsawBoardBackgroundMode>('light');
     const inviteUrl = createInviteUrl(
@@ -539,6 +600,17 @@ export function JigsawStrangersGame({
         saveJigsawSubBoardLocalState(subBoardLocalStorageKey, subBoardLocalState);
     }, [subBoardLocalState, subBoardLocalStorageKey]);
 
+    useEffect(() => {
+        if (!stats) return;
+        const previousCompleted = previousCompletedRef.current;
+        previousCompletedRef.current = stats.completed;
+        if (previousCompleted === null) {
+            if (stats.completed) onCompletionChange?.(true);
+            return;
+        }
+        if (previousCompleted !== stats.completed) onCompletionChange?.(stats.completed);
+    }, [onCompletionChange, stats]);
+
     return (
         <main className="jigsawStrangersGameShell">
             <header className="jigsawStrangersHeader">
@@ -546,6 +618,7 @@ export function JigsawStrangersGame({
                     <strong>{session.title}</strong>
                     <span>{sourceLabel(source)}</span>
                     {stats ? <span>{stats.solvedConnections}/{stats.totalConnections} joins</span> : null}
+                    {stats?.completed ? <span className="jigsawCompletedBadge">Completed</span> : null}
                     <span>{meshStatusLabel(meshState, openConnections)}</span>
                 </div>
                 <div className="jigsawStrangersHeaderActions">
@@ -825,6 +898,12 @@ function replaceCurrentUrlWithHome() {
 
 function errorMessage(error: unknown) {
     return error instanceof Error && error.message ? error.message : String(error);
+}
+
+function errorCode(error: unknown) {
+    return typeof error === 'object' && error !== null && 'code' in error
+        ? (error as {code?: unknown}).code
+        : undefined;
 }
 
 function artifactsForSave(current: readonly SerializedArtifact[], incoming: readonly SerializedArtifact[]) {

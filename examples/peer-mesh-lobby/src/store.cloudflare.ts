@@ -23,6 +23,8 @@ import {
     type PublicGameMetadata,
     type PublicGamePeer,
     type PublicLobbyStore,
+    type ReportPublicGameCompletionInput,
+    type ReportPublicGameCompletionResult,
     type ResumePublicGameResult,
     type UpsertPublicPeerInput,
 } from './store';
@@ -233,6 +235,40 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
         return result.peer;
     }
 
+    async reportGameCompletion(
+        gameId: string,
+        input: ReportPublicGameCompletionInput,
+        now = new Date(),
+    ): Promise<ReportPublicGameCompletionResult> {
+        const tokenHash = await admissionTokenHash(input.admissionToken);
+        return this.storage.transactionSync(() => {
+            this.cleanupSync(now);
+            const row = this.requireGame(gameId);
+            const kindConfig = this.requireRowKindConfig(row);
+            assertOpen(row, kindConfig, now);
+            this.validateAdmissionSync(gameId, input, tokenHash, now);
+            this.upsertPeerSync(gameId, input, now);
+            if (input.completed) {
+                this.upsertCompletionReportSync(gameId, input.peerId, now);
+            } else {
+                this.clearCompletionReportSync(gameId, input.peerId);
+            }
+            const activePeerCount = this.recentPeerCount(gameId, now, kindConfig);
+            const completedPeerCount = this.activeCompletionReportCount(gameId, now, kindConfig);
+            const requiredCompletedPeerCount = requiredCompletionReports(activePeerCount);
+            const archived = input.completed && completedPeerCount >= requiredCompletedPeerCount;
+            if (archived) this.archiveGameSync(gameId, now);
+            return {
+                game: rowToLobbyEntry(row, kindConfig, activePeerCount),
+                completed: input.completed,
+                activePeerCount,
+                completedPeerCount,
+                requiredCompletedPeerCount,
+                archived,
+            };
+        });
+    }
+
     async archiveGame(gameId: string, now = new Date()): Promise<void> {
         const result = this.archiveGameSync(gameId, now);
         if (result.changes === 0) throw new LobbyStoreError('not_found', 'Public game not found.');
@@ -301,6 +337,17 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             select count(*) as count
             from game_peers
             where game_id = ? and last_seen_at >= ? and last_seen_at > first_seen_at
+        `, gameId, iso(recentPeerCutoff(now, kindConfig.peerHeartbeatTtlMs)));
+        return row?.count ?? 0;
+    }
+
+    private activeCompletionReportCount(gameId: string, now: Date, kindConfig: LobbyKindConfig): number {
+        const row = this.get<{count: number}>(`
+            select count(*) as count
+            from game_completion_reports reports
+            join game_peers peers
+              on peers.game_id = reports.game_id and peers.peer_id = reports.peer_id
+            where reports.game_id = ? and peers.last_seen_at >= ?
         `, gameId, iso(recentPeerCutoff(now, kindConfig.peerHeartbeatTtlMs)));
         return row?.count ?? 0;
     }
@@ -430,6 +477,22 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
         `, gameId, tokenHash, peerId, timestamp, timestamp);
     }
 
+    private upsertCompletionReportSync(gameId: string, peerId: string, now: Date) {
+        this.run(`
+            insert into game_completion_reports (game_id, peer_id, reported_at)
+            values (?, ?, ?)
+            on conflict(game_id, peer_id) do update set
+                reported_at = excluded.reported_at
+        `, gameId, peerId, iso(now));
+    }
+
+    private clearCompletionReportSync(gameId: string, peerId: string) {
+        this.run(`
+            delete from game_completion_reports
+            where game_id = ? and peer_id = ?
+        `, gameId, peerId);
+    }
+
     private validateAdmissionSync(gameId: string, input: UpsertPublicPeerInput, tokenHash: string, now: Date) {
         const row = this.get<GameAdmissionRow>(`
             select *
@@ -471,6 +534,10 @@ function assertOpen(row: PublicGameRow, kindConfig: LobbyKindConfig, now: Date) 
 
 function isOpen(row: PublicGameRow, kindConfig: LobbyKindConfig, now: Date) {
     return !row.archived_at && dateFromIso(expiresAtForRow(row, kindConfig)).getTime() > now.getTime();
+}
+
+function requiredCompletionReports(activePeerCount: number) {
+    return activePeerCount <= 1 ? 1 : 2;
 }
 
 function expiresAtForRow(row: PublicGameRow, kindConfig: LobbyKindConfig) {

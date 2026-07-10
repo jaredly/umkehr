@@ -1,6 +1,7 @@
 import {useEffect, useId, useMemo, useState} from 'react';
 import {
     puzzleCatalogImages,
+    puzzleCatalogImagesByDifficulty,
     type PuzzleCatalogImage,
 } from './catalogImages';
 
@@ -17,10 +18,12 @@ export function JigsawPresetImagePicker({
 }) {
     const [open, setOpen] = useState(false);
     const titleId = useId();
+    const groupTitlePrefix = useId();
     const selected = useMemo(
         () => images.find((image) => image.id === value) ?? images[0] ?? null,
         [images, value],
     );
+    const groups = useMemo(() => puzzleCatalogImagesByDifficulty(images), [images]);
 
     useEffect(() => {
         if (!open) return;
@@ -76,32 +79,42 @@ export function JigsawPresetImagePicker({
                                 Close
                             </button>
                         </header>
-                        <div className="jigsawPresetGrid">
-                            {images.map((image) => {
-                                const isSelected = selected?.id === image.id;
+                        <div className="jigsawPresetGroups">
+                            {groups.map((group) => {
+                                const headingId = `${groupTitlePrefix}-${group.difficulty}`;
                                 return (
-                                    <button
-                                        key={image.id}
-                                        type="button"
-                                        className={isSelected ? 'selected' : undefined}
-                                        aria-pressed={isSelected}
-                                        onClick={() => {
-                                            onChange(image.id);
-                                            setOpen(false);
-                                        }}
-                                    >
-                                        <img
-                                            src={image.thumbnailUrl}
-                                            width={image.thumbnailWidth}
-                                            height={image.thumbnailHeight}
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                        <span>
-                                            <strong>{image.title}</strong>
-                                            <small>{image.credit} - {image.license}</small>
-                                        </span>
-                                    </button>
+                                    <section className="jigsawPresetGroup" aria-labelledby={headingId} key={group.difficulty}>
+                                        <h3 id={headingId}>{group.label}</h3>
+                                        <div className="jigsawPresetGrid">
+                                            {group.images.map((image) => {
+                                                const isSelected = selected?.id === image.id;
+                                                return (
+                                                    <button
+                                                        key={image.id}
+                                                        type="button"
+                                                        className={isSelected ? 'selected' : undefined}
+                                                        aria-pressed={isSelected}
+                                                        onClick={() => {
+                                                            onChange(image.id);
+                                                            setOpen(false);
+                                                        }}
+                                                    >
+                                                        <img
+                                                            src={image.thumbnailUrl}
+                                                            width={image.thumbnailWidth}
+                                                            height={image.thumbnailHeight}
+                                                            alt=""
+                                                            loading="lazy"
+                                                        />
+                                                        <span>
+                                                            <strong>{image.title}</strong>
+                                                            <small>{image.credit} - {image.license}</small>
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </section>
                                 );
                             })}
                         </div>

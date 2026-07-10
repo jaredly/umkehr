@@ -405,7 +405,7 @@ function jigsawBoardShapeTitle(options: JigsawBoardOptions) {
     return 'Voronoi ';
 }
 
-function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | null {
+export function normalizeJigsawBoardArtifact(input: unknown): JigsawBoardArtifact | null {
     if (!isRecord(input)) return null;
     const pieces = input.pieces;
     if (

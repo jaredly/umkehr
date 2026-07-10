@@ -46,6 +46,7 @@ import {
     estimatedPieceSize,
     horizontallyLockedMobiusLoopPositions,
     isInsideTorusViewport,
+    isJigsawPuzzleComplete,
     jigsawCluePatch,
     jigsawDragRenderSpace,
     isOuterPosition,
@@ -143,6 +144,25 @@ function testSquareVoronoiOptions(
 
 function testSquareVoronoiBoard(pieceCount = 12, overrides: TestVoronoiOverrides = {}) {
     return generateJigsawBoard(testSquareVoronoiOptions(pieceCount, overrides));
+}
+
+function spanningTreeConnectionsForBoard(
+    board: JigsawBoardArtifact,
+    keyForEdge: (from: number, to: number) => string = connectionKey,
+): JigsawState['connections'] {
+    const connections: JigsawState['connections'] = {};
+    const seen = new Set([0]);
+    const queue = [0];
+    while (queue.length) {
+        const from = queue.shift()!;
+        for (const neighbor of board.pieces[from]?.neighbors ?? []) {
+            if (seen.has(neighbor.piece)) continue;
+            seen.add(neighbor.piece);
+            queue.push(neighbor.piece);
+            connections[keyForEdge(from, neighbor.piece)] = 1;
+        }
+    }
+    return connections;
 }
 
 function testInitialJigsawArtifacts(
@@ -813,6 +833,76 @@ describe('jigsaw placement logic', () => {
                 [connectionKey(1, 2)]: 0,
             }),
         ).toEqual([{key: connectionKey(0, 1), from: 0, to: 1, strength: 1}]);
+    });
+
+    it('derives completion from one connected component', () => {
+        const board = testSquareVoronoiBoard(12);
+        const completeState: JigsawState = {
+            positions: {},
+            connections: spanningTreeConnectionsForBoard(board),
+        };
+        const firstConnection = Object.keys(completeState.connections)[0];
+        const incompleteState: JigsawState = {
+            positions: {},
+            connections: Object.fromEntries(
+                Object.entries(completeState.connections).filter(([key]) => key !== firstConnection),
+            ),
+        };
+
+        expect(validConnections(board, completeState.connections)).toHaveLength(board.pieces.length - 1);
+        expect(isJigsawPuzzleComplete(board, completeState)).toBe(true);
+        expect(isJigsawPuzzleComplete(board, incompleteState)).toBe(false);
+    });
+
+    it('does not use solved and total connection counts as the completion predicate', () => {
+        const board = testSquareVoronoiBoard(12);
+        const totalConnections = board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
+        const isolatedPiece = board.pieces.length - 1;
+        const paddedDisconnectedConnections: JigsawState['connections'] = {};
+
+        for (const [from, piece] of board.pieces.entries()) {
+            if (from === isolatedPiece) continue;
+            for (const neighbor of piece.neighbors) {
+                if (neighbor.piece === isolatedPiece) continue;
+                paddedDisconnectedConnections[connectionKey(from, neighbor.piece)] = 1;
+                if (validConnections(board, paddedDisconnectedConnections).length === totalConnections) break;
+            }
+            if (validConnections(board, paddedDisconnectedConnections).length === totalConnections) break;
+        }
+
+        const spanningTreeState: JigsawState = {
+            positions: {},
+            connections: spanningTreeConnectionsForBoard(board),
+        };
+        const paddedDisconnectedState: JigsawState = {
+            positions: {},
+            connections: paddedDisconnectedConnections,
+        };
+
+        expect(validConnections(board, spanningTreeState.connections)).not.toHaveLength(totalConnections);
+        expect(isJigsawPuzzleComplete(board, spanningTreeState)).toBe(true);
+        expect(validConnections(board, paddedDisconnectedState.connections)).toHaveLength(totalConnections);
+        expect(isJigsawPuzzleComplete(board, paddedDisconnectedState)).toBe(false);
+    });
+
+    it('derives torus and mobius completion from wrapped connected components', () => {
+        const torus = testSquareVoronoiBoard(12, {surface: 'torus'});
+        const mobius = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+
+        expect(
+            isJigsawPuzzleComplete(torus, {
+                positions: {},
+                connections: spanningTreeConnectionsForBoard(torus),
+            }),
+        ).toBe(true);
+        expect(
+            isJigsawPuzzleComplete(mobius, {
+                positions: {},
+                connections: spanningTreeConnectionsForBoard(mobius, (from, to) =>
+                    canonicalMobiusConnectionKey(mobius, from, to),
+                ),
+            }),
+        ).toBe(true);
     });
 
     it('computes weighted depths through merges and cycles', () => {

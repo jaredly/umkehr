@@ -8,6 +8,7 @@ import type {PuzzleCatalogImage} from './catalogImages';
 const testImages: PuzzleCatalogImage[] = [
     {
         id: 'alpha',
+        difficulty: 'easy',
         title: 'Alpha Image',
         credit: 'Ada',
         license: 'CC BY-SA 4.0',
@@ -22,6 +23,7 @@ const testImages: PuzzleCatalogImage[] = [
     },
     {
         id: 'beta',
+        difficulty: 'hard',
         title: 'Beta Image',
         credit: 'Bea',
         license: 'CC0',
@@ -33,6 +35,21 @@ const testImages: PuzzleCatalogImage[] = [
         originalHeight: 2000,
         mimeType: 'image/jpeg',
         variants: [{targetMaxEdge: 1440, url: 'https://upload.wikimedia.org/beta.jpg', width: 1440, height: 960}],
+    },
+    {
+        id: 'gamma',
+        difficulty: 'uncategorized',
+        title: 'Gamma Image',
+        credit: 'Gus',
+        license: 'CC BY 4.0',
+        sourceUrl: 'https://commons.wikimedia.org/wiki/File:Gamma.jpg',
+        thumbnailUrl: 'https://upload.wikimedia.org/gamma-thumb.jpg',
+        thumbnailWidth: 320,
+        thumbnailHeight: 240,
+        originalWidth: 2800,
+        originalHeight: 1800,
+        mimeType: 'image/jpeg',
+        variants: [{targetMaxEdge: 1440, url: 'https://upload.wikimedia.org/gamma.jpg', width: 1440, height: 926}],
     },
 ];
 
@@ -53,6 +70,9 @@ describe('JigsawPresetImagePicker', () => {
 
         fireEvent.click(view.getByRole('button', {name: /Alpha Image/}));
         const dialog = view.getByRole('dialog', {name: 'Choose preset'});
+        expect(within(dialog).getByRole('heading', {name: 'Easy'})).toBeTruthy();
+        expect(within(dialog).getByRole('heading', {name: 'Hard'})).toBeTruthy();
+        expect(within(dialog).getByRole('heading', {name: 'Uncategorized'})).toBeTruthy();
         expect(within(dialog).getByRole('button', {name: /Alpha Image/}).getAttribute('aria-pressed')).toBe('true');
         fireEvent.click(within(dialog).getByRole('button', {name: /Beta Image/}));
 

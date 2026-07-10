@@ -1,6 +1,7 @@
 import {deleteDB, openDB, type DBSchema, type IDBPDatabase} from 'idb';
 import {cloneSerializableCrdtLocalHistory, hydrateCrdtLocalHistoryForApp} from '../../lib/crdtApp';
 import {
+    artifactFingerprintHash,
     loadSerializedArtifacts,
     validateArtifactManifest,
     validateSerializedArtifacts,
@@ -10,6 +11,13 @@ import {
 import {schemaFingerprintHash} from '../../lib/local-first/schemaFingerprint';
 import {jigsawApp} from '../jigsaw/JigsawApp';
 import {jigsawArtifactStore} from '../jigsaw/model';
+import {
+    JIGSAW_BOARD_ARTIFACT_ID,
+    JIGSAW_BOARD_KIND,
+    JIGSAW_BOARD_VERSION,
+    normalizeJigsawBoardArtifact,
+} from '../jigsaw/artifacts';
+import {isJigsawPuzzleComplete} from '../jigsaw/jigsaw';
 import type {JigsawGameSession, JigsawGameVisibility, PrivateJigsawGameSession} from './types';
 
 const DB_NAME = 'umkehr:jigsaw-strangers';
@@ -29,6 +37,7 @@ export type SavedJigsawGameSummary = {
     publicCreatedAt?: string;
     publicExpiresAt?: string;
     artifactCount: number;
+    completed: boolean;
 };
 
 export type SavedPrivateJigsawGameSummary = Omit<
@@ -124,8 +133,8 @@ export async function savePrivateJigsawGameSession(session: PrivateJigsawGameSes
 
 export async function listSavedJigsawGames(): Promise<SavedJigsawGameSummary[]> {
     const games = await driver().listGames();
-    return games
-        .map((game) => gameRecordToSummary(game))
+    const summaries = await Promise.all(games.map((game) => gameRecordToSummary(game)));
+    return summaries
         .filter((summary): summary is SavedJigsawGameSummary => summary !== null)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
@@ -234,9 +243,12 @@ export async function resetPrivateGamePersistenceForTests() {
     await deleteDB(DB_NAME);
 }
 
-function gameRecordToSummary(input: unknown): SavedJigsawGameSummary | null {
+async function gameRecordToSummary(input: unknown): Promise<SavedJigsawGameSummary | null> {
     const record = validatePersistedGameRecord(input);
     if (!record) return null;
+    const {artifacts} = await driver().loadGame(record.gameId);
+    const serializedArtifacts = validateArtifactRecords(record, artifacts);
+    if (!serializedArtifacts) return null;
     return {
         gameId: record.gameId,
         title: record.title,
@@ -246,7 +258,28 @@ function gameRecordToSummary(input: unknown): SavedJigsawGameSummary | null {
         ...(record.publicCreatedAt ? {publicCreatedAt: record.publicCreatedAt} : {}),
         ...(record.publicExpiresAt ? {publicExpiresAt: record.publicExpiresAt} : {}),
         artifactCount: record.artifactManifest.length,
+        completed: persistedGameIsComplete(record, serializedArtifacts),
     };
+}
+
+function persistedGameIsComplete(record: PersistedGameRecord, artifacts: SerializedArtifact[]) {
+    const boardArtifact = artifacts.find((artifact) => artifact.id === JIGSAW_BOARD_ARTIFACT_ID);
+    if (
+        !boardArtifact ||
+        boardArtifact.kind !== JIGSAW_BOARD_KIND ||
+        boardArtifact.version !== JIGSAW_BOARD_VERSION
+    ) {
+        return false;
+    }
+    const board = normalizeJigsawBoardArtifact(boardArtifact.data);
+    if (!board) return false;
+    if (
+        boardArtifact.fingerprintHash !== artifactFingerprintHash(boardArtifact.data) &&
+        boardArtifact.fingerprintHash !== artifactFingerprintHash(board)
+    ) {
+        return false;
+    }
+    return isJigsawPuzzleComplete(board, record.history.doc.state);
 }
 
 function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null {

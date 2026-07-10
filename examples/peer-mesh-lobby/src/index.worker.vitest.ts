@@ -31,7 +31,7 @@ describe('Cloudflare Worker lobby', () => {
             kinds: [
                 {
                     kind: 'jigsaw',
-                    title: 'Jigsaw Strangers',
+                    title: 'Jigsaw with Strangers',
                     joinUrlPattern: 'https://jigsaws.example/join?game={id}',
                 },
             ],

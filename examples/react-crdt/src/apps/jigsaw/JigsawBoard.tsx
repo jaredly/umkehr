@@ -30,6 +30,7 @@ import {
     draggedMobiusPairsOutsideSurface,
     estimatedPieceSize,
     isInsideTorusViewport,
+    isJigsawPuzzleComplete,
     jigsawCluePatch,
     jigsawDragRenderSpace,
     localUnplacedDisplayPieces,
@@ -105,6 +106,7 @@ export type JigsawBoardStats = {
     title: string;
     solvedConnections: number;
     totalConnections: number;
+    completed: boolean;
     hasClue: boolean;
 };
 
@@ -576,6 +578,7 @@ export function JigsawBoard({
     const canWheelPanSurface = renderedSurfacePlacedPositions.size > 0;
     const totalConnections = board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
     const solvedConnections = validConnections(board, connections).length;
+    const completed = useMemo(() => isJigsawPuzzleComplete(board, state), [board, state]);
     const hasClue = useMemo(
         () =>
             jigsawCluePatch({
@@ -609,9 +612,10 @@ export function JigsawBoard({
             title: board.title,
             solvedConnections,
             totalConnections,
+            completed,
             hasClue,
         });
-    }, [board.title, hasClue, onStatsChange, solvedConnections, totalConnections]);
+    }, [board.title, completed, hasClue, onStatsChange, solvedConnections, totalConnections]);
 
     const panOuterBy = useCallback((deltaX: number, deltaY: number) => {
         setViewport((current) => ({
@@ -1354,6 +1358,7 @@ export function JigsawBoard({
                     boardToViewport,
                     viewportSize,
                 })}
+                <JigsawCompletionCelebrationLayer completed={completed} />
             </div>
     );
 
@@ -1607,6 +1612,73 @@ function JigsawMoonIcon() {
             <path d="M20.1 14.6A7.8 7.8 0 0 1 9.4 3.9a8.4 8.4 0 1 0 10.7 10.7Z" />
         </svg>
     );
+}
+
+export function JigsawCompletionCelebrationLayer({completed}: {completed: boolean}) {
+    const previousCompletedRef = useRef<boolean | null>(null);
+    const [celebrationId, setCelebrationId] = useState<number | null>(null);
+
+    useEffect(() => {
+        const previousCompleted = previousCompletedRef.current;
+        previousCompletedRef.current = completed;
+        if (completed && previousCompleted !== true) {
+            setCelebrationId(Date.now());
+        }
+    }, [completed]);
+
+    useEffect(() => {
+        if (celebrationId === null) return;
+        const timeout = window.setTimeout(() => setCelebrationId(null), 2600);
+        return () => window.clearTimeout(timeout);
+    }, [celebrationId]);
+
+    return celebrationId === null ? null : <JigsawCompletionCelebration key={celebrationId} />;
+}
+
+function JigsawCompletionCelebration() {
+    const pieces = useMemo(() => jigsawCompletionConfettiPieces(), []);
+    return (
+        <div
+            className="jigsawCompletionCelebration"
+            data-testid="jigsaw-completion-celebration"
+            role="status"
+            aria-live="polite"
+        >
+            <div className="jigsawCompletionBurst" aria-hidden="true">
+                {pieces.map((piece) => (
+                    <span
+                        key={piece.index}
+                        style={
+                            {
+                                '--jigsaw-confetti-x': `${piece.x}px`,
+                                '--jigsaw-confetti-y': `${piece.y}px`,
+                                '--jigsaw-confetti-rotate': `${piece.rotate}deg`,
+                                '--jigsaw-confetti-delay': `${piece.delay}ms`,
+                                '--jigsaw-confetti-color': piece.color,
+                            } as CSSProperties
+                        }
+                    />
+                ))}
+            </div>
+            <strong>Completed</strong>
+        </div>
+    );
+}
+
+function jigsawCompletionConfettiPieces() {
+    const colors = ['#f43f5e', '#f59e0b', '#22c55e', '#0ea5e9', '#8b5cf6', '#111827'];
+    return Array.from({length: 28}, (_value, index) => {
+        const angle = (Math.PI * 2 * index) / 28;
+        const distance = 58 + (index % 5) * 14;
+        return {
+            index,
+            x: Math.cos(angle) * distance,
+            y: Math.sin(angle) * distance,
+            rotate: (index * 47) % 180,
+            delay: (index % 7) * 24,
+            color: colors[index % colors.length],
+        };
+    });
 }
 
 function JigsawPlusIcon() {

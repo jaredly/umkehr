@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {
     findPuzzleCatalogImage,
+    isPuzzleCatalogDifficulty,
+    puzzleCatalogImagesByDifficulty,
     puzzleCatalogImages,
     randomPuzzleCatalogImage,
     validatePuzzleCatalogImages,
@@ -12,6 +14,7 @@ describe('jigsaw puzzle catalog images', () => {
     it('contains valid generated Wikimedia Commons metadata', () => {
         expect(validatePuzzleCatalogImages()).toBe(true);
         expect(puzzleCatalogImages).toHaveLength(98);
+        expect(puzzleCatalogImages.every((image) => isPuzzleCatalogDifficulty(image.difficulty))).toBe(true);
         expect(puzzleCatalogImages.every((image) => image.sourceUrl.startsWith('https://commons.wikimedia.org/wiki/File:'))).toBe(true);
         expect(puzzleCatalogImages.every((image) => image.thumbnailUrl.startsWith('https://upload.wikimedia.org/'))).toBe(true);
         expect(
@@ -33,14 +36,32 @@ describe('jigsaw puzzle catalog images', () => {
     it('rejects malformed catalog metadata', () => {
         const [image] = puzzleCatalogImages;
         expect(validatePuzzleCatalogImages([{...image, id: ''}])).toBe(false);
+        expect(validatePuzzleCatalogImages([{...image, difficulty: 'expert'} as unknown as PuzzleCatalogImage])).toBe(false);
         expect(validatePuzzleCatalogImages([{...image, thumbnailUrl: 'javascript:alert(1)'}])).toBe(false);
         expect(validatePuzzleCatalogImages([{...image, variants: []}])).toBe(false);
         expect(validatePuzzleCatalogImages([{...image, variants: [{...image.variants[0], width: 0}]}])).toBe(false);
     });
 
+    it('groups catalog images by difficulty in stable order', () => {
+        const [image] = puzzleCatalogImages;
+        const groups = puzzleCatalogImagesByDifficulty([
+            {...image, id: 'hard-a', difficulty: 'hard'},
+            {...image, id: 'easy-a', difficulty: 'easy'},
+            {...image, id: 'hard-b', difficulty: 'hard'},
+            {...image, id: 'uncategorized-a', difficulty: 'uncategorized'},
+        ]);
+
+        expect(groups.map((group) => group.difficulty)).toEqual(['easy', 'hard', 'uncategorized']);
+        expect(groups.find((group) => group.difficulty === 'hard')?.images.map((groupImage) => groupImage.id)).toEqual([
+            'hard-a',
+            'hard-b',
+        ]);
+    });
+
     it('selects the smallest useful image variant', () => {
         const image: PuzzleCatalogImage = {
             id: 'test',
+            difficulty: 'medium',
             title: 'Test',
             credit: 'Credit',
             license: 'License',

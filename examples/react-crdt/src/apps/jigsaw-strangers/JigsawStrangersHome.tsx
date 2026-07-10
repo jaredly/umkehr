@@ -306,7 +306,10 @@ function InactiveSavedGameRow({
     return (
         <li className="jigsawStrangersSavedGame">
             <div className="jigsawStrangersSavedGameMain">
-                <h2>{game.title}</h2>
+                <div className="jigsawStrangersSavedTitleRow">
+                    <h2>{game.title}</h2>
+                    {game.completed ? <span className="jigsawCompletedBadge">Completed</span> : null}
+                </div>
                 <dl className="jigsawStrangersSavedFacts">
                     <div>
                         <dt>Visibility</dt>

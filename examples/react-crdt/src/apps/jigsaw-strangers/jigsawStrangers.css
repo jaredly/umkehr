@@ -245,8 +245,18 @@
     min-width: 0;
 }
 
-.jigsawStrangersSavedGame h2 {
+.jigsawStrangersSavedTitleRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0 0 10px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.jigsawStrangersSavedGame h2 {
+    margin: 0;
+    min-width: 0;
     font-size: 17px;
     line-height: 1.25;
 }

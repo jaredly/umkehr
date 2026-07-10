@@ -38,8 +38,45 @@ vi.mock('../jigsaw/JigsawBoard', () => ({
     createInitialJigsawSubBoardLocalState: () => ({openIds: [], height: 220, viewports: {}, placements: {}}),
     saveJigsawSubBoardLocalState: () => {},
     reshuffleJigsawBoardLocalLayout: (current: unknown) => current,
-    JigsawBoard: (props: {overlay?: (context: {boardToViewport(point: {x: number; y: number}): {x: number; y: number}; viewportSize: {width: number; height: number}}) => JSX.Element}) => (
+    JigsawBoard: (props: {
+        overlay?: (context: {boardToViewport(point: {x: number; y: number}): {x: number; y: number}; viewportSize: {width: number; height: number}}) => JSX.Element;
+        onStatsChange?(stats: {
+            title: string;
+            solvedConnections: number;
+            totalConnections: number;
+            completed: boolean;
+            hasClue: boolean;
+        }): void;
+    }) => (
         <div data-testid="jigsaw-viewport">
+            <button
+                type="button"
+                onClick={() =>
+                    props.onStatsChange?.({
+                        title: 'Mock puzzle',
+                        solvedConnections: 11,
+                        totalConnections: 17,
+                        completed: true,
+                        hasClue: false,
+                    })
+                }
+            >
+                Mock complete
+            </button>
+            <button
+                type="button"
+                onClick={() =>
+                    props.onStatsChange?.({
+                        title: 'Mock puzzle',
+                        solvedConnections: 10,
+                        totalConnections: 17,
+                        completed: false,
+                        hasClue: true,
+                    })
+                }
+            >
+                Mock incomplete
+            </button>
             {props.overlay?.({
                 boardToViewport: (point) => point,
                 viewportSize: {width: 400, height: 300},
@@ -250,6 +287,7 @@ describe('JigsawStrangersPlaying host flow', () => {
                 throw new Error('unused');
             },
             upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
+            reportGameCompletion: async () => completionReportResponse(false),
         });
 
         const view = render(<JigsawStrangersPlaying session={session} source="created-public" setRoute={() => {}} />);
@@ -261,6 +299,101 @@ describe('JigsawStrangersPlaying host flow', () => {
         expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
         expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', false);
         expect(view.getByText(/Public lobby setup failed: Lobby offline/)).toBeTruthy();
+    });
+
+    it('reports public completion transitions for created public games', async () => {
+        const session = createPublicJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'public-completion-created',
+            now: '2026-07-05T12:00:00.000Z',
+            publicLobby: {
+                kind: 'jigsaw',
+                metadata: {
+                    pieces: '12',
+                    board: 'Voronoi',
+                    surface: 'Plane',
+                    tabs: 'Off',
+                },
+            },
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+        const reportGameCompletion = vi.fn(async (_gameId: string, input: {completed: boolean}) =>
+            completionReportResponse(input.completed),
+        );
+        setPublicLobbyClientForTests({
+            listKinds: async () => [],
+            listGames: async () => [],
+            createGame: async () => ({
+                game: completionLobbyGame('public-completion-created'),
+                admissionToken: 'token-create',
+            }),
+            joinGame: async () => {
+                throw new Error('unused');
+            },
+            resumeGame: async () => {
+                throw new Error('unused');
+            },
+            upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
+            reportGameCompletion,
+        });
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created-public" setRoute={() => {}} />);
+
+        expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
+        fireEvent.click(view.getByRole('button', {name: 'Mock complete'}));
+        await waitFor(() => {
+            expect(reportGameCompletion).toHaveBeenCalledWith('public-completion-created', {
+                peerId: 'peer-current',
+                actor: expect.any(String),
+                admissionToken: 'token-create',
+                completed: true,
+            });
+        });
+
+        fireEvent.click(view.getByRole('button', {name: 'Mock complete'}));
+        expect(reportGameCompletion).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(view.getByRole('button', {name: 'Mock incomplete'}));
+        await waitFor(() => {
+            expect(reportGameCompletion).toHaveBeenLastCalledWith('public-completion-created', {
+                peerId: 'peer-current',
+                actor: expect.any(String),
+                admissionToken: 'token-create',
+                completed: false,
+            });
+        });
+        fireEvent.click(view.getByRole('button', {name: 'Mock incomplete'}));
+        expect(reportGameCompletion).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not report private completion transitions', () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'private-completion',
+            now: '2026-07-05T12:00:00.000Z',
+        });
+        const reportGameCompletion = vi.fn(async (_gameId: string, input: {completed: boolean}) =>
+            completionReportResponse(input.completed),
+        );
+        setPublicLobbyClientForTests({
+            listKinds: async () => [],
+            listGames: async () => [],
+            createGame: async () => {
+                throw new Error('unused');
+            },
+            joinGame: async () => {
+                throw new Error('unused');
+            },
+            resumeGame: async () => {
+                throw new Error('unused');
+            },
+            upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
+            reportGameCompletion,
+        });
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
+        fireEvent.click(view.getByRole('button', {name: 'Mock complete'}));
+
+        expect(reportGameCompletion).not.toHaveBeenCalled();
     });
 
     it('uses public lobby resume peers for saved public games', async () => {
@@ -326,6 +459,7 @@ describe('JigsawStrangersPlaying host flow', () => {
             },
             resumeGame,
             upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
+            reportGameCompletion: async () => completionReportResponse(false),
         });
         await savePrivateJigsawMeshMetadata({
             gameId: 'public-resume-game',
@@ -391,6 +525,7 @@ describe('JigsawStrangersPlaying host flow', () => {
             },
             resumeGame,
             upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
+            reportGameCompletion: async () => completionReportResponse(false),
         });
         await savePrivateJigsawMeshMetadata({
             gameId: 'public-resume-fallback',
@@ -407,3 +542,33 @@ describe('JigsawStrangersPlaying host flow', () => {
         expect(view.queryByRole('alert')).toBeNull();
     });
 });
+
+function completionLobbyGame(gameId: string) {
+    return {
+        gameId,
+        kind: 'jigsaw',
+        kindTitle: 'Jigsaw Strangers',
+        joinUrl: `https://jigsaws.example/join?game=${gameId}`,
+        createdAt: '2026-07-05T12:00:00.000Z',
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        activePeerCount: 2,
+        maxPlayers: 10,
+        metadata: {
+            pieces: '12',
+            board: 'Voronoi',
+            surface: 'Plane',
+            tabs: 'Off',
+        },
+    };
+}
+
+function completionReportResponse(completed: boolean, archived = false) {
+    return {
+        game: completionLobbyGame('completion-game'),
+        completed,
+        activePeerCount: 2,
+        completedPeerCount: completed ? 1 : 0,
+        requiredCompletedPeerCount: 2,
+        archived,
+    };
+}
