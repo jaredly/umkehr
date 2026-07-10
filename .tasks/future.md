@@ -4,6 +4,7 @@
 - [x] higher res photos
 - [x] more example photos
 - [x] custom table background
+- [ ] the fancy tilingssss
 
 nowwww do we split it up maybe
 

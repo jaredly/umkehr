@@ -4,6 +4,7 @@ import {
     createInitialJigsawSubBoardLocalState,
     JigsawBoard,
     reshuffleJigsawBoardLocalLayout,
+    saveJigsawSubBoardLocalState,
     type JigsawBoardBackgroundMode,
     type JigsawBoardLocalLayout,
     type JigsawBoardStats,
@@ -490,8 +491,9 @@ export function JigsawStrangersGame({
     const [localLayout, setLocalLayout] = useState<JigsawBoardLocalLayout>(() =>
         createInitialJigsawBoardLocalLayout(),
     );
+    const subBoardLocalStorageKey = `jigsaw-strangers:${session.gameId}`;
     const [subBoardLocalState, setSubBoardLocalState] = useState<JigsawSubBoardLocalState>(() =>
-        createInitialJigsawSubBoardLocalState(),
+        createInitialJigsawSubBoardLocalState(subBoardLocalStorageKey),
     );
     const [stats, setStats] = useState<JigsawBoardStats | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
@@ -532,6 +534,10 @@ export function JigsawStrangersGame({
         }
         mesh.consumeSnapshotDocument();
     }, [editor, history.doc, mesh, reconciledSnapshot]);
+
+    useEffect(() => {
+        saveJigsawSubBoardLocalState(subBoardLocalStorageKey, subBoardLocalState);
+    }, [subBoardLocalState, subBoardLocalStorageKey]);
 
     return (
         <main className="jigsawStrangersGameShell">

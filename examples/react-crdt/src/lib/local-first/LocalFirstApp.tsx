@@ -551,7 +551,12 @@ function LocalFirstReadyApp<TState, EphemeralData>({
                     transport={sync.transport}
                     save={saveHistory}
                 >
-                    <LocalFirstDocument app={app} runtime={runtime} actor={loaded.identity.replicaId} />
+                    <LocalFirstDocument
+                        app={app}
+                        runtime={runtime}
+                        actor={loaded.identity.replicaId}
+                        localUiStorageKey={`local-first:${app.id}:${loaded.docId}`}
+                    />
                 </Provider>
                 <LocalFirstControls
                     sync={sync}
@@ -579,10 +584,12 @@ function LocalFirstDocument<TState, EphemeralData>({
     app,
     runtime,
     actor,
+    localUiStorageKey,
 }: {
     app: AppDefinition<TState, EphemeralData>;
     runtime: CrdtRuntime<TState, EphemeralData>;
     actor: string;
+    localUiStorageKey?: string;
 }) {
     const editor = runtime.useEditorContext();
 
@@ -591,6 +598,7 @@ function LocalFirstDocument<TState, EphemeralData>({
         editor,
         title: `${app.title}`,
         gridSlot: 'full',
+        localUiStorageKey,
     });
 }
 

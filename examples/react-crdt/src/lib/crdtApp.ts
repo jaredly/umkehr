@@ -107,6 +107,7 @@ export type AppPanelProps<
     title: string;
     gridSlot?: GridSlot | 'full';
     readOnly?: boolean;
+    localUiStorageKey?: string;
     setPresenceSelection?(elementId: string | null): void;
 };
 

@@ -357,6 +357,7 @@ function SoloDocument<TState, TAnnotations, EphemeralData>({
                                 actor: 'solo',
                                 editor: panelEditor,
                                 title: app.title,
+                                localUiStorageKey: `solo:${app.id}:${activeDocId}`,
                             })}
                         </>
                     )}

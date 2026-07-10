@@ -250,11 +250,18 @@
     height: 92px;
 }
 
-.jigsawBackgroundToggle {
+.jigsawViewportControls {
     position: absolute;
     top: 14px;
     right: 14px;
     z-index: 7100;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.jigsawViewportIconButton {
     display: grid;
     place-items: center;
     width: 38px;
@@ -270,17 +277,34 @@
     cursor: pointer;
 }
 
-.jigsawBackgroundToggle:hover {
+.jigsawViewportIconButton:hover {
     border-color: #64748b;
     background: #ffffff;
 }
 
-.jigsawBackgroundToggle:focus-visible {
+.jigsawViewportIconButton:focus-visible {
     outline: 3px solid rgb(37 99 235 / 42%);
     outline-offset: 2px;
 }
 
-.jigsawBackgroundToggle svg {
+.jigsawViewportIconButton:disabled {
+    cursor: not-allowed;
+    color: #98a2b3;
+    background: #eef2f6;
+}
+
+.jigsawSubBoardFloatingCreate {
+    border-color: #0f766e;
+    color: #0f3d3a;
+    background: #ccfbf1;
+}
+
+.jigsawSubBoardFloatingCreate:hover {
+    border-color: #0f766e;
+    background: #99f6e4;
+}
+
+.jigsawViewportIconButton svg {
     display: block;
     width: 20px;
     height: 20px;
@@ -291,45 +315,84 @@
     stroke-linejoin: round;
 }
 
-.jigsawBackgroundToggle svg circle,
-.jigsawBackgroundToggle svg path {
+.jigsawViewportIconButton svg circle,
+.jigsawViewportIconButton svg path,
+.jigsawViewportIconButton svg rect {
     vector-effect: non-scaling-stroke;
 }
 
-.jigsawViewport.darkBoardBackground .jigsawBackgroundToggle {
+.jigsawViewport.darkBoardBackground .jigsawViewportIconButton {
     border-color: #6b7280;
     color: #f8fafc;
     background: rgb(31 35 39 / 94%);
     box-shadow: 0 10px 22px rgb(0 0 0 / 32%);
 }
 
-.jigsawViewport.darkBoardBackground .jigsawBackgroundToggle:hover {
+.jigsawViewport.darkBoardBackground .jigsawViewportIconButton:hover {
     border-color: #a7b0bd;
     background: rgb(43 48 53 / 98%);
 }
 
-.jigsawViewport.hasOpenSubBoards .jigsawMinimap {
-    bottom: calc(var(--jigsaw-sub-board-height, 220px) + 58px);
+.jigsawViewport.hasBottomRightSubBoards .jigsawMinimap {
+    bottom: calc(var(--jigsaw-sub-board-height, 220px) + 30px);
 }
 
-.jigsawSubBoardDock {
+.jigsawSubBoardOverlays {
     position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
+    inset: 0;
     z-index: 6500;
-    display: grid;
-    max-height: calc(100% - 18px);
     color: #17202a;
+    pointer-events: none;
+}
+
+.jigsawSubBoardPlacementGroup {
+    --jigsaw-sub-board-panel-gap: 8px;
+
+    position: absolute;
+    display: flex;
+    gap: var(--jigsaw-sub-board-panel-gap);
+    max-width: calc(100% - 20px);
+    max-height: calc(100% - 18px);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    pointer-events: none;
+}
+
+.jigsawSubBoardPlacementGroup[data-placement^='top'] {
+    top: 8px;
+    align-items: flex-start;
+}
+
+.jigsawSubBoardPlacementGroup[data-placement^='bottom'] {
+    bottom: 8px;
+    align-items: flex-end;
+}
+
+.jigsawSubBoardPlacementGroup[data-placement$='left'] {
+    left: 0;
+    justify-content: flex-start;
+}
+
+.jigsawSubBoardPlacementGroup[data-placement$='center'] {
+    left: 50%;
+    transform: translateX(-50%);
+    justify-content: center;
+}
+
+.jigsawSubBoardPlacementGroup[data-placement$='right'] {
+    right: 0;
+    justify-content: flex-end;
+}
+
+.jigsawSubBoardPlacementGroup[data-placement='top-right'] {
+    top: 60px;
+}
+
+.jigsawSubBoardPanel,
+.jigsawSubBoardPill {
+    flex: 0 0 auto;
     pointer-events: auto;
-}
-
-.jigsawSubBoardDock.collapsed {
-    grid-template-rows: auto;
-}
-
-.jigsawSubBoardDock.expanded {
-    grid-template-rows: 8px minmax(0, var(--jigsaw-sub-board-height, 220px)) auto;
 }
 
 .jigsawSubBoardResize {
@@ -347,24 +410,10 @@
     background: rgb(71 85 105 / 80%);
 }
 
-.jigsawSubBoardPanels {
-    --jigsaw-sub-board-panel-gap: 8px;
-
-    display: grid;
-    grid-template-columns: minmax(0, min(100%, 800px));
-    justify-content: center;
-    gap: var(--jigsaw-sub-board-panel-gap);
-    min-height: 0;
-    padding: 0 10px 8px;
-}
-
-.jigsawSubBoardDock.twoOpen .jigsawSubBoardPanels {
-    grid-template-columns: repeat(2, minmax(0, min(calc((100% - var(--jigsaw-sub-board-panel-gap)) / 2), 800px)));
-}
-
 .jigsawSubBoardPanel {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    width: min(800px, calc(100dvw - 20px));
+    height: var(--jigsaw-sub-board-height, 220px);
     min-width: 0;
     min-height: 0;
     overflow: hidden;
@@ -374,9 +423,17 @@
     box-shadow: 0 10px 24px rgb(15 23 42 / 16%);
 }
 
+.jigsawSubBoardPanel.bottomPlacement {
+    grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.jigsawSubBoardPanel.topPlacement {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
 .jigsawSubBoardHeader {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
     gap: 6px;
     align-items: center;
     min-width: 0;
@@ -403,7 +460,8 @@
 }
 
 .jigsawSubBoardHeader button,
-.jigsawSubBoardTabs button {
+.jigsawSubBoardPill,
+.jigsawSubBoardPlacementMenu button {
     min-width: 0;
     border: 1px solid #a8b4c4;
     border-radius: 5px;
@@ -417,7 +475,8 @@
 }
 
 .jigsawSubBoardHeader button:disabled,
-.jigsawSubBoardTabs button:disabled {
+.jigsawSubBoardPill:disabled,
+.jigsawSubBoardPlacementMenu button:disabled {
     cursor: not-allowed;
     color: #98a2b3;
     background: #eef2f6;
@@ -433,6 +492,50 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
+}
+
+.jigsawSubBoardPlacementControl {
+    position: relative;
+}
+
+.jigsawSubBoardPlacementControl svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.jigsawSubBoardPlacementMenu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 4;
+    display: grid;
+    min-width: 136px;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    padding: 4px;
+    background: #ffffff;
+    box-shadow: 0 10px 22px rgb(15 23 42 / 20%);
+}
+
+.jigsawSubBoardPlacementMenu button {
+    display: flex;
+    justify-content: space-between;
+    border-color: transparent;
+    border-radius: 4px;
+    padding: 5px 7px;
+    text-align: left;
+}
+
+.jigsawSubBoardPlacementMenu button[aria-checked='true'] {
+    border-color: #1f6feb;
+    color: #0f3d8a;
+    background: #e8f1ff;
 }
 
 .jigsawSubBoardViewControls button {
@@ -465,61 +568,31 @@
     transform-origin: 0 0;
 }
 
-.jigsawSubBoardTabs {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    overflow-x: auto;
-    border-top: 1px solid #aeb9c8;
-    padding: 8px 10px;
-    background: rgb(248 250 252 / 94%);
-    box-shadow: 0 -8px 18px rgb(15 23 42 / 10%);
-}
-
-.jigsawSubBoardTabs button {
+.jigsawSubBoardPill {
     display: inline-grid;
     grid-template-columns: minmax(0, auto) auto;
     align-items: center;
     gap: 6px;
-    max-width: 180px;
-    white-space: nowrap;
-}
-
-.jigsawSubBoardTabs .jigsawSubBoardCreateButton {
-    grid-template-columns: 1fr;
-    place-items: center;
     flex: 0 0 auto;
-    width: 30px;
-    height: 30px;
-    max-width: none;
-    padding: 0;
-    border-color: #0f766e;
-    color: #0f3d3a;
-    background: #ccfbf1;
-    font-size: 20px;
-    line-height: 1;
+    max-width: 180px;
+    height: 32px;
+    white-space: nowrap;
+    background: rgb(248 250 252 / 94%);
+    box-shadow: 0 8px 18px rgb(15 23 42 / 16%);
 }
 
-.jigsawSubBoardTabs .jigsawSubBoardCreateIcon {
-    overflow: visible;
-    line-height: 1;
-    transform: translateY(-1px);
+.jigsawSubBoardPill:hover {
+    border-color: #64748b;
+    background: #ffffff;
 }
 
-.jigsawSubBoardTabs button.active {
-    border-color: #1f6feb;
-    color: #0f3d8a;
-    background: #e8f1ff;
-}
-
-.jigsawSubBoardTabs span {
+.jigsawSubBoardPill span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.jigsawSubBoardTabs small {
+.jigsawSubBoardPill small {
     min-width: 22px;
     border-radius: 999px;
     padding: 1px 6px;
@@ -530,34 +603,6 @@
     line-height: 1.4;
     text-align: center;
     font-variant-numeric: tabular-nums;
-}
-
-.jigsawSubBoardCreatePopover {
-    position: absolute;
-    z-index: 2;
-    top: var(--jigsaw-create-popover-top);
-    left: var(--jigsaw-create-popover-left);
-    transform: translate(-50%, -100%);
-    border-radius: 5px;
-    padding: 5px 8px;
-    color: #ffffff;
-    background: #1f2937;
-    box-shadow: 0 8px 18px rgb(15 23 42 / 20%);
-    font-size: 12px;
-    font-weight: 800;
-    line-height: 1.2;
-    pointer-events: none;
-    white-space: nowrap;
-}
-
-.jigsawSubBoardCreatePopover::after {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    border: 5px solid transparent;
-    border-top-color: #1f2937;
 }
 
 @media (max-width: 620px) {
@@ -598,34 +643,51 @@
         bottom: 8px;
     }
 
-    .jigsawBackgroundToggle {
+    .jigsawViewportControls {
         top: 8px;
         right: 8px;
+        gap: 6px;
+    }
+
+    .jigsawViewportIconButton {
         width: 34px;
         height: 34px;
     }
 
-    .jigsawBackgroundToggle svg {
+    .jigsawViewportIconButton svg {
         width: 18px;
         height: 18px;
     }
 
-    .jigsawViewport.hasOpenSubBoards .jigsawMinimap {
-        bottom: calc(var(--jigsaw-sub-board-height, 180px) + 54px);
+    .jigsawViewport.hasBottomRightSubBoards .jigsawMinimap {
+        bottom: calc(var(--jigsaw-sub-board-height, 180px) + 26px);
     }
 
-    .jigsawSubBoardDock.expanded {
-        grid-template-rows: 8px minmax(0, min(var(--jigsaw-sub-board-height, 180px), 42dvh)) auto;
-    }
-
-    .jigsawSubBoardPanels {
+    .jigsawSubBoardPlacementGroup {
         --jigsaw-sub-board-panel-gap: 6px;
 
-        padding: 0 6px 6px;
+        max-width: calc(100% - 12px);
+    }
+
+    .jigsawSubBoardPlacementGroup[data-placement^='top'] {
+        top: 6px;
+    }
+
+    .jigsawSubBoardPlacementGroup[data-placement='top-right'] {
+        top: 48px;
+    }
+
+    .jigsawSubBoardPlacementGroup[data-placement^='bottom'] {
+        bottom: 6px;
+    }
+
+    .jigsawSubBoardPanel {
+        height: min(var(--jigsaw-sub-board-height, 180px), 42dvh);
+        width: min(800px, calc(100dvw - 12px));
     }
 
     .jigsawSubBoardHeader {
-        grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+        grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
     }
 
     .jigsawSubBoardHeader .jigsawSubBoardDelete {
@@ -633,7 +695,8 @@
     }
 
     .jigsawSubBoardHeader button,
-    .jigsawSubBoardTabs button {
+    .jigsawSubBoardPill,
+    .jigsawSubBoardPlacementMenu button {
         padding: 4px 6px;
         font-size: 11px;
     }
@@ -645,12 +708,13 @@
         padding: 0;
     }
 
-    .jigsawSubBoardTabs {
-        padding: 6px;
+    .jigsawSubBoardPill {
+        max-width: 132px;
+        height: 30px;
     }
 
-    .jigsawSubBoardTabs button {
-        max-width: 132px;
+    .jigsawSubBoardPlacementMenu {
+        min-width: 124px;
     }
 }
 

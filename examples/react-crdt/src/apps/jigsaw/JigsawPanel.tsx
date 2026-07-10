@@ -1,4 +1,4 @@
-import {useCallback, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import type {AppEditorContext, GridSlot} from '../../lib/crdtApp';
 import type {JigsawEphemeralData, JigsawState} from './model';
 import {
@@ -7,6 +7,7 @@ import {
     downloadJigsawStateSnapshot,
     JigsawBoard,
     reshuffleJigsawBoardLocalLayout,
+    saveJigsawSubBoardLocalState,
     type JigsawBoardBackgroundMode,
     type JigsawBoardLocalLayout,
     type JigsawBoardStats,
@@ -18,19 +19,21 @@ export function JigsawPanel({
     title,
     gridSlot = 'full',
     readOnly = false,
+    localUiStorageKey,
 }: {
     editor: AppEditorContext<JigsawState, 'type', JigsawEphemeralData>;
     actor: string;
     title: string;
     gridSlot?: GridSlot | 'full';
     readOnly?: boolean;
+    localUiStorageKey?: string;
 }) {
     const [showPreviewImage, setShowPreviewImage] = useState(false);
     const [localLayout, setLocalLayout] = useState<JigsawBoardLocalLayout>(() =>
         createInitialJigsawBoardLocalLayout(),
     );
     const [subBoardLocalState, setSubBoardLocalState] = useState<JigsawSubBoardLocalState>(() =>
-        createInitialJigsawSubBoardLocalState(),
+        createInitialJigsawSubBoardLocalState(localUiStorageKey),
     );
     const [stats, setStats] = useState<JigsawBoardStats | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
@@ -39,6 +42,10 @@ export function JigsawPanel({
     const reshuffle = useCallback(() => {
         setLocalLayout((current) => reshuffleJigsawBoardLocalLayout(current, editor.latest()));
     }, [editor]);
+
+    useEffect(() => {
+        saveJigsawSubBoardLocalState(localUiStorageKey, subBoardLocalState);
+    }, [localUiStorageKey, subBoardLocalState]);
 
     return (
         <section

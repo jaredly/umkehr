@@ -347,10 +347,16 @@ export function PeerJsApp<TState, EphemeralData = never>({
                     </section>
                 ) : role === 'host' ? (
                     <Provider initial={hostHistory} transport={sync.transport} save={saveHostHistory}>
-                        <PeerHostDocument actor={actor} sync={sync} app={app} runtime={runtime} />
+                        <PeerHostDocument
+                            actor={actor}
+                            sync={sync}
+                            app={app}
+                            runtime={runtime}
+                            docId={activeDocId}
+                        />
                     </Provider>
                 ) : (
-                    <PeerClientDocument actor={actor} sync={sync} app={app} runtime={runtime} />
+                    <PeerClientDocument actor={actor} sync={sync} app={app} runtime={runtime} docId={activeDocId} />
                 )}
             </main>
         </>
@@ -383,11 +389,13 @@ function PeerHostDocument<TState, EphemeralData>({
     sync,
     app,
     runtime,
+    docId,
 }: {
     actor: string;
     sync: PeerJsSync<TState>;
     app: AppDefinition<TState, EphemeralData>;
     runtime: CrdtRuntime<TState, EphemeralData>;
+    docId: string;
 }) {
     const editor = runtime.useEditorContext();
     const history = editor.useLocalHistory();
@@ -400,6 +408,7 @@ function PeerHostDocument<TState, EphemeralData>({
         actor,
         editor,
         title: `Host ${app.title}`,
+        localUiStorageKey: `peerjs:${app.id}:${docId}:${actor}`,
     });
 }
 
@@ -408,11 +417,13 @@ function PeerClientDocument<TState, EphemeralData>({
     sync,
     app,
     runtime,
+    docId,
 }: {
     actor: string;
     sync: PeerJsSync<TState>;
     app: AppDefinition<TState, EphemeralData>;
     runtime: CrdtRuntime<TState, EphemeralData>;
+    docId: string;
 }) {
     const snapshot = useStore(sync.snapshotStore);
     const state = useStore(sync.stateStore);
@@ -436,7 +447,7 @@ function PeerClientDocument<TState, EphemeralData>({
 
     return (
         <Provider initial={initial} transport={sync.transport}>
-            <PeerClientPanel actor={actor} app={app} runtime={runtime} />
+            <PeerClientPanel actor={actor} app={app} runtime={runtime} docId={docId} />
         </Provider>
     );
 }
@@ -445,10 +456,12 @@ function PeerClientPanel<TState, EphemeralData>({
     actor,
     app,
     runtime,
+    docId,
 }: {
     actor: string;
     app: AppDefinition<TState, EphemeralData>;
     runtime: CrdtRuntime<TState, EphemeralData>;
+    docId: string;
 }) {
     const editor = runtime.useEditorContext();
 
@@ -456,6 +469,7 @@ function PeerClientPanel<TState, EphemeralData>({
         actor,
         editor,
         title: `Client ${app.title}`,
+        localUiStorageKey: `peerjs:${app.id}:${docId}:${actor}`,
     });
 }
 

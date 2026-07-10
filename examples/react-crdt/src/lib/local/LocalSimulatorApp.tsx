@@ -399,6 +399,7 @@ function LocalReplicaDocument<TState, EphemeralData>({
         editor,
         title,
         gridSlot,
+        localUiStorageKey: `local:${app.id}:${title}:${actor}`,
         setPresenceSelection: (elementId) => sync.setPresenceSelection(actor, elementId),
     });
 }

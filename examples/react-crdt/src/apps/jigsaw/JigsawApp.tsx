@@ -170,7 +170,7 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
             return initialJigsawArtifacts(options);
         },
     },
-    renderPanel({editor, actor, title, gridSlot, readOnly}) {
+    renderPanel({editor, actor, title, gridSlot, readOnly, localUiStorageKey}) {
         return (
             <JigsawPanel
                 editor={editor}
@@ -178,6 +178,7 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                 title={title}
                 gridSlot={gridSlot}
                 readOnly={readOnly}
+                localUiStorageKey={localUiStorageKey}
             />
         );
     },

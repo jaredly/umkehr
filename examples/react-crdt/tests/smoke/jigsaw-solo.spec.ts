@@ -105,10 +105,11 @@ test('requires creation options before opening a missing jigsaw document', async
 
 test('supports sub-board open-by-default, pan, zoom, reset, and width cap', async ({page}, testInfo) => {
     const title = `Jigsaw sub-board nav ${Date.now()}`;
+    const docId = uniqueTestDocId(testInfo, 'jigsaw-sub-board-nav');
     await openApp(page, {
         mode: 'local-first',
         appId: 'jigsaw',
-        docId: uniqueTestDocId(testInfo, 'jigsaw-sub-board-nav'),
+        docId,
     });
     await createDocument(page, title);
     await openDocument(page, title);
@@ -122,12 +123,21 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     const subBoardCanvas = subBoardPanel.locator('.jigsawSubBoardCanvas');
     await expect(subBoardPanel).toBeVisible();
     await expect(subBoardCanvas).toBeVisible();
+    await expectNearPlacement(subBoardPanel, viewport, 'bottom-left');
     await expect.poll(() => inlineTransform(subBoardCanvas)).toBe('translate(0px, 0px) scale(0.55)');
     await expect(subBoardPanel.getByRole('button', {name: 'Zoom out sub-board'})).toHaveCount(0);
     await expect(subBoardPanel.getByRole('button', {name: 'Zoom in sub-board'})).toHaveCount(0);
     await expect
         .poll(async () => Math.ceil((await subBoardPanel.boundingBox())?.width ?? 0))
         .toBeLessThanOrEqual(801);
+
+    await subBoardPanel.getByRole('button', {name: 'Close sub-board'}).click();
+    const bottomLeftPill = page.locator('.jigsawSubBoardPill').first();
+    await expect(bottomLeftPill).toBeVisible();
+    await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(0);
+    await expectNearPlacement(bottomLeftPill, viewport, 'bottom-left');
+    await bottomLeftPill.click();
+    await expect(subBoardPanel).toBeVisible();
 
     const pieceInfo = await firstHitTestableUnplacedPiece(page);
     expect(pieceInfo).toBeTruthy();
@@ -166,6 +176,47 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(initialScrollY);
     await expect.poll(() => inlineTransform(mainCanvas)).not.toBe(beforeWheelTransform);
     await expect(viewport).toHaveCSS('overflow', 'hidden');
+
+    await chooseSubBoardPlacement(subBoardPanel, 'Top right');
+    await expectNearPlacement(subBoardPanel, viewport, 'top-right');
+
+    await page.reload();
+    await expect(page.getByTestId('jigsaw-panel')).toBeVisible();
+    const reloadedViewport = page.getByTestId('jigsaw-viewport');
+    const reloadedPanel = page.locator('.jigsawSubBoardPanel').first();
+    await expect(reloadedPanel).toBeVisible();
+    await expectNearPlacement(reloadedPanel, reloadedViewport, 'top-right');
+    await expect(
+        reloadedPanel.locator(`.jigsawSubBoardSurface .jigsawPiece[data-piece="${pieceInfo!.piece}"]`),
+    ).toHaveCount(1);
+
+    await reloadedPanel.getByRole('button', {name: 'Close sub-board'}).click();
+    const topRightPill = page.locator('.jigsawSubBoardPill').first();
+    await expect(topRightPill).toBeVisible();
+    await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(0);
+    await expectNearPlacement(topRightPill, reloadedViewport, 'top-right');
+
+    await page.reload();
+    await expect(page.getByTestId('jigsaw-panel')).toBeVisible();
+    const persistedPill = page.locator('.jigsawSubBoardPill').first();
+    await expect(persistedPill).toBeVisible();
+    await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(0);
+    await expectNearPlacement(persistedPill, page.getByTestId('jigsaw-viewport'), 'top-right');
+    await persistedPill.click();
+    await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(1);
+
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+    const secondPanel = page.locator('.jigsawSubBoardPanel').filter({has: page.getByDisplayValue('Board 2')});
+    await expect(secondPanel).toBeVisible();
+    await chooseSubBoardPlacement(secondPanel, 'Top right');
+    const topRightPanels = page.locator('.jigsawSubBoardPanel[data-sub-board-placement="top-right"]');
+    await expect(topRightPanels).toHaveCount(2);
+    const firstTopRightBox = await topRightPanels.nth(0).boundingBox();
+    const secondTopRightBox = await topRightPanels.nth(1).boundingBox();
+    expect(firstTopRightBox).toBeTruthy();
+    expect(secondTopRightBox).toBeTruthy();
+    expect(Math.abs(firstTopRightBox!.y - secondTopRightBox!.y)).toBeLessThan(8);
+    expect(Math.abs(firstTopRightBox!.x - secondTopRightBox!.x)).toBeGreaterThan(120);
 });
 
 test('renders torus pieces through wrapped sub-canvas interactions', async ({page}, testInfo) => {
@@ -410,6 +461,46 @@ test('opens the document manager when jigsaw has no current document', async ({p
     await expect(page.getByTestId('document-manager-modal')).toBeVisible();
     await expect(page.getByTestId('jigsaw-panel')).toHaveCount(0);
 });
+
+async function chooseSubBoardPlacement(
+    panel: import('@playwright/test').Locator,
+    placement: string,
+) {
+    await panel.getByRole('button', {name: 'Sub-board placement'}).click();
+    await panel.getByRole('menuitemradio', {name: placement}).click();
+}
+
+async function expectNearPlacement(
+    target: import('@playwright/test').Locator,
+    viewport: import('@playwright/test').Locator,
+    placement: 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-left' | 'top-center' | 'top-right',
+) {
+    const targetBox = await target.boundingBox();
+    const viewportBox = await viewport.boundingBox();
+    expect(targetBox).toBeTruthy();
+    expect(viewportBox).toBeTruthy();
+    const targetCenterX = targetBox!.x + targetBox!.width / 2;
+    const viewportCenterX = viewportBox!.x + viewportBox!.width / 2;
+    const topLimit = placement === 'top-right' ? 84 : 18;
+
+    if (placement.startsWith('top')) {
+        expect(targetBox!.y).toBeLessThanOrEqual(viewportBox!.y + topLimit);
+    } else {
+        expect(targetBox!.y + targetBox!.height).toBeGreaterThanOrEqual(
+            viewportBox!.y + viewportBox!.height - 18,
+        );
+    }
+
+    if (placement.endsWith('left')) {
+        expect(targetBox!.x).toBeLessThanOrEqual(viewportBox!.x + 18);
+    } else if (placement.endsWith('right')) {
+        expect(targetBox!.x + targetBox!.width).toBeGreaterThanOrEqual(
+            viewportBox!.x + viewportBox!.width - 18,
+        );
+    } else {
+        expect(Math.abs(targetCenterX - viewportCenterX)).toBeLessThanOrEqual(24);
+    }
+}
 
 async function expectNoPieceHitOutsideViewport(page: import('@playwright/test').Page) {
     await expect
