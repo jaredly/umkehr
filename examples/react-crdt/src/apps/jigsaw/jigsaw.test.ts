@@ -16,6 +16,7 @@ import {
     isJigsawImageArtifact,
     isJigsawSurface,
     jigsawArtifactStore,
+    jigsawImageTargetMaxEdgeForBoard,
     processedJigsawImageSize,
     type Coord,
     type JigsawBoardOptions,
@@ -25,6 +26,7 @@ import {
     type JigsawSurface,
 } from './artifacts';
 import {jigsawApp} from './JigsawApp';
+import {puzzleCatalogImages} from './catalogImages';
 import {initialJigsawState, validateJigsawState, type JigsawState} from './schema';
 import {
     anchorPieceForComponent,
@@ -570,10 +572,10 @@ describe('jigsaw board artifacts', () => {
         const image = {
             ...testImageArtifact(),
             catalogAttribution: {
-                title: 'Aurora Glow',
-                credit: 'NASA',
-                license: 'NASA image use policy',
-                sourceUrl: 'https://www.nasa.gov/international-space-station/desktop-and-mobile-wallpapers/',
+                title: 'Alpha Commons Image',
+                credit: 'Wikimedia Contributor',
+                license: 'CC BY-SA 4.0',
+                sourceUrl: 'https://commons.wikimedia.org/wiki/File:Alpha.jpg',
             },
         };
         jigsawArtifactStore.load({
@@ -646,12 +648,26 @@ describe('jigsaw board artifacts', () => {
         const options = testSquareVoronoiOptions(30, {jitterRatio: 0.18, tabs: true, seed: 'document-init'});
         expect(jigsawApp.documentInit?.validate(options)).toEqual({
             success: true,
-            data: {...options, imageStatus: 'idle'},
+            data: {...options, imageMode: 'stock', imageStatus: 'idle'},
         });
         expect(jigsawApp.documentInit?.validate({...options, imageArtifact: testImageArtifact()})).toEqual({
             success: true,
-            data: {...options, imageArtifact: testImageArtifact(), imageStatus: 'idle'},
+            data: {...options, imageMode: 'upload', imageArtifact: testImageArtifact(), imageStatus: 'idle'},
         });
+        expect(
+            jigsawApp.documentInit?.validate({
+                ...options,
+                imageMode: 'catalog',
+                catalogImageId: puzzleCatalogImages[0].id,
+            }).success,
+        ).toBe(true);
+        expect(
+            jigsawApp.documentInit?.validate({
+                ...options,
+                imageMode: 'catalog',
+                catalogImageId: 'missing',
+            }).success,
+        ).toBe(false);
         expect(jigsawApp.documentInit?.validate({pieceCount: 30}).success).toBe(false);
         expect(jigsawApp.documentInit?.validate({...options, imageStatus: 'loading'}).success).toBe(false);
         expect(jigsawApp.documentInit?.validate({...options, imageStatus: 'error'}).success).toBe(false);
@@ -753,6 +769,24 @@ describe('jigsaw board artifacts', () => {
             width: 720,
             height: 360,
         });
+        expect(processedJigsawImageSize({width: 4000, height: 3000}, 'plane', 3000)).toEqual({
+            width: 3000,
+            height: 2250,
+        });
+        expect(processedJigsawImageSize({width: 640, height: 360}, 'plane', 3000)).toEqual({
+            width: 640,
+            height: 360,
+        });
+        expect(processedJigsawImageSize({width: 2001, height: 1001}, 'mobius', 1440)).toEqual({
+            width: 1440,
+            height: 720,
+        });
+    });
+
+    it('chooses higher image resolution targets for larger boards', () => {
+        expect(jigsawImageTargetMaxEdgeForBoard(testSquareVoronoiOptions(9))).toBe(1440);
+        expect(jigsawImageTargetMaxEdgeForBoard(testSquareVoronoiOptions(120))).toBe(2200);
+        expect(jigsawImageTargetMaxEdgeForBoard(testSquareVoronoiOptions(600))).toBe(3000);
     });
 });
 

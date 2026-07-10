@@ -11,6 +11,7 @@ import {
     type JigsawImageArtifact,
 } from '../jigsaw/model';
 import {JigsawBoardCreator} from '../jigsaw/JigsawBoardCreator';
+import {JigsawPresetImagePicker} from '../jigsaw/JigsawPresetImagePicker';
 import {puzzleCatalogImages, randomPuzzleCatalogImage} from './catalogImages';
 import {processPuzzleCatalogImage} from './catalogImageProcessing';
 import {
@@ -192,20 +193,14 @@ export function JigsawStrangersCreate({
                                 </select>
                             </label>
                             {usesCatalog && imageMode === 'catalog' ? (
-                                <label className="documentCreateField documentCreateFieldWide">
-                                    <span>Preset</span>
-                                    <select
-                                        disabled={isProcessingImage || isSaving}
-                                        value={catalogImageId}
-                                        onChange={(event) => setCatalogImageId(event.currentTarget.value)}
-                                    >
-                                        {puzzleCatalogImages.map((option) => (
-                                            <option key={option.id} value={option.id}>
-                                                {option.title}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
+                                <JigsawPresetImagePicker
+                                    value={catalogImageId}
+                                    disabled={isProcessingImage || isSaving}
+                                    onChange={(nextId) => {
+                                        setCatalogImageId(nextId);
+                                        setFormError(undefined);
+                                    }}
+                                />
                             ) : null}
                             {usesCatalog ? (
                                 <p className="documentCreateField documentCreateFieldWide jigsawStrangersFormStatus">

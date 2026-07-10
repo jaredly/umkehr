@@ -1,4 +1,11 @@
 
+- adding a subboard should expand it
+- better initial UI / lobby stuff
+- higher res photos
+- more example photos
+
+
+
 - refactor block-rich-text so that
     - the 'single block editor' can be used indpendently as like a Peritext+ editor
     - the full editor can be used, with a variety of plugins adding block types

@@ -1,9 +1,10 @@
 import '../../../../../src/react/test-dom';
 
-import {cleanup, fireEvent, render, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {maxJigsawUploadBytes} from '../jigsaw/jigsawImageProcessing';
 import {JIGSAW_IMAGE_ARTIFACT_ID} from '../jigsaw/artifacts';
+import {puzzleCatalogImages} from '../jigsaw/catalogImages';
 import {defaultVoronoiJigsawBoardOptions, type JigsawBoardOptions, type JigsawImageArtifact} from '../jigsaw/model';
 import {JigsawStrangersApp, JigsawStrangersRouteView} from './JigsawStrangersApp';
 import {setPublicLobbyClientForTests} from './JigsawStrangersPublicLobby';
@@ -223,7 +224,7 @@ describe('JigsawStrangersApp', () => {
         expect(await view.findByText('60 piece Voronoi')).toBeTruthy();
         expect(view.getByText('1')).toBeTruthy();
         expect(view.getByText('1/10')).toBeTruthy();
-        expect(view.queryByText(/Aurora|NASA|image-only|nasa-iss/)).toBeNull();
+        expect(view.queryByText(/upload\.wikimedia|commons\.wikimedia|dataUrl|attribution/i)).toBeNull();
         fireEvent.click(view.getByRole('button', {name: 'Join'}));
         expect(await view.findByRole('heading', {name: 'Joining Public Game'})).toBeTruthy();
         expect(await view.findByText('Opening peer connection')).toBeTruthy();
@@ -369,12 +370,12 @@ describe('JigsawStrangersApp', () => {
             dataUrl: 'data:image/webp;base64,AAAA',
             width: 320,
             height: 240,
-            originalName: 'Aurora Glow',
+            originalName: 'Alpha Commons Image',
             catalogAttribution: {
-                title: 'Aurora Glow',
-                credit: 'NASA',
-                license: 'NASA image use policy',
-                sourceUrl: 'https://www.nasa.gov/international-space-station/desktop-and-mobile-wallpapers/',
+                title: 'Alpha Commons Image',
+                credit: 'Wikimedia Contributor',
+                license: 'CC BY-SA 4.0',
+                sourceUrl: 'https://commons.wikimedia.org/wiki/File:Alpha.jpg',
             },
         };
         await saveJigsawGameSession(
@@ -389,8 +390,8 @@ describe('JigsawStrangersApp', () => {
         fireEvent.click(await view.findByRole('button', {name: 'Resume'}));
 
         expect(await view.findByLabelText('Image attribution')).toBeTruthy();
-        expect(view.getByText('Aurora Glow')).toBeTruthy();
-        expect(view.getByText('NASA')).toBeTruthy();
+        expect(view.getByText('Alpha Commons Image')).toBeTruthy();
+        expect(view.getByText('Wikimedia Contributor')).toBeTruthy();
     });
 
     it('shows public create preset options without upload controls', async () => {
@@ -407,7 +408,12 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
 
         fireEvent.change(view.getByLabelText('Image source'), {target: {value: 'catalog'}});
-        expect(view.getByLabelText('Preset')).toBeTruthy();
+        expect(view.getByText(puzzleCatalogImages[0].title)).toBeTruthy();
+        fireEvent.click(view.getByRole('button', {name: new RegExp(escapeRegExp(puzzleCatalogImages[0].title))}));
+        const dialog = view.getByRole('dialog', {name: 'Choose preset'});
+        fireEvent.click(within(dialog).getByRole('button', {name: new RegExp(escapeRegExp(puzzleCatalogImages[1].title))}));
+        expect(view.queryByRole('dialog')).toBeNull();
+        expect(view.getByText(puzzleCatalogImages[1].title)).toBeTruthy();
     });
 
     it('does not open the board UI before public lobby setup succeeds', async () => {
@@ -562,4 +568,8 @@ function gridForTestPieceCount(pieceCount: number) {
         default:
             return {cols: 4, rows: 3};
     }
+}
+
+function escapeRegExp(input: string) {
+    return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

@@ -1,4 +1,5 @@
 import {
+    jigsawImageTargetMaxEdgeForBoard,
     processedJigsawImageSize,
     type JigsawBoardOptions,
     type JigsawImageArtifact,
@@ -23,6 +24,7 @@ export async function processJigsawImageDataUrl(
     options: {
         originalName?: string;
         catalogAttribution?: JigsawImageArtifact['catalogAttribution'];
+        targetMaxEdge?: number;
     } = {},
 ): Promise<JigsawImageArtifact> {
     const image = await loadImage(dataUrl);
@@ -33,6 +35,7 @@ export async function processJigsawImageDataUrl(
             height: image.naturalHeight || image.height,
         },
         effectiveSurface,
+        options.targetMaxEdge ?? jigsawImageTargetMaxEdgeForBoard(boardOptions),
     );
     const margin = effectiveSurface !== 'torus'
         ? Math.max(0, Math.round(boardOptions.margin.width))

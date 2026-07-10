@@ -7,6 +7,8 @@ import {
 import {startPeerServer} from '../helpers/peer';
 import {
     activeTransformAnimations,
+    catalogPrivacyPattern,
+    choosePresetImage,
     copyInviteUrl,
     firstHitTestablePiece,
     movePointerOverBoard,
@@ -158,10 +160,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
         await hostPage.getByRole('button', {name: 'Create public game'}).click();
         await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByLabel('Image source').selectOption('catalog');
-        await hostPage
-            .locator('select')
-            .filter({has: hostPage.locator('option[value="nasa-iss-aurora-glow"]')})
-            .selectOption('nasa-iss-aurora-glow');
+        await choosePresetImage(hostPage);
         await hostPage.getByRole('button', {name: 'Start public game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
         await expect(hostPage.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
@@ -170,13 +169,13 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
         expect(lobbyResponse.ok()).toBe(true);
         const lobbyPayload = await lobbyResponse.json();
         expect(lobbyPayload.games).toHaveLength(1);
-        expect(JSON.stringify(lobbyPayload.games)).not.toMatch(/Aurora|NASA|image|dataUrl|attribution/i);
+        expect(JSON.stringify(lobbyPayload.games)).not.toMatch(/image|dataUrl|attribution|upload\.wikimedia|commons\.wikimedia/i);
 
         const guestPage = await guestContext.newPage();
         await guestPage.goto('/jigsaw-strangers.html');
         await guestPage.getByRole('button', {name: 'Public lobby'}).click();
         await expect(publicJigsawGameHeading(guestPage, 9)).toBeVisible({timeout: 10_000});
-        await expect(guestPage.getByText(/Aurora|NASA|image-only|nasa-iss/)).toHaveCount(0);
+        await expect(guestPage.getByText(catalogPrivacyPattern())).toHaveCount(0);
         await guestPage.getByRole('button', {name: 'Join'}).click();
         await expect(guestPage.getByText('Joined public game')).toBeVisible({timeout: 20_000});
         await expect(guestPage.getByText('2 peers')).toBeVisible({timeout: 10_000});

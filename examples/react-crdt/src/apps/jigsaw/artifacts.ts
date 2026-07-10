@@ -73,6 +73,9 @@ export const JIGSAW_IMAGE_ARTIFACT_ID = 'image';
 export const JIGSAW_IMAGE_KIND = 'jigsaw-image';
 export const JIGSAW_IMAGE_VERSION = 1;
 export const JIGSAW_ARTIFACT_IMAGE_REF = 'artifact:image';
+export const JIGSAW_IMAGE_TARGET_MAX_EDGE_SMALL = 1440;
+export const JIGSAW_IMAGE_TARGET_MAX_EDGE_MEDIUM = 2200;
+export const JIGSAW_IMAGE_TARGET_MAX_EDGE_LARGE = 3000;
 
 export function defaultVoronoiJigsawBoardOptions(
     imageSize: {width: number; height: number} = JIGSAW_IMAGE_SIZE,
@@ -238,6 +241,7 @@ function boardOptionsForImageArtifact(
 export function processedJigsawImageSize(
     source: {width: number; height: number},
     surface: JigsawSurface | undefined,
+    targetMaxEdge = Math.max(JIGSAW_IMAGE_SIZE.width, JIGSAW_IMAGE_SIZE.height),
 ) {
     if (
         !Number.isFinite(source.width) ||
@@ -247,7 +251,7 @@ export function processedJigsawImageSize(
     ) {
         throw new Error('Could not decode that image.');
     }
-    const maxEdge = Math.max(JIGSAW_IMAGE_SIZE.width, JIGSAW_IMAGE_SIZE.height);
+    const maxEdge = normalizedJigsawImageTargetMaxEdge(targetMaxEdge);
     const scale = Math.min(1, maxEdge / Math.max(source.width, source.height));
     const scaled = {
         width: Math.max(1, Math.round(source.width * scale)),
@@ -264,6 +268,28 @@ export function processedJigsawImageSize(
         width: scaled.width,
         height: Math.max(2, scaled.height - (scaled.height % 2)),
     };
+}
+
+export function jigsawImageTargetMaxEdgeForBoard(options: JigsawBoardOptions) {
+    const pieceCount = estimatedJigsawPieceCount(options);
+    if (pieceCount >= 400) return JIGSAW_IMAGE_TARGET_MAX_EDGE_LARGE;
+    if (pieceCount >= 120) return JIGSAW_IMAGE_TARGET_MAX_EDGE_MEDIUM;
+    return JIGSAW_IMAGE_TARGET_MAX_EDGE_SMALL;
+}
+
+export function normalizedJigsawImageTargetMaxEdge(input: number | undefined) {
+    if (!Number.isFinite(input) || input === undefined || input <= 0) {
+        return Math.max(JIGSAW_IMAGE_SIZE.width, JIGSAW_IMAGE_SIZE.height);
+    }
+    return Math.max(1, Math.min(JIGSAW_IMAGE_TARGET_MAX_EDGE_LARGE, Math.round(input)));
+}
+
+function estimatedJigsawPieceCount(options: JigsawBoardOptions) {
+    try {
+        return generateJigsawBoard(options).pieceCount;
+    } catch {
+        return 0;
+    }
 }
 
 function contentImageSizeForArtifact(

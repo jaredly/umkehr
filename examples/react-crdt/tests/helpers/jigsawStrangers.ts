@@ -1,4 +1,5 @@
 import {expect, type BrowserContext, type Locator, type Page} from '@playwright/test';
+import {puzzleCatalogImages} from '../../src/apps/jigsaw/catalogImages';
 
 const tinyPng = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8AARLJgwiM3AAB9hQICnZnp5QAAAABJRU5ErkJggg==',
@@ -11,13 +12,22 @@ export type JigsawPieceHit = {
 };
 
 export async function routeCatalogImages(context: BrowserContext) {
-    await context.route('https://www.nasa.gov/**', (route) =>
+    await context.route('https://upload.wikimedia.org/**', (route) =>
         route.fulfill({
             status: 200,
             contentType: 'image/png',
             headers: {'access-control-allow-origin': '*'},
             body: tinyPng,
         }),
+    );
+}
+
+export const defaultJigsawPresetId = puzzleCatalogImages[0].id;
+
+export function catalogPrivacyPattern() {
+    return new RegExp(
+        `${escapeRegExp(puzzleCatalogImages[0].title)}|upload\\.wikimedia|commons\\.wikimedia|dataUrl|attribution`,
+        'i',
     );
 }
 
@@ -37,7 +47,7 @@ export async function createPublicJigsawGame(
     page: Page,
     {
         pieceCount = '9',
-        preset = 'nasa-iss-aurora-glow',
+        preset = defaultJigsawPresetId,
     }: {
         pieceCount?: string;
         preset?: string;
@@ -47,14 +57,20 @@ export async function createPublicJigsawGame(
     await page.getByRole('button', {name: 'Create public game'}).click();
     await setJigsawPieceCount(page, pieceCount);
     await page.getByLabel('Image source').selectOption('catalog');
-    await page
-        .locator('select')
-        .filter({has: page.locator(`option[value="${preset}"]`)})
-        .selectOption(preset);
+    await choosePresetImage(page, preset);
     await page.getByRole('button', {name: 'Start public game'}).click();
     await expect(page.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
     await expect(page.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
     return waitForGameIdFromPage(page);
+}
+
+export async function choosePresetImage(page: Page, preset = defaultJigsawPresetId) {
+    const image = puzzleCatalogImages.find((option) => option.id === preset) ?? puzzleCatalogImages[0];
+    await page.getByRole('button', {name: new RegExp(escapeRegExp(image.title))}).click();
+    const dialog = page.getByRole('dialog', {name: 'Choose preset'});
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', {name: new RegExp(escapeRegExp(image.title))}).click();
+    await expect(dialog).toHaveCount(0);
 }
 
 export async function setJigsawPieceCount(page: Page, pieceCount: string) {
@@ -107,10 +123,14 @@ export async function joinFirstPublicJigsawGame(
     await page.goto('/jigsaw-strangers.html');
     await page.getByRole('button', {name: 'Public lobby'}).click();
     await expect(publicJigsawGameHeading(page, pieceCount)).toBeVisible({timeout: 10_000});
-    await expect(page.getByText(/Aurora|NASA|image-only|nasa-iss/)).toHaveCount(0);
+    await expect(page.getByText(catalogPrivacyPattern())).toHaveCount(0);
     await page.getByRole('button', {name: 'Join'}).click();
     await expectJigsawStrangersReady(page, {sourceText: 'Joined public game', peers, pieceCount});
     return waitForGameIdFromPage(page);
+}
+
+function escapeRegExp(input: string) {
+    return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export function publicJigsawGameHeading(page: Page, pieceCount: number | string) {
