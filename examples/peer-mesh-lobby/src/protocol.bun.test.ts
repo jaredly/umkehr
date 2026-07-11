@@ -40,6 +40,7 @@ describe('lobby protocol', () => {
             kindTitle: 'Jigsaw Strangers',
             activePeerCount: 1,
             maxPlayers: 10,
+            completionPercent: 0,
             metadata: {pieces: '60', board: 'Voronoi', surface: 'Plane', tabs: 'Off'},
         });
         expect(createdBody.game.joinUrl).toBe(`https://jigsaws.example/join?game=${createdBody.game.gameId}`);
@@ -81,9 +82,12 @@ describe('lobby protocol', () => {
             peerId: 'peer-two',
             actor: 'actor-two',
             admissionToken: joinedBody.admissionToken,
+            completed: false,
+            completionPercent: 40,
         });
         expect(heartbeat.status).toBe(200);
         expect((await heartbeat.json()).peer.peerId).toBe('peer-two');
+        expect((await (await jsonRequest('GET', '/api/games')).json()).games[0].completionPercent).toBe(40);
 
         const completion = await jsonRequest('POST', `/api/games/${createdBody.game.gameId}/completion`, {
             peerId: 'peer-two',
@@ -153,6 +157,14 @@ describe('lobby protocol', () => {
         });
         expect(invalidCompletion.status).toBe(400);
         expect((await invalidCompletion.json()).error.code).toBe('bad_request');
+
+        const invalidProgress = await jsonRequest('POST', '/api/games/game-peer-one/peers', {
+            peerId: 'peer-one',
+            admissionToken: 'admission-token-peer',
+            completionPercent: 45,
+        });
+        expect(invalidProgress.status).toBe(400);
+        expect((await invalidProgress.json()).error.code).toBe('bad_request');
     });
 
     it('rejects unknown kinds, excess metadata, and image-bearing requests', async () => {

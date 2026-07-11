@@ -10,6 +10,7 @@ const game = {
     expiresAt: '2026-07-04T12:20:00.000Z',
     activePeerCount: 1,
     maxPlayers: 10,
+    completionPercent: 30,
     metadata: {
         pieces: '60',
         board: 'Voronoi',

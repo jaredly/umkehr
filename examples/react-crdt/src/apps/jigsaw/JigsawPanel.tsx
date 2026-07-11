@@ -13,9 +13,11 @@ import {
     type JigsawBoardStats,
     type JigsawSubBoardLocalState,
 } from './JigsawBoard';
+import {formatJigsawCompletionPercent} from './jigsaw';
 
 export function JigsawPanel({
     editor,
+    actor,
     title,
     gridSlot = 'full',
     readOnly = false,
@@ -59,8 +61,7 @@ export function JigsawPanel({
                     <h1>{title}</h1>
                     <p className="jigsawStatusLine">
                         <span>
-                            {stats?.title ?? 'Puzzle'} · {stats?.solvedConnections ?? 0}/
-                            {stats?.totalConnections ?? 0} joins
+                            {stats?.title ?? 'Puzzle'} · {formatJigsawCompletionPercent(stats?.completionRatio ?? 0)}
                         </span>
                         {stats?.completed ? <span className="jigsawCompletedBadge">Completed</span> : null}
                     </p>
@@ -110,6 +111,7 @@ export function JigsawPanel({
                 onStatsChange={setStats}
                 boardBackgroundMode={boardBackgroundMode}
                 onBoardBackgroundModeChange={setBoardBackgroundMode}
+                localActor={actor}
             />
         </section>
     );

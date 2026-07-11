@@ -17,7 +17,7 @@ import {
     JIGSAW_BOARD_VERSION,
     normalizeJigsawBoardArtifact,
 } from '../jigsaw/artifacts';
-import {isJigsawPuzzleComplete} from '../jigsaw/jigsaw';
+import {isJigsawPuzzleComplete, jigsawCompletionStats, jigsawLobbyCompletionPercent} from '../jigsaw/jigsaw';
 import type {JigsawGameSession, JigsawGameVisibility, PrivateJigsawGameSession} from './types';
 
 const DB_NAME = 'umkehr:jigsaw-strangers';
@@ -38,6 +38,7 @@ export type SavedJigsawGameSummary = {
     publicExpiresAt?: string;
     artifactCount: number;
     completed: boolean;
+    completionPercent: number;
 };
 
 export type SavedPrivateJigsawGameSummary = Omit<
@@ -249,6 +250,7 @@ async function gameRecordToSummary(input: unknown): Promise<SavedJigsawGameSumma
     const {artifacts} = await driver().loadGame(record.gameId);
     const serializedArtifacts = validateArtifactRecords(record, artifacts);
     if (!serializedArtifacts) return null;
+    const progress = persistedGameProgress(record, serializedArtifacts);
     return {
         gameId: record.gameId,
         title: record.title,
@@ -258,28 +260,35 @@ async function gameRecordToSummary(input: unknown): Promise<SavedJigsawGameSumma
         ...(record.publicCreatedAt ? {publicCreatedAt: record.publicCreatedAt} : {}),
         ...(record.publicExpiresAt ? {publicExpiresAt: record.publicExpiresAt} : {}),
         artifactCount: record.artifactManifest.length,
-        completed: persistedGameIsComplete(record, serializedArtifacts),
+        completed: progress.completed,
+        completionPercent: progress.completionPercent,
     };
 }
 
-function persistedGameIsComplete(record: PersistedGameRecord, artifacts: SerializedArtifact[]) {
+function persistedGameProgress(record: PersistedGameRecord, artifacts: SerializedArtifact[]) {
     const boardArtifact = artifacts.find((artifact) => artifact.id === JIGSAW_BOARD_ARTIFACT_ID);
+    const emptyProgress = {completed: false, completionPercent: 0};
     if (
         !boardArtifact ||
         boardArtifact.kind !== JIGSAW_BOARD_KIND ||
         boardArtifact.version !== JIGSAW_BOARD_VERSION
     ) {
-        return false;
+        return emptyProgress;
     }
     const board = normalizeJigsawBoardArtifact(boardArtifact.data);
-    if (!board) return false;
+    if (!board) return emptyProgress;
     if (
         boardArtifact.fingerprintHash !== artifactFingerprintHash(boardArtifact.data) &&
         boardArtifact.fingerprintHash !== artifactFingerprintHash(board)
     ) {
-        return false;
+        return emptyProgress;
     }
-    return isJigsawPuzzleComplete(board, record.history.doc.state);
+    const completed = isJigsawPuzzleComplete(board, record.history.doc.state);
+    const {completionRatio} = jigsawCompletionStats(board, record.history.doc.state);
+    return {
+        completed,
+        completionPercent: jigsawLobbyCompletionPercent(completionRatio, completed),
+    };
 }
 
 function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null {

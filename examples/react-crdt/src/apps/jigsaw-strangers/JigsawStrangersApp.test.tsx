@@ -216,7 +216,11 @@ describe('JigsawStrangersApp', () => {
         setPublicLobbyClientForTests({
             listKinds: async () => [],
             listGames: async () => [
-                publicLobbyGame('public-game-one', {activePeerCount: 1, metadata: {tabs: 'On'}}),
+                publicLobbyGame('public-game-one', {
+                    activePeerCount: 1,
+                    completionPercent: 70,
+                    metadata: {tabs: 'On'},
+                }),
             ],
             createGame: async () => {
                 throw new Error('unused');
@@ -248,6 +252,7 @@ describe('JigsawStrangersApp', () => {
         expect(await view.findByText('60 piece Voronoi')).toBeTruthy();
         expect(view.getByText('1')).toBeTruthy();
         expect(view.getByText('1/10')).toBeTruthy();
+        expect(view.getByText('70%')).toBeTruthy();
         expect(view.queryByText(/upload\.wikimedia|commons\.wikimedia|dataUrl|attribution/i)).toBeNull();
         fireEvent.click(view.getByRole('button', {name: 'Join'}));
         expect(await view.findByRole('heading', {name: 'Joining Public Game'})).toBeTruthy();
@@ -290,13 +295,17 @@ describe('JigsawStrangersApp', () => {
         );
         setPublicLobbyClientForTests(
             publicLobbyClientFixture({
-                listGames: async () => [publicLobbyGame('public-game-one', {activePeerCount: 2})],
+                listGames: async () => [
+                    publicLobbyGame('public-game-one', {activePeerCount: 2, completionPercent: 70}),
+                ],
             }),
         );
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         expect(await view.findByText('60 piece Voronoi')).toBeTruthy();
         expect(await view.findByText('Saved locally')).toBeTruthy();
+        expect(view.getByText('0%')).toBeTruthy();
+        expect(view.queryByText('70%')).toBeNull();
         expect(view.queryByText('60 piece Voronoi puzzle')).toBeNull();
         expect(view.getByRole('button', {name: 'Resume'})).toBeTruthy();
         expect(view.getByRole('button', {name: 'Clear local data'})).toBeTruthy();
@@ -633,7 +642,7 @@ describe('JigsawStrangersApp', () => {
 
 function publicLobbyGame(
     gameId: string,
-    overrides: {activePeerCount?: number; metadata?: Partial<Record<string, string>>} = {},
+    overrides: {activePeerCount?: number; completionPercent?: number; metadata?: Partial<Record<string, string>>} = {},
 ) {
     return {
         gameId,
@@ -644,6 +653,7 @@ function publicLobbyGame(
         expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
         activePeerCount: overrides.activePeerCount ?? 1,
         maxPlayers: 10,
+        completionPercent: overrides.completionPercent ?? 0,
         metadata: {
             pieces: '60',
             board: 'Voronoi',

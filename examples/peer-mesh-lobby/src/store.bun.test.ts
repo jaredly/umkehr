@@ -388,7 +388,7 @@ describe('SqlitePublicLobbyStore', () => {
         expect(completionReportCount(game.gameId)).toBe(2);
     });
 
-    it('clears completion reports when a peer reports incomplete', async () => {
+    it('clears completion flags when a peer reports incomplete', async () => {
         const game = await createGame('peer-complete-clear', '203.0.113.51');
         const peerTwoToken = await admissionTokenForPeer(game.gameId, 'peer-two');
         await store.upsertPeer(game.gameId, {peerId: 'peer-two', admissionToken: peerTwoToken}, confirmedAt());
@@ -411,7 +411,7 @@ describe('SqlitePublicLobbyStore', () => {
             requiredCompletedPeerCount: 2,
             archived: false,
         });
-        expect(completionReportCount(game.gameId)).toBe(0);
+        expect(completionReportCount(game.gameId)).toBe(1);
 
         const creatorOnly = await store.reportGameCompletion(game.gameId, {
             peerId: 'peer-complete-clear',
@@ -419,6 +419,28 @@ describe('SqlitePublicLobbyStore', () => {
             completed: true,
         }, laterConfirmedAt());
         expect(creatorOnly.archived).toBe(false);
+    });
+
+    it('aggregates max active completion progress from peer heartbeats', async () => {
+        const game = await createGame('peer-progress', '203.0.113.52');
+        const peerTwoToken = await admissionTokenForPeer(game.gameId, 'peer-two');
+        await store.upsertPeer(game.gameId, {
+            peerId: 'peer-two',
+            admissionToken: peerTwoToken,
+            completed: false,
+            completionPercent: 70,
+        }, now());
+        await store.upsertPeer(game.gameId, {
+            peerId: 'peer-progress',
+            admissionToken: creatorAdmissionToken(game.gameId),
+            completed: false,
+            completionPercent: 30,
+        }, laterConfirmedAt());
+
+        expect((await store.listGames(laterConfirmedAt()))[0].completionPercent).toBe(70);
+
+        const later = new Date('2026-07-04T12:01:15.000Z');
+        expect((await store.listGames(later))[0].completionPercent).toBe(30);
     });
 
     it('archives games after two minutes without active peers', async () => {

@@ -15,6 +15,7 @@ export type PublicLobbyGame<TMetadata = PublicLobbyMetadata> = {
     expiresAt: string;
     activePeerCount: number;
     maxPlayers: number;
+    completionPercent: number;
     metadata: TMetadata;
 };
 
@@ -57,6 +58,8 @@ export type UpsertPublicPeerRequest = {
     peerId: string;
     actor?: string;
     admissionToken: string;
+    completed?: boolean;
+    completionPercent?: number;
 };
 
 export type UpsertPublicPeerResponse = {

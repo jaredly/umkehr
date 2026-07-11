@@ -206,10 +206,12 @@ function validateJoinBody(input: unknown) {
 function validatePeerBody(input: unknown): UpsertPublicPeerInput {
     rejectImageFields(input);
     if (!isRecord(input)) throw new ProtocolError('bad_request', 'Peer request must be an object.');
-    rejectUnknownFields(input, ['peerId', 'actor', 'admissionToken']);
+    rejectUnknownFields(input, ['peerId', 'actor', 'admissionToken', 'completed', 'completionPercent']);
+    const progress = validateOptionalProgressFields(input);
     return {
         peerId: validatePeerId(input.peerId, 'peerId'),
         admissionToken: validateAdmissionToken(input.admissionToken),
+        ...progress,
         ...optionalActorField(input.actor),
     };
 }
@@ -217,16 +219,44 @@ function validatePeerBody(input: unknown): UpsertPublicPeerInput {
 function validateCompletionBody(input: unknown): ReportPublicGameCompletionInput {
     rejectImageFields(input);
     if (!isRecord(input)) throw new ProtocolError('bad_request', 'Completion request must be an object.');
-    rejectUnknownFields(input, ['peerId', 'actor', 'admissionToken', 'completed']);
+    rejectUnknownFields(input, ['peerId', 'actor', 'admissionToken', 'completed', 'completionPercent']);
     if (typeof input.completed !== 'boolean') {
         throw new ProtocolError('bad_request', 'completed must be a boolean.');
     }
+    const progress = validateOptionalProgressFields(input);
     return {
         peerId: validatePeerId(input.peerId, 'peerId'),
         admissionToken: validateAdmissionToken(input.admissionToken),
         completed: input.completed,
+        ...progress,
         ...optionalActorField(input.actor),
     };
+}
+
+function validateOptionalProgressFields(input: Record<string, unknown>) {
+    const result: {completed?: boolean; completionPercent?: number} = {};
+    if (input.completed !== undefined) {
+        if (typeof input.completed !== 'boolean') {
+            throw new ProtocolError('bad_request', 'completed must be a boolean.');
+        }
+        result.completed = input.completed;
+    }
+    if (input.completionPercent !== undefined) {
+        if (
+            typeof input.completionPercent !== 'number' ||
+            !Number.isInteger(input.completionPercent) ||
+            input.completionPercent < 0 ||
+            input.completionPercent > 100 ||
+            input.completionPercent % 10 !== 0
+        ) {
+            throw new ProtocolError(
+                'bad_request',
+                'completionPercent must be a 10% increment from 0 to 100.',
+            );
+        }
+        result.completionPercent = input.completionPercent;
+    }
+    return result;
 }
 
 function rejectImageFields(input: unknown) {

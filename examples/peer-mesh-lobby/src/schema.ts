@@ -31,6 +31,8 @@ create table if not exists game_admissions (
 create table if not exists game_completion_reports (
     game_id text not null,
     peer_id text not null,
+    completed integer not null default 1,
+    completion_percent integer not null default 100,
     reported_at text not null,
     primary key (game_id, peer_id),
     foreign key (game_id) references public_games(game_id) on delete cascade

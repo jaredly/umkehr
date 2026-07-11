@@ -15,7 +15,7 @@ import {
 import type {DraftPatch} from 'umkehr';
 import {useValue} from 'umkehr/react';
 import type {AppEditorContext} from '../../lib/crdtApp';
-import type {CrdtMeta} from 'umkehr/crdt';
+import {hlc, type CrdtMeta} from 'umkehr/crdt';
 import {currentJigsawBoard, currentJigsawImage, type JigsawBoardArtifact, type PieceBounds} from './artifacts';
 import type {Coord, JigsawEphemeralData, JigsawState, JigsawSubBoard, PathSegment} from './model';
 import {svgPathForMask} from '../../../../../src/jigsaw/index';
@@ -32,6 +32,7 @@ import {
     isInsideTorusViewport,
     isJigsawPuzzleComplete,
     jigsawCluePatch,
+    jigsawCompletionStatsForComponents,
     jigsawDragRenderSpace,
     localUnplacedDisplayPieces,
     mobiusPeriodBack,
@@ -106,8 +107,18 @@ export type JigsawBoardStats = {
     title: string;
     solvedConnections: number;
     totalConnections: number;
+    tileCount: number;
+    componentCount: number;
+    completionRatio: number;
     completed: boolean;
     hasClue: boolean;
+    contribution?: JigsawContributionStats;
+};
+
+export type JigsawContributionStats = {
+    localCreatedConnections: number;
+    totalCreatedConnections: number;
+    actorCount: number;
 };
 
 export type JigsawBoardLocalLayout = {
@@ -154,6 +165,7 @@ export type JigsawBoardProps = {
     overlay?(context: JigsawBoardOverlayContext): ReactNode;
     boardBackgroundMode?: JigsawBoardBackgroundMode;
     onBoardBackgroundModeChange?(mode: JigsawBoardBackgroundMode): void;
+    localActor?: string;
     className?: string;
 };
 
@@ -224,6 +236,14 @@ function useJigsawPositionVersions(
     return useMemo(() => positionVersionsFromMeta(meta), [meta]);
 }
 
+function useJigsawConnectionCreators(
+    editor: AppEditorContext<JigsawState, 'type', JigsawEphemeralData>,
+) {
+    if (!hasCrdtMeta(editor)) return undefined;
+    const meta = editor.useCrdtMeta(editor.$.connections);
+    return useMemo(() => connectionCreatorsFromMeta(meta), [meta]);
+}
+
 function hasCrdtMeta(
     editor: AppEditorContext<JigsawState, 'type', JigsawEphemeralData>,
 ): editor is EditorWithCrdtMeta {
@@ -239,6 +259,20 @@ function positionVersionsFromMeta(meta: CrdtMeta | undefined) {
         if (Number.isInteger(piece) && version) versions.set(piece, version);
     }
     return versions;
+}
+
+function connectionCreatorsFromMeta(meta: CrdtMeta | undefined) {
+    if (!meta || meta.kind !== 'record') return undefined;
+    const creators = new Map<string, string>();
+    for (const [key, entry] of Object.entries(meta.entries)) {
+        if (entry.kind !== 'primitive') continue;
+        try {
+            creators.set(key, hlc.unpack(entry.ts).node);
+        } catch {
+            // Ignore malformed metadata; it should not happen for local CRDT data.
+        }
+    }
+    return creators;
 }
 
 function latestMetaTimestamp(meta: CrdtMeta | undefined): string | undefined {
@@ -276,6 +310,28 @@ function maxTimestamp(values: Array<string | undefined>) {
     return values.filter((value): value is string => value !== undefined).sort().at(-1);
 }
 
+function jigsawContributionStats(
+    connections: ReturnType<typeof validConnections>,
+    creators: Map<string, string> | undefined,
+    localActor: string | undefined,
+): JigsawContributionStats | undefined {
+    if (!creators || !localActor) return undefined;
+    const countsByActor = new Map<string, number>();
+    let totalCreatedConnections = 0;
+    for (const connection of connections) {
+        const actor = creators.get(connection.key);
+        if (!actor) continue;
+        totalCreatedConnections += 1;
+        countsByActor.set(actor, (countsByActor.get(actor) ?? 0) + 1);
+    }
+    if (countsByActor.size <= 1 || totalCreatedConnections <= 0) return undefined;
+    return {
+        localCreatedConnections: countsByActor.get(localActor) ?? 0,
+        totalCreatedConnections,
+        actorCount: countsByActor.size,
+    };
+}
+
 function backgroundColorForPieces(board: JigsawBoardArtifact) {
     if (board.backgroundColor) return board.backgroundColor;
     if (board.surface !== undefined) return undefined;
@@ -305,6 +361,7 @@ export function JigsawBoard({
     overlay,
     boardBackgroundMode = 'light',
     onBoardBackgroundModeChange,
+    localActor,
     className,
 }: JigsawBoardProps) {
     const board = currentJigsawBoard();
@@ -326,6 +383,7 @@ export function JigsawBoard({
     const sortedSubBoards = useMemo(() => sortedSubBoardEntries(state), [state]);
     const subBoardIds = useMemo(() => new Set(sortedSubBoards.map(([id]) => id)), [sortedSubBoards]);
     const positionVersions = useJigsawPositionVersions(editor);
+    const connectionCreators = useJigsawConnectionCreators(editor);
     const layout = useMemo(
         () => buildPuzzleLayout(board, state, {positionVersions}),
         [board, positionVersions, state],
@@ -577,7 +635,16 @@ export function JigsawBoard({
     );
     const canWheelPanSurface = renderedSurfacePlacedPositions.size > 0;
     const totalConnections = board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
-    const solvedConnections = validConnections(board, connections).length;
+    const explicitConnections = useMemo(() => validConnections(board, connections), [board, connections]);
+    const solvedConnections = explicitConnections.length;
+    const {tileCount, componentCount, completionRatio} = useMemo(
+        () => jigsawCompletionStatsForComponents(board.pieces.length, layout.components.length),
+        [board.pieces.length, layout.components.length],
+    );
+    const contribution = useMemo(
+        () => jigsawContributionStats(explicitConnections, connectionCreators, localActor),
+        [connectionCreators, explicitConnections, localActor],
+    );
     const completed = useMemo(() => isJigsawPuzzleComplete(board, state), [board, state]);
     const hasClue = useMemo(
         () =>
@@ -612,10 +679,25 @@ export function JigsawBoard({
             title: board.title,
             solvedConnections,
             totalConnections,
+            tileCount,
+            componentCount,
+            completionRatio,
             completed,
             hasClue,
+            ...(contribution ? {contribution} : {}),
         });
-    }, [board.title, completed, hasClue, onStatsChange, solvedConnections, totalConnections]);
+    }, [
+        board.title,
+        completed,
+        componentCount,
+        completionRatio,
+        contribution,
+        hasClue,
+        onStatsChange,
+        solvedConnections,
+        tileCount,
+        totalConnections,
+    ]);
 
     const panOuterBy = useCallback((deltaX: number, deltaY: number) => {
         setViewport((current) => ({

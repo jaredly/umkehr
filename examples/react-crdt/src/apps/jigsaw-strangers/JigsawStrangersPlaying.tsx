@@ -10,6 +10,7 @@ import {
     type JigsawBoardStats,
     type JigsawSubBoardLocalState,
 } from '../jigsaw/JigsawBoard';
+import {formatJigsawCompletionPercent, jigsawLobbyCompletionPercent} from '../jigsaw/jigsaw';
 import {jigsawCrdtRuntime} from '../jigsaw/JigsawApp';
 import {jigsawApp} from '../jigsaw/JigsawApp';
 import {createInviteUrl} from './inviteUrl';
@@ -38,6 +39,16 @@ import type {JigsawGameSession, JigsawGameSource, JigsawStrangersRoute} from './
 type JigsawHeaderNotice = {
     title: string;
     detail?: string;
+};
+
+export type PublicJigsawProgressReport = {
+    completed: boolean;
+    completionPercent: number;
+};
+
+const initialPublicProgressReport: PublicJigsawProgressReport = {
+    completed: false,
+    completionPercent: 0,
 };
 
 export function JigsawStrangersPlaying({
@@ -185,11 +196,13 @@ export function JigsawStrangersMeshPlaying({
     const [publicCreateError, setPublicCreateError] = useState<string | null>(null);
     const publicCreateStarted = useRef(false);
     const publicResumeStarted = useRef(false);
-    const lastCompletionReportRef = useRef<{
+    const latestPublicProgressRef = useRef<PublicJigsawProgressReport>(initialPublicProgressReport);
+    const lastProgressReportRef = useRef<{
         gameId: string;
         peerId: string;
         admissionToken: string;
         completed: boolean;
+        completionPercent: number;
     } | null>(null);
 
     useEffect(() => {
@@ -314,18 +327,62 @@ export function JigsawStrangersMeshPlaying({
         source,
     ]);
 
+    const sendPublicHeartbeat = useCallback((options: {dedupeProgress?: boolean} = {}) => {
+        if (initialSession.visibility !== 'public') return;
+        if (!localPeerId || !publicLobbyAdmissionToken) return;
+        if (publicExpiresAt && Date.parse(publicExpiresAt) <= Date.now()) return;
+        const progress = latestPublicProgressRef.current;
+        const report = {
+            gameId: initialSession.gameId,
+            peerId: localPeerId,
+            admissionToken: publicLobbyAdmissionToken,
+            completed: progress.completed,
+            completionPercent: progress.completionPercent,
+        };
+        const previous = lastProgressReportRef.current;
+        if (
+            options.dedupeProgress &&
+            previous &&
+            previous.gameId === report.gameId &&
+            previous.peerId === report.peerId &&
+            previous.admissionToken === report.admissionToken &&
+            previous.completed === report.completed &&
+            previous.completionPercent === report.completionPercent
+        ) {
+            return;
+        }
+        lastProgressReportRef.current = report;
+        publicLobbyClient().upsertPeer(initialSession.gameId, {
+            peerId: localPeerId,
+            actor: meshMetadata.localActor,
+            admissionToken: publicLobbyAdmissionToken,
+            completed: progress.completed,
+            completionPercent: progress.completionPercent,
+        }).catch((error) => {
+            if (options.dedupeProgress) lastProgressReportRef.current = null;
+            const code = errorCode(error);
+            if (progress.completed && (code === 'archived' || code === 'expired' || code === 'not_found' || code === 'full')) {
+                setPublicLobbyStatus('Public lobby listing closed');
+            }
+        });
+    }, [
+        initialSession.gameId,
+        initialSession.visibility,
+        localPeerId,
+        meshMetadata.localActor,
+        publicExpiresAt,
+        publicLobbyAdmissionToken,
+        setPublicLobbyStatus,
+    ]);
+
     useEffect(() => {
         if (initialSession.visibility !== 'public' || !localPeerId || !publicExpiresAt) return;
         if (Date.parse(publicExpiresAt) <= Date.now()) return;
         if (!publicLobbyAdmissionToken) return;
         let cancelled = false;
         const heartbeat = () => {
-            if (cancelled || Date.parse(publicExpiresAt) <= Date.now()) return;
-            publicLobbyClient().upsertPeer(initialSession.gameId, {
-                peerId: localPeerId,
-                actor: meshMetadata.localActor,
-                admissionToken: publicLobbyAdmissionToken,
-            }).catch(() => {});
+            if (cancelled) return;
+            sendPublicHeartbeat();
         };
         heartbeat();
         const interval = window.setInterval(heartbeat, 25_000);
@@ -339,12 +396,11 @@ export function JigsawStrangersMeshPlaying({
             document.removeEventListener('visibilitychange', onVisibility);
         };
     }, [
-        initialSession.gameId,
         initialSession.visibility,
         localPeerId,
-        meshMetadata.localActor,
         publicExpiresAt,
         publicLobbyAdmissionToken,
+        sendPublicHeartbeat,
     ]);
 
     const saveHistory = useCallback((history: JigsawGameSession['history']) => {
@@ -358,56 +414,10 @@ export function JigsawStrangersMeshPlaying({
             .catch(() => setSaveError('Could not save the latest move.'));
     }, [mesh, sessionRef, setSaveError]);
 
-    const reportPublicCompletion = useCallback((completed: boolean) => {
-        if (initialSession.visibility !== 'public') return;
-        if (!localPeerId || !publicLobbyAdmissionToken) return;
-        if (publicExpiresAt && Date.parse(publicExpiresAt) <= Date.now()) return;
-        const report = {
-            gameId: initialSession.gameId,
-            peerId: localPeerId,
-            admissionToken: publicLobbyAdmissionToken,
-            completed,
-        };
-        const previous = lastCompletionReportRef.current;
-        if (
-            previous &&
-            previous.gameId === report.gameId &&
-            previous.peerId === report.peerId &&
-            previous.admissionToken === report.admissionToken &&
-            previous.completed === report.completed
-        ) {
-            return;
-        }
-        lastCompletionReportRef.current = report;
-        publicLobbyClient().reportGameCompletion(initialSession.gameId, {
-            peerId: localPeerId,
-            actor: meshMetadata.localActor,
-            admissionToken: publicLobbyAdmissionToken,
-            completed,
-        }).then((result) => {
-            if (result.archived) setPublicLobbyStatus('Public lobby listing closed');
-        }).catch((error) => {
-            lastCompletionReportRef.current = null;
-            const code = errorCode(error);
-            if (completed && (code === 'archived' || code === 'expired' || code === 'not_found')) {
-                setPublicLobbyStatus('Public lobby listing closed');
-                return;
-            }
-            console.info('[Jigsaw public lobby] Completion report failed', {
-                gameId: initialSession.gameId,
-                completed,
-                error,
-            });
-        });
-    }, [
-        initialSession.gameId,
-        initialSession.visibility,
-        localPeerId,
-        meshMetadata.localActor,
-        publicExpiresAt,
-        publicLobbyAdmissionToken,
-        setPublicLobbyStatus,
-    ]);
+    const handlePublicProgressChange = useCallback((progress: PublicJigsawProgressReport) => {
+        latestPublicProgressRef.current = progress;
+        sendPublicHeartbeat({dedupeProgress: true});
+    }, [sendPublicHeartbeat]);
 
     if (source === 'created-public' && !publicCreateReady) {
         return (
@@ -438,7 +448,7 @@ export function JigsawStrangersMeshPlaying({
                 inviteCopyStatus={inviteCopyStatus}
                 setInviteCopyStatus={setInviteCopyStatus}
                 localActor={meshMetadata.localActor}
-                onCompletionChange={reportPublicCompletion}
+                onPublicProgressChange={handlePublicProgressChange}
                 setRoute={setRoute}
             />
         </jigsawCrdtRuntime.Provider>
@@ -527,7 +537,7 @@ export function JigsawStrangersGame({
     inviteCopyStatus,
     setInviteCopyStatus,
     localActor,
-    onCompletionChange,
+    onPublicProgressChange,
     setRoute,
 }: {
     session: JigsawGameSession;
@@ -538,7 +548,7 @@ export function JigsawStrangersGame({
     inviteCopyStatus: 'idle' | 'copied' | 'fallback';
     setInviteCopyStatus(status: 'idle' | 'copied' | 'fallback'): void;
     localActor: string;
-    onCompletionChange?(completed: boolean): void;
+    onPublicProgressChange?(progress: PublicJigsawProgressReport): void;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const editor = jigsawCrdtRuntime.useEditorContext();
@@ -556,7 +566,7 @@ export function JigsawStrangersGame({
         createInitialJigsawSubBoardLocalState(subBoardLocalStorageKey),
     );
     const [stats, setStats] = useState<JigsawBoardStats | null>(null);
-    const previousCompletedRef = useRef<boolean | null>(null);
+    const previousPublicProgressRef = useRef<PublicJigsawProgressReport | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
     const [boardBackgroundMode, setBoardBackgroundMode] = useState<JigsawBoardBackgroundMode>('light');
     const inviteUrl = createInviteUrl(
@@ -602,14 +612,17 @@ export function JigsawStrangersGame({
 
     useEffect(() => {
         if (!stats) return;
-        const previousCompleted = previousCompletedRef.current;
-        previousCompletedRef.current = stats.completed;
-        if (previousCompleted === null) {
-            if (stats.completed) onCompletionChange?.(true);
-            return;
+        const progress = publicProgressReportFromStats(stats);
+        const previous = previousPublicProgressRef.current;
+        previousPublicProgressRef.current = progress;
+        if (
+            !previous ||
+            previous.completed !== progress.completed ||
+            previous.completionPercent !== progress.completionPercent
+        ) {
+            onPublicProgressChange?.(progress);
         }
-        if (previousCompleted !== stats.completed) onCompletionChange?.(stats.completed);
-    }, [onCompletionChange, stats]);
+    }, [onPublicProgressChange, stats]);
 
     return (
         <main className="jigsawStrangersGameShell">
@@ -617,7 +630,13 @@ export function JigsawStrangersGame({
                 <div className="jigsawStrangersHeaderInfo">
                     <strong>{session.title}</strong>
                     <span>{sourceLabel(source)}</span>
-                    {stats ? <span>{stats.solvedConnections}/{stats.totalConnections} joins</span> : null}
+                    {stats ? <span>{formatJigsawCompletionPercent(stats.completionRatio)}</span> : null}
+                    {stats?.contribution ? (
+                        <span>
+                            You: {stats.contribution.localCreatedConnections}/
+                            {stats.contribution.totalCreatedConnections} joins
+                        </span>
+                    ) : null}
                     {stats?.completed ? <span className="jigsawCompletedBadge">Completed</span> : null}
                     <span>{meshStatusLabel(meshState, openConnections)}</span>
                 </div>
@@ -689,6 +708,7 @@ export function JigsawStrangersGame({
                 onBoardPointerMove={social.sendCursor}
                 boardBackgroundMode={boardBackgroundMode}
                 onBoardBackgroundModeChange={setBoardBackgroundMode}
+                localActor={localActor}
                 overlay={({boardToViewport, viewportSize}) => (
                     <JigsawStrangersCursors
                         state={social.state}
@@ -867,6 +887,13 @@ function meshStatusLabel(state: PeerMeshState, openConnections: number) {
     if (state.kind === 'error') return 'Connection issue';
     if (openConnections > 0) return `${openConnections + 1} peers`;
     return 'Invite ready';
+}
+
+export function publicProgressReportFromStats(stats: Pick<JigsawBoardStats, 'completed' | 'completionRatio'>) {
+    return {
+        completed: stats.completed,
+        completionPercent: jigsawLobbyCompletionPercent(stats.completionRatio, stats.completed),
+    };
 }
 
 function copyInvite(url: string, setInviteCopyStatus: (status: 'idle' | 'copied' | 'fallback') => void) {

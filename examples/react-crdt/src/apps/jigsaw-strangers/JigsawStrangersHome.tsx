@@ -250,6 +250,10 @@ function ActiveGameRow({
                         <dd>{publicGame.activePeerCount}/{publicGame.maxPlayers}</dd>
                     </div>
                     <div>
+                        <dt>Progress</dt>
+                        <dd>{savedGame?.completionPercent ?? publicGame.completionPercent}%</dd>
+                    </div>
+                    <div>
                         <dt>Surface</dt>
                         <dd>{metadataValue(publicGame, 'surface', 'Plane')}</dd>
                     </div>

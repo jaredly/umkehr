@@ -44,8 +44,16 @@ vi.mock('../jigsaw/JigsawBoard', () => ({
             title: string;
             solvedConnections: number;
             totalConnections: number;
+            tileCount: number;
+            componentCount: number;
+            completionRatio: number;
             completed: boolean;
             hasClue: boolean;
+            contribution?: {
+                localCreatedConnections: number;
+                totalCreatedConnections: number;
+                actorCount: number;
+            };
         }): void;
     }) => (
         <div data-testid="jigsaw-viewport">
@@ -56,8 +64,16 @@ vi.mock('../jigsaw/JigsawBoard', () => ({
                         title: 'Mock puzzle',
                         solvedConnections: 11,
                         totalConnections: 17,
+                        tileCount: 12,
+                        componentCount: 1,
+                        completionRatio: 1,
                         completed: true,
                         hasClue: false,
+                        contribution: {
+                            localCreatedConnections: 3,
+                            totalCreatedConnections: 9,
+                            actorCount: 2,
+                        },
                     })
                 }
             >
@@ -70,6 +86,9 @@ vi.mock('../jigsaw/JigsawBoard', () => ({
                         title: 'Mock puzzle',
                         solvedConnections: 10,
                         totalConnections: 17,
+                        tileCount: 12,
+                        componentCount: 3,
+                        completionRatio: 10 / 12,
                         completed: false,
                         hasClue: true,
                     })
@@ -301,7 +320,7 @@ describe('JigsawStrangersPlaying host flow', () => {
         expect(view.getByText(/Public lobby setup failed: Lobby offline/)).toBeTruthy();
     });
 
-    it('reports public completion transitions for created public games', async () => {
+    it('reports public progress buckets for created public games', async () => {
         const session = createPublicJigsawGameSession(defaultPrivateJigsawGameSettings, {
             gameId: 'public-completion-created',
             now: '2026-07-05T12:00:00.000Z',
@@ -317,9 +336,7 @@ describe('JigsawStrangersPlaying host flow', () => {
         });
         peerMock.localPeerId = 'peer-current';
         peerMock.state = {kind: 'ready', peerId: 'peer-current'};
-        const reportGameCompletion = vi.fn(async (_gameId: string, input: {completed: boolean}) =>
-            completionReportResponse(input.completed),
-        );
+        const upsertPeer = vi.fn(async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}));
         setPublicLobbyClientForTests({
             listKinds: async () => [],
             listGames: async () => [],
@@ -333,47 +350,55 @@ describe('JigsawStrangersPlaying host flow', () => {
             resumeGame: async () => {
                 throw new Error('unused');
             },
-            upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
-            reportGameCompletion,
+            upsertPeer,
+            reportGameCompletion: async () => {
+                throw new Error('unused');
+            },
         });
 
         const view = render(<JigsawStrangersPlaying session={session} source="created-public" setRoute={() => {}} />);
 
         expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
         fireEvent.click(view.getByRole('button', {name: 'Mock complete'}));
+        expect(await view.findByText('100% complete')).toBeTruthy();
+        expect(view.getByText('You: 3/9 joins')).toBeTruthy();
         await waitFor(() => {
-            expect(reportGameCompletion).toHaveBeenCalledWith('public-completion-created', {
+            expect(upsertPeer).toHaveBeenCalledWith('public-completion-created', {
                 peerId: 'peer-current',
                 actor: expect.any(String),
                 admissionToken: 'token-create',
                 completed: true,
+                completionPercent: 100,
             });
         });
 
+        const completeCallCount = upsertPeer.mock.calls.length;
         fireEvent.click(view.getByRole('button', {name: 'Mock complete'}));
-        expect(reportGameCompletion).toHaveBeenCalledTimes(1);
+        expect(upsertPeer).toHaveBeenCalledTimes(completeCallCount);
 
         fireEvent.click(view.getByRole('button', {name: 'Mock incomplete'}));
+        expect(await view.findByText('83% complete')).toBeTruthy();
+        expect(view.queryByText('You: 3/9 joins')).toBeNull();
         await waitFor(() => {
-            expect(reportGameCompletion).toHaveBeenLastCalledWith('public-completion-created', {
+            expect(upsertPeer).toHaveBeenLastCalledWith('public-completion-created', {
                 peerId: 'peer-current',
                 actor: expect.any(String),
                 admissionToken: 'token-create',
                 completed: false,
+                completionPercent: 80,
             });
         });
+        const incompleteCallCount = upsertPeer.mock.calls.length;
         fireEvent.click(view.getByRole('button', {name: 'Mock incomplete'}));
-        expect(reportGameCompletion).toHaveBeenCalledTimes(2);
+        expect(upsertPeer).toHaveBeenCalledTimes(incompleteCallCount);
     });
 
-    it('does not report private completion transitions', () => {
+    it('does not report private progress', () => {
         const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
             gameId: 'private-completion',
             now: '2026-07-05T12:00:00.000Z',
         });
-        const reportGameCompletion = vi.fn(async (_gameId: string, input: {completed: boolean}) =>
-            completionReportResponse(input.completed),
-        );
+        const upsertPeer = vi.fn(async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}));
         setPublicLobbyClientForTests({
             listKinds: async () => [],
             listGames: async () => [],
@@ -386,14 +411,16 @@ describe('JigsawStrangersPlaying host flow', () => {
             resumeGame: async () => {
                 throw new Error('unused');
             },
-            upsertPeer: async () => ({peer: {peerId: 'peer-current', firstSeenAt: '', lastSeenAt: ''}}),
-            reportGameCompletion,
+            upsertPeer,
+            reportGameCompletion: async () => {
+                throw new Error('unused');
+            },
         });
 
         const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
         fireEvent.click(view.getByRole('button', {name: 'Mock complete'}));
 
-        expect(reportGameCompletion).not.toHaveBeenCalled();
+        expect(upsertPeer).not.toHaveBeenCalled();
     });
 
     it('uses public lobby resume peers for saved public games', async () => {
@@ -425,6 +452,7 @@ describe('JigsawStrangersPlaying host flow', () => {
                 expiresAt,
                 activePeerCount: 2,
                 maxPlayers: 10,
+                completionPercent: 0,
                 metadata: {
                     pieces: '12',
                     board: 'Voronoi',
@@ -553,6 +581,7 @@ function completionLobbyGame(gameId: string) {
         expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
         activePeerCount: 2,
         maxPlayers: 10,
+        completionPercent: 0,
         metadata: {
             pieces: '12',
             board: 'Voronoi',

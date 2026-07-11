@@ -17,6 +17,7 @@ export type PublicGameLobbyEntry = {
     expiresAt: string;
     activePeerCount: number;
     maxPlayers: number;
+    completionPercent: number;
     metadata: PublicGameMetadata;
 };
 
@@ -39,6 +40,8 @@ export type UpsertPublicPeerInput = {
     peerId: string;
     actor?: string;
     admissionToken: string;
+    completed?: boolean;
+    completionPercent?: number;
 };
 
 export type ReportPublicGameCompletionInput = UpsertPublicPeerInput & {

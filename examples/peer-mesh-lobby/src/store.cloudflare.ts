@@ -61,6 +61,21 @@ type GameAdmissionRow = {
 export function initializeDurableObjectLobbyStorage(storage: DurableObjectStorage) {
     storage.sql.exec('pragma foreign_keys = ON;');
     storage.sql.exec(schemaSql);
+    migrateSchemaSync(storage.sql);
+}
+
+function migrateSchemaSync(sql: SqlStorage) {
+    const columns = new Set(
+        sql.exec<Record<string, SqlValue>>('pragma table_info(game_completion_reports)')
+            .toArray()
+            .map((column) => String(column.name)),
+    );
+    if (!columns.has('completed')) {
+        sql.exec('alter table game_completion_reports add column completed integer not null default 1');
+    }
+    if (!columns.has('completion_percent')) {
+        sql.exec('alter table game_completion_reports add column completion_percent integer not null default 100');
+    }
 }
 
 export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
@@ -112,7 +127,12 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             this.upsertPeerSync(gameId, {peerId: input.creatorPeerId, actor: input.actor}, now);
             this.insertAdmissionSync(gameId, admissionHash, input.creatorPeerId, now);
             return {
-                game: rowToLobbyEntry(this.requireGame(gameId), kindConfig, this.recentPeerCount(gameId, now, kindConfig)),
+                game: rowToLobbyEntry(
+                    this.requireGame(gameId),
+                    kindConfig,
+                    this.recentPeerCount(gameId, now, kindConfig),
+                    this.activeCompletionPercent(gameId, now, kindConfig),
+                ),
                 admissionToken,
             };
         });
@@ -135,7 +155,7 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             if (!isOpen(row, kindConfig, now)) continue;
             const activePeerCount = this.recentPeerCount(row.game_id, now, kindConfig);
             if (activePeerCount === 0) continue;
-            games.push(rowToLobbyEntry(row, kindConfig, activePeerCount));
+            games.push(rowToLobbyEntry(row, kindConfig, activePeerCount, this.activeCompletionPercent(row.game_id, now, kindConfig)));
         }
         return games;
     }
@@ -162,7 +182,7 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             return {
                 kind: 'joined',
                 result: {
-                    game: rowToLobbyEntry(row, kindConfig, peers.length),
+                    game: rowToLobbyEntry(row, kindConfig, peers.length, this.activeCompletionPercent(gameId, now, kindConfig)),
                     bootstrapPeers: peers,
                     admissionToken,
                 },
@@ -187,6 +207,7 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             assertOpen(row, kindConfig, now);
             this.validateAdmissionSync(gameId, input, tokenHash, now);
             this.upsertPeerSync(gameId, input, now);
+            this.upsertProgressFromInputSync(gameId, input, now);
             if (this.confirmedRecentPeerCount(gameId, now, kindConfig) >= kindConfig.maxPlayers) {
                 this.archiveGameSync(gameId, now);
                 return {kind: 'full'};
@@ -196,7 +217,12 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             return {
                 kind: 'resumed',
                 result: {
-                    game: rowToLobbyEntry(row, kindConfig, this.recentPeerCount(gameId, now, kindConfig)),
+                    game: rowToLobbyEntry(
+                        row,
+                        kindConfig,
+                        this.recentPeerCount(gameId, now, kindConfig),
+                        this.activeCompletionPercent(gameId, now, kindConfig),
+                    ),
                     peer,
                     bootstrapPeers,
                     admissionToken: input.admissionToken,
@@ -225,11 +251,18 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             }
             this.validateAdmissionSync(gameId, input, tokenHash, now);
             this.upsertPeerSync(gameId, input, now);
+            this.upsertProgressFromInputSync(gameId, input, now);
+            const peer = this.requirePeer(gameId, input.peerId);
             if (this.confirmedRecentPeerCount(gameId, now, kindConfig) >= kindConfig.maxPlayers) {
                 this.archiveGameSync(gameId, now);
                 return {kind: 'full'};
             }
-            return {kind: 'peer', peer: this.requirePeer(gameId, input.peerId)};
+            const activePeerCount = this.recentPeerCount(gameId, now, kindConfig);
+            const completedPeerCount = this.activeCompletionReportCount(gameId, now, kindConfig);
+            if (input.completed && completedPeerCount >= requiredCompletionReports(activePeerCount)) {
+                this.archiveGameSync(gameId, now);
+            }
+            return {kind: 'peer', peer};
         });
         if (result.kind === 'full') throw new LobbyStoreError('full', 'That public game is full.');
         return result.peer;
@@ -248,18 +281,14 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             assertOpen(row, kindConfig, now);
             this.validateAdmissionSync(gameId, input, tokenHash, now);
             this.upsertPeerSync(gameId, input, now);
-            if (input.completed) {
-                this.upsertCompletionReportSync(gameId, input.peerId, now);
-            } else {
-                this.clearCompletionReportSync(gameId, input.peerId);
-            }
+            this.upsertCompletionReportSync(gameId, input.peerId, input.completed, completionPercentForInput(input), now);
             const activePeerCount = this.recentPeerCount(gameId, now, kindConfig);
             const completedPeerCount = this.activeCompletionReportCount(gameId, now, kindConfig);
             const requiredCompletedPeerCount = requiredCompletionReports(activePeerCount);
             const archived = input.completed && completedPeerCount >= requiredCompletedPeerCount;
             if (archived) this.archiveGameSync(gameId, now);
             return {
-                game: rowToLobbyEntry(row, kindConfig, activePeerCount),
+                game: rowToLobbyEntry(row, kindConfig, activePeerCount, this.activeCompletionPercent(gameId, now, kindConfig)),
                 completed: input.completed,
                 activePeerCount,
                 completedPeerCount,
@@ -347,9 +376,20 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             from game_completion_reports reports
             join game_peers peers
               on peers.game_id = reports.game_id and peers.peer_id = reports.peer_id
-            where reports.game_id = ? and peers.last_seen_at >= ?
+            where reports.game_id = ? and peers.last_seen_at >= ? and reports.completed = 1
         `, gameId, iso(recentPeerCutoff(now, kindConfig.peerHeartbeatTtlMs)));
         return row?.count ?? 0;
+    }
+
+    private activeCompletionPercent(gameId: string, now: Date, kindConfig: LobbyKindConfig): number {
+        const row = this.get<{completion_percent: number | null}>(`
+            select max(reports.completion_percent) as completion_percent
+            from game_completion_reports reports
+            join game_peers peers
+              on peers.game_id = reports.game_id and peers.peer_id = reports.peer_id
+            where reports.game_id = ? and peers.last_seen_at >= ?
+        `, gameId, iso(recentPeerCutoff(now, kindConfig.peerHeartbeatTtlMs)));
+        return row?.completion_percent ?? 0;
     }
 
     private newestPeerLastSeen(gameId: string): string | null {
@@ -477,20 +517,32 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
         `, gameId, tokenHash, peerId, timestamp, timestamp);
     }
 
-    private upsertCompletionReportSync(gameId: string, peerId: string, now: Date) {
-        this.run(`
-            insert into game_completion_reports (game_id, peer_id, reported_at)
-            values (?, ?, ?)
-            on conflict(game_id, peer_id) do update set
-                reported_at = excluded.reported_at
-        `, gameId, peerId, iso(now));
+    private upsertProgressFromInputSync(gameId: string, input: UpsertPublicPeerInput, now: Date) {
+        if (input.completed === undefined && input.completionPercent === undefined) return;
+        this.upsertCompletionReportSync(
+            gameId,
+            input.peerId,
+            input.completed ?? false,
+            completionPercentForInput(input),
+            now,
+        );
     }
 
-    private clearCompletionReportSync(gameId: string, peerId: string) {
+    private upsertCompletionReportSync(
+        gameId: string,
+        peerId: string,
+        completed: boolean,
+        completionPercent: number,
+        now: Date,
+    ) {
         this.run(`
-            delete from game_completion_reports
-            where game_id = ? and peer_id = ?
-        `, gameId, peerId);
+            insert into game_completion_reports (game_id, peer_id, completed, completion_percent, reported_at)
+            values (?, ?, ?, ?, ?)
+            on conflict(game_id, peer_id) do update set
+                completed = excluded.completed,
+                completion_percent = excluded.completion_percent,
+                reported_at = excluded.reported_at
+        `, gameId, peerId, completed ? 1 : 0, completionPercent, iso(now));
     }
 
     private validateAdmissionSync(gameId: string, input: UpsertPublicPeerInput, tokenHash: string, now: Date) {
@@ -540,6 +592,11 @@ function requiredCompletionReports(activePeerCount: number) {
     return activePeerCount <= 1 ? 1 : 2;
 }
 
+function completionPercentForInput(input: Pick<UpsertPublicPeerInput, 'completed' | 'completionPercent'>) {
+    if (input.completionPercent !== undefined) return input.completionPercent;
+    return input.completed ? 100 : 0;
+}
+
 function expiresAtForRow(row: PublicGameRow, kindConfig: LobbyKindConfig) {
     return iso(publicGameExpiresAt(dateFromIso(row.created_at), kindConfig.joinWindowMs));
 }
@@ -548,6 +605,7 @@ function rowToLobbyEntry(
     row: PublicGameRow,
     kindConfig: LobbyKindConfig,
     activePeerCount: number,
+    completionPercent: number,
 ): PublicGameLobbyEntry {
     return {
         gameId: row.game_id,
@@ -558,6 +616,7 @@ function rowToLobbyEntry(
         expiresAt: expiresAtForRow(row, kindConfig),
         activePeerCount,
         maxPlayers: kindConfig.maxPlayers,
+        completionPercent,
         metadata: parseMetadata(row.metadata_json),
     };
 }

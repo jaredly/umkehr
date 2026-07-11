@@ -48,6 +48,7 @@ import {
     isInsideTorusViewport,
     isJigsawPuzzleComplete,
     jigsawCluePatch,
+    jigsawCompletionStats,
     jigsawDragRenderSpace,
     isOuterPosition,
     isPlacedPieceOutsideStage,
@@ -854,6 +855,34 @@ describe('jigsaw placement logic', () => {
         expect(isJigsawPuzzleComplete(board, incompleteState)).toBe(false);
     });
 
+    it('reports completion progress from tile and component counts', () => {
+        const board = testSquareVoronoiBoard(12);
+        const completeState: JigsawState = {
+            positions: {},
+            connections: spanningTreeConnectionsForBoard(board),
+        };
+        const partialState: JigsawState = {
+            positions: {},
+            connections: Object.fromEntries(Object.entries(completeState.connections).slice(0, 3)),
+        };
+
+        expect(jigsawCompletionStats(board, {positions: {}, connections: {}})).toEqual({
+            tileCount: 12,
+            componentCount: 12,
+            completionRatio: 1 / 12,
+        });
+        expect(jigsawCompletionStats(board, partialState)).toEqual({
+            tileCount: 12,
+            componentCount: 9,
+            completionRatio: 4 / 12,
+        });
+        expect(jigsawCompletionStats(board, completeState)).toEqual({
+            tileCount: 12,
+            componentCount: 1,
+            completionRatio: 1,
+        });
+    });
+
     it('does not use solved and total connection counts as the completion predicate', () => {
         const board = testSquareVoronoiBoard(12);
         const totalConnections = board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
@@ -888,21 +917,21 @@ describe('jigsaw placement logic', () => {
     it('derives torus and mobius completion from wrapped connected components', () => {
         const torus = testSquareVoronoiBoard(12, {surface: 'torus'});
         const mobius = testSquareVoronoiBoard(12, {surface: 'mobius', mobiusOrientation: 'vertical'});
+        const torusState: JigsawState = {
+            positions: {},
+            connections: spanningTreeConnectionsForBoard(torus),
+        };
+        const mobiusState: JigsawState = {
+            positions: {},
+            connections: spanningTreeConnectionsForBoard(mobius, (from, to) =>
+                canonicalMobiusConnectionKey(mobius, from, to),
+            ),
+        };
 
-        expect(
-            isJigsawPuzzleComplete(torus, {
-                positions: {},
-                connections: spanningTreeConnectionsForBoard(torus),
-            }),
-        ).toBe(true);
-        expect(
-            isJigsawPuzzleComplete(mobius, {
-                positions: {},
-                connections: spanningTreeConnectionsForBoard(mobius, (from, to) =>
-                    canonicalMobiusConnectionKey(mobius, from, to),
-                ),
-            }),
-        ).toBe(true);
+        expect(isJigsawPuzzleComplete(torus, torusState)).toBe(true);
+        expect(jigsawCompletionStats(torus, torusState).completionRatio).toBe(1);
+        expect(isJigsawPuzzleComplete(mobius, mobiusState)).toBe(true);
+        expect(jigsawCompletionStats(mobius, mobiusState).completionRatio).toBe(1);
     });
 
     it('computes weighted depths through merges and cycles', () => {

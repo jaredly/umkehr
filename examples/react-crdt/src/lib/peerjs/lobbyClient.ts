@@ -57,6 +57,7 @@ export function createPublicLobbyClient<TMetadata extends PublicLobbyMetadata = 
             return validateJoinResponse<TMetadata>(body);
         },
         async resumeGame(gameId, input) {
+            validateProgressInput(input);
             rejectImageFields(input);
             const body = await request(fetchImpl, baseUrl, `/games/${encodeURIComponent(gameId)}/resume`, {
                 method: 'POST',
@@ -65,6 +66,7 @@ export function createPublicLobbyClient<TMetadata extends PublicLobbyMetadata = 
             return validateResumeResponse<TMetadata>(body);
         },
         async upsertPeer(gameId, input: UpsertPublicPeerRequest) {
+            validateProgressInput(input);
             rejectImageFields(input);
             const body = await request(fetchImpl, baseUrl, `/games/${encodeURIComponent(gameId)}/peers`, {
                 method: 'POST',
@@ -73,6 +75,7 @@ export function createPublicLobbyClient<TMetadata extends PublicLobbyMetadata = 
             return validatePeerResponse(body);
         },
         async reportGameCompletion(gameId, input: ReportPublicGameCompletionRequest) {
+            validateProgressInput(input);
             rejectImageFields(input);
             const body = await request(fetchImpl, baseUrl, `/games/${encodeURIComponent(gameId)}/completion`, {
                 method: 'POST',
@@ -189,6 +192,7 @@ function validateGameEntry<TMetadata extends PublicLobbyMetadata>(input: unknown
         typeof input.expiresAt !== 'string' ||
         typeof input.activePeerCount !== 'number' ||
         typeof input.maxPlayers !== 'number' ||
+        !isCompletionPercent(input.completionPercent) ||
         !isPublicMetadata(input.metadata)
     ) {
         throw invalidResponse();
@@ -226,6 +230,23 @@ function rejectImageFields(input: unknown) {
         }
         rejectImageFields(input[key]);
     }
+}
+
+function validateProgressInput(input: UpsertPublicPeerRequest) {
+    if (input.completed !== undefined && typeof input.completed !== 'boolean') {
+        throw new PublicLobbyClientError('bad_request', 'completed must be a boolean.', 0);
+    }
+    if (input.completionPercent !== undefined && !isCompletionPercent(input.completionPercent)) {
+        throw new PublicLobbyClientError(
+            'bad_request',
+            'completionPercent must be an integer from 0 to 100.',
+            0,
+        );
+    }
+}
+
+function isCompletionPercent(input: unknown): input is number {
+    return typeof input === 'number' && Number.isInteger(input) && input >= 0 && input <= 100;
 }
 
 function invalidResponse() {

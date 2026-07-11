@@ -9,6 +9,12 @@ export type ValidConnection = {
     strength: number;
 };
 
+export type JigsawCompletionStats = {
+    tileCount: number;
+    componentCount: number;
+    completionRatio: number;
+};
+
 export type ComponentPlacementSpace = 'plane' | 'surface' | 'outer' | 'subBoard';
 
 export type PuzzleLayout = {
@@ -257,6 +263,30 @@ export function connectedComponents(board: JigsawBoardArtifact, connections: Val
         components.push(component.sort((a, b) => a - b));
     }
     return components;
+}
+
+export function jigsawCompletionStats(board: JigsawBoardArtifact, state: JigsawState): JigsawCompletionStats {
+    const connections = effectiveConnections(board, validConnections(board, state.connections));
+    return jigsawCompletionStatsForComponents(board.pieces.length, connectedComponents(board, connections).length);
+}
+
+export function jigsawCompletionStatsForComponents(
+    tileCount: number,
+    componentCount: number,
+): JigsawCompletionStats {
+    if (tileCount <= 0) return {tileCount, componentCount: 0, completionRatio: 0};
+    const boundedComponentCount = Math.min(tileCount, Math.max(1, componentCount));
+    const completionRatio = clamp((tileCount + 1 - boundedComponentCount) / tileCount, 0, 1);
+    return {tileCount, componentCount: boundedComponentCount, completionRatio};
+}
+
+export function formatJigsawCompletionPercent(completionRatio: number) {
+    return `${Math.round(clamp(completionRatio, 0, 1) * 100)}% complete`;
+}
+
+export function jigsawLobbyCompletionPercent(completionRatio: number, completed = false) {
+    if (completed) return 100;
+    return Math.floor(clamp(completionRatio, 0, 1) * 10) * 10;
 }
 
 export function isJigsawPuzzleComplete(board: JigsawBoardArtifact, state: JigsawState) {
