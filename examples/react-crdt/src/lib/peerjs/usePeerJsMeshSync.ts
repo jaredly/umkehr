@@ -121,6 +121,8 @@ export function usePeerJsMeshSync<TState>({
     const snapshotRef = useRef<CrdtDocument<TState> | undefined>(initialDocument);
     const snapshotVectorRef = useRef<VersionVector>(initialDocument ? documentVersionVector(initialDocument) : {});
     const initializedRef = useRef(Boolean(initialDocument));
+    const lastInitialDocumentRef = useRef(initialDocument);
+    const lastInitialArtifactsRef = useRef(initialArtifacts);
     const artifactsRef = useRef<SerializedArtifact[]>(initialArtifacts);
     const retainedUpdatesRef = useRef<CrdtUpdate[]>([]);
     const retainedUpdateFromRef = useRef<VersionVector | null>(null);
@@ -147,11 +149,16 @@ export function usePeerJsMeshSync<TState>({
     actorRef.current = actor;
     protocolRef.current = protocol;
     invitePeerIdRef.current = invitePeerId;
-    if (initialDocument && initialDocument !== snapshotRef.current) {
+    if (initialDocument && initialDocument !== lastInitialDocumentRef.current) {
         snapshotRef.current = initialDocument;
         snapshotVectorRef.current = documentVersionVector(initialDocument);
+        initializedRef.current = true;
     }
-    artifactsRef.current = initialArtifacts.length ? initialArtifacts : artifactsRef.current;
+    lastInitialDocumentRef.current = initialDocument;
+    if (initialArtifacts.length && initialArtifacts !== lastInitialArtifactsRef.current) {
+        artifactsRef.current = initialArtifacts;
+    }
+    lastInitialArtifactsRef.current = initialArtifacts;
     onKnownPeersChangeRef.current = onKnownPeersChange;
     onSnapshotReadyRef.current = onSnapshotReady;
     onArtifactsRef.current = onArtifacts;
@@ -860,6 +867,7 @@ export function usePeerJsMeshSync<TState>({
             localPeerIdStore.setSnapshot(peerId);
             if (initializedRef.current || !invitePeerId) {
                 stateStore.setSnapshot({kind: 'ready', peerId});
+                if (invitePeerId) connect(invitePeerId);
             } else {
                 stateStore.setSnapshot({kind: 'joining', peerId, invitePeerId, stage: 'connecting'});
                 connect(invitePeerId);

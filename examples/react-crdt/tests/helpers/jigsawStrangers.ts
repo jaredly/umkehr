@@ -11,6 +11,19 @@ export type JigsawPieceHit = {
     center: {x: number; y: number};
 };
 
+export type PersistedJigsawPosition = {
+    x: number;
+    y: number;
+    outer?: boolean;
+    subBoardId?: string;
+};
+
+export type PersistedJigsawGameSnapshot = {
+    updatedAt?: string;
+    positions: Record<string, PersistedJigsawPosition>;
+    connections: Record<string, number>;
+};
+
 export async function routeCatalogImages(context: BrowserContext) {
     await context.route('https://upload.wikimedia.org/**', (route) =>
         route.fulfill({
@@ -156,6 +169,28 @@ export async function expectJigsawStrangersReady(
     await expect(page.locator('.jigsawPiece')).toHaveCount(pieceCount);
 }
 
+export async function openPrivateSavedJigsawGame(
+    page: Page,
+    gameId: string,
+    {
+        sourceText = 'Resumed locally',
+        pieceCount = 9,
+        peers,
+    }: {sourceText?: string; pieceCount?: number; peers?: number} = {},
+) {
+    await page.goto(`/jigsaw-strangers.html?game=${encodeURIComponent(gameId)}`);
+    await expectJigsawStrangersReady(page, {sourceText, pieceCount, peers});
+}
+
+export async function openJigsawInviteInExistingProfile(
+    page: Page,
+    inviteUrl: string,
+    {pieceCount = 9, peers = 2}: {pieceCount?: number; peers?: number} = {},
+) {
+    await page.goto(inviteUrl);
+    await expectJigsawStrangersReady(page, {sourceText: 'Joined by invite', pieceCount, peers});
+}
+
 export async function resumeCurrentJigsawGameAfterReload(
     page: Page,
     {
@@ -196,11 +231,21 @@ export async function movePointerOverBoard(page: Page) {
 }
 
 export async function firstHitTestablePiece(page: Page): Promise<JigsawPieceHit | null> {
-    return page.evaluate(() => {
+    return hitTestablePieceExcept(page, []);
+}
+
+export async function hitTestablePieceExcept(
+    page: Page,
+    excludedPieceIds: readonly number[],
+): Promise<JigsawPieceHit | null> {
+    return page.evaluate((excluded) => {
+        const excludedSet = new Set(excluded);
         const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
         if (!viewport) return null;
         const viewportRect = viewport.getBoundingClientRect();
         for (const piece of document.querySelectorAll<HTMLElement>('.jigsawPiece:not([aria-hidden="true"])')) {
+            const pieceId = Number(piece.dataset.piece);
+            if (!Number.isInteger(pieceId) || excludedSet.has(pieceId)) continue;
             const rect = piece.getBoundingClientRect();
             const center = {
                 x: rect.left + rect.width / 2,
@@ -221,12 +266,10 @@ export async function firstHitTestablePiece(page: Page): Promise<JigsawPieceHit 
             ) {
                 continue;
             }
-            const pieceId = Number(piece.dataset.piece);
-            if (!Number.isInteger(pieceId)) continue;
             return {piece: pieceId, center};
         }
         return null;
-    });
+    }, excludedPieceIds);
 }
 
 export async function pieceBoundingBox(page: Page, piece: number) {
@@ -256,6 +299,21 @@ export async function dragFirstHitTestablePiece(page: Page, delta: {x: number; y
     return {piece: piece!, before: before!, after: after!};
 }
 
+export async function dragHitTestablePieceExcept(
+    page: Page,
+    excludedPieceIds: readonly number[],
+    delta: {x: number; y: number},
+) {
+    const piece = await hitTestablePieceExcept(page, excludedPieceIds);
+    expect(piece).toBeTruthy();
+    const before = await pieceBoundingBox(page, piece!.piece);
+    expect(before).toBeTruthy();
+    await dragPieceBy(page, piece!, delta);
+    const after = await pieceBoundingBox(page, piece!.piece);
+    expect(after).toBeTruthy();
+    return {piece: piece!, before: before!, after: after!};
+}
+
 export async function expectPieceMovedOnPeer(
     page: Page,
     piece: number,
@@ -272,6 +330,93 @@ export async function expectPieceMovedOnPeer(
             timeout: 10_000,
         })
         .toBeGreaterThan(minDistance);
+}
+
+export async function readPersistedJigsawGameSnapshot(
+    page: Page,
+    gameId: string,
+): Promise<PersistedJigsawGameSnapshot> {
+    return page.evaluate(async (targetGameId) => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open('umkehr:jigsaw-strangers');
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => resolve(request.result);
+        });
+        try {
+            const record = await new Promise<any>((resolve, reject) => {
+                const tx = db.transaction('games', 'readonly');
+                const get = tx.objectStore('games').get(targetGameId);
+                get.onerror = () => reject(get.error);
+                get.onsuccess = () => resolve(get.result);
+            });
+            const state = record?.history?.doc?.state;
+            if (!state || typeof state !== 'object') {
+                throw new Error(`Saved jigsaw game ${targetGameId} was not found.`);
+            }
+            return {
+                updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : undefined,
+                positions: isRecord(state.positions) ? state.positions : {},
+                connections: isRecord(state.connections) ? state.connections : {},
+            };
+        } finally {
+            db.close();
+        }
+
+        function isRecord(value: unknown): value is Record<string, any> {
+            return typeof value === 'object' && value !== null && !Array.isArray(value);
+        }
+    }, gameId);
+}
+
+export async function expectPersistedPiecePosition(
+    page: Page,
+    gameId: string,
+    piece: number,
+    expected?: PersistedJigsawPosition,
+    tolerance = 0.001,
+) {
+    await expect
+        .poll(async () => {
+            const snapshot = await readPersistedJigsawGameSnapshot(page, gameId);
+            const actual = snapshot.positions[String(piece)];
+            if (!actual) return null;
+            if (!expected) return actual;
+            return positionsNear(actual, expected, tolerance) ? actual : null;
+        }, {
+            message: `piece ${piece} should be persisted for game ${gameId}`,
+            timeout: 10_000,
+        })
+        .not.toBeNull();
+}
+
+export function expectPersistedPositionsToMatch(
+    left: PersistedJigsawGameSnapshot,
+    right: PersistedJigsawGameSnapshot,
+    pieces: readonly number[],
+    tolerance = 0.001,
+) {
+    for (const piece of pieces) {
+        const key = String(piece);
+        expect(left.positions[key], `left persisted position for piece ${piece}`).toBeTruthy();
+        expect(right.positions[key], `right persisted position for piece ${piece}`).toBeTruthy();
+        expect(
+            positionsNear(left.positions[key], right.positions[key], tolerance),
+            `persisted position for piece ${piece} should match`,
+        ).toBe(true);
+    }
+}
+
+function positionsNear(
+    left: PersistedJigsawPosition,
+    right: PersistedJigsawPosition,
+    tolerance: number,
+) {
+    return (
+        Math.abs(left.x - right.x) <= tolerance &&
+        Math.abs(left.y - right.y) <= tolerance &&
+        left.outer === right.outer &&
+        left.subBoardId === right.subBoardId
+    );
 }
 
 export async function activeTransformAnimations(page: Page, piece: number) {

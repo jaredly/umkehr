@@ -10,10 +10,19 @@ import {
     catalogPrivacyPattern,
     choosePresetImage,
     copyInviteUrl,
+    dragHitTestablePieceExcept,
+    expectJigsawStrangersReady,
+    expectPersistedPiecePosition,
+    expectPersistedPositionsToMatch,
+    expectPieceMovedOnPeer,
     firstHitTestablePiece,
+    gameIdFromPage,
     movePointerOverBoard,
+    openJigsawInviteInExistingProfile,
+    openPrivateSavedJigsawGame,
     pieceBoundingBox,
     publicJigsawGameHeading,
+    readPersistedJigsawGameSnapshot,
     routeCatalogImages,
     setJigsawPieceCount,
 } from '../helpers/jigsawStrangers';
@@ -137,6 +146,131 @@ test('replacement jigsaw strangers invite ignores stale guest peers and keeps cu
     } finally {
         await replacementGuestContext.close().catch(() => {});
         await firstGuestContext.close().catch(() => {});
+        await hostContext.close().catch(() => {});
+        await peerServer.stop();
+    }
+});
+
+test('private jigsaw saved profiles merge offline edits after reconnecting by fresh invite', async ({
+    browser,
+}, testInfo) => {
+    test.setTimeout(160_000);
+    const peerServer = await startPeerServer();
+    const hostContext = await browser.newContext();
+    const guestContext = await browser.newContext();
+
+    try {
+        await hostContext.grantPermissions(['clipboard-read', 'clipboard-write']);
+        let hostPage = await hostContext.newPage();
+        let guestPage = await guestContext.newPage();
+
+        await hostPage.goto('/jigsaw-strangers.html');
+        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await setJigsawPieceCount(hostPage, '9');
+        await hostPage.getByRole('button', {name: 'Start private game'}).click();
+        await expectJigsawStrangersReady(hostPage, {pieceCount: 9});
+
+        const initialInviteUrl = await copyInviteUrl(hostPage);
+        expect(initialInviteUrl, testInfo.title).toContain('/jigsaw-strangers.html?');
+        await openJigsawInviteInExistingProfile(guestPage, initialInviteUrl, {pieceCount: 9});
+        await expect(hostPage.getByText('2 peers')).toBeVisible({timeout: 10_000});
+
+        const gameId = gameIdFromPage(hostPage);
+        const initialMove = await dragHitTestablePieceExcept(hostPage, [], {x: 72, y: 48});
+        await expectPieceMovedOnPeer(guestPage, initialMove.piece.piece, initialMove.before);
+        await expectPersistedPiecePosition(hostPage, gameId, initialMove.piece.piece);
+        await expectPersistedPiecePosition(guestPage, gameId, initialMove.piece.piece);
+
+        await hostPage.close();
+        await guestPage.close();
+
+        hostPage = await hostContext.newPage();
+        guestPage = await guestContext.newPage();
+        await openPrivateSavedJigsawGame(hostPage, gameId);
+        await openPrivateSavedJigsawGame(guestPage, gameId);
+        await expect(hostPage.getByText('2 peers')).toHaveCount(0, {timeout: 2_000});
+        await expect(guestPage.getByText('2 peers')).toHaveCount(0, {timeout: 2_000});
+
+        const hostOfflineMove = await dragHitTestablePieceExcept(
+            hostPage,
+            [initialMove.piece.piece],
+            {x: 84, y: 36},
+        );
+        await expectPersistedPiecePosition(hostPage, gameId, hostOfflineMove.piece.piece);
+
+        const guestOfflineMove = await dragHitTestablePieceExcept(
+            guestPage,
+            [initialMove.piece.piece, hostOfflineMove.piece.piece],
+            {x: -68, y: 52},
+        );
+        await expectPersistedPiecePosition(guestPage, gameId, guestOfflineMove.piece.piece);
+
+        const hostOfflineSnapshot = await readPersistedJigsawGameSnapshot(hostPage, gameId);
+        const guestOfflineSnapshot = await readPersistedJigsawGameSnapshot(guestPage, gameId);
+        const hostOfflinePosition = hostOfflineSnapshot.positions[String(hostOfflineMove.piece.piece)];
+        const guestOfflinePosition = guestOfflineSnapshot.positions[String(guestOfflineMove.piece.piece)];
+        expect(hostOfflinePosition, 'host offline move should be saved locally').toBeTruthy();
+        expect(guestOfflinePosition, 'guest offline move should be saved locally').toBeTruthy();
+
+        const reconnectInviteUrl = await copyInviteUrl(hostPage);
+        expect(new URL(reconnectInviteUrl).searchParams.get('game')).toBe(gameId);
+        await openJigsawInviteInExistingProfile(guestPage, reconnectInviteUrl, {pieceCount: 9});
+        await expect(hostPage.getByText('2 peers')).toBeVisible({timeout: 15_000});
+
+        await expectPersistedPiecePosition(hostPage, gameId, guestOfflineMove.piece.piece, guestOfflinePosition);
+        await expectPersistedPiecePosition(guestPage, gameId, hostOfflineMove.piece.piece, hostOfflinePosition);
+
+        const mergedHostSnapshot = await readPersistedJigsawGameSnapshot(hostPage, gameId);
+        const mergedGuestSnapshot = await readPersistedJigsawGameSnapshot(guestPage, gameId);
+        expectPersistedPositionsToMatch(mergedHostSnapshot, mergedGuestSnapshot, [
+            initialMove.piece.piece,
+            hostOfflineMove.piece.piece,
+            guestOfflineMove.piece.piece,
+        ]);
+    } finally {
+        await guestContext.close().catch(() => {});
+        await hostContext.close().catch(() => {});
+        await peerServer.stop();
+    }
+});
+
+test('private jigsaw saved profile reconnects through a still-valid saved peer id', async ({
+    browser,
+}, testInfo) => {
+    test.setTimeout(100_000);
+    const peerServer = await startPeerServer();
+    const hostContext = await browser.newContext();
+    const guestContext = await browser.newContext();
+
+    try {
+        await hostContext.grantPermissions(['clipboard-read', 'clipboard-write']);
+        const hostPage = await hostContext.newPage();
+        let guestPage = await guestContext.newPage();
+
+        await hostPage.goto('/jigsaw-strangers.html');
+        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await setJigsawPieceCount(hostPage, '9');
+        await hostPage.getByRole('button', {name: 'Start private game'}).click();
+        await expectJigsawStrangersReady(hostPage, {pieceCount: 9});
+
+        const inviteUrl = await copyInviteUrl(hostPage);
+        expect(inviteUrl, testInfo.title).toContain('/jigsaw-strangers.html?');
+        await openJigsawInviteInExistingProfile(guestPage, inviteUrl, {pieceCount: 9});
+        await expect(hostPage.getByText('2 peers')).toBeVisible({timeout: 10_000});
+
+        const gameId = gameIdFromPage(hostPage);
+        await guestPage.close();
+        await expect(hostPage.getByText('Invite ready')).toBeVisible({timeout: 15_000});
+
+        guestPage = await guestContext.newPage();
+        await openPrivateSavedJigsawGame(guestPage, gameId, {pieceCount: 9, peers: 2});
+        await expect(hostPage.getByText('2 peers')).toBeVisible({timeout: 15_000});
+
+        const guestMove = await dragHitTestablePieceExcept(guestPage, [], {x: 64, y: 40});
+        await expectPieceMovedOnPeer(hostPage, guestMove.piece.piece, guestMove.before);
+        await expectPersistedPiecePosition(guestPage, gameId, guestMove.piece.piece);
+    } finally {
+        await guestContext.close().catch(() => {});
         await hostContext.close().catch(() => {});
         await peerServer.stop();
     }
