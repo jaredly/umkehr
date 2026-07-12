@@ -44,6 +44,7 @@ import {
     effectiveConnections,
     endpointPolygonForPiece,
     estimatedPieceSize,
+    findNonOverlappingComponentPlacement,
     horizontallyLockedMobiusLoopPositions,
     isInsideTorusViewport,
     isJigsawPuzzleComplete,
@@ -2717,6 +2718,99 @@ describe('jigsaw placement logic', () => {
         expect(arrangeUnplacedPieces(board, [0, 1, 2], {width: 720, height: 540}, 123)).toEqual(
             arrangeUnplacedPieces(board, [0, 1, 2], {width: 720, height: 540}, 123),
         );
+    });
+
+    it('uses the preferred sub-board placement when it is empty', () => {
+        const board = testSquareVoronoiBoard(12);
+        const preferred = {x: 100, y: 120};
+
+        expect(
+            findNonOverlappingComponentPlacement({
+                board,
+                movingPieces: [0],
+                authorityPiece: 0,
+                pieceOffsets: new Map([[0, {x: 0, y: 0}]]),
+                occupiedPositions: new Map(),
+                preferredPosition: preferred,
+            }),
+        ).toEqual(preferred);
+    });
+
+    it('moves to a nearby sub-board placement when the preferred position collides', () => {
+        const board = testSquareVoronoiBoard(12);
+        const preferred = {x: 100, y: 120};
+        const occupiedPositions = new Map([[1, preferred]]);
+
+        const placement = findNonOverlappingComponentPlacement({
+            board,
+            movingPieces: [0],
+            authorityPiece: 0,
+            pieceOffsets: new Map([[0, {x: 0, y: 0}]]),
+            occupiedPositions,
+            preferredPosition: preferred,
+        });
+
+        expect(placement).toBeTruthy();
+        expect(placement).not.toEqual(preferred);
+        expect(
+            rectsOverlap(
+                rectForPiece(board, 0, placement!),
+                rectForPiece(board, 1, preferred),
+            ),
+        ).toBe(false);
+    });
+
+    it('avoids multiple occupied sub-board placements', () => {
+        const board = testSquareVoronoiBoard(12);
+        const preferred = {x: 100, y: 120};
+        const occupiedPositions = new Map([
+            [1, preferred],
+            [2, {x: 298, y: 120}],
+            [3, {x: -98, y: 120}],
+        ]);
+
+        const placement = findNonOverlappingComponentPlacement({
+            board,
+            movingPieces: [0],
+            authorityPiece: 0,
+            pieceOffsets: new Map([[0, {x: 0, y: 0}]]),
+            occupiedPositions,
+            preferredPosition: preferred,
+        });
+
+        expect(placement).toBeTruthy();
+        for (const [piece, position] of occupiedPositions) {
+            expect(
+                rectsOverlap(
+                    rectForPiece(board, 0, placement!),
+                    rectForPiece(board, piece, position),
+                ),
+            ).toBe(false);
+        }
+    });
+
+    it('checks a connected component as one moving sub-board placement', () => {
+        const board = testSquareVoronoiBoard(12);
+        const preferred = {x: 100, y: 120};
+        const occupiedPositions = new Map([[5, {x: 280, y: 120}]]);
+
+        const placement = findNonOverlappingComponentPlacement({
+            board,
+            movingPieces: [0, 1],
+            authorityPiece: 0,
+            pieceOffsets: new Map([
+                [0, {x: 0, y: 0}],
+                [1, {x: 180, y: 0}],
+            ]),
+            occupiedPositions,
+            preferredPosition: preferred,
+        });
+
+        expect(placement).toBeTruthy();
+        expect(placement).not.toEqual(preferred);
+        const occupiedRect = rectForPiece(board, 5, occupiedPositions.get(5)!);
+        expect(rectsOverlap(rectForPiece(board, 0, placement!), occupiedRect)).toBe(false);
+        expect(rectsOverlap(rectForPiece(board, 1, {x: placement!.x + 180, y: placement!.y}), occupiedRect)).toBe(false);
     });
 
     it('detects rectangle overlap and edge-touching correctly', () => {

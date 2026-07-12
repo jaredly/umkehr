@@ -651,6 +651,7 @@ function isFlip(input: unknown): input is {x: boolean; y: boolean} {
 
 function isPathSegment(input: unknown): input is PathSegment {
     if (!isRecord(input)) return false;
+    if (input.edgeId !== undefined && typeof input.edgeId !== 'string') return false;
     if (input.type === 'Line') return isCoord(input.to);
     if (input.type === 'Cubic')
         return isCoord(input.control1) && isCoord(input.control2) && isCoord(input.to);

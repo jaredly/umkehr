@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+    componentOuterBorderPaths,
     generateJigsawBoard,
     isJigsawSurface,
     jigsawBoardToSvg,
@@ -609,6 +610,154 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain('data-piece="23"');
     });
 });
+
+describe('jigsaw component border paths', () => {
+    it('tags generated shared mask edges with matching edge ids on neighboring pieces', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions());
+
+        expect(commonEdgeIds(board, 0, 1).size).toBeGreaterThan(0);
+        expect(commonEdgeIds(board, 0, 4).size).toBeGreaterThan(0);
+    });
+
+    it('keeps disconnected pieces on their full border paths', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions());
+        const paths = componentOuterBorderPaths(board, board.pieces.map((_piece, index) => [index]));
+
+        expect(paths.get(0)).toBe(localPiecePath(board, 0));
+    });
+
+    it('hides a shared edge between pieces in the same component', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions());
+        const paths = componentOuterBorderPaths(board, [[0, 1], ...board.pieces.slice(2).map((_piece, index) => [index + 2])]);
+
+        expect(commonEdgeIds(board, 0, 1).size).toBeGreaterThan(0);
+        expect(paths.get(0)).not.toBe(localPiecePath(board, 0));
+        expect(paths.get(1)).not.toBe(localPiecePath(board, 1));
+    });
+
+    it('leaves only the outside border for a fully connected rectangular board', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions());
+        const paths = componentOuterBorderPaths(board, [board.pieces.map((_piece, index) => index)]);
+
+        expect(paths.get(5)).toBe('');
+        expect(paths.get(0)).not.toBe('');
+        expect(paths.get(11)).not.toBe('');
+    });
+
+    it('suppresses every cubic segment for a connected tabbed shared edge', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({tabs: true, seed: 'tabbed-component-border'}));
+        const [a, b] = firstNeighborPairWithCurvedSharedEdge(board);
+        const hiddenEdgeIds = commonEdgeIds(board, a, b);
+        const paths = componentOuterBorderPaths(board, [[a, b]]);
+        const fullCubicCount = countCubicCommands(localPiecePath(board, a));
+        const hiddenCubicCount = board.pieces[a].mask.filter(
+            (segment) => segment.type === 'Cubic' && segment.edgeId && hiddenEdgeIds.has(segment.edgeId),
+        ).length;
+
+        expect(hiddenCubicCount).toBeGreaterThan(0);
+        expect(countCubicCommands(paths.get(a) ?? '')).toBe(fullCubicCount - hiddenCubicCount);
+    });
+
+    it('tags torus wrap edges so connected seam neighbors hide as internal borders', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({surface: 'torus'}));
+        const paths = componentOuterBorderPaths(board, [[0, 3]]);
+
+        expect(commonEdgeIds(board, 0, 3).size).toBeGreaterThan(0);
+        expect(paths.get(0)).not.toBe(localPiecePath(board, 0));
+        expect(paths.get(3)).not.toBe(localPiecePath(board, 3));
+    });
+
+    it('tags mobius seam edges on generated neighbor pieces', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({
+            surface: 'mobius',
+            mobiusOrientation: 'vertical',
+            shapesAcross: 6,
+            jitterRatio: 0.18,
+            seed: 'mobius-component-border',
+        }));
+        const seam = mobiusSeamNeighborPair(board);
+
+        expect(seam).toBeTruthy();
+        expect(commonEdgeIds(board, seam![0], seam![1]).size).toBeGreaterThan(0);
+    });
+
+    it('falls back to geometry matching for legacy boards without edge ids', () => {
+        const board = stripEdgeIds(generateJigsawBoard(squareVoronoiOptions()));
+        const paths = componentOuterBorderPaths(board, [[0, 1]]);
+
+        expect(paths.get(0)).not.toBe(localPiecePath(board, 0));
+        expect(paths.get(1)).not.toBe(localPiecePath(board, 1));
+    });
+});
+
+function localPiecePath(board: ReturnType<typeof generateJigsawBoard>, piece: number) {
+    const pieceData = board.pieces[piece];
+    return svgPathForMask(pieceData.mask, {x: -pieceData.bounds.left, y: -pieceData.bounds.top});
+}
+
+function commonEdgeIds(board: ReturnType<typeof generateJigsawBoard>, a: number, b: number) {
+    const left = edgeIdsForPiece(board, a);
+    const right = edgeIdsForPiece(board, b);
+    return new Set([...left].filter((edgeId) => right.has(edgeId)));
+}
+
+function edgeIdsForPiece(board: ReturnType<typeof generateJigsawBoard>, piece: number) {
+    return new Set(board.pieces[piece].mask.flatMap((segment) => (segment.edgeId ? [segment.edgeId] : [])));
+}
+
+function firstNeighborPairWithCurvedSharedEdge(board: ReturnType<typeof generateJigsawBoard>): [number, number] {
+    for (let piece = 0; piece < board.pieces.length; piece++) {
+        for (const neighbor of board.pieces[piece].neighbors) {
+            if (neighbor.piece <= piece) continue;
+            const ids = commonEdgeIds(board, piece, neighbor.piece);
+            if (
+                board.pieces[piece].mask.some(
+                    (segment) => segment.type === 'Cubic' && segment.edgeId && ids.has(segment.edgeId),
+                )
+            ) {
+                return [piece, neighbor.piece];
+            }
+        }
+    }
+    throw new Error('Expected a tabbed shared edge.');
+}
+
+function mobiusSeamNeighborPair(board: ReturnType<typeof generateJigsawBoard>): [number, number] | null {
+    const split = board.pieces.length / 2;
+    for (let piece = 0; piece < board.pieces.length; piece++) {
+        const neighbor = board.pieces[piece].neighbors.find((entry) => {
+            const crossesMirrorBand = (piece < split && entry.piece >= split) || (piece >= split && entry.piece < split);
+            return crossesMirrorBand && commonEdgeIds(board, piece, entry.piece).size > 0;
+        });
+        if (neighbor) return [piece, neighbor.piece];
+    }
+    return null;
+}
+
+function countCubicCommands(path: string) {
+    return path.match(/(?:^| )C /g)?.length ?? 0;
+}
+
+function stripEdgeIds(board: ReturnType<typeof generateJigsawBoard>): ReturnType<typeof generateJigsawBoard> {
+    return {
+        ...board,
+        pieces: board.pieces.map((piece) => ({
+            ...piece,
+            mask: piece.mask.map((segment) => {
+                if (segment.type === 'Cubic') {
+                    const {edgeId: _edgeId, ...rest} = segment;
+                    return rest;
+                }
+                if (segment.type === 'Quadratic') {
+                    const {edgeId: _edgeId, ...rest} = segment;
+                    return rest;
+                }
+                const {edgeId: _edgeId, ...rest} = segment;
+                return rest;
+            }),
+        })),
+    };
+}
 
 function expectReciprocalNeighbors(board: ReturnType<typeof generateJigsawBoard>, index: number) {
     board.pieces[index].neighbors.forEach((neighbor) => {

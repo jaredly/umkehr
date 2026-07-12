@@ -4,9 +4,9 @@ export type Coord = {
 };
 
 export type PathSegment =
-    | {type: 'Line'; to: Coord}
-    | {type: 'Cubic'; control1: Coord; control2: Coord; to: Coord}
-    | {type: 'Quadratic'; control: Coord; to: Coord};
+    | {type: 'Line'; to: Coord; edgeId?: string}
+    | {type: 'Cubic'; control1: Coord; control2: Coord; to: Coord; edgeId?: string}
+    | {type: 'Quadratic'; control: Coord; to: Coord; edgeId?: string};
 
 export type JigsawGenerationType = 'monotile' | 'voronoi';
 export type JigsawVoronoiFundamentalShape = 'square' | 'hex' | 'triangle';

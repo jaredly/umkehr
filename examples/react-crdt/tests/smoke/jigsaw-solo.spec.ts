@@ -85,6 +85,27 @@ test('contains jigsaw pieces and supports local canvas navigation', async ({page
         .toBe(true);
 });
 
+test('draws connected components without internal piece borders', async ({page}, testInfo) => {
+    const title = `Jigsaw component border ${Date.now()}`;
+    await openApp(page, {
+        mode: 'local-first',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-component-border'),
+    });
+    await createDocument(page, title);
+    await openDocument(page, title);
+
+    const panel = page.getByTestId('jigsaw-panel');
+    await expect(page.locator('.jigsawPiece svg .jigsawPieceBorder')).toHaveCount(12);
+    await expect.poll(() => borderHitMismatchCount(page)).toBe(0);
+
+    await expect(panel.getByRole('button', {name: 'Clue'})).toBeEnabled();
+    await panel.getByRole('button', {name: 'Clue'}).click();
+
+    await expect.poll(() => borderHitMismatchCount(page)).toBeGreaterThan(0);
+    await expect(page.locator('.jigsawPiece svg .jigsawPieceHit')).toHaveCount(12);
+});
+
 test('requires creation options before opening a missing jigsaw document', async ({page}, testInfo) => {
     const title = `Jigsaw options ${Date.now()}`;
     await openApp(page, {
@@ -256,6 +277,85 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     expect(Math.abs(firstTopRightBox!.x - secondTopRightBox!.x)).toBeGreaterThan(120);
 });
 
+test('doubletaps and command-clicks main-board pieces into an open sub-board without overlap', async ({page}, testInfo) => {
+    const title = `Jigsaw sub-board jump ${Date.now()}`;
+    await openApp(page, {
+        mode: 'local-first',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-sub-board-jump'),
+    });
+    await createDocument(page, title);
+    await openDocument(page, title);
+
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+    const subBoardSurface = page.locator('.jigsawSubBoardPanel').first().locator('.jigsawSubBoardSurface');
+    await expect(subBoardSurface).toBeVisible();
+
+    const firstPiece = await firstHitTestableUnplacedPiece(page);
+    expect(firstPiece).toBeTruthy();
+    await doubleTapPoint(page, firstPiece!.center);
+    const firstSubBoardPiece = subBoardSurface.locator(`.jigsawPiece[data-piece="${firstPiece!.piece}"]`);
+    await expect(firstSubBoardPiece).toHaveCount(1);
+
+    const secondPiece = await firstHitTestableUnplacedPiece(page);
+    expect(secondPiece).toBeTruthy();
+    await doubleTapPoint(page, secondPiece!.center);
+    const secondSubBoardPiece = subBoardSurface.locator(`.jigsawPiece[data-piece="${secondPiece!.piece}"]`);
+    await expect(secondSubBoardPiece).toHaveCount(1);
+
+    const thirdPiece = await firstHitTestableUnplacedPiece(page);
+    expect(thirdPiece).toBeTruthy();
+    await commandClickPoint(page, thirdPiece!.center);
+    const thirdSubBoardPiece = subBoardSurface.locator(`.jigsawPiece[data-piece="${thirdPiece!.piece}"]`);
+    await expect(thirdSubBoardPiece).toHaveCount(1);
+
+    const firstBox = await requireBoundingBox(firstSubBoardPiece);
+    const secondBox = await requireBoundingBox(secondSubBoardPiece);
+    const thirdBox = await requireBoundingBox(thirdSubBoardPiece);
+    expect(boxesOverlap(firstBox, secondBox)).toBe(false);
+    expect(boxesOverlap(firstBox, thirdBox)).toBe(false);
+    expect(boxesOverlap(secondBox, thirdBox)).toBe(false);
+    await expect(page.locator(`.jigsawCanvas > .jigsawPiece.unplaced[data-piece="${firstPiece!.piece}"]`)).toHaveCount(0);
+    await expect(page.locator(`.jigsawCanvas > .jigsawPiece.unplaced[data-piece="${secondPiece!.piece}"]`)).toHaveCount(0);
+    await expect(page.locator(`.jigsawCanvas > .jigsawPiece.unplaced[data-piece="${thirdPiece!.piece}"]`)).toHaveCount(0);
+});
+
+test('doubletap sends a main-board piece to the visually nearest open sub-board', async ({page}, testInfo) => {
+    const title = `Jigsaw nearest sub-board jump ${Date.now()}`;
+    await openApp(page, {
+        mode: 'local-first',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-sub-board-nearest-jump'),
+    });
+    await createDocument(page, title);
+    await openDocument(page, title);
+
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+    const firstPanel = page.locator('.jigsawSubBoardPanel[data-sub-board-placement="bottom-left"]').first();
+    await chooseSubBoardPlacement(firstPanel, 'Top right');
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+
+    const topRightSurface = page
+        .locator('.jigsawSubBoardPanel[data-sub-board-placement="top-right"]')
+        .first()
+        .locator('.jigsawSubBoardSurface');
+    const bottomLeftSurface = page
+        .locator('.jigsawSubBoardPanel[data-sub-board-placement="bottom-left"]')
+        .first()
+        .locator('.jigsawSubBoardSurface');
+    await expect(bottomLeftSurface).toBeVisible();
+    await expect(topRightSurface).toBeVisible();
+
+    const topRightBox = await requireBoundingBox(topRightSurface);
+    const bottomLeftBox = await requireBoundingBox(bottomLeftSurface);
+    const piece = await hitTestableUnplacedPieceCloserTo(page, topRightBox, bottomLeftBox);
+    expect(piece).toBeTruthy();
+    await doubleTapPoint(page, piece!.center);
+
+    await expect(topRightSurface.locator(`.jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(1);
+    await expect(bottomLeftSurface.locator(`.jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(0);
+});
+
 test('renders torus pieces through wrapped sub-canvas interactions', async ({page}, testInfo) => {
     const title = `Jigsaw torus ${Date.now()}`;
     await openApp(page, {
@@ -382,6 +482,36 @@ test('renders torus pieces through wrapped sub-canvas interactions', async ({pag
     await expect(outerPlaced).toHaveCount(0);
     await expectNoPieceHitOutsideViewport(page);
     await expect(viewport).toHaveCSS('overflow', 'hidden');
+});
+
+test('doubletaps torus surface pieces into an open sub-board', async ({page}, testInfo) => {
+    const title = `Jigsaw torus sub-board jump ${Date.now()}`;
+    await openApp(page, {
+        mode: 'local-first',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-torus-sub-board-jump'),
+    });
+    await createDocument(page, title, {pieceCount: '12', surface: 'torus'});
+    await openDocument(page, title);
+
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+    const subBoardSurface = page.locator('.jigsawSubBoardPanel').first().locator('.jigsawSubBoardSurface');
+    const torus = page.getByTestId('jigsaw-torus-viewport');
+    const torusBox = await requireBoundingBox(torus);
+    const pieceInfo = await firstHitTestableUnplacedPiece(page);
+    expect(pieceInfo).toBeTruthy();
+    await page.mouse.move(pieceInfo!.center.x, pieceInfo!.center.y);
+    await page.mouse.down();
+    await page.mouse.move(torusBox.x + torusBox.width / 2, torusBox.y + 6, {steps: 8});
+    await page.mouse.up();
+    await expect.poll(() => torus.locator(`.jigsawPiece[data-piece="${pieceInfo!.piece}"]`).count()).toBeGreaterThan(0);
+
+    const torusPiece = await firstHitTestableTorusPieceCopy(page, pieceInfo!.piece);
+    expect(torusPiece).toBeTruthy();
+    await doubleTapPoint(page, torusPiece!.center);
+
+    await expect(subBoardSurface.locator(`.jigsawPiece[data-piece="${pieceInfo!.piece}"]`)).toHaveCount(1);
+    await expect(torus.locator(`.jigsawPiece[data-piece="${pieceInfo!.piece}"]`)).toHaveCount(0);
 });
 
 test('renders mobius pieces through reflected vertical surface panning', async ({page}, testInfo) => {
@@ -681,6 +811,102 @@ async function commandWheelSurface(locator: import('@playwright/test').Locator) 
     });
 }
 
+async function doubleTapPoint(
+    page: import('@playwright/test').Page,
+    point: {x: number; y: number},
+) {
+    await page.mouse.click(point.x, point.y);
+    await page.waitForTimeout(60);
+    await page.mouse.click(point.x, point.y);
+}
+
+async function commandClickPoint(
+    page: import('@playwright/test').Page,
+    point: {x: number; y: number},
+) {
+    await page.keyboard.down('Meta');
+    try {
+        await page.mouse.click(point.x, point.y);
+    } finally {
+        await page.keyboard.up('Meta');
+    }
+}
+
+async function borderHitMismatchCount(page: import('@playwright/test').Page) {
+    return page.evaluate(() => {
+        return Array.from(document.querySelectorAll<SVGPathElement>('.jigsawPiece:not([aria-hidden="true"]) .jigsawPieceBorder'))
+            .filter((border) => {
+                const hit = border.closest('svg')?.querySelector<SVGPathElement>('.jigsawPieceHit');
+                return border.getAttribute('d') !== hit?.getAttribute('d');
+            }).length;
+    });
+}
+
+function boxesOverlap(
+    left: {x: number; y: number; width: number; height: number},
+    right: {x: number; y: number; width: number; height: number},
+) {
+    return (
+        left.x < right.x + right.width &&
+        left.x + left.width > right.x &&
+        left.y < right.y + right.height &&
+        left.y + left.height > right.y
+    );
+}
+
+async function hitTestableUnplacedPieceCloserTo(
+    page: import('@playwright/test').Page,
+    nearBox: {x: number; y: number; width: number; height: number},
+    farBox: {x: number; y: number; width: number; height: number},
+) {
+    return page.evaluate(
+        ({near, far}) => {
+            const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
+            if (!viewport) return null;
+            const viewportRect = viewport.getBoundingClientRect();
+            const distanceToBox = (
+                point: {x: number; y: number},
+                box: {x: number; y: number; width: number; height: number},
+            ) => {
+                const left = box.x;
+                const right = box.x + box.width;
+                const top = box.y;
+                const bottom = box.y + box.height;
+                const dx = point.x < left ? left - point.x : point.x > right ? point.x - right : 0;
+                const dy = point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
+                return Math.hypot(dx, dy);
+            };
+            let best: {piece: number; center: {x: number; y: number}; distance: number} | null = null;
+            for (const piece of document.querySelectorAll<HTMLElement>('.jigsawCanvas > .jigsawPiece.unplaced')) {
+                const rect = piece.getBoundingClientRect();
+                const center = {
+                    x: rect.left + rect.width / 2,
+                    y: rect.top + rect.height / 2,
+                };
+                if (
+                    center.x < viewportRect.left ||
+                    center.x > viewportRect.right ||
+                    center.y < viewportRect.top ||
+                    center.y > viewportRect.bottom
+                ) {
+                    continue;
+                }
+                const top = document.elementsFromPoint(center.x, center.y)[0];
+                if (top !== piece && !piece.contains(top)) continue;
+                const nearDistance = distanceToBox(center, near);
+                if (nearDistance >= distanceToBox(center, far)) continue;
+                const pieceId = Number(piece.dataset.piece);
+                if (!Number.isInteger(pieceId)) continue;
+                if (!best || nearDistance < best.distance) {
+                    best = {piece: pieceId, center, distance: nearDistance};
+                }
+            }
+            return best ? {piece: best.piece, center: best.center} : null;
+        },
+        {near: nearBox, far: farBox},
+    );
+}
+
 async function firstHitTestablePieceLabel(page: import('@playwright/test').Page) {
     return page.evaluate(() => {
         const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
@@ -781,25 +1007,30 @@ async function firstHitTestableTorusPieceCopy(page: import('@playwright/test').P
         const torus = document.querySelector('[data-testid="jigsaw-torus-viewport"]');
         if (!torus) return null;
         const torusRect = torus.getBoundingClientRect();
+        const sampleFractions = [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92];
         for (const piece of document.querySelectorAll<HTMLElement>(
             `.jigsawTorusViewport .jigsawPiece[data-piece="${targetPiece}"]`,
         )) {
             const rect = piece.getBoundingClientRect();
-            const center = {
-                x: rect.left + rect.width / 2,
-                y: rect.top + rect.height / 2,
-            };
-            if (
-                center.x < torusRect.left ||
-                center.x > torusRect.right ||
-                center.y < torusRect.top ||
-                center.y > torusRect.bottom
-            ) {
-                continue;
+            for (const xFraction of sampleFractions) {
+                for (const yFraction of sampleFractions) {
+                    const center = {
+                        x: rect.left + rect.width * xFraction,
+                        y: rect.top + rect.height * yFraction,
+                    };
+                    if (
+                        center.x < torusRect.left ||
+                        center.x > torusRect.right ||
+                        center.y < torusRect.top ||
+                        center.y > torusRect.bottom
+                    ) {
+                        continue;
+                    }
+                    const top = document.elementsFromPoint(center.x, center.y)[0];
+                    if (top !== piece && !piece.contains(top)) continue;
+                    return {center};
+                }
             }
-            const top = document.elementsFromPoint(center.x, center.y)[0];
-            if (top !== piece && !piece.contains(top)) continue;
-            return {center};
         }
         return null;
     }, pieceId);

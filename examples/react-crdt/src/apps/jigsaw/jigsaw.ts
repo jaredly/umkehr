@@ -147,6 +147,18 @@ export type ArrangementResult = {
     attempts: number;
 };
 
+export type NonOverlappingComponentPlacementInput = {
+    board: JigsawBoardArtifact;
+    movingPieces: readonly number[];
+    authorityPiece: number;
+    pieceOffsets: Map<number, Coord>;
+    occupiedPositions: Map<number, Coord>;
+    preferredPosition: Coord;
+    clearance?: number;
+    step?: number;
+    maxRings?: number;
+};
+
 type PackingSide = 'top' | 'right' | 'bottom' | 'left';
 
 type BorderCandidate = {
@@ -1468,6 +1480,86 @@ export function rectForPiece(
 
 export function rectsOverlap(a: PieceRect, b: PieceRect) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+export function findNonOverlappingComponentPlacement({
+    board,
+    movingPieces,
+    authorityPiece,
+    pieceOffsets,
+    occupiedPositions,
+    preferredPosition,
+    clearance,
+    step,
+    maxRings,
+}: NonOverlappingComponentPlacementInput): Coord | null {
+    if (!board.pieces[authorityPiece]) return null;
+    const movingSet = new Set(movingPieces);
+    if (!movingSet.has(authorityPiece)) return null;
+
+    const offsets = new Map<number, Coord>();
+    for (const piece of movingPieces) {
+        if (!board.pieces[piece]) return null;
+        const offset = pieceOffsets.get(piece);
+        if (offset) {
+            offsets.set(piece, offset);
+        } else if (piece === authorityPiece) {
+            offsets.set(piece, {x: 0, y: 0});
+        } else {
+            return null;
+        }
+    }
+
+    const rectPadding = Math.max(0, clearance ?? 0) / 2;
+    const occupiedRects = Array.from(occupiedPositions)
+        .filter(([piece]) => board.pieces[piece] && !movingSet.has(piece))
+        .map(([piece, position]) => rectForPiece(board, piece, position, rectPadding));
+    const maxSize = maxPieceSize(board);
+    const searchStep = Math.max(
+        1,
+        step ?? Math.max(maxSize.width, maxSize.height) + Math.max(8, Math.min(maxSize.width, maxSize.height) * 0.08),
+    );
+    const searchRings =
+        maxRings ?? Math.max(16, Math.ceil(Math.sqrt(occupiedRects.length + movingPieces.length)) + 8);
+
+    const candidateIsOpen = (candidate: Coord) => {
+        for (const [piece, offset] of offsets) {
+            const rect = rectForPiece(board, piece, add(candidate, offset), rectPadding);
+            if (occupiedRects.some((occupied) => rectsOverlap(rect, occupied))) return false;
+        }
+        return true;
+    };
+
+    if (candidateIsOpen(preferredPosition)) return positionPoint(preferredPosition);
+
+    for (let ring = 1; ring <= searchRings; ring++) {
+        for (const candidate of componentPlacementRingCandidates(preferredPosition, searchStep, ring)) {
+            if (candidateIsOpen(candidate)) return candidate;
+        }
+    }
+
+    const fallbackAttempts = Math.max(64, occupiedRects.length + movingPieces.length + searchRings);
+    for (let index = searchRings + 1; index <= searchRings + fallbackAttempts; index++) {
+        const candidate = {x: preferredPosition.x + index * searchStep, y: preferredPosition.y};
+        if (candidateIsOpen(candidate)) return candidate;
+    }
+    return null;
+}
+
+function componentPlacementRingCandidates(center: Coord, step: number, ring: number): Coord[] {
+    const candidates: Coord[] = [];
+    for (let y = -ring; y <= ring; y++) {
+        for (let x = -ring; x <= ring; x++) {
+            if (Math.max(Math.abs(x), Math.abs(y)) !== ring) continue;
+            candidates.push({x: center.x + x * step, y: center.y + y * step});
+        }
+    }
+    return candidates.sort(
+        (a, b) =>
+            distance(a, center) - distance(b, center) ||
+            a.y - b.y ||
+            a.x - b.x,
+    );
 }
 
 export function pieceCollisionPadding(board: JigsawBoardArtifact) {

@@ -18,6 +18,7 @@ import {buildHatPatch} from './hat.js';
 type RandomSource = () => number;
 
 type SharedEdge = {
+    id?: string;
     a: number;
     b: number;
     aSide: number;
@@ -300,6 +301,7 @@ function transposePathSegment(segment: PathSegment): PathSegment {
             control1: transposePoint(segment.control1),
             control2: transposePoint(segment.control2),
             to: transposePoint(segment.to),
+            ...edgeIdField(segment.edgeId),
         };
     }
     if (segment.type === 'Quadratic') {
@@ -307,9 +309,10 @@ function transposePathSegment(segment: PathSegment): PathSegment {
             type: 'Quadratic',
             control: transposePoint(segment.control),
             to: transposePoint(segment.to),
+            ...edgeIdField(segment.edgeId),
         };
     }
-    return {type: 'Line', to: transposePoint(segment.to)};
+    return {type: 'Line', to: transposePoint(segment.to), ...edgeIdField(segment.edgeId)};
 }
 
 function transposePoint(point: Coord): Coord {
@@ -1334,8 +1337,96 @@ function centerOfBounds(bounds: {left: number; top: number; width: number; heigh
     return {x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2};
 }
 
-function polygonToMask(polygon: Coord[], center: Coord): PathSegment[] {
-    return polygon.map((point) => ({type: 'Line', to: subtract(point, center)}));
+type SharedEdgeSpan = {
+    edgeId: string;
+    start: Coord;
+    end: Coord;
+};
+
+type OrientedEdgeSpan = SharedEdgeSpan & {
+    startT: number;
+    endT: number;
+};
+
+function polygonToMask(
+    polygon: Coord[],
+    center: Coord,
+    piece: number,
+    edgeSpansBySide: Map<string, SharedEdgeSpan[]>,
+): PathSegment[] {
+    const mask: PathSegment[] = polygon.map((point) => ({type: 'Line', to: subtract(point, center)}));
+    for (let index = 0; index < polygon.length; index++) {
+        const from = polygon[index];
+        const to = polygon[(index + 1) % polygon.length];
+        const spans = orientedEdgeSpansForSide(edgeSpansBySide.get(pieceSideKey(piece, index)) ?? [], from, to);
+        if (spans.length !== 1 || spans[0].startT > 1e-6 || spans[0].endT < 1 - 1e-6) {
+            continue;
+        }
+        const segmentIndex = index === polygon.length - 1 ? 0 : index + 1;
+        mask[segmentIndex] = {...mask[segmentIndex], edgeId: spans[0].edgeId};
+    }
+    return mask;
+}
+
+function sharedEdgesWithIds(sharedEdges: SharedEdge[]): SharedEdge[] {
+    const counts = new Map<string, number>();
+    return sharedEdges.map((edge) => {
+        if (edge.id) return edge;
+        const base = contactKey(edge);
+        const count = counts.get(base) ?? 0;
+        counts.set(base, count + 1);
+        return {...edge, id: count === 0 ? base : `${base}:${count}`};
+    });
+}
+
+function sharedEdgeSpansByPieceSide(sharedEdges: SharedEdge[]) {
+    const result = new Map<string, SharedEdgeSpan[]>();
+    for (const edge of sharedEdges) {
+        if (!edge.id) continue;
+        addSharedEdgeSpan(result, edge.a, edge.aSide, {
+            edgeId: edge.id,
+            start: edge.start,
+            end: edge.end,
+        });
+        const bEndpoints = edgeEndpointsForPiece(edge, edge.b);
+        addSharedEdgeSpan(result, edge.b, edge.bSide, {
+            edgeId: edge.id,
+            start: bEndpoints.start,
+            end: bEndpoints.end,
+        });
+    }
+    return result;
+}
+
+function addSharedEdgeSpan(
+    spansBySide: Map<string, SharedEdgeSpan[]>,
+    piece: number,
+    side: number,
+    span: SharedEdgeSpan,
+) {
+    const key = pieceSideKey(piece, side);
+    const spans = spansBySide.get(key) ?? [];
+    spans.push(span);
+    spansBySide.set(key, spans);
+}
+
+function pieceSideKey(piece: number, side: number) {
+    return `${piece}:${side}`;
+}
+
+function orientedEdgeSpansForSide(spans: SharedEdgeSpan[], from: Coord, to: Coord): OrientedEdgeSpan[] {
+    return spans
+        .flatMap((span) => {
+            const startT = segmentParameter(from, to, span.start);
+            const endT = segmentParameter(from, to, span.end);
+            if (!Number.isFinite(startT) || !Number.isFinite(endT) || Math.abs(startT - endT) <= 1e-6) {
+                return [];
+            }
+            return startT <= endT
+                ? [{...span, startT, endT}]
+                : [{edgeId: span.edgeId, start: span.end, end: span.start, startT: endT, endT: startT}];
+        })
+        .sort((a, b) => a.startT - b.startT || a.endT - b.endT || a.edgeId.localeCompare(b.edgeId));
 }
 
 function piecesFromPolygons({
@@ -1361,14 +1452,16 @@ function piecesFromPolygons({
     pairedPieces?: Record<string, number>;
     random: RandomSource;
 }) {
+    const identifiedSharedEdges = sharedEdgesWithIds(sharedEdges);
+    const edgeSpansBySide = sharedEdgeSpansByPieceSide(identifiedSharedEdges);
     const tabSpecs = tabs
-        ? tabSpecsForSharedEdges(sharedEdges, imageSize, grid, random, suppressTabsBelowLength, pairedPieces)
+        ? tabSpecsForSharedEdges(identifiedSharedEdges, imageSize, grid, random, suppressTabsBelowLength, pairedPieces)
         : new Map<string, TabSpec>();
     return polygons.map((polygon, index): JigsawPiece => {
         const center = centers[index];
         const mask = tabs
-            ? tabbedPolygonToMask(polygon, center, index, tabSpecs)
-            : polygonToMask(polygon, center);
+            ? tabbedPolygonToMask(polygon, center, index, tabSpecs, edgeSpansBySide)
+            : polygonToMask(polygon, center, index, edgeSpansBySide);
         const imageBounds = tabs ? boundsForMask(mask) : localBoundsForPolygon(polygon, center);
         return {
             center,
@@ -1397,7 +1490,11 @@ function mirrorMobiusPieces(
         if (!Number.isInteger(pieceIndex) || pieceIndex > paired) continue;
         const source = result[pieceIndex];
         const target = result[paired];
-        const mask = mirrorMobiusMask(source.mask, source.center, target.center, imageSize, surfaceSize);
+        const mask = copyEdgeIdsFromMatchingMaskEdges(
+            mirrorMobiusMask(source.mask, source.center, target.center, imageSize, surfaceSize),
+            target.mask,
+            target.center,
+        );
         result[paired] = {
             ...target,
             mask,
@@ -1408,9 +1505,9 @@ function mirrorMobiusPieces(
 }
 
 type DrawablePathSegment =
-    | {type: 'Line'; from: Coord; to: Coord}
-    | {type: 'Cubic'; from: Coord; control1: Coord; control2: Coord; to: Coord}
-    | {type: 'Quadratic'; from: Coord; control: Coord; to: Coord};
+    | {type: 'Line'; from: Coord; to: Coord; edgeId?: string}
+    | {type: 'Cubic'; from: Coord; control1: Coord; control2: Coord; to: Coord; edgeId?: string}
+    | {type: 'Quadratic'; from: Coord; control: Coord; to: Coord; edgeId?: string};
 
 function mirrorMobiusMask(
     mask: PathSegment[],
@@ -1419,11 +1516,14 @@ function mirrorMobiusMask(
     imageSize: {width: number; height: number},
     surfaceSize: {width: number; height: number},
 ) {
+    const closingEdgeId = mask[0]?.edgeId;
     const segments = drawablePathSegments(mask, sourceCenter)
         .map((segment) => mirrorMobiusSegment(segment, imageSize, surfaceSize))
         .reverse()
         .map(reverseDrawableSegment);
-    return pathSegmentsFromDrawableSegments(segments, targetCenter);
+    const mirrored = pathSegmentsFromDrawableSegments(segments, targetCenter);
+    if (closingEdgeId && mirrored[0]) mirrored[0] = {...mirrored[0], edgeId: closingEdgeId};
+    return mirrored;
 }
 
 function drawablePathSegments(mask: PathSegment[], center: Coord): DrawablePathSegment[] {
@@ -1436,6 +1536,7 @@ function drawablePathSegments(mask: PathSegment[], center: Coord): DrawablePathS
                 control1: add(segment.control1, center),
                 control2: add(segment.control2, center),
                 to: add(segment.to, center),
+                ...edgeIdField(segment.edgeId),
             };
         }
         if (segment.type === 'Quadratic') {
@@ -1444,12 +1545,14 @@ function drawablePathSegments(mask: PathSegment[], center: Coord): DrawablePathS
                 from,
                 control: add(segment.control, center),
                 to: add(segment.to, center),
+                ...edgeIdField(segment.edgeId),
             };
         }
         return {
             type: 'Line',
             from,
             to: add(segment.to, center),
+            ...edgeIdField(segment.edgeId),
         };
     });
 }
@@ -1466,6 +1569,7 @@ function mirrorMobiusSegment(
             control1: mirrorMobiusPoint(segment.control1, imageSize, surfaceSize),
             control2: mirrorMobiusPoint(segment.control2, imageSize, surfaceSize),
             to: mirrorMobiusPoint(segment.to, imageSize, surfaceSize),
+            ...edgeIdField(segment.edgeId),
         };
     }
     if (segment.type === 'Quadratic') {
@@ -1474,12 +1578,14 @@ function mirrorMobiusSegment(
             from: mirrorMobiusPoint(segment.from, imageSize, surfaceSize),
             control: mirrorMobiusPoint(segment.control, imageSize, surfaceSize),
             to: mirrorMobiusPoint(segment.to, imageSize, surfaceSize),
+            ...edgeIdField(segment.edgeId),
         };
     }
     return {
         type: 'Line',
         from: mirrorMobiusPoint(segment.from, imageSize, surfaceSize),
         to: mirrorMobiusPoint(segment.to, imageSize, surfaceSize),
+        ...edgeIdField(segment.edgeId),
     };
 }
 
@@ -1491,6 +1597,7 @@ function reverseDrawableSegment(segment: DrawablePathSegment): DrawablePathSegme
             control1: segment.control2,
             control2: segment.control1,
             to: segment.from,
+            ...edgeIdField(segment.edgeId),
         };
     }
     if (segment.type === 'Quadratic') {
@@ -1499,9 +1606,10 @@ function reverseDrawableSegment(segment: DrawablePathSegment): DrawablePathSegme
             from: segment.to,
             control: segment.control,
             to: segment.from,
+            ...edgeIdField(segment.edgeId),
         };
     }
-    return {type: 'Line', from: segment.to, to: segment.from};
+    return {type: 'Line', from: segment.to, to: segment.from, ...edgeIdField(segment.edgeId)};
 }
 
 function pathSegmentsFromDrawableSegments(segments: DrawablePathSegment[], center: Coord): PathSegment[] {
@@ -1516,6 +1624,7 @@ function pathSegmentsFromDrawableSegments(segments: DrawablePathSegment[], cente
                     control1: subtract(segment.control1, center),
                     control2: subtract(segment.control2, center),
                     to: subtract(segment.to, center),
+                    ...edgeIdField(segment.edgeId),
                 };
             }
             if (segment.type === 'Quadratic') {
@@ -1523,11 +1632,78 @@ function pathSegmentsFromDrawableSegments(segments: DrawablePathSegment[], cente
                     type: 'Quadratic',
                     control: subtract(segment.control, center),
                     to: subtract(segment.to, center),
+                    ...edgeIdField(segment.edgeId),
                 };
             }
-            return {type: 'Line', to: subtract(segment.to, center)};
+            return {type: 'Line', to: subtract(segment.to, center), ...edgeIdField(segment.edgeId)};
         }),
     ];
+}
+
+type IndexedDrawablePathSegment = DrawablePathSegment & {index: number};
+
+function copyEdgeIdsFromMatchingMaskEdges(
+    mask: PathSegment[],
+    referenceMask: PathSegment[],
+    center: Coord,
+): PathSegment[] {
+    const referenceEdgeIds = new Map<string, string>();
+    for (const edge of drawablePathEdges(referenceMask, center)) {
+        if (!edge.edgeId) continue;
+        referenceEdgeIds.set(drawablePathEdgeKey(edge), edge.edgeId);
+    }
+    const result = mask.map(pathSegmentWithoutEdgeId);
+    for (const edge of drawablePathEdges(mask, center)) {
+        const edgeId =
+            referenceEdgeIds.get(drawablePathEdgeKey(edge)) ??
+            referenceEdgeIds.get(drawablePathEdgeKey(reverseDrawableSegment(edge)));
+        if (edgeId) result[edge.index] = {...result[edge.index], edgeId};
+    }
+    return result;
+}
+
+function pathSegmentWithoutEdgeId(segment: PathSegment): PathSegment {
+    if (segment.type === 'Cubic') {
+        const {edgeId: _edgeId, ...rest} = segment;
+        return rest;
+    }
+    if (segment.type === 'Quadratic') {
+        const {edgeId: _edgeId, ...rest} = segment;
+        return rest;
+    }
+    const {edgeId: _edgeId, ...rest} = segment;
+    return rest;
+}
+
+function drawablePathEdges(mask: PathSegment[], center: Coord): IndexedDrawablePathSegment[] {
+    const [first] = mask;
+    if (!first) return [];
+    const edges = drawablePathSegments(mask, center).map((edge, offset) => ({...edge, index: offset + 1}));
+    const last = mask[mask.length - 1];
+    if (last && !pointsClose(last.to, first.to)) {
+        edges.push({
+            type: 'Line',
+            from: add(last.to, center),
+            to: add(first.to, center),
+            index: 0,
+            ...edgeIdField(first.edgeId),
+        });
+    }
+    return edges;
+}
+
+function drawablePathEdgeKey(edge: DrawablePathSegment) {
+    if (edge.type === 'Quadratic') {
+        return `${edge.type}:${coordKey(edge.from)}:${coordKey(edge.control)}:${coordKey(edge.to)}`;
+    }
+    if (edge.type === 'Cubic') {
+        return `${edge.type}:${coordKey(edge.from)}:${coordKey(edge.control1)}:${coordKey(edge.control2)}:${coordKey(edge.to)}`;
+    }
+    return `${edge.type}:${coordKey(edge.from)}:${coordKey(edge.to)}`;
+}
+
+function pointsClose(a: Coord, b: Coord) {
+    return Math.abs(a.x - b.x) <= 1e-9 && Math.abs(a.y - b.y) <= 1e-9;
 }
 
 function localBoundsForPolygon(polygon: Coord[], center: Coord): PieceBounds {
@@ -1579,6 +1755,10 @@ function reverseOffsetForFlip(offset: Coord, flip: {x: boolean; y: boolean}) {
 
 function zeroToPositiveZero(value: number) {
     return Object.is(value, -0) ? 0 : value;
+}
+
+function edgeIdField(edgeId: string | undefined): {edgeId?: string} {
+    return edgeId ? {edgeId} : {};
 }
 
 function transformedEdgePoint(point: Coord, edge: SharedEdge, imageSize: {width: number; height: number}) {
@@ -2138,6 +2318,7 @@ function tabbedPolygonToMask(
     center: Coord,
     piece: number,
     tabSpecs: Map<string, TabSpec>,
+    edgeSpansBySide: Map<string, SharedEdgeSpan[]>,
 ): PathSegment[] {
     if (!polygon.length) return [];
     const mask: PathSegment[] = [{type: 'Line', to: subtract(polygon[0], center)}];
@@ -2146,56 +2327,32 @@ function tabbedPolygonToMask(
     for (let index = 0; index < polygon.length; index++) {
         const from = polygon[index];
         const to = polygon[(index + 1) % polygon.length];
-        const sideTabs = tabSpecsForSide(piece, from, to, tabSpecs);
-        let cursorT = 0;
-        for (const sideTab of sideTabs) {
-            if (sideTab.startT < cursorT - 1e-4) continue;
-            pushLineTo(mask, sideTab.start, center);
-            pushTabSegments(mask, sideTab.start, sideTab.end, center, piece, sideTab.tab, clockwise);
-            cursorT = sideTab.endT;
+        const spans = orientedEdgeSpansForSide(edgeSpansBySide.get(pieceSideKey(piece, index)) ?? [], from, to);
+        for (const span of spans) {
+            pushLineTo(mask, span.start, center);
+            const tab = tabSpecForEdgeId(tabSpecs, span.edgeId);
+            if (tab) {
+                pushTabSegments(mask, span.start, span.end, center, piece, tab, clockwise, span.edgeId);
+            } else {
+                pushLineTo(mask, span.end, center, span.edgeId);
+            }
         }
         pushLineTo(mask, to, center);
     }
     return mask;
 }
 
-type SideTabSpec = {
-    tab: TabSpec;
-    start: Coord;
-    end: Coord;
-    startT: number;
-    endT: number;
-};
-
-function tabSpecsForSide(
-    piece: number,
-    from: Coord,
-    to: Coord,
-    tabSpecs: Map<string, TabSpec>,
-): SideTabSpec[] {
-    const result: SideTabSpec[] = [];
+function tabSpecForEdgeId(tabSpecs: Map<string, TabSpec>, edgeId: string): TabSpec | undefined {
     for (const tab of tabSpecs.values()) {
-        if (piece !== tab.edge.a && piece !== tab.edge.b) continue;
-        const edge = edgeEndpointsForPiece(tab.edge, piece);
-        if (!pointOnSegmentWithTolerance(edge.start, from, to) || !pointOnSegmentWithTolerance(edge.end, from, to)) {
-            continue;
-        }
-        const startT = segmentParameter(from, to, edge.start);
-        const endT = segmentParameter(from, to, edge.end);
-        if (Math.abs(startT - endT) <= 1e-5) continue;
-        result.push(
-            startT <= endT
-                ? {tab, start: edge.start, end: edge.end, startT, endT}
-                : {tab, start: edge.end, end: edge.start, startT: endT, endT: startT},
-        );
+        if (tab.edge.id === edgeId) return tab;
     }
-    return result.sort((a, b) => a.startT - b.startT || a.endT - b.endT);
+    return undefined;
 }
 
-function pushLineTo(mask: PathSegment[], to: Coord, center: Coord) {
+function pushLineTo(mask: PathSegment[], to: Coord, center: Coord, edgeId?: string) {
     const current = add(mask[mask.length - 1]?.to ?? {x: 0, y: 0}, center);
     if (distance(current, to) <= 1e-6) return;
-    mask.push({type: 'Line', to: subtract(to, center)});
+    mask.push({type: 'Line', to: subtract(to, center), ...edgeIdField(edgeId)});
 }
 
 function pushTabSegments(
@@ -2206,6 +2363,7 @@ function pushTabSegments(
     piece: number,
     tab: TabSpec,
     clockwise: boolean,
+    edgeId?: string,
 ) {
     const tangent = normalize(subtract(to, from));
     const normal = outwardNormal(tangent, clockwise);
@@ -2235,36 +2393,42 @@ function pushTabSegments(
         control1: subtract(add(from, multiply(tangent, leftDipHandle)), center),
         control2: subtract(add(leftNeck, multiply(tangent, -leftDipHandle)), center),
         to: subtract(leftNeck, center),
+        ...edgeIdField(edgeId),
     });
     mask.push({
         type: 'Cubic',
         control1: subtract(add(leftNeck, multiply(tangent, tabHandle)), center),
         control2: subtract(add(add(leftShoulder, multiply(tangent, bulgeSize)), multiply(bulge, -bulgeOffset)), center),
         to: subtract(leftShoulder, center),
+        ...edgeIdField(edgeId),
     });
     mask.push({
         type: 'Cubic',
         control1: subtract(add(add(leftShoulder, multiply(tangent, -bulgeSize)), multiply(bulge, bulgeOffset)), center),
         control2: subtract(add(apex, multiply(tangent, -bulgeSize)), center),
         to: subtract(apex, center),
+        ...edgeIdField(edgeId),
     });
     mask.push({
         type: 'Cubic',
         control1: subtract(add(apex, multiply(tangent, bulgeSize)), center),
         control2: subtract(add(add(rightShoulder, multiply(tangent, bulgeSize)), multiply(bulge, bulgeOffset)), center),
         to: subtract(rightShoulder, center),
+        ...edgeIdField(edgeId),
     });
     mask.push({
         type: 'Cubic',
         control1: subtract(add(add(rightShoulder, multiply(tangent, -bulgeSize)), multiply(bulge, -bulgeOffset)), center),
         control2: subtract(add(rightNeck, multiply(tangent, -tabHandle)), center),
         to: subtract(rightNeck, center),
+        ...edgeIdField(edgeId),
     });
     mask.push({
         type: 'Cubic',
         control1: subtract(add(rightNeck, multiply(tangent, rightDipHandle)), center),
         control2: subtract(add(to, multiply(tangent, -rightDipHandle)), center),
         to: subtract(to, center),
+        ...edgeIdField(edgeId),
     });
 }
 

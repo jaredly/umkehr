@@ -18,7 +18,7 @@ import type {AppEditorContext} from '../../lib/crdtApp';
 import {hlc, type CrdtMeta} from 'umkehr/crdt';
 import {currentJigsawBoard, currentJigsawImage, type JigsawBoardArtifact, type PieceBounds} from './artifacts';
 import type {Coord, JigsawEphemeralData, JigsawState, JigsawSubBoard, PathSegment} from './model';
-import {svgPathForMask} from '../../../../../src/jigsaw/index';
+import {componentOuterBorderPaths, svgPathForMask} from '../../../../../src/jigsaw/index';
 import {
     add,
     arrangeUnplacedPieces,
@@ -29,6 +29,7 @@ import {
     dropAuthorityPiece,
     draggedMobiusPairsOutsideSurface,
     estimatedPieceSize,
+    findNonOverlappingComponentPlacement,
     isInsideTorusViewport,
     isJigsawPuzzleComplete,
     jigsawCluePatch,
@@ -42,6 +43,7 @@ import {
     nearestEquivalentPoint,
     positionPatch,
     positionPoint,
+    positionsForComponent,
     projectedPositions,
     projectJigsawDrag,
     projectJigsawBoard,
@@ -73,6 +75,8 @@ type DragState = {
     board: JigsawBoardArtifact;
     connections: ReturnType<typeof validConnections>;
     pointerId: number;
+    pointerType: string;
+    originPiece: number;
     component: number[];
     anchor: number;
     currentPointer: Coord;
@@ -80,6 +84,8 @@ type DragState = {
     pieceOffsets: Map<number, Coord>;
     originTarget: PlacementTarget;
     previewTarget: PlacementTarget;
+    startClient: Coord;
+    startTime: number;
 };
 
 type PlacementTarget =
@@ -194,6 +200,13 @@ type SnapPulse = {
     pieces: Set<number>;
 };
 
+type CompletedPieceTap = {
+    piece: number;
+    pointerType: string;
+    point: Coord;
+    time: number;
+};
+
 const minZoom = 0.1;
 const minMaxZoom = 2.5;
 const absoluteMaxZoom = 12;
@@ -218,6 +231,11 @@ const minSubBoardZoom = 0.25;
 const maxSubBoardZoom = 2.5;
 const defaultSubBoardPlacement: JigsawSubBoardPlacement = 'bottom-left';
 const jigsawSubBoardUiStorageVersion = 2;
+const drawOnlyConnectedComponentOuterBorders = true;
+const doubleTapMaxDelayMs = 400;
+const tapMaxDurationMs = 600;
+const tapMoveTolerancePx = 10;
+const doubleTapDistanceTolerancePx = 30;
 
 const jigsawSubBoardPlacements = [
     'bottom-left',
@@ -399,6 +417,10 @@ export function JigsawBoard({
         () => buildPuzzleLayout(board, state, {positionVersions}),
         [board, positionVersions, state],
     );
+    const componentBorderPaths = useMemo(
+        () => (drawOnlyConnectedComponentOuterBorders ? componentOuterBorderPaths(board, layout.components) : null),
+        [board, layout.components],
+    );
     const pieceSize = useMemo(() => estimatedPieceSize(board), [board]);
     const boardGeometry = useMemo(() => boardSpaceFor(surfaceSize, pieceSize), [pieceSize, surfaceSize]);
     const threshold = useMemo(() => snapThreshold(board), [board]);
@@ -433,6 +455,7 @@ export function JigsawBoard({
     const [draggingMinimap, setDraggingMinimap] = useState(false);
     const [snapPulse, setSnapPulse] = useState<SnapPulse | null>(null);
     const [localMoveAnimationNonce, setLocalMoveAnimationNonce] = useState(0);
+    const lastPieceTapRef = useRef<CompletedPieceTap | null>(null);
     const localPositions = localLayout.positions;
 
     useEffect(() => {
@@ -808,6 +831,11 @@ export function JigsawBoard({
         if (readOnly) return;
         event.preventDefault();
         event.stopPropagation();
+        if (event.metaKey) {
+            jumpPieceToNearestOpenSubBoard(piece, {x: event.clientX, y: event.clientY});
+            lastPieceTapRef.current = null;
+            return;
+        }
         const placed = layout.positions.has(piece);
         const originTarget = targetForPiece(piece, placed);
         const componentIndex = layout.pieceToComponent.get(piece);
@@ -833,6 +861,8 @@ export function JigsawBoard({
         viewportRef.current?.setPointerCapture(event.pointerId);
         setDrag({
             pointerId: event.pointerId,
+            pointerType: event.pointerType,
+            originPiece: piece,
             board,
             connections: layout.connections,
             component,
@@ -842,6 +872,8 @@ export function JigsawBoard({
             pieceOffsets,
             originTarget,
             previewTarget: originTarget,
+            startClient: {x: event.clientX, y: event.clientY},
+            startTime: window.performance.now(),
         });
     };
     const startDragRef = useRef(startDrag);
@@ -906,6 +938,26 @@ export function JigsawBoard({
         if (!drag || event.pointerId !== drag.pointerId) return;
         event.preventDefault();
         releasePointerCapture(event);
+        const completedTap = completedPieceTapForDrag(drag, event);
+        const isDoubleTap =
+            completedTap !== null &&
+            lastPieceTapRef.current !== null &&
+            isMatchingPieceDoubleTap(lastPieceTapRef.current, completedTap);
+        if (completedTap) {
+            lastPieceTapRef.current = completedTap;
+        } else {
+            lastPieceTapRef.current = null;
+        }
+        if (
+            isDoubleTap &&
+            drag.originTarget.kind !== 'subBoard' &&
+            completedTap &&
+            jumpPieceToNearestOpenSubBoard(drag.originPiece, completedTap.point)
+        ) {
+            lastPieceTapRef.current = null;
+            setDrag(null);
+            return;
+        }
         const dropTarget = targetForPointer(event);
         const dropSpace = dragSpaceForTarget(dropTarget);
         const dropPointer = pointerForTarget(event, dropTarget, drag.currentPointer);
@@ -1018,10 +1070,37 @@ export function JigsawBoard({
         setDrag(null);
     };
 
+    function completedPieceTapForDrag(
+        dragState: DragState,
+        event: PointerEvent<HTMLDivElement>,
+    ): CompletedPieceTap | null {
+        if (dragState.originTarget.kind === 'subBoard') return null;
+        const point = {x: event.clientX, y: event.clientY};
+        if (distanceBetween(dragState.startClient, point) > tapMoveTolerancePx) return null;
+        const now = window.performance.now();
+        if (now - dragState.startTime > tapMaxDurationMs) return null;
+        return {
+            piece: dragState.originPiece,
+            pointerType: dragState.pointerType,
+            point,
+            time: now,
+        };
+    }
+
+    function isMatchingPieceDoubleTap(previous: CompletedPieceTap, next: CompletedPieceTap) {
+        return (
+            previous.piece === next.piece &&
+            previous.pointerType === next.pointerType &&
+            next.time - previous.time <= doubleTapMaxDelayMs &&
+            distanceBetween(previous.point, next.point) <= doubleTapDistanceTolerancePx
+        );
+    }
+
     const cancelDrag = (event: PointerEvent<HTMLDivElement>) => {
         releasePointerCapture(event);
         setDrag(null);
         setPan(null);
+        lastPieceTapRef.current = null;
     };
 
     const applyClue = () => {
@@ -1044,6 +1123,132 @@ export function JigsawBoard({
             });
         }
     };
+
+    function jumpPieceToNearestOpenSubBoard(piece: number, sourceClientPoint: Coord) {
+        if (readOnly) return false;
+        const targetSubBoardId = nearestOpenSubBoardId(sourceClientPoint);
+        if (!targetSubBoardId) return false;
+
+        const latest = editor.latest();
+        const latestProjection = projectJigsawBoard(board, latest, {
+            positionVersions,
+            localPositions,
+        });
+        const projected = latestProjection.render.all.get(piece);
+        if (!projected || projected.space === 'subBoard') return false;
+
+        const latestLayout = latestProjection.layout;
+        const componentIndex = latestLayout.pieceToComponent.get(piece);
+        const component = componentIndex === undefined ? [piece] : latestLayout.components[componentIndex] ?? [piece];
+        let authorityPiece = componentIndex === undefined ? piece : latestLayout.anchors.get(componentIndex) ?? piece;
+        let authorityPosition = latestProjection.render.all.get(authorityPiece)?.position;
+        if (!authorityPosition) {
+            authorityPiece = piece;
+            authorityPosition = projected.position;
+        }
+
+        const componentPositions = positionsForComponent(
+            board,
+            component,
+            authorityPiece,
+            authorityPosition,
+            latestLayout.connections,
+        );
+        if (!componentPositions.has(piece) || !componentPositions.has(authorityPiece)) return false;
+
+        const pieceOffsets = new Map<number, Coord>();
+        for (const [componentPiece, position] of componentPositions) {
+            pieceOffsets.set(componentPiece, subtract(position, authorityPosition));
+        }
+
+        const preferredPosition = preferredSubBoardAuthorityPosition(
+            targetSubBoardId,
+            componentPositions,
+            authorityPiece,
+        );
+        if (!preferredPosition) return false;
+
+        const occupiedPositions = projectedPositions(
+            latestProjection.render.subBoards.get(targetSubBoardId) ?? new Map(),
+        );
+        const placement = findNonOverlappingComponentPlacement({
+            board,
+            movingPieces: Array.from(componentPositions.keys()),
+            authorityPiece,
+            pieceOffsets,
+            occupiedPositions,
+            preferredPosition,
+        });
+        if (!placement) return false;
+
+        suppressLocalMoveAnimation();
+        editor.dispatch(positionPatch(latest, authorityPiece, subBoardPosition(targetSubBoardId, placement)));
+        updateLocalLayout((current) => removeLocalPositions(current, new Set(componentPositions.keys())));
+        return true;
+    }
+
+    function nearestOpenSubBoardId(point: Coord): string | null {
+        let nearest: {id: string; distance: number} | null = null;
+        for (const id of subBoardLocalState.openIds) {
+            if (!subBoardIds.has(id)) continue;
+            const element = subBoardSurfaceRefs.current.get(id);
+            if (!element) continue;
+            const rect = element.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) continue;
+            const distanceToRect = distanceFromPointToRect(point, rect);
+            if (!nearest || distanceToRect <= nearest.distance) {
+                nearest = {id, distance: distanceToRect};
+            }
+        }
+        return nearest?.id ?? null;
+    }
+
+    function preferredSubBoardAuthorityPosition(
+        id: string,
+        componentPositions: Map<number, Coord>,
+        authorityPiece: number,
+    ): Coord | null {
+        const element = subBoardSurfaceRefs.current.get(id);
+        const authorityPosition = componentPositions.get(authorityPiece);
+        if (!element || !authorityPosition) return null;
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return null;
+        const subViewport = subBoardViewportFor(subBoardLocalState, id);
+        const visibleCenter = {
+            x: (rect.width / 2 - subViewport.panX) / subViewport.zoom,
+            y: (rect.height / 2 - subViewport.panY) / subViewport.zoom,
+        };
+        const bounds = componentBoundsForPositions(componentPositions);
+        if (!bounds) return positionPoint(visibleCenter);
+        const componentCenter = {
+            x: (bounds.left + bounds.right) / 2,
+            y: (bounds.top + bounds.bottom) / 2,
+        };
+        return subtract(visibleCenter, subtract(componentCenter, authorityPosition));
+    }
+
+    function componentBoundsForPositions(positions: Map<number, Coord>) {
+        let left = Infinity;
+        let top = Infinity;
+        let right = -Infinity;
+        let bottom = -Infinity;
+        for (const [piece, position] of positions) {
+            const rect = rectForPiece(board, piece, position);
+            left = Math.min(left, rect.left);
+            top = Math.min(top, rect.top);
+            right = Math.max(right, rect.right);
+            bottom = Math.max(bottom, rect.bottom);
+        }
+        return Number.isFinite(left) && Number.isFinite(top) && Number.isFinite(right) && Number.isFinite(bottom)
+            ? {left, top, right, bottom}
+            : null;
+    }
+
+    function distanceFromPointToRect(point: Coord, rect: DOMRect) {
+        const dx = point.x < rect.left ? rect.left - point.x : point.x > rect.right ? point.x - rect.right : 0;
+        const dy = point.y < rect.top ? rect.top - point.y : point.y > rect.bottom ? point.y - rect.bottom : 0;
+        return Math.hypot(dx, dy);
+    }
 
     const recenterFromMinimap = (point: Coord) => {
         setViewport((current) => ({
@@ -1218,6 +1423,7 @@ export function JigsawBoard({
                 pieceCenterY={piece.center.y}
                 bounds={piece.bounds}
                 mask={piece.mask}
+                borderPath={componentBorderPaths?.get(index)}
                 sourceBand={sourceBand}
                 mobiusSurface={mobiusSurface}
                 mobiusCopy={mobiusCopy}
@@ -2877,6 +3083,7 @@ type JigsawPieceViewProps = {
     pieceCenterY: number;
     bounds: PieceBounds;
     mask: PathSegment[];
+    borderPath?: string;
     onPointerDown: (piece: number, event: PointerEvent<Element>) => void;
 };
 
@@ -2905,6 +3112,7 @@ const JigsawPieceView = memo(function JigsawPieceView({
     pieceCenterY,
     bounds,
     mask,
+    borderPath,
     onPointerDown,
 }: JigsawPieceViewProps) {
     return (
@@ -2938,6 +3146,7 @@ const JigsawPieceView = memo(function JigsawPieceView({
                 pieceCenter={{x: pieceCenterX, y: pieceCenterY}}
                 bounds={bounds}
                 mask={mask}
+                borderPath={borderPath}
                 mobiusCopy={mobiusCopy}
                 renderScale={renderScale}
                 readOnly={readOnly}
@@ -2973,6 +3182,7 @@ function areJigsawPieceViewPropsEqual(previous: JigsawPieceViewProps, next: Jigs
         previous.pieceCenterY === next.pieceCenterY &&
         previous.bounds === next.bounds &&
         previous.mask === next.mask &&
+        previous.borderPath === next.borderPath &&
         previous.onPointerDown === next.onPointerDown
     );
 }
@@ -3058,6 +3268,7 @@ function JigsawPieceSvg({
     pieceCenter,
     bounds,
     mask,
+    borderPath,
     mobiusCopy,
     renderScale,
     readOnly,
@@ -3069,6 +3280,7 @@ function JigsawPieceSvg({
     pieceCenter: Coord;
     bounds: PieceBounds;
     mask: PathSegment[];
+    borderPath?: string;
     mobiusCopy?: MobiusPieceCopy;
     renderScale: number;
     readOnly: boolean;
@@ -3077,6 +3289,7 @@ function JigsawPieceSvg({
     const rawClipId = useId();
     const clipId = `jigsaw-piece-clip-${rawClipId.replace(/:/g, '')}`;
     const path = useMemo(() => svgPathForPieceBounds(mask, bounds), [bounds, mask]);
+    const visibleBorderPath = borderPath ?? path;
     const image = atlas ? atlasImagePlacement(atlas, pieceCenter, bounds, mobiusCopy) : null;
     const strokeWidth = Math.max(0.75, 1.35 / Math.max(0.1, renderScale));
 
@@ -3115,12 +3328,14 @@ function JigsawPieceSvg({
                     clipPath={`url(#${clipId})`}
                 />
             ) : null}
-            <path
-                className="jigsawPieceBorder"
-                d={path}
-                strokeWidth={strokeWidth}
-                vectorEffect="non-scaling-stroke"
-            />
+            {visibleBorderPath ? (
+                <path
+                    className="jigsawPieceBorder"
+                    d={visibleBorderPath}
+                    strokeWidth={strokeWidth}
+                    vectorEffect="non-scaling-stroke"
+                />
+            ) : null}
             <path
                 className="jigsawPieceHit"
                 d={path}

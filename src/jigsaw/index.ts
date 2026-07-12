@@ -7,6 +7,7 @@ export {
     surfaceForBoard,
 } from './generate.js';
 export {jigsawBoardToSvg, svgPathForMask, type JigsawBoardSvgLayers, type JigsawBoardSvgOptions} from './svg.js';
+export {componentOuterBorderPaths} from './borders.js';
 export type {
     Coord,
     JigsawBoard,

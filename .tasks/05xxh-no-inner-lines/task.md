@@ -1,0 +1,1 @@
+examples/react-crdt: for a connected component, let's make a mode (on by default, toggled by an in-code constant) where the border is only drawn around the whole component, and not for the borders between pieces in the component.
