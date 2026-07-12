@@ -207,11 +207,11 @@ const maxAtlasCanvasEdge = 8192;
 const atlasWrapMarginPadding = 2;
 const initialLocalLayoutSeed = 1;
 const defaultSubBoardWidth = 800;
-const minSubBoardWidth = 280;
+const minSubBoardWidth = 100;
 const maxSubBoardWidth = 1400;
 const defaultSubBoardHeight = 220;
-const minSubBoardHeight = 140;
-const maxSubBoardHeight = 420;
+const minSubBoardHeight = 100;
+const maxSubBoardHeight = 1400;
 const maxOpenSubBoards = 2;
 const defaultSubBoardZoom = 0.55;
 const minSubBoardZoom = 0.25;
@@ -758,8 +758,8 @@ export function JigsawBoard({
         if (!element) return;
         const onWheel = (event: WheelEvent) => {
             event.preventDefault();
+            const subBoardId = subBoardIdForEventTarget(event.target);
             if (event.ctrlKey || event.metaKey) {
-                const subBoardId = subBoardIdForEventTarget(event.target);
                 if (subBoardId && zoomSubBoardAt(subBoardId, event)) return;
                 const rect = element.getBoundingClientRect();
                 const before = screenToCanvas(event.clientX, event.clientY, rect, viewport);
@@ -775,6 +775,7 @@ export function JigsawBoard({
                 });
                 return;
             }
+            if (subBoardId && panSubBoardBy(subBoardId, -event.deltaX, -event.deltaY)) return;
             if (
                 isSurfaceBoard &&
                 canWheelPanSurface &&
@@ -1599,6 +1600,16 @@ export function JigsawBoard({
                 panY: localPoint.y - before.y * nextZoom,
             };
         });
+        return true;
+    }
+
+    function panSubBoardBy(id: string, deltaX: number, deltaY: number) {
+        if (!subBoardSurfaceRefs.current.has(id)) return false;
+        updateSubBoardViewport(id, (current) => ({
+            ...current,
+            panX: current.panX + deltaX,
+            panY: current.panY + deltaY,
+        }));
         return true;
     }
 

@@ -147,7 +147,7 @@ function escapeRegExp(input: string) {
 
 export function publicJigsawGameHeading(page: Page, pieceCount: number | string) {
     return page
-        .getByRole('list', {name: 'Active public games'})
+        .getByRole('list', {name: 'Active games'})
         .getByRole('heading', {name: new RegExp(`^${Number(pieceCount).toLocaleString()} piece\\b`)});
 }
 

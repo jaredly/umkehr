@@ -22,3 +22,14 @@
 - Phase 5:
   - Added component tests for active private rows, unknown probe state, and completed-game probe skipping.
   - Added a PeerJS E2E case where home probes a still-playing private peer and confirms the probe does not appear as an extra game peer.
+- Verification:
+  - Passed: `npm exec vitest -- run src/lib/peerjs/privatePresenceProbe.test.ts src/apps/jigsaw-strangers/JigsawStrangersApp.test.tsx src/lib/peerjs/usePeerJsMeshSync.test.ts`.
+  - Passed: `npm exec tsc -- -p tsconfig.json --noEmit` in `examples/react-crdt`.
+  - Passed: `npm run test:e2e:peerjs -- tests/peerjs/jigsaw-strangers-invite.spec.ts -g "private saved game home probes"`.
+  - Passed after helper update: `npm run test:e2e:peerjs -- tests/peerjs/jigsaw-strangers-invite.spec.ts -g "public jigsaw strangers create"`.
+  - Passed standalone: `npm run test:e2e:peerjs -- tests/peerjs/jigsaw-strangers-invite.spec.ts -g "private jigsaw saved profiles merge offline edits"`.
+  - Passed standalone: `npm run test:e2e:peerjs -- tests/peerjs/jigsaw-strangers-public-smoke.spec.ts -g "public guest refreshes"`.
+- Issues encountered:
+  - The first full `npm run test:e2e:peerjs` run failed several public jigsaw tests because the active list aria-label changed from `Active public games` to `Active games`. Updated `tests/helpers/jigsawStrangers.ts` accordingly and verified representative affected tests.
+  - The full PeerJS run also failed unrelated generic `peerjs-sync.spec.ts` tests in the older `usePeerJsSync` path. The todo failure reproduces standalone and the changed probe responder only touches `usePeerJsMeshSync`, so this is logged as an existing/unrelated verification issue rather than fixed in this task.
+  - Shell commands print `Error connecting to agent: Operation not permitted` or an SSH passphrase prompt in this environment, but the relevant `tsc`/test process exit codes were still used for verification.

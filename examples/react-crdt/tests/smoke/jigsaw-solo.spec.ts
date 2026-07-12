@@ -191,12 +191,14 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await expect.poll(() => inlineTransform(subBoardCanvas)).not.toBe(beforeCommandWheelSubBoard);
     await expect.poll(() => inlineTransform(mainCanvas)).toBe(beforeCommandWheelMain);
 
-    const beforeWheelTransform = await inlineTransform(mainCanvas);
+    const beforeWheelSubBoard = await inlineTransform(subBoardCanvas);
+    const beforeWheelMain = await inlineTransform(mainCanvas);
     await page.mouse.move(surfaceBox!.x + surfaceBox!.width / 2, surfaceBox!.y + surfaceBox!.height / 2);
     const initialScrollY = await page.evaluate(() => window.scrollY);
     await page.mouse.wheel(36, 24);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(initialScrollY);
-    await expect.poll(() => inlineTransform(mainCanvas)).not.toBe(beforeWheelTransform);
+    await expect.poll(() => inlineTransform(subBoardCanvas)).not.toBe(beforeWheelSubBoard);
+    await expect.poll(() => inlineTransform(mainCanvas)).toBe(beforeWheelMain);
     await expect(viewport).toHaveCSS('overflow', 'hidden');
 
     await chooseSubBoardPlacement(subBoardPanel, 'Top right');
