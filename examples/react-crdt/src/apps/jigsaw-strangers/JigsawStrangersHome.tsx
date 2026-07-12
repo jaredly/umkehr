@@ -328,6 +328,10 @@ function InactiveSavedGameRow({
                         <dd>{formatDateTime(game.updatedAt)}</dd>
                     </div>
                     <div>
+                        <dt>Progress</dt>
+                        <dd>{game.completionPercent}%</dd>
+                    </div>
+                    <div>
                         <dt>Artifacts</dt>
                         <dd>{game.artifactCount}</dd>
                     </div>

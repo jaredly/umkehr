@@ -371,6 +371,7 @@ describe('JigsawStrangersApp', () => {
 
         expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
         expect(view.getByText('Completed')).toBeTruthy();
+        expect(view.getByText('100%')).toBeTruthy();
     });
 
     it('lists and resumes a saved public game as a local saved game', async () => {
