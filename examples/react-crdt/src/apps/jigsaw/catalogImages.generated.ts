@@ -3,6 +3,7 @@
 export const generatedPuzzleCatalogImages = [
     {
         "id": "alter-stern-in-siegershausen",
+        "difficulty": "medium",
         "title": "\"Alter Stern\" in Siegershausen",
         "credit": "JoachimKohler-HB",
         "license": "CC BY-SA 4.0",
@@ -32,11 +33,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2250
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "buckel-volvo-pv-544-in-noord-holland",
+        "difficulty": "medium",
         "title": "\"Buckel-\" Volvo PV 544 in Noord-Holland",
         "credit": "JoachimKohlerBremen",
         "license": "CC BY-SA 4.0",
@@ -66,11 +67,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2143
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "dignity-and-unnamed-trawler-shipwrecks-hooe-lake-plymouth",
+        "difficulty": "hard",
         "title": "\"Dignity\" and Unnamed Trawler Shipwrecks, Hooe Lake, Plymouth",
         "credit": "© Y.ssk / Wikimedia Commons",
         "license": "CC BY-SA 4.0",
@@ -100,11 +101,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2649,
                 "height": 3629
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "dat-ole-hus-heidemuseum-wilsede-2024",
+        "difficulty": "medium",
         "title": "\"Dat ole Hus\" - Heidemuseum Wilsede (2024)",
         "credit": "JoachimKohler-HB",
         "license": "CC BY-SA 4.0",
@@ -134,11 +135,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "equal-before-the-law-by-eldon-garnet-2011-toronto-ontario-2025-08-25-02",
+        "difficulty": "medium",
         "title": "\"Equal Before the Law\" by Eldon Garnet (2011), Toronto, Ontario, 2025-08-25 02",
         "credit": "Chris Woodrich",
         "license": "CC BY-SA 4.0",
@@ -168,11 +169,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2143
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "foline-galleriehollandermuhle-in-berlin",
+        "difficulty": "hard",
         "title": "\"Foline\" Gallerieholländermühle in Berlin",
         "credit": "JoachimKohler-HB",
         "license": "CC BY-SA 4.0",
@@ -202,11 +203,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2800,
                 "height": 4200
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "he-was-on-a-ride-to-a-safer-place-by-gillie-and-marc-2024-david-pecaut-square-to",
+        "difficulty": "medium",
         "title": "\"He Was on a Ride to a Safer Place\" by Gillie and Marc (2024), David Pecaut Square, Toronto, Ontario, 2025-08-25",
         "credit": "Chris Woodrich",
         "license": "CC BY-SA 4.0",
@@ -236,11 +237,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "homage-1989-by-derek-michael-besant-mount-royal-university-calgary-alberta-2025",
+        "difficulty": "hard",
         "title": "\"Homage\" (1989) by Derek Michael Besant, Mount Royal University, Calgary, Alberta, 2025-07-11 02",
         "credit": "Chris Woodrich",
         "license": "CC BY-SA 4.0",
@@ -270,11 +271,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2127
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "morning-flight-by-gerald-gladstone-windsor-ontario-2025-05-31",
+        "difficulty": "hard",
         "title": "\"Morning Flight\" by Gerald Gladstone, Windsor, Ontario, 2025-05-31",
         "credit": "Crisco 1492",
         "license": "CC BY-SA 4.0",
@@ -304,11 +305,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2000,
                 "height": 3000
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "obermuhle-in-schonenberg-an-der-thur",
+        "difficulty": "medium",
         "title": "\"Obermühle\" in Schönenberg an der Thur",
         "credit": "JoachimKohler-HB",
         "license": "CC BY-SA 4.0",
@@ -338,11 +339,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2250
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "pod-snieznikiem-mountain-hostel",
+        "difficulty": "hard",
         "title": "\"Pod Śnieżnikiem\" mountain hostel",
         "credit": "Pudelek (Marcin Szala)",
         "license": "CC BY-SA 4.0",
@@ -372,11 +373,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2407,
                 "height": 1613
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "pullman-orient-express-love-and-peace-imgp2029p",
+        "difficulty": "medium",
         "title": "\"Pullman Orient Express\" (\"Love and Peace\") IMGP2029p",
         "credit": "Alexey V. Kurochkin",
         "license": "CC BY-SA 4.0",
@@ -406,11 +407,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 3000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "pullman-orient-express-love-and-peace-imgp2035p",
+        "difficulty": "medium",
         "title": "\"Pullman Orient Express\" (\"Love and Peace\") IMGP2035p",
         "credit": "Alexey V. Kurochkin",
         "license": "CC BY-SA 4.0",
@@ -440,11 +441,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3766,
                 "height": 3766
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "sunset-with-crab-fishermen-by-hendrik-willem-mesdag",
+        "difficulty": "hard",
         "title": "Dutch: Zonsondergang met garnalenvissers title QS:P1476,nl:\"Zonsondergang met garnalenvissers \" label QS:Lnl,\"Zonsondergang met garnalenvissers \" label QS:Lde,\"Sonnenuntergang mit Krabbenfischern\"",
         "credit": "Hendrik Willem Mesdag",
         "license": "Public domain",
@@ -474,11 +475,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "tower-song-by-ted-bieler-windsor-ontario-2025-05-31",
+        "difficulty": "medium",
         "title": "\"Tower Song\" by Ted Bieler, Windsor, Ontario, 2025-05-31",
         "credit": "Crisco 1492",
         "license": "CC BY-SA 4.0",
@@ -508,11 +509,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2000,
                 "height": 3000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "weaving-fence-and-horn-by-john-mcewan-calgary-alberta-2025-07-14-02",
+        "difficulty": "medium",
         "title": "\"Weaving Fence and Horn\" by John McEwan, Calgary, Alberta, 2025-07-14 02",
         "credit": "Chris Woodrich",
         "license": "CC BY-SA 4.0",
@@ -542,11 +543,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2222
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "wikimedia-image",
+        "difficulty": "medium",
         "title": "\"Аполлон\", Павловск",
         "credit": "Max A. Khlopov / Максим Хлопов",
         "license": "CC BY-SA 3.0",
@@ -576,11 +577,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2592,
                 "height": 3888
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "wikimedia-image-87rrfj",
+        "difficulty": "medium",
         "title": "\"Девичьи косы\" водопад",
         "credit": "Жасминовый Дракон",
         "license": "CC BY-SA 4.0",
@@ -610,11 +611,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 4000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "wikimedia-image-1wbdrs",
+        "difficulty": "medium",
         "title": "\"Звездный зонтик\"",
         "credit": "Чорний Олександр",
         "license": "CC BY-SA 4.0",
@@ -644,11 +645,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1773,
                 "height": 1900
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "2017",
+        "difficulty": "hard",
         "title": "\"Музей современного искусства\" на массиве Бектау-Ата, Карагандинская область - июль 2017",
         "credit": "Margarita Vazhenina",
         "license": "CC BY-SA 4.0",
@@ -678,11 +679,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2250
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "wikimedia-image-1dovhl",
+        "difficulty": "medium",
         "title": "\"Тис\" Ботанический сад им. Э.З.Гареева",
         "credit": "Iuliia Malakhova",
         "license": "CC BY 4.0",
@@ -712,11 +713,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "wikimedia-image-rz071f",
+        "difficulty": "medium",
         "title": "\"Юкка нитчатая\"Ботанический сад им. Э.З.Гареева",
         "credit": "Iuliia Malakhova",
         "license": "CC BY 4.0",
@@ -746,11 +747,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3648,
                 "height": 5116
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "wikimedia-image-qwoqh",
+        "difficulty": "hard",
         "title": "\"Найукраїніша Україна \" р. Псел, м.Гадяч, Полтавська область",
         "credit": "Людмила Гнипа",
         "license": "CC BY-SA 4.0",
@@ -780,11 +781,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3413,
                 "height": 2560
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "berfrestone-db-door-and-arch-st-nicholas-church-barfrestone-kent-england",
+        "difficulty": "medium",
         "title": "'Berfrestone' (DB) door and arch St Nicholas Church Barfrestone Kent England",
         "credit": "Acabashi",
         "license": "CC BY-SA 4.0",
@@ -814,11 +815,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1907,
                 "height": 3000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "dactylorhiza-maculata",
+        "difficulty": "medium",
         "title": "'Dactylorhiza maculata",
         "credit": "Dominicus Johannes Bergsma",
         "license": "CC BY-SA 3.0",
@@ -848,11 +849,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1793,
                 "height": 2689
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "fritillaria-imperialis-maximea-lutea-at-feeringbury-manor-feering-essex-england",
+        "difficulty": "medium",
         "title": "'Fritillaria imperialis' Maximea Lutea at Feeringbury Manor, Feering Essex England",
         "credit": "Acabashi",
         "license": "CC BY-SA 4.0",
@@ -882,11 +883,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "is-man-an-ape-or-angel-sculpture-in-addington-christchurch-new-zealand-02",
+        "difficulty": "medium",
         "title": "'Is Man an Ape or Angel?' sculpture in Addington, Christchurch, New Zealand 02",
         "credit": "Michal Klajban",
         "license": "CC BY-SA 4.0",
@@ -916,11 +917,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 1859
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "gisant-by-michel-smolders",
+        "difficulty": "medium",
         "title": "'Gisant' by Michel Smolders",
         "credit": "Michel Smolders",
         "license": "CC BY-SA 4.0",
@@ -950,11 +951,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "fritillaria-imperialis-rubra-maxima-at-feeringbury-manor-feering-essex-england",
+        "difficulty": "medium",
         "title": "'Fritillaria imperialis' Rubra Maxima at Feeringbury Manor, Feering Essex England",
         "credit": "Acabashi",
         "license": "CC BY-SA 4.0",
@@ -984,11 +985,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "artocarpus-heterophyllus-jack-fruits-on-simhachalam-hills-01",
+        "difficulty": "easy",
         "title": "(Artocarpus heterophyllus) Jack fruits on Simhachalam Hills 01",
         "credit": "Adityamadhav83",
         "license": "CC BY-SA 3.0",
@@ -1018,11 +1019,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2805,
                 "height": 2104
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "albi-door-of-the-sainte-cecile-cathedral-canopy-vaults",
+        "difficulty": "medium",
         "title": "(Albi) Door of the Sainte Cécile Cathedral - canopy vaults",
         "credit": "Didier Descouens",
         "license": "CC BY-SA 4.0",
@@ -1052,11 +1053,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2414
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "porpita-porpita-blue-button-in-bay-of-bengal-03",
+        "difficulty": "hard",
         "title": "(Porpita porpita) Blue button in Bay of Bengal 03",
         "credit": "Adityamadhav83",
         "license": "CC BY-SA 3.0",
@@ -1086,11 +1087,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2899,
                 "height": 2174
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "rakhi-flower-passiflora-soi-fah-at-vuda-park-in-visakhapatnam",
+        "difficulty": "easy",
         "title": "(Rakhi flower) Passiflora 'Soi Fah' at VUDA park in Visakhapatnam",
         "credit": "Adityamadhav83",
         "license": "CC BY-SA 3.0",
@@ -1120,11 +1121,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2250
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "wikimedia-image-1kt980",
+        "difficulty": "medium",
         "title": "...спека..річка Стохід. урочище \"Лука\"",
         "credit": "Юрій Кепа",
         "license": "CC BY-SA 4.0",
@@ -1154,11 +1155,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2953,
                 "height": 1998
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "unvollendeter-traum-von-elias-naman-syrien-litzendorf-hrs-20231022-rm-113855",
+        "difficulty": "medium",
         "title": "-Unvollendeter Traum- von Elias Naman (Syrien) Litzendorf HRS-20231022-RM-113855",
         "credit": "Ermell",
         "license": "CC BY-SA 4.0",
@@ -1188,11 +1189,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2368,
                 "height": 2999
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "0-bouillon-chateau-fort-et-pont-sur-la-semois-1",
+        "difficulty": "medium",
         "title": "0 Bouillon - Château-fort et pont sur la Semois (1)",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY-SA 3.0",
@@ -1222,11 +1223,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 1996
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "0-grille-du-theatre-royal-de-mons",
+        "difficulty": "easy",
         "title": "0 Grille du Théatre royal de Mons",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY 3.0",
@@ -1256,11 +1257,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3408,
                 "height": 2556
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "0-huy-grand-place-1",
+        "difficulty": "medium",
         "title": "0 Huy - Grand'Place (1)",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY-SA 3.0",
@@ -1290,11 +1291,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1787,
                 "height": 1187
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "0-la-hulpe-etang-de-la-longue-queue-5",
+        "difficulty": "hard",
         "title": "0 La Hulpe - Étang de la Longue Queue (5)",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY-SA 3.0",
@@ -1324,11 +1325,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3547,
                 "height": 2660
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "0-liquidambar-stiyraciflua-la-hulpe-2",
+        "difficulty": "medium",
         "title": "0 Liquidambar stiyraciflua - La Hulpe (2)",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY-SA 3.0",
@@ -1358,11 +1359,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1704,
                 "height": 2272
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "0-lompret-village-3",
+        "difficulty": "medium",
         "title": "0 Lompret - Village (3)",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY 3.0",
@@ -1392,11 +1393,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2272,
                 "height": 1704
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "0-parrotia-persica-parc-de-mariemont-1",
+        "difficulty": "hard",
         "title": "0 Parrotia persica - Parc de Mariemont (1)",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY-SA 3.0",
@@ -1426,11 +1427,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2260,
                 "height": 1507
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "0-prunus-serrulata-kalmthout-3",
+        "difficulty": "easy",
         "title": "0 Prunus serrulata - Kalmthout (3)",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY-SA 3.0",
@@ -1460,11 +1461,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "0-pterocarya-fraxinifolia-la-hulpe-1",
+        "difficulty": "hard",
         "title": "0 Pterocarya fraxinifolia - La Hulpe (1)",
         "credit": "Jean-Pol GRANDMONT",
         "license": "CC BY-SA 3.0",
@@ -1494,11 +1495,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2272,
                 "height": 1704
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "001-2009-05-08-mobilitaetshilfen-fuer-behinderte",
+        "difficulty": "medium",
         "title": "001 2009 05 08 Mobilitaetshilfen fuer Behinderte",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1528,11 +1529,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2191,
                 "height": 2737
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-2008-08-31-das-blau-der-natur",
+        "difficulty": "medium",
         "title": "001 2008 08 31 Das Blau der Natur",
         "credit": "© Friedrich Haag / Wikimedia Commons",
         "license": "CC BY-SA 4.0",
@@ -1562,11 +1563,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2965,
                 "height": 1686
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-2007-03-04-fruehling",
+        "difficulty": "medium",
         "title": "001 2007 03 04 Fruehling",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1596,11 +1597,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2687,
                 "height": 1860
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-2006-09-19-bruecken",
+        "difficulty": "easy",
         "title": "001 2006 09 19 Bruecken",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1630,11 +1631,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1809,
                 "height": 2762
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "001-2010-07-06-insekten",
+        "difficulty": "easy",
         "title": "001 2010 07 06 Insekten",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1664,11 +1665,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3249,
                 "height": 1538
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "001-2010-04-26-blattadern",
+        "difficulty": "medium",
         "title": "001 2010 04 26 Blattadern",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1698,11 +1699,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2574,
                 "height": 1942
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-2011-10-02-mull-und-abfallmanagement",
+        "difficulty": "medium",
         "title": "001 2011 10 02 Müll und Abfallmanagement",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1732,11 +1733,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2812,
                 "height": 1778
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-2011-12-03-bild-mit-hohem-dynamikbereich",
+        "difficulty": "easy",
         "title": "001 2011 12 03 Bild mit hohem Dynamikbereich",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1766,11 +1767,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3094,
                 "height": 1616
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "001-2010-10-29-herbstfarbung",
+        "difficulty": "medium",
         "title": "001 2010 10 29 Herbstfärbung",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1800,11 +1801,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2928,
                 "height": 2049
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-2010-11-01-oeffentliche-parks",
+        "difficulty": "hard",
         "title": "001 2010 11 01 Oeffentliche Parks",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1834,11 +1835,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2803,
                 "height": 1783
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "001-2014-03-19-obst",
+        "difficulty": "easy",
         "title": "001 2014 03 19 Obst",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -1868,11 +1869,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1872,
                 "height": 2671
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "001-chateau-de-chillon-and-dents-du-midi-photo-by-giles-laurent",
+        "difficulty": "medium",
         "title": "001 Chateau de Chillon and Dents du Midi Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -1902,11 +1903,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2001
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-golden-jackal-and-azureum-flowers-in-jim-corbett-national-park-photo-by-gile",
+        "difficulty": "medium",
         "title": "001 Golden jackal and azureum flowers in Jim Corbett National Park Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -1936,11 +1937,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-greater-flamingo-in-flight-in-the-camargue-photo-by-giles-laurent",
+        "difficulty": "medium",
         "title": "001 Greater flamingo in flight in the Camargue Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -1970,11 +1971,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-humpback-whale-breaching-in-ballena-marine-national-park-photo-by-giles-laur",
+        "difficulty": "hard",
         "title": "001 Humpback whale breaching in Ballena Marine National Park Photo by Giles Laurent",
         "credit": "Giles Laurent",
         "license": "CC BY-SA 4.0",
@@ -2004,11 +2005,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3261,
                 "height": 2174
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "001-juvenile-leopard-in-the-serengeti-national-park-photo-by-giles-laurent",
+        "difficulty": "medium",
         "title": "001 Juvenile leopard in the Serengeti National Park Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -2038,11 +2039,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2002
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-marsh-deer-and-pink-ipe-tree-in-encontro-das-aguas-state-park-photo-by-giles",
+        "difficulty": "medium",
         "title": "001 Marsh deer and Pink Ipê tree in Encontro das Águas State Park Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -2072,11 +2073,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2400,
                 "height": 3000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-olive-bellied-sunbird-starting-to-fly-at-kibale-national-park-photo-by-giles",
+        "difficulty": "medium",
         "title": "001 Olive-bellied Sunbird starting to fly at Kibale National Park Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -2106,11 +2107,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3106,
                 "height": 3882
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-dragline-excavator-e-10011",
+        "difficulty": "medium",
         "title": "002 - Dragline excavator E-10011",
         "credit": "Alexander Novikov",
         "license": "CC BY-SA 4.0",
@@ -2140,11 +2141,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "001-volcano-eruption-of-litli-hrutur-in-iceland-in-2023-photo-by-giles-laurent",
+        "difficulty": "medium",
         "title": "001 Volcano eruption of Litli-Hrútur in Iceland in 2023 Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -2174,11 +2175,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3041,
                 "height": 2027
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-2011-10-01-oeffentliche-parks",
+        "difficulty": "medium",
         "title": "002 2011 10 01 Oeffentliche Parks",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2208,11 +2209,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1783,
                 "height": 2803
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-2015-06-08-schatten",
+        "difficulty": "medium",
         "title": "002 2015 06 08 Schatten",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2242,11 +2243,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2605,
                 "height": 1919
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-2015-08-31-abriss",
+        "difficulty": "medium",
         "title": "002 2015 08 31 Abriss",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2276,11 +2277,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2517,
                 "height": 1986
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-2019-06-23-schluessel-und-schluesselloecher",
+        "difficulty": "medium",
         "title": "002 2019 06 23 Schluessel und Schluesselloecher",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2310,11 +2311,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1900,
                 "height": 2632
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-2017-11-14-wind",
+        "difficulty": "medium",
         "title": "002 2017 11 14 Wind",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2344,11 +2345,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2300,
                 "height": 2173
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-lesser-violetear-displaying-its-ears-to-a-green-crowned-brilliant-in-los-que",
+        "difficulty": "medium",
         "title": "002 Lesser violetear displaying its ears to a Green-crowned brilliant in Los Quetzales National Park Photo by Giles Laurent",
         "credit": "Giles Laurent",
         "license": "CC BY-SA 4.0",
@@ -2378,11 +2379,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-jabiru-feeding-its-babies-in-their-nest-in-encontro-das-aguas-state-park-pho",
+        "difficulty": "medium",
         "title": "002 Jabiru feeding its babies in their nest in Encontro das Águas State Park Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -2412,11 +2413,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-black-headed-weaver-building-its-nest-at-kibale-forest-national-park-photo-b",
+        "difficulty": "medium",
         "title": "002 Black-headed weaver building its nest at Kibale forest National Park Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -2446,11 +2447,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3111,
                 "height": 3889
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-the-lion-king-snyggve-in-the-serengeti-national-park-photo-by-giles-laurent",
+        "difficulty": "hard",
         "title": "002 The lion king Snyggve in the Serengeti National Park Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -2480,11 +2481,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2001
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "002-wild-alpine-ibex-swiss-alps-and-creux-du-van-photo-by-giles-laurent",
+        "difficulty": "medium",
         "title": "002 Wild Alpine Ibex Swiss Alps and Creux du Van Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -2514,11 +2515,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "002-181904-whitesandsnm",
+        "difficulty": "hard",
         "title": "002-181904-WhiteSandsNM",
         "credit": "Rdorzback",
         "license": "CC BY-SA 4.0",
@@ -2548,11 +2549,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 1996
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "003-dragline-excavator-e-10011",
+        "difficulty": "medium",
         "title": "003 - Dragline excavator E-10011",
         "credit": "Alexander Novikov",
         "license": "CC BY-SA 4.0",
@@ -2582,11 +2583,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3264,
                 "height": 4896
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "003-04-2015-09-26-kulturdenkmaeler-forst",
+        "difficulty": "medium",
         "title": "003 04 2015 09 26 Kulturdenkmaeler Forst",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2616,11 +2617,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2671,
                 "height": 1871
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "00249-fin-turku-st-michael-s-church-ne",
+        "difficulty": "medium",
         "title": "00249 FIN Turku St Michael's church NE",
         "credit": "Virtual-Pano",
         "license": "CC BY-SA 4.0",
@@ -2650,11 +2651,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1645,
                 "height": 3000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "003-2013-07-15-insekten",
+        "difficulty": "easy",
         "title": "003 2013 07 15 Insekten",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2684,11 +2685,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2331,
                 "height": 2144
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "003-2014-03-15-hoehlen-bergwerke-und-dolinen",
+        "difficulty": "medium",
         "title": "003 2014 03 15 Hoehlen Bergwerke und Dolinen",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2718,11 +2719,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2882,
                 "height": 1734
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "003-2011-04-18-blattadern",
+        "difficulty": "easy",
         "title": "003 2011 04 18 Blattadern",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2752,11 +2753,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2236,
                 "height": 2236
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "003-2010-11-01-herbstfarbung",
+        "difficulty": "hard",
         "title": "003 2010 11 01 Herbstfärbung",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2786,11 +2787,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3118,
                 "height": 1924
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "003-2014-03-16-unterwasserfotografie",
+        "difficulty": "medium",
         "title": "003 2014 03 16 Unterwasserfotografie",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2820,11 +2821,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2236,
                 "height": 2236
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "003-2015-06-06-toepferei",
+        "difficulty": "medium",
         "title": "003 2015 06 06 Toepferei",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2854,11 +2855,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2357,
                 "height": 3394
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "003-2015-06-06-schatten",
+        "difficulty": "medium",
         "title": "003 2015 06 06 Schatten",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2888,11 +2889,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2815,
                 "height": 1776
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "003-2016-05-23-wassersport",
+        "difficulty": "hard",
         "title": "003 2016 05 23 Wassersport",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2922,11 +2923,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3212,
                 "height": 1867
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "003-2016-11-30-allee",
+        "difficulty": "medium",
         "title": "003 2016 11 30 Allee",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2956,11 +2957,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1916,
                 "height": 2608
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "003-2019-09-27-wind",
+        "difficulty": "hard",
         "title": "003 2019 09 27 Wind",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -2990,11 +2991,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3654,
                 "height": 2188
             }
-        ],
-        "difficulty": "hard"
+        ]
     },
     {
         "id": "003-2020-08-05-winkel-und-quadrate",
+        "difficulty": "medium",
         "title": "003 2020 08 05 Winkel und Quadrate",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -3024,11 +3025,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2983,
                 "height": 2011
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "003-olive-bellied-sunbird-in-flight-at-kibale-forest-national-park-photo-by-gile",
+        "difficulty": "medium",
         "title": "003 Olive-bellied Sunbird in flight at Kibale forest National Park Photo by Giles Laurent",
         "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
         "license": "CC BY-SA 4.0",
@@ -3058,11 +3059,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3000,
                 "height": 2000
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "004-2013-07-15-gliederfu-er",
+        "difficulty": "easy",
         "title": "004 2013 07 15 Gliederfüßer",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -3092,11 +3093,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3274,
                 "height": 1832
             }
-        ],
-        "difficulty": "easy"
+        ]
     },
     {
         "id": "004-2014-03-17-insekten",
+        "difficulty": "medium",
         "title": "004 2014 03 17 Insekten",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -3126,11 +3127,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2910,
                 "height": 1718
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "004-2014-12-29-pfeifenorgel",
+        "difficulty": "medium",
         "title": "004 2014 12 29 Pfeifenorgel",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -3160,11 +3161,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2741,
                 "height": 4138
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "004-2015-07-17-huetten-und-schuppen",
+        "difficulty": "medium",
         "title": "004 2015 07 17 Huetten und Schuppen",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -3194,11 +3195,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2395,
                 "height": 2086
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "004-2017-11-10-geologie",
+        "difficulty": "medium",
         "title": "004 2017 11 10 Geologie",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -3228,11 +3229,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1853,
                 "height": 2698
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "004-2018-05-11-allee",
+        "difficulty": "medium",
         "title": "004 2018 05 11 Allee",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -3262,11 +3263,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 1825,
                 "height": 2738
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "004-2018-06-14-obst",
+        "difficulty": "medium",
         "title": "004 2018 06 14 Obst",
         "credit": "Friedrich Haag",
         "license": "CC BY-SA 4.0",
@@ -3296,11 +3297,11 @@ export const generatedPuzzleCatalogImages = [
                 "width": 3109,
                 "height": 4403
             }
-        ],
-        "difficulty": "medium"
+        ]
     },
     {
         "id": "004-2021-06-07-nummer-fuenf",
+        "difficulty": "hard",
         "title": "004 2021 06 07 Nummer Fuenf",
         "credit": "© Friedrich Haag / Wikimedia Commons",
         "license": "CC BY-SA 4.0",
@@ -3330,7 +3331,1400 @@ export const generatedPuzzleCatalogImages = [
                 "width": 2449,
                 "height": 2449
             }
-        ],
-        "difficulty": "hard"
+        ]
+    },
+    {
+        "id": "004-2021-09-23-einsamkeit",
+        "difficulty": "uncategorized",
+        "title": "004 2021 09 23 Einsamkeit",
+        "credit": "Friedrich Haag",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_2021_09_23_Einsamkeit.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f5/004_2021_09_23_Einsamkeit.jpg/330px-004_2021_09_23_Einsamkeit.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 214,
+        "originalWidth": 2994,
+        "originalHeight": 2004,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f5/004_2021_09_23_Einsamkeit.jpg/1920px-004_2021_09_23_Einsamkeit.jpg",
+                "width": 1440,
+                "height": 964
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/f/f5/004_2021_09_23_Einsamkeit.jpg",
+                "width": 2994,
+                "height": 2004
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/f/f5/004_2021_09_23_Einsamkeit.jpg",
+                "width": 2994,
+                "height": 2004
+            }
+        ]
+    },
+    {
+        "id": "004-2021-10-16-herbstfarbung",
+        "difficulty": "uncategorized",
+        "title": "004 2021 10 16 Herbstfärbung",
+        "credit": "Friedrich Haag",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_2021_10_16_Herbstf%C3%A4rbung.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/88/004_2021_10_16_Herbstf%C3%A4rbung.jpg/330px-004_2021_10_16_Herbstf%C3%A4rbung.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 320,
+        "originalWidth": 2449,
+        "originalHeight": 2449,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/88/004_2021_10_16_Herbstf%C3%A4rbung.jpg/1920px-004_2021_10_16_Herbstf%C3%A4rbung.jpg",
+                "width": 1440,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/8/88/004_2021_10_16_Herbstf%C3%A4rbung.jpg",
+                "width": 2449,
+                "height": 2449
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/8/88/004_2021_10_16_Herbstf%C3%A4rbung.jpg",
+                "width": 2449,
+                "height": 2449
+            }
+        ]
+    },
+    {
+        "id": "004-2022-01-02-brechung",
+        "difficulty": "uncategorized",
+        "title": "004 2022 01 02 Brechung",
+        "credit": "Friedrich Haag",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_2022_01_02_Brechung.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/004_2022_01_02_Brechung.jpg/330px-004_2022_01_02_Brechung.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 156,
+        "originalWidth": 5984,
+        "originalHeight": 2912,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/004_2022_01_02_Brechung.jpg/1920px-004_2022_01_02_Brechung.jpg",
+                "width": 1440,
+                "height": 701
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/004_2022_01_02_Brechung.jpg/3840px-004_2022_01_02_Brechung.jpg",
+                "width": 2200,
+                "height": 1071
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/004_2022_01_02_Brechung.jpg/3840px-004_2022_01_02_Brechung.jpg",
+                "width": 3000,
+                "height": 1460
+            }
+        ]
+    },
+    {
+        "id": "004-chital-in-keoladeo-national-park-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "004 Chital in Keoladeo National Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg/330px-004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 8640,
+        "originalHeight": 5760,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg/1920px-004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg/3840px-004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg/3840px-004_Chital_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "004-desert-adapted-baby-elephants-cuddling-in-damaraland-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "004 Desert-adapted baby elephants cuddling in Damaraland Photo by Giles Laurent",
+        "credit": "Giles Laurent",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg/330px-004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5005,
+        "originalHeight": 3337,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg/1920px-004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg/3840px-004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg/3840px-004_Desert-adapted_baby_elephants_cuddling_in_Damaraland_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "004-2022-04-15-ei",
+        "difficulty": "uncategorized",
+        "title": "004 2022 04 15 Ei",
+        "credit": "Friedrich Haag",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_2022_04_15_Ei.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/004_2022_04_15_Ei.jpg/330px-004_2022_04_15_Ei.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 373,
+        "originalWidth": 4028,
+        "originalHeight": 4697,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/004_2022_04_15_Ei.jpg/1280px-004_2022_04_15_Ei.jpg",
+                "width": 1235,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/004_2022_04_15_Ei.jpg/1920px-004_2022_04_15_Ei.jpg",
+                "width": 1887,
+                "height": 2200
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/004_2022_04_15_Ei.jpg/3840px-004_2022_04_15_Ei.jpg",
+                "width": 2573,
+                "height": 3000
+            }
+        ]
+    },
+    {
+        "id": "004-great-horned-owl-under-a-pink-ipe-tree-in-encontro-das-aguas-state-park-phot",
+        "difficulty": "uncategorized",
+        "title": "004 Great horned owl under a Pink Ipê tree in Encontro das Águas State Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/330px-004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 4588,
+        "originalHeight": 3059,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/1920px-004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-004_Great_horned_owl_under_a_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "004-greater-flamingos-walking-in-the-camargue-during-mating-season-photo-by-gile",
+        "difficulty": "uncategorized",
+        "title": "004 Greater flamingos walking in the Camargue during mating season Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg/330px-004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5331,
+        "originalHeight": 3554,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg/1920px-004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg/3840px-004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg/3840px-004_Greater_flamingos_walking_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "004-portrait-vache-salanfe-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "004 Portrait Vache Salanfe Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:004_Portrait_Vache_Salanfe_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/004_Portrait_Vache_Salanfe_Photo_by_Giles_Laurent.jpg/330px-004_Portrait_Vache_Salanfe_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 180,
+        "originalWidth": 3584,
+        "originalHeight": 2016,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/004_Portrait_Vache_Salanfe_Photo_by_Giles_Laurent.jpg/1920px-004_Portrait_Vache_Salanfe_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 810
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/5/5c/004_Portrait_Vache_Salanfe_Photo_by_Giles_Laurent.jpg",
+                "width": 3584,
+                "height": 2016
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/5/5c/004_Portrait_Vache_Salanfe_Photo_by_Giles_Laurent.jpg",
+                "width": 3584,
+                "height": 2016
+            }
+        ]
+    },
+    {
+        "id": "005-baby-chital-portrait-in-ranthambore-national-park-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "005 Baby chital portrait in Ranthambore National Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg/330px-005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 400,
+        "originalWidth": 4668,
+        "originalHeight": 5835,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg/1280px-005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1152,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg/1920px-005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1760,
+                "height": 2200
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg/3840px-005_Baby_chital_portrait_in_Ranthambore_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2400,
+                "height": 3000
+            }
+        ]
+    },
+    {
+        "id": "005-lilac-breasted-roller-in-flight-in-etosha-national-park-photo-by-giles-laure",
+        "difficulty": "uncategorized",
+        "title": "005 Lilac-breasted roller in flight in Etosha National Park Photo by Giles Laurent",
+        "credit": "Giles Laurent",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg/330px-005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 6478,
+        "originalHeight": 4319,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg/1920px-005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg/3840px-005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg/3840px-005_Lilac-breasted_roller_in_flight_in_Etosha_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "006-baby-rhesus-macaque-in-jim-corbett-national-park-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "006 Baby rhesus macaque in Jim Corbett National Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/330px-006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 7832,
+        "originalHeight": 5221,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/1920px-006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/3840px-006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/3840px-006_Baby_rhesus_macaque_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "006-wild-baby-fawn-saved-from-certain-and-brutal-death-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "006 Wild baby fawn saved from certain and brutal death Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg/330px-006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 6602,
+        "originalHeight": 4404,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg/1920px-006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 961
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg/3840px-006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1468
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg/3840px-006_Wild_baby_fawn_saved_from_certain_and_brutal_death_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2001
+            }
+        ]
+    },
+    {
+        "id": "006-toco-toucan-in-encontro-das-aguas-state-park-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "006 Toco toucan in Encontro das Águas State Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b0/006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/330px-006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 6914,
+        "originalHeight": 4609,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b0/006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/1920px-006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b0/006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b0/006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-006_Toco_toucan_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "006-dune-45-in-sossusvlei-at-sunrise-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "006 Dune 45 in Sossusvlei at sunrise Photo by Giles Laurent",
+        "credit": "Giles Laurent",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg/330px-006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5385,
+        "originalHeight": 3590,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg/1920px-006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg/3840px-006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg/3840px-006_Dune_45_in_Sossusvlei_at_sunrise_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "006-greater-flamingos-courtship-display-in-the-camargue-during-mating-season-pho",
+        "difficulty": "uncategorized",
+        "title": "006 Greater flamingos courtship display in the Camargue during mating season Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d9/006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg/330px-006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 7849,
+        "originalHeight": 5235,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d9/006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg/1920px-006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d9/006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg/3840px-006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d9/006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg/3840px-006_Greater_flamingos_courtship_display_in_the_Camargue_during_mating_season_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2001
+            }
+        ]
+    },
+    {
+        "id": "007-westfriedhof-munich-grab-rosen-auf-einem-grab",
+        "difficulty": "uncategorized",
+        "title": "007 Westfriedhof Munich Grab Rosen auf einem Grab",
+        "credit": "Usien",
+        "license": "CC BY-SA 3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG/330px-007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 3888,
+        "originalHeight": 2592,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG/1920px-007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG/3840px-007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG/3840px-007_Westfriedhof_Munich_Grab_Rosen_auf_einem_Grab.JPG",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "008-hyacinth-macaw-couple-kissing-under-pink-ipe-tree-in-encontro-das-aguas-stat",
+        "difficulty": "uncategorized",
+        "title": "008 Hyacinth macaw couple kissing under Pink Ipê tree in Encontro das Águas State Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/05/008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/330px-008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 400,
+        "originalWidth": 3971,
+        "originalHeight": 4964,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/05/008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/1280px-008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1152,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/05/008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/1920px-008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1760,
+                "height": 2200
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/05/008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-008_Hyacinth_macaw_couple_kissing_under_Pink_Ip%C3%AA_tree_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2400,
+                "height": 3000
+            }
+        ]
+    },
+    {
+        "id": "01-pelargonium-flower-close-up",
+        "difficulty": "uncategorized",
+        "title": "01 Pelargonium flower close-up",
+        "credit": "Mister rf",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:01_Pelargonium_flower_close-up.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/01_Pelargonium_flower_close-up.jpg/330px-01_Pelargonium_flower_close-up.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5760,
+        "originalHeight": 3840,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/01_Pelargonium_flower_close-up.jpg/1920px-01_Pelargonium_flower_close-up.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/01_Pelargonium_flower_close-up.jpg/3840px-01_Pelargonium_flower_close-up.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/01_Pelargonium_flower_close-up.jpg/3840px-01_Pelargonium_flower_close-up.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "0120-ger-kiel-st-nikolai-church-baptismal-font-ceiling",
+        "difficulty": "uncategorized",
+        "title": "0120 GER Kiel St Nikolai church baptismal font ceiling",
+        "credit": "Virtual-Pano",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0b/0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg/330px-0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 312,
+        "originalWidth": 6258,
+        "originalHeight": 6095,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0b/0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg/1920px-0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg",
+                "width": 1440,
+                "height": 1402
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0b/0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg/3840px-0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg",
+                "width": 2200,
+                "height": 2143
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0b/0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg/3840px-0120_GER_Kiel_St_Nikolai_church_baptismal_font_ceiling.jpg",
+                "width": 3000,
+                "height": 2922
+            }
+        ]
+    },
+    {
+        "id": "013-jaguar-leaving-the-river-in-encontro-das-aguas-state-park-photo-by-giles-lau",
+        "difficulty": "uncategorized",
+        "title": "013 Jaguar leaving the river in Encontro das Águas State Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/330px-013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5612,
+        "originalHeight": 3741,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/1920px-013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-013_Jaguar_leaving_the_river_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "013-white-throated-kingfisher-in-keoladeo-national-park-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "013 White-throated kingfisher in Keoladeo National Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg/330px-013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 4113,
+        "originalHeight": 2742,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg/1920px-013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg/3840px-013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg/3840px-013_White-throated_kingfisher_in_Keoladeo_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "015a-angolan-giraffe-silhouette-at-sunrise-in-the-kalahari-desert-of-namibia-pho",
+        "difficulty": "uncategorized",
+        "title": "015a Angolan giraffe silhouette at sunrise in the Kalahari Desert of Namibia Photo by Giles Laurent",
+        "credit": "Giles Laurent",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg/330px-015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 7870,
+        "originalHeight": 5247,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg/1920px-015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg/3840px-015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg/3840px-015a_Angolan_giraffe_silhouette_at_sunrise_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "015b-blue-wildebeest-silhouette-at-sunset-in-the-kalahari-desert-of-namibia-phot",
+        "difficulty": "uncategorized",
+        "title": "015b Blue wildebeest silhouette at sunset in the Kalahari Desert of Namibia Photo by Giles Laurent",
+        "credit": "Giles Laurent",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ea/015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg/330px-015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 7384,
+        "originalHeight": 4923,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ea/015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg/1920px-015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ea/015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg/3840px-015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ea/015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg/3840px-015b_Blue_wildebeest_silhouette_at_sunset_in_the_Kalahari_Desert_of_Namibia_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "016-alpha-male-chimpanzee-walking-at-kibale-forest-national-park-photo-by-giles",
+        "difficulty": "uncategorized",
+        "title": "016 Alpha male chimpanzee walking at Kibale forest National Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:016_Alpha_male_chimpanzee_walking_at_Kibale_forest_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/016_Alpha_male_chimpanzee_walking_at_Kibale_forest_National_Park_Photo_by_Giles_Laurent.jpg/330px-016_Alpha_male_chimpanzee_walking_at_Kibale_forest_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 400,
+        "originalWidth": 3550,
+        "originalHeight": 4437,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/016_Alpha_male_chimpanzee_walking_at_Kibale_forest_National_Park_Photo_by_Giles_Laurent.jpg/1280px-016_Alpha_male_chimpanzee_walking_at_Kibale_forest_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1152,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/016_Alpha_male_chimpanzee_walking_at_Kibale_forest_National_Park_Photo_by_Giles_Laurent.jpg/1920px-016_Alpha_male_chimpanzee_walking_at_Kibale_forest_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1760,
+                "height": 2200
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/7/71/016_Alpha_male_chimpanzee_walking_at_Kibale_forest_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3550,
+                "height": 4437
+            }
+        ]
+    },
+    {
+        "id": "02-cyprus-vacation-sandy-beach-of-ayia-thekla-sotira-cyprus",
+        "difficulty": "uncategorized",
+        "title": "02 Cyprus vacation, sandy beach of Ayia Thekla, Sotira, Cyprus",
+        "credit": "Marek Slusarczyk",
+        "license": "CC BY 3.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:02_Cyprus_vacation,_sandy_beach_of_Ayia_Thekla,_Sotira,_Cyprus.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/74/02_Cyprus_vacation%2C_sandy_beach_of_Ayia_Thekla%2C_Sotira%2C_Cyprus.jpg/330px-02_Cyprus_vacation%2C_sandy_beach_of_Ayia_Thekla%2C_Sotira%2C_Cyprus.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5184,
+        "originalHeight": 3456,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/74/02_Cyprus_vacation%2C_sandy_beach_of_Ayia_Thekla%2C_Sotira%2C_Cyprus.jpg/1920px-02_Cyprus_vacation%2C_sandy_beach_of_Ayia_Thekla%2C_Sotira%2C_Cyprus.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/74/02_Cyprus_vacation%2C_sandy_beach_of_Ayia_Thekla%2C_Sotira%2C_Cyprus.jpg/3840px-02_Cyprus_vacation%2C_sandy_beach_of_Ayia_Thekla%2C_Sotira%2C_Cyprus.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/74/02_Cyprus_vacation%2C_sandy_beach_of_Ayia_Thekla%2C_Sotira%2C_Cyprus.jpg/3840px-02_Cyprus_vacation%2C_sandy_beach_of_Ayia_Thekla%2C_Sotira%2C_Cyprus.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "02-centauree-montagne",
+        "difficulty": "uncategorized",
+        "title": "02 Centaurée Montagne",
+        "credit": "Wikimedia Commons : Hélène Rival",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:02_Centaur%C3%A9e_Montagne.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0f/02_Centaur%C3%A9e_Montagne.jpg/330px-02_Centaur%C3%A9e_Montagne.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5007,
+        "originalHeight": 3338,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0f/02_Centaur%C3%A9e_Montagne.jpg/1920px-02_Centaur%C3%A9e_Montagne.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0f/02_Centaur%C3%A9e_Montagne.jpg/3840px-02_Centaur%C3%A9e_Montagne.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0f/02_Centaur%C3%A9e_Montagne.jpg/3840px-02_Centaur%C3%A9e_Montagne.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "02-atlantic-puffin-on-treshnish-isles-by-romaniviatores",
+        "difficulty": "uncategorized",
+        "title": "02 Atlantic puffin on Treshnish Isles by Romaniviatores",
+        "credit": "Romaniviatores",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg/330px-02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 6782,
+        "originalHeight": 4523,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg/1920px-02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg/3840px-02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg/3840px-02_Atlantic_puffin_on_Treshnish_Isles_by_Romaniviatores.jpg",
+                "width": 3000,
+                "height": 2001
+            }
+        ]
+    },
+    {
+        "id": "02-alesia-site-archeologique-four-bronziers",
+        "difficulty": "uncategorized",
+        "title": "02 Alesia site archeologique four bronziers",
+        "credit": "Photo: Myrabella / Wikimedia Commons",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:02_Alesia_site_archeologique_four_bronziers.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/02_Alesia_site_archeologique_four_bronziers.jpg/330px-02_Alesia_site_archeologique_four_bronziers.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 180,
+        "originalWidth": 3963,
+        "originalHeight": 2230,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/02_Alesia_site_archeologique_four_bronziers.jpg/1920px-02_Alesia_site_archeologique_four_bronziers.jpg",
+                "width": 1440,
+                "height": 810
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/02_Alesia_site_archeologique_four_bronziers.jpg/3840px-02_Alesia_site_archeologique_four_bronziers.jpg",
+                "width": 2200,
+                "height": 1238
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/02_Alesia_site_archeologique_four_bronziers.jpg/3840px-02_Alesia_site_archeologique_four_bronziers.jpg",
+                "width": 3000,
+                "height": 1688
+            }
+        ]
+    },
+    {
+        "id": "020-hair-crested-drongo-in-the-rain-in-jim-corbett-national-park-photo-by-giles",
+        "difficulty": "uncategorized",
+        "title": "020 Hair-crested drongo in the rain in Jim Corbett National Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/330px-020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5328,
+        "originalHeight": 3552,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/1920px-020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/3840px-020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/3840px-020_Hair-crested_drongo_in_the_rain_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "02364-ger-berlin-cemetery-angel-v-p",
+        "difficulty": "uncategorized",
+        "title": "02364 GER Berlin cemetery angel V-P",
+        "credit": "Virtual-Pano",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:02364_GER_Berlin_cemetery_angel_V-P.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/02364_GER_Berlin_cemetery_angel_V-P.jpg/330px-02364_GER_Berlin_cemetery_angel_V-P.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 320,
+        "originalWidth": 4368,
+        "originalHeight": 4368,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/02364_GER_Berlin_cemetery_angel_V-P.jpg/1920px-02364_GER_Berlin_cemetery_angel_V-P.jpg",
+                "width": 1440,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/02364_GER_Berlin_cemetery_angel_V-P.jpg/3840px-02364_GER_Berlin_cemetery_angel_V-P.jpg",
+                "width": 2200,
+                "height": 2200
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/02364_GER_Berlin_cemetery_angel_V-P.jpg/3840px-02364_GER_Berlin_cemetery_angel_V-P.jpg",
+                "width": 3000,
+                "height": 3000
+            }
+        ]
+    },
+    {
+        "id": "024-juvenile-northern-plains-gray-langur-in-jim-corbett-national-park-photo-by-g",
+        "difficulty": "uncategorized",
+        "title": "024 Juvenile northern plains gray langur in Jim Corbett National Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:024_Juvenile_northern_plains_gray_langur_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/024_Juvenile_northern_plains_gray_langur_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/330px-024_Juvenile_northern_plains_gray_langur_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 480,
+        "originalWidth": 3446,
+        "originalHeight": 5169,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/024_Juvenile_northern_plains_gray_langur_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/960px-024_Juvenile_northern_plains_gray_langur_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 960,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/024_Juvenile_northern_plains_gray_langur_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg/1920px-024_Juvenile_northern_plains_gray_langur_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1467,
+                "height": 2201
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/024_Juvenile_northern_plains_gray_langur_in_Jim_Corbett_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3446,
+                "height": 5169
+            }
+        ]
+    },
+    {
+        "id": "024-hippopotamus-with-mouth-open-in-the-serengeti-national-park-photo-by-giles-l",
+        "difficulty": "uncategorized",
+        "title": "024 Hippopotamus with mouth open in the Serengeti National Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:024_Hippopotamus_with_mouth_open_in_the_Serengeti_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d6/024_Hippopotamus_with_mouth_open_in_the_Serengeti_National_Park_Photo_by_Giles_Laurent.jpg/330px-024_Hippopotamus_with_mouth_open_in_the_Serengeti_National_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 400,
+        "originalWidth": 2158,
+        "originalHeight": 2697,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d6/024_Hippopotamus_with_mouth_open_in_the_Serengeti_National_Park_Photo_by_Giles_Laurent.jpg/1280px-024_Hippopotamus_with_mouth_open_in_the_Serengeti_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1152,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d6/024_Hippopotamus_with_mouth_open_in_the_Serengeti_National_Park_Photo_by_Giles_Laurent.jpg/1920px-024_Hippopotamus_with_mouth_open_in_the_Serengeti_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1760,
+                "height": 2200
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/d/d6/024_Hippopotamus_with_mouth_open_in_the_Serengeti_National_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2158,
+                "height": 2697
+            }
+        ]
+    },
+    {
+        "id": "026b-humpback-whale-jump-and-splash-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "026b Humpback whale jump and splash Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/79/026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg/330px-026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 7785,
+        "originalHeight": 5190,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/79/026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg/1920px-026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/79/026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg/3840px-026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/79/026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg/3840px-026b_Humpback_whale_jump_and_splash_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "028-capybara-and-pink-ipe-trees-in-encontro-das-aguas-state-park-photo-by-giles",
+        "difficulty": "uncategorized",
+        "title": "028 Capybara and Pink Ipê trees in Encontro das Águas State Park Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/330px-028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 8347,
+        "originalHeight": 5565,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/1920px-028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg/3840px-028_Capybara_and_Pink_Ip%C3%AA_trees_in_Encontro_das_%C3%81guas_State_Park_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "028-atlantic-puffin-with-mouth-full-of-fishes-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "028 Atlantic puffin with mouth full of fishes Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:028_Atlantic_puffin_with_mouth_full_of_fishes_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/028_Atlantic_puffin_with_mouth_full_of_fishes_Photo_by_Giles_Laurent.jpg/330px-028_Atlantic_puffin_with_mouth_full_of_fishes_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 400,
+        "originalWidth": 1694,
+        "originalHeight": 2117,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/83/028_Atlantic_puffin_with_mouth_full_of_fishes_Photo_by_Giles_Laurent.jpg/1280px-028_Atlantic_puffin_with_mouth_full_of_fishes_Photo_by_Giles_Laurent.jpg",
+                "width": 1152,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/8/83/028_Atlantic_puffin_with_mouth_full_of_fishes_Photo_by_Giles_Laurent.jpg",
+                "width": 1694,
+                "height": 2117
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/8/83/028_Atlantic_puffin_with_mouth_full_of_fishes_Photo_by_Giles_Laurent.jpg",
+                "width": 1694,
+                "height": 2117
+            }
+        ]
+    },
+    {
+        "id": "03-kampong-phluk-nx-44",
+        "difficulty": "uncategorized",
+        "title": "03-Kampong Phluk-nX-44",
+        "credit": "PsamatheM",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:03-Kampong_Phluk-nX-44.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/03-Kampong_Phluk-nX-44.jpg/330px-03-Kampong_Phluk-nX-44.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 5304,
+        "originalHeight": 3536,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/03-Kampong_Phluk-nX-44.jpg/1920px-03-Kampong_Phluk-nX-44.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/03-Kampong_Phluk-nX-44.jpg/3840px-03-Kampong_Phluk-nX-44.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/03-Kampong_Phluk-nX-44.jpg/3840px-03-Kampong_Phluk-nX-44.jpg",
+                "width": 3000,
+                "height": 2000
+            }
+        ]
+    },
+    {
+        "id": "033-freshly-rotated-iceberg-at-jokulsarlon-iceland-photo-by-giles-laurent",
+        "difficulty": "uncategorized",
+        "title": "033 Freshly rotated iceberg at Jökulsárlón (Iceland) Photo by Giles Laurent",
+        "credit": "© Giles Laurent , gileslaurent.com , License CC BY-SA",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_(Iceland)_Photo_by_Giles_Laurent.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_%28Iceland%29_Photo_by_Giles_Laurent.jpg/330px-033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_%28Iceland%29_Photo_by_Giles_Laurent.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 213,
+        "originalWidth": 7952,
+        "originalHeight": 5304,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_%28Iceland%29_Photo_by_Giles_Laurent.jpg/1920px-033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_%28Iceland%29_Photo_by_Giles_Laurent.jpg",
+                "width": 1440,
+                "height": 960
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_%28Iceland%29_Photo_by_Giles_Laurent.jpg/3840px-033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_%28Iceland%29_Photo_by_Giles_Laurent.jpg",
+                "width": 2200,
+                "height": 1467
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_%28Iceland%29_Photo_by_Giles_Laurent.jpg/3840px-033_Freshly_rotated_iceberg_at_J%C3%B6kuls%C3%A1rl%C3%B3n_%28Iceland%29_Photo_by_Giles_Laurent.jpg",
+                "width": 3000,
+                "height": 2001
+            }
+        ]
+    },
+    {
+        "id": "04367-orange-chvrolet-corvette-c8-convertible-from-right-front-v-p",
+        "difficulty": "uncategorized",
+        "title": "04367 Orange Chvrolet Corvette C8 convertible from right front V-P",
+        "credit": "Virtual-Pano",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg/330px-04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 180,
+        "originalWidth": 6649,
+        "originalHeight": 3740,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg/1920px-04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg",
+                "width": 1440,
+                "height": 810
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg/3840px-04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg",
+                "width": 2200,
+                "height": 1237
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg/3840px-04367_Orange_Chvrolet_Corvette_C8_convertible_from_right_front_V-P.jpg",
+                "width": 3000,
+                "height": 1687
+            }
+        ]
+    },
+    {
+        "id": "050-2015-06-02-castell-de-bellver",
+        "difficulty": "uncategorized",
+        "title": "050 2015 06 02 Castell de Bellver",
+        "credit": "Friedrich Haag",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:050_2015_06_02_Castell_de_Bellver.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/050_2015_06_02_Castell_de_Bellver.jpg/330px-050_2015_06_02_Castell_de_Bellver.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 496,
+        "originalWidth": 1796,
+        "originalHeight": 2784,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5b/050_2015_06_02_Castell_de_Bellver.jpg/960px-050_2015_06_02_Castell_de_Bellver.jpg",
+                "width": 929,
+                "height": 1440
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/5/5b/050_2015_06_02_Castell_de_Bellver.jpg",
+                "width": 1796,
+                "height": 2784
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/5/5b/050_2015_06_02_Castell_de_Bellver.jpg",
+                "width": 1796,
+                "height": 2784
+            }
+        ]
+    },
+    {
+        "id": "05-243-0098-pechera-chapel-rb",
+        "difficulty": "uncategorized",
+        "title": "05-243-0098 Pechera Chapel RB",
+        "credit": "Rbrechko",
+        "license": "CC BY-SA 4.0",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:05-243-0098_Pechera_Chapel_RB.jpg",
+        "thumbnailUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ca/05-243-0098_Pechera_Chapel_RB.jpg/330px-05-243-0098_Pechera_Chapel_RB.jpg",
+        "thumbnailWidth": 320,
+        "thumbnailHeight": 482,
+        "originalWidth": 2848,
+        "originalHeight": 4288,
+        "mimeType": "image/jpeg",
+        "variants": [
+            {
+                "targetMaxEdge": 1440,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ca/05-243-0098_Pechera_Chapel_RB.jpg/960px-05-243-0098_Pechera_Chapel_RB.jpg",
+                "width": 956,
+                "height": 1439
+            },
+            {
+                "targetMaxEdge": 2200,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ca/05-243-0098_Pechera_Chapel_RB.jpg/1920px-05-243-0098_Pechera_Chapel_RB.jpg",
+                "width": 1461,
+                "height": 2200
+            },
+            {
+                "targetMaxEdge": 3000,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/c/ca/05-243-0098_Pechera_Chapel_RB.jpg",
+                "width": 2848,
+                "height": 4288
+            }
+        ]
     }
 ] as const;
