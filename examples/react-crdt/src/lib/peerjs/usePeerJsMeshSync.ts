@@ -37,6 +37,8 @@ import {PEER_PROTOCOL_VERSION} from './protocol';
 const JOIN_SNAPSHOT_TIMEOUT_MS = 20_000;
 const ARTIFACT_RESPONSE_TIMEOUT_MS = 20_000;
 const meshLogPrefix = '[PeerJS mesh]';
+const loggedPeerConnections = new WeakSet<RTCPeerConnection>();
+const loggedDataChannels = new WeakSet<RTCDataChannel>();
 
 export type MeshJoinStage = 'connecting' | 'waiting-for-snapshot' | 'requesting-artifacts' | 'ready';
 
@@ -918,16 +920,19 @@ export function usePeerJsMeshSync<TState>({
                 peerId: conn.peer,
                 initiatedLocally,
                 connOpen: conn.open,
+                peerJsConnection: summarizePeerJsConnectionForLog(conn),
                 openHandshakeSent: record.openHandshakeSent,
                 gotSnapshot: record.gotSnapshot,
                 webRtc: summarizeWebRtcConnectionForLog(conn),
             });
             connectionsRef.current.set(conn.peer, record);
+            attachWebRtcDiagnostics(conn, logMeshEvent);
             conn.on('open', () => {
                 logMeshEvent('Connection open', {
                     peerId: conn.peer,
                     initiatedLocally: record.initiatedLocally,
                     connOpen: conn.open,
+                    peerJsConnection: summarizePeerJsConnectionForLog(conn),
                     gotSnapshot: record.gotSnapshot,
                     webRtc: summarizeWebRtcConnectionForLog(conn),
                 });
@@ -1569,6 +1574,127 @@ function summarizeWebRtcConnectionForLog(conn: DataConnection) {
     };
 }
 
+function summarizePeerJsConnectionForLog(conn: DataConnection) {
+    return {
+        connectionId: conn.connectionId,
+        label: conn.label,
+        serialization: conn.serialization,
+        reliable: conn.reliable,
+        open: conn.open,
+    };
+}
+
+function attachWebRtcDiagnostics(
+    conn: DataConnection,
+    logMeshEvent: (event: string, details?: Record<string, unknown>) => void,
+) {
+    const peerConnection = conn.peerConnection;
+    if (peerConnection && !loggedPeerConnections.has(peerConnection)) {
+        loggedPeerConnections.add(peerConnection);
+        peerConnection.addEventListener('signalingstatechange', () => {
+            logMeshEvent('WebRTC signaling state changed', {
+                peerId: conn.peer,
+                peerJsConnection: summarizePeerJsConnectionForLog(conn),
+                webRtc: summarizeWebRtcConnectionForLog(conn),
+            });
+        });
+        peerConnection.addEventListener('icegatheringstatechange', () => {
+            logMeshEvent('WebRTC ICE gathering state changed', {
+                peerId: conn.peer,
+                peerJsConnection: summarizePeerJsConnectionForLog(conn),
+                webRtc: summarizeWebRtcConnectionForLog(conn),
+            });
+        });
+        peerConnection.addEventListener('connectionstatechange', () => {
+            logMeshEvent('WebRTC connection state changed', {
+                peerId: conn.peer,
+                peerJsConnection: summarizePeerJsConnectionForLog(conn),
+                webRtc: summarizeWebRtcConnectionForLog(conn),
+            });
+        });
+        peerConnection.addEventListener('icecandidate', (event) => {
+            logMeshEvent('WebRTC ICE candidate gathered', {
+                peerId: conn.peer,
+                peerJsConnection: summarizePeerJsConnectionForLog(conn),
+                candidate: summarizeIceCandidateEventForLog(event.candidate),
+                webRtc: summarizeWebRtcConnectionForLog(conn),
+            });
+        });
+        peerConnection.addEventListener('datachannel', (event) => {
+            logMeshEvent('WebRTC data channel received', {
+                peerId: conn.peer,
+                peerJsConnection: summarizePeerJsConnectionForLog(conn),
+                dataChannel: summarizeDataChannelForLog(event.channel),
+                webRtc: summarizeWebRtcConnectionForLog(conn),
+            });
+            attachDataChannelDiagnostics(conn, event.channel, logMeshEvent);
+        });
+    }
+    if (conn.dataChannel) attachDataChannelDiagnostics(conn, conn.dataChannel, logMeshEvent);
+}
+
+function attachDataChannelDiagnostics(
+    conn: DataConnection,
+    dataChannel: RTCDataChannel,
+    logMeshEvent: (event: string, details?: Record<string, unknown>) => void,
+) {
+    if (loggedDataChannels.has(dataChannel)) return;
+    loggedDataChannels.add(dataChannel);
+    dataChannel.addEventListener('open', () => {
+        logMeshEvent('WebRTC data channel opened', {
+            peerId: conn.peer,
+            peerJsConnection: summarizePeerJsConnectionForLog(conn),
+            dataChannel: summarizeDataChannelForLog(dataChannel),
+            webRtc: summarizeWebRtcConnectionForLog(conn),
+        });
+    });
+    dataChannel.addEventListener('close', () => {
+        logMeshEvent('WebRTC data channel closed', {
+            peerId: conn.peer,
+            peerJsConnection: summarizePeerJsConnectionForLog(conn),
+            dataChannel: summarizeDataChannelForLog(dataChannel),
+            webRtc: summarizeWebRtcConnectionForLog(conn),
+        });
+    });
+    dataChannel.addEventListener('error', () => {
+        logMeshEvent('WebRTC data channel error', {
+            peerId: conn.peer,
+            peerJsConnection: summarizePeerJsConnectionForLog(conn),
+            dataChannel: summarizeDataChannelForLog(dataChannel),
+            webRtc: summarizeWebRtcConnectionForLog(conn),
+        });
+    });
+}
+
+function summarizeDataChannelForLog(dataChannel: RTCDataChannel) {
+    return {
+        label: dataChannel.label,
+        readyState: dataChannel.readyState,
+        ordered: dataChannel.ordered,
+        bufferedAmount: dataChannel.bufferedAmount,
+        maxPacketLifeTime: dataChannel.maxPacketLifeTime,
+        maxRetransmits: dataChannel.maxRetransmits,
+        protocol: dataChannel.protocol,
+    };
+}
+
+function summarizeIceCandidateEventForLog(candidate: RTCIceCandidate | null) {
+    if (!candidate) return {kind: 'end-of-candidates'};
+    const candidateRecord = candidate as unknown as Record<string, unknown>;
+    return {
+        kind: 'candidate',
+        candidateType: stringValue(candidate.type) ?? iceCandidateTypeFromCandidateLine(candidate.candidate),
+        protocol: stringValue(candidate.protocol) ?? iceCandidateProtocolFromCandidateLine(candidate.candidate),
+        addressKind: classifyIceCandidateAddress({
+            address: candidate.address ?? undefined,
+            candidate: candidate.candidate,
+        }),
+        portPresent: typeof candidate.port === 'number',
+        relayProtocol: stringValue(candidateRecord.relayProtocol),
+        urlSchemes: urlSchemesForLog(candidateRecord.url),
+    };
+}
+
 function logIceCandidatePairForConnection(
     conn: DataConnection,
     iceState: RTCIceConnectionState,
@@ -1704,6 +1830,19 @@ function iceCandidateAddressFromCandidateLine(candidate: string | undefined) {
     if (!candidate) return null;
     const parts = candidate.trim().split(/\s+/);
     return parts.length >= 6 ? parts[4] : null;
+}
+
+function iceCandidateTypeFromCandidateLine(candidate: string | undefined) {
+    if (!candidate) return undefined;
+    const parts = candidate.trim().split(/\s+/);
+    const typeIndex = parts.indexOf('typ');
+    return typeIndex >= 0 ? parts[typeIndex + 1] : undefined;
+}
+
+function iceCandidateProtocolFromCandidateLine(candidate: string | undefined) {
+    if (!candidate) return undefined;
+    const parts = candidate.trim().split(/\s+/);
+    return parts.length >= 3 ? parts[2]?.toLowerCase() : undefined;
 }
 
 function iceServerSchemesForLog(iceServers: RTCIceServer[]) {
