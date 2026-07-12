@@ -86,6 +86,7 @@ import {
     sortedSubBoardEntries,
     surfacePosition,
     surfaceSizeForBoard,
+    shufflePreviewMarginForStage,
     subBoardPosition,
     subBoardsForState,
     torusLogicalDropPosition,
@@ -2914,6 +2915,69 @@ describe('jigsaw placement logic', () => {
         expect(arrangeUnplacedPieces(largeBoard, largePieces, largeBoard.imageSize, 42)).toEqual(
             arrangeUnplacedPiecesPerimeterShelves(largeBoard, largePieces, largeBoard.imageSize, 42),
         );
+    });
+
+    it('computes the shuffle preview margin from the shortest stage side', () => {
+        expect(shufflePreviewMarginForStage({width: 720, height: 540})).toBe(54);
+        expect(shufflePreviewMarginForStage({width: 0, height: 540})).toBe(0);
+        expect(shufflePreviewMarginForStage({width: 720, height: 0})).toBe(0);
+        expect(shufflePreviewMarginForStage({width: Number.NaN, height: 540})).toBe(0);
+    });
+
+    it('keeps grid-packed shuffled pieces away from the preview rectangle', () => {
+        const board = testSquareVoronoiBoard(12);
+        const pieces = board.pieces.map((_piece, index) => index);
+        const stage = board.imageSize;
+        const margin = shufflePreviewMarginForStage(stage);
+        const positions = arrangeUnplacedPieces(board, pieces, stage, 42, margin);
+        const repeated = arrangeUnplacedPieces(board, pieces, stage, 42, margin);
+        const expandedStage = {width: stage.width + margin * 2, height: stage.height + margin * 2};
+        const metrics = packingMetricsForPositions(board, positions, stage);
+
+        expect(positions).toEqual(repeated);
+        expect(positions.size).toBe(pieces.length);
+        expect(metrics.outsideViolations).toBe(0);
+        expect(metrics.overlapViolations).toBe(0);
+        for (const [piece, position] of positions) {
+            expect(pieceBorderDistanceFromStage(board, piece, position, stage)).toBeGreaterThanOrEqual(
+                margin - 1e-6,
+            );
+            expect(
+                isPlacedPieceOutsideStage(
+                    board,
+                    piece,
+                    {x: position.x + margin, y: position.y + margin},
+                    expandedStage,
+                ),
+            ).toBe(true);
+        }
+    });
+
+    it('keeps perimeter-shelf shuffled pieces away from the preview rectangle', () => {
+        const board = testSquareVoronoiBoard(120);
+        const pieces = board.pieces.map((_piece, index) => index);
+        const stage = board.imageSize;
+        const margin = shufflePreviewMarginForStage(stage);
+        const positions = arrangeUnplacedPieces(board, pieces, stage, 42, margin);
+        const expandedStage = {width: stage.width + margin * 2, height: stage.height + margin * 2};
+        const metrics = packingMetricsForPositions(board, positions, stage);
+
+        expect(positions.size).toBe(pieces.length);
+        expect(metrics.outsideViolations).toBe(0);
+        expect(metrics.overlapViolations).toBe(0);
+        for (const [piece, position] of positions) {
+            expect(pieceBorderDistanceFromStage(board, piece, position, stage)).toBeGreaterThanOrEqual(
+                margin - 1e-6,
+            );
+            expect(
+                isPlacedPieceOutsideStage(
+                    board,
+                    piece,
+                    {x: position.x + margin, y: position.y + margin},
+                    expandedStage,
+                ),
+            ).toBe(true);
+        }
     });
 
     it.each([12, 30, 60, 120])(

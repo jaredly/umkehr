@@ -8,6 +8,7 @@ const peerMeshLobbyPort = Number(
 );
 
 export default defineConfig({
+    base: './',
     testDir: './tests/static',
     fullyParallel: false,
     forbidOnly: !!process.env.CI,

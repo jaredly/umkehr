@@ -5,12 +5,14 @@ import {
     artifactManifestForSerializedArtifacts,
     describeInvalidMeshPeerMessage,
     matchingArtifactsForManifest,
+    meshArtifactResponseMessages,
     missingArtifactIds,
+    parseMeshArtifactResponsePayload,
     parseMeshPeerMessage,
     summarizeMeshPeerMessage,
     validateArtifactsForManifest,
 } from './meshProtocol';
-import {PEER_PROTOCOL_VERSION} from './protocol';
+import {PEER_ARTIFACT_INLINE_BYTES, PEER_PROTOCOL_VERSION} from './protocol';
 
 const protocol = {
     docId: 'game-1',
@@ -294,6 +296,41 @@ describe('meshProtocol', () => {
         expect(missingArtifactIds(manifest, [staleExtra, ...artifacts])).toEqual([]);
         expect(matchingArtifactsForManifest(manifest, [staleExtra, ...artifacts])).toEqual(artifacts);
         expect(validateArtifactsForManifest(manifest, [staleExtra, ...artifacts])).toBeNull();
+    });
+
+    it('chunks large artifact responses for mesh artifact requests', () => {
+        const artifacts = [
+            {
+                id: 'image',
+                kind: 'jigsaw-image',
+                version: 1,
+                fingerprintHash: 'hash-image',
+                data: {dataUrl: `data:image/webp;base64,${'a'.repeat(PEER_ARTIFACT_INLINE_BYTES)}`},
+            },
+        ];
+
+        const messages = meshArtifactResponseMessages({
+            actor: 'actor-a',
+            docId: 'game-1',
+            requestId: 'request-large',
+            artifacts,
+        });
+
+        expect(messages.length).toBeGreaterThan(1);
+        expect(messages.every((message) => message.kind === 'artifact-response-chunk')).toBe(true);
+        const parsed = messages.map((message) => parseMeshPeerMessage(message, protocol));
+        expect(parsed.every((message) => message?.kind === 'artifact-response-chunk')).toBe(true);
+        expect(parsed.map((message) => message?.requestId)).toEqual(
+            Array.from({length: messages.length}, () => 'request-large'),
+        );
+
+        const payload = parsed
+            .map((message) => {
+                expect(message?.kind).toBe('artifact-response-chunk');
+                return message?.kind === 'artifact-response-chunk' ? message.payload : '';
+            })
+            .join('');
+        expect(parseMeshArtifactResponsePayload(payload)).toEqual(artifacts);
     });
 
     it('rejects empty updates and parses valid ephemeral batches', () => {

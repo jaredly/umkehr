@@ -54,6 +54,7 @@ import {
     sortedSubBoardEntries,
     surfacePosition,
     surfaceSizeForBoard,
+    shufflePreviewMarginForStage,
     subBoardPosition,
     subBoardsForState,
     torusPieceCopies,
@@ -141,11 +142,17 @@ export type JigsawSubBoardPlacement =
     | 'top-center'
     | 'top-right';
 
+export type JigsawSubBoardDimensions = {
+    width: number;
+    height: number;
+};
+
 export type JigsawSubBoardLocalState = {
     openIds: string[];
-    height: number;
+    dimensions: Record<string, JigsawSubBoardDimensions>;
     viewports: Record<string, JigsawSubBoardViewport>;
     placements: Record<string, JigsawSubBoardPlacement>;
+    height?: number;
 };
 
 export type JigsawBoardBackgroundMode = 'light' | 'dark';
@@ -199,6 +206,9 @@ const maxAtlasCanvasPixels = 32_000_000;
 const maxAtlasCanvasEdge = 8192;
 const atlasWrapMarginPadding = 2;
 const initialLocalLayoutSeed = 1;
+const defaultSubBoardWidth = 800;
+const minSubBoardWidth = 280;
+const maxSubBoardWidth = 1400;
 const defaultSubBoardHeight = 220;
 const minSubBoardHeight = 140;
 const maxSubBoardHeight = 420;
@@ -207,7 +217,7 @@ const defaultSubBoardZoom = 0.55;
 const minSubBoardZoom = 0.25;
 const maxSubBoardZoom = 2.5;
 const defaultSubBoardPlacement: JigsawSubBoardPlacement = 'bottom-left';
-const jigsawSubBoardUiStorageVersion = 1;
+const jigsawSubBoardUiStorageVersion = 2;
 
 const jigsawSubBoardPlacements = [
     'bottom-left',
@@ -222,6 +232,7 @@ type PersistedJigsawSubBoardUi = {
     storageVersion: typeof jigsawSubBoardUiStorageVersion;
     openIds: string[];
     placements: Record<string, JigsawSubBoardPlacement>;
+    dimensions: Record<string, JigsawSubBoardDimensions>;
 };
 
 type EditorWithCrdtMeta = AppEditorContext<JigsawState, 'type', JigsawEphemeralData> & {
@@ -428,12 +439,14 @@ export function JigsawBoard({
         const openIds = subBoardLocalState.openIds.filter((id) => subBoardIds.has(id));
         const placements = filterRecordByKeys(subBoardLocalState.placements ?? {}, subBoardIds);
         const viewports = filterRecordByKeys(subBoardLocalState.viewports ?? {}, subBoardIds);
+        const dimensions = filterRecordByKeys(subBoardLocalState.dimensions ?? {}, subBoardIds);
         if (
             openIds.length !== subBoardLocalState.openIds.length ||
             placements !== subBoardLocalState.placements ||
-            viewports !== subBoardLocalState.viewports
+            viewports !== subBoardLocalState.viewports ||
+            dimensions !== subBoardLocalState.dimensions
         ) {
-            onSubBoardLocalStateChange({...subBoardLocalState, openIds, placements, viewports});
+            onSubBoardLocalStateChange({...subBoardLocalState, openIds, placements, viewports, dimensions});
         }
     }, [onSubBoardLocalStateChange, subBoardIds, subBoardLocalState]);
 
@@ -661,9 +674,19 @@ export function JigsawBoard({
         boardBackgroundMode === 'dark' ? 'light' : 'dark';
     const boardBackgroundToggleLabel =
         boardBackgroundMode === 'dark' ? 'Use light board background' : 'Use dark board background';
-    const hasBottomRightSubBoards = sortedSubBoards.some(
-        ([id]) => subBoardPlacementFor(subBoardLocalState, id) === 'bottom-right',
-    );
+    const bottomRightSubBoardInset = useMemo(() => {
+        const openIds = new Set(subBoardLocalState.openIds);
+        let maxHeight = 0;
+        for (const [id] of sortedSubBoards) {
+            if (subBoardPlacementFor(subBoardLocalState, id) !== 'bottom-right') continue;
+            maxHeight = Math.max(
+                maxHeight,
+                openIds.has(id) ? subBoardDimensionsFor(subBoardLocalState, id).height : 32,
+            );
+        }
+        return maxHeight > 0 ? maxHeight + 30 : null;
+    }, [sortedSubBoards, subBoardLocalState]);
+    const hasBottomRightSubBoards = bottomRightSubBoardInset !== null;
     const viewportClassName = [
         'jigsawViewport',
         className,
@@ -1039,12 +1062,17 @@ export function JigsawBoard({
         updateSubBoardLocalState((current) => {
             const withoutId = current.openIds.filter((openId) => openId !== id);
             const viewports = current.viewports ?? {};
+            const dimensions = current.dimensions ?? {};
             return {
                 ...current,
                 openIds: [...withoutId, id].slice(-maxOpenSubBoards),
                 viewports: {
                     ...viewports,
                     [id]: viewports[id] ?? defaultSubBoardViewport(),
+                },
+                dimensions: {
+                    ...dimensions,
+                    [id]: dimensions[id] ?? defaultSubBoardDimensions(),
                 },
             };
         });
@@ -1057,10 +1085,13 @@ export function JigsawBoard({
         }));
     }
 
-    function setSubBoardHeight(height: number) {
+    function setSubBoardDimensions(id: string, dimensions: JigsawSubBoardDimensions) {
         updateSubBoardLocalState((current) => ({
             ...current,
-            height: clampSubBoardHeight(height),
+            dimensions: {
+                ...(current.dimensions ?? {}),
+                [id]: clampSubBoardDimensions(dimensions),
+            },
         }));
     }
 
@@ -1204,7 +1235,11 @@ export function JigsawBoard({
                     {
                         '--jigsaw-outer-grid-x': `${viewport.panX}px`,
                         '--jigsaw-outer-grid-y': `${viewport.panY}px`,
-                        '--jigsaw-sub-board-height': `${clampSubBoardHeight(subBoardLocalState.height)}px`,
+                        ...(bottomRightSubBoardInset !== null
+                            ? {
+                                  '--jigsaw-bottom-right-sub-board-inset': `${bottomRightSubBoardInset}px`,
+                              }
+                            : {}),
                     } as CSSProperties
                 }
                 onPointerDown={startPan}
@@ -1409,7 +1444,7 @@ export function JigsawBoard({
                     renameSubBoard={renameSubBoard}
                     deleteSubBoard={deleteSubBoard}
                     setPlacement={setSubBoardPlacement}
-                    setHeight={setSubBoardHeight}
+                    setDimensions={setSubBoardDimensions}
                     updateViewport={updateSubBoardViewport}
                 />
                 <JigsawMinimap
@@ -1801,7 +1836,7 @@ function JigsawSubBoardDock({
     renameSubBoard,
     deleteSubBoard,
     setPlacement,
-    setHeight,
+    setDimensions,
     updateViewport,
 }: {
     subBoards: Array<[string, JigsawSubBoard]>;
@@ -1815,7 +1850,7 @@ function JigsawSubBoardDock({
     renameSubBoard(id: string, name: string): void;
     deleteSubBoard(id: string): void;
     setPlacement(id: string, placement: JigsawSubBoardPlacement): void;
-    setHeight(height: number): void;
+    setDimensions(id: string, dimensions: JigsawSubBoardDimensions): void;
     updateViewport(
         id: string,
         updater: (current: JigsawSubBoardViewport) => JigsawSubBoardViewport,
@@ -1834,7 +1869,6 @@ function JigsawSubBoardDock({
         ([placement, entries]) => entries.length > 0 && subBoardPlacementVertical(placement) === 'bottom',
     );
     const hasTopRightEntries = (entriesByPlacement.get('top-right')?.length ?? 0) > 0;
-    const height = clampSubBoardHeight(localState.height);
     latestLocalStateRef.current = localState;
 
     useEffect(() => {
@@ -1846,21 +1880,31 @@ function JigsawSubBoardDock({
         };
     }, [placementMenuId]);
 
-    const startResize = (placement: JigsawSubBoardPlacement, event: PointerEvent<HTMLDivElement>) => {
+    const startSubBoardResize = (
+        id: string,
+        placement: JigsawSubBoardPlacement,
+        event: PointerEvent<HTMLButtonElement>,
+    ) => {
         event.preventDefault();
         event.stopPropagation();
         event.currentTarget.setPointerCapture(event.pointerId);
+        const startX = event.clientX;
         const startY = event.clientY;
-        const startHeight = height;
+        const startDimensions = subBoardDimensionsFor(latestLocalStateRef.current, id);
         const pointerId = event.pointerId;
         const vertical = subBoardPlacementVertical(placement);
+        const corner = resizeCornerForPlacement(placement);
         const onMove = (moveEvent: globalThis.PointerEvent) => {
             if (moveEvent.pointerId !== pointerId) return;
-            setHeight(
-                vertical === 'top'
-                    ? startHeight + moveEvent.clientY - startY
-                    : startHeight + startY - moveEvent.clientY,
-            );
+            const widthDelta = corner.endsWith('left')
+                ? startX - moveEvent.clientX
+                : moveEvent.clientX - startX;
+            const heightDelta =
+                vertical === 'top' ? moveEvent.clientY - startY : startY - moveEvent.clientY;
+            setDimensions(id, {
+                width: startDimensions.width + widthDelta,
+                height: startDimensions.height + heightDelta,
+            });
         };
         const onEnd = (endEvent: globalThis.PointerEvent) => {
             if (endEvent.pointerId !== pointerId) return;
@@ -1984,14 +2028,19 @@ function JigsawSubBoardDock({
         };
     }
 
-    function renderResizeHandle(placement: JigsawSubBoardPlacement) {
+    function renderResizeHandle(id: string, placement: JigsawSubBoardPlacement) {
+        const corner = resizeCornerForPlacement(placement);
         return (
-            <div
-                className="jigsawSubBoardResize"
-                role="separator"
-                aria-orientation="horizontal"
-                onPointerDown={(event) => startResize(placement, event)}
-            />
+            <div className="jigsawSubBoardResizeRow" data-resize-corner={corner}>
+                <button
+                    type="button"
+                    className="jigsawSubBoardResize"
+                    data-resize-corner={corner}
+                    aria-label="Resize sub-board"
+                    title="Resize"
+                    onPointerDown={(event) => startSubBoardResize(id, placement, event)}
+                />
+            </div>
         );
     }
 
@@ -2031,14 +2080,21 @@ function JigsawSubBoardDock({
     function renderPanel(id: string, subBoard: JigsawSubBoard, placement: JigsawSubBoardPlacement) {
         const pieces = sortedProjectedPieces(renderedSubBoards.get(id));
         const subViewport = subBoardViewportFor(localState, id);
+        const dimensions = subBoardDimensionsFor(localState, id);
         const vertical = subBoardPlacementVertical(placement);
         return (
             <section
                 className={`jigsawSubBoardPanel ${vertical === 'top' ? 'topPlacement' : 'bottomPlacement'}`}
                 data-sub-board-placement={placement}
                 key={id}
+                style={
+                    {
+                        '--jigsaw-sub-board-width': `${dimensions.width}px`,
+                        '--jigsaw-sub-board-height': `${dimensions.height}px`,
+                    } as CSSProperties
+                }
             >
-                {vertical === 'bottom' ? renderResizeHandle(placement) : null}
+                {vertical === 'bottom' ? renderResizeHandle(id, placement) : null}
                 <header className="jigsawSubBoardHeader">
                     <input
                         type="text"
@@ -2110,7 +2166,7 @@ function JigsawSubBoardDock({
                         {pieces.map(renderPiece)}
                     </div>
                 </div>
-                {vertical === 'top' ? renderResizeHandle(placement) : null}
+                {vertical === 'top' ? renderResizeHandle(id, placement) : null}
             </section>
         );
     }
@@ -2143,7 +2199,6 @@ function JigsawSubBoardDock({
             ]
                 .filter(Boolean)
                 .join(' ')}
-            style={{'--jigsaw-sub-board-height': `${height}px`} as CSSProperties}
             onPointerDown={(event) => event.stopPropagation()}
         >
             {Array.from(entriesByPlacement, ([placement, entries]) =>
@@ -2203,6 +2258,21 @@ function subBoardPlacementLabel(placement: JigsawSubBoardPlacement) {
     }
 }
 
+function resizeCornerForPlacement(placement: JigsawSubBoardPlacement) {
+    switch (placement) {
+        case 'bottom-left':
+        case 'bottom-center':
+            return 'top-right';
+        case 'bottom-right':
+            return 'top-left';
+        case 'top-left':
+        case 'top-center':
+            return 'bottom-right';
+        case 'top-right':
+            return 'bottom-left';
+    }
+}
+
 function projectedMainBoardPieces(pieces: Map<number, ProjectedPiece>): Map<number, ProjectedPiece> {
     const result = new Map<number, ProjectedPiece>();
     for (const [piece, projected] of pieces) {
@@ -2227,7 +2297,7 @@ function filterRecordByKeys<T>(record: Record<string, T>, keys: Set<string>): Re
 export function createInitialJigsawSubBoardLocalState(storageScope?: string): JigsawSubBoardLocalState {
     const initial: JigsawSubBoardLocalState = {
         openIds: [],
-        height: defaultSubBoardHeight,
+        dimensions: {},
         viewports: {},
         placements: {},
     };
@@ -2237,6 +2307,7 @@ export function createInitialJigsawSubBoardLocalState(storageScope?: string): Ji
               ...initial,
               openIds: persisted.openIds,
               placements: persisted.placements,
+              dimensions: persisted.dimensions,
           }
         : initial;
 }
@@ -2253,6 +2324,7 @@ export function saveJigsawSubBoardLocalState(
                 storageVersion: jigsawSubBoardUiStorageVersion,
                 openIds: state.openIds,
                 placements: state.placements ?? {},
+                dimensions: state.dimensions ?? {},
             } satisfies PersistedJigsawSubBoardUi),
         );
     } catch {
@@ -2282,11 +2354,18 @@ function parsePersistedJigsawSubBoardUi(input: unknown): PersistedJigsawSubBoard
             if (id && isJigsawSubBoardPlacement(placement)) placements[id] = placement;
         }
     }
-    return {storageVersion: jigsawSubBoardUiStorageVersion, openIds, placements};
+    const dimensions: Record<string, JigsawSubBoardDimensions> = {};
+    if (isRecord(input.dimensions)) {
+        for (const [id, value] of Object.entries(input.dimensions)) {
+            const parsed = parseJigsawSubBoardDimensions(value);
+            if (id && parsed) dimensions[id] = parsed;
+        }
+    }
+    return {storageVersion: jigsawSubBoardUiStorageVersion, openIds, placements, dimensions};
 }
 
 function jigsawSubBoardUiStorageKey(storageScope: string) {
-    return `umkehr:react-crdt:jigsaw-sub-board-ui:v1:${storageScope}`;
+    return `umkehr:react-crdt:jigsaw-sub-board-ui:v${jigsawSubBoardUiStorageVersion}:${storageScope}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -2303,6 +2382,42 @@ function subBoardPlacementFor(
 ): JigsawSubBoardPlacement {
     const placement = localState.placements?.[id];
     return isJigsawSubBoardPlacement(placement) ? placement : defaultSubBoardPlacement;
+}
+
+function defaultSubBoardDimensions(): JigsawSubBoardDimensions {
+    return {width: defaultSubBoardWidth, height: defaultSubBoardHeight};
+}
+
+function subBoardDimensionsFor(
+    localState: JigsawSubBoardLocalState,
+    id: string,
+): JigsawSubBoardDimensions {
+    const legacyHeight = Number((localState as {height?: unknown}).height);
+    return clampSubBoardDimensions({
+        ...defaultSubBoardDimensions(),
+        ...(Number.isFinite(legacyHeight) ? {height: legacyHeight} : {}),
+        ...(localState.dimensions?.[id] ?? {}),
+    });
+}
+
+function parseJigsawSubBoardDimensions(value: unknown): JigsawSubBoardDimensions | null {
+    if (!isRecord(value)) return null;
+    const width = Number(value.width);
+    const height = Number(value.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
+    return clampSubBoardDimensions({width, height});
+}
+
+function clampSubBoardDimensions(dimensions: JigsawSubBoardDimensions): JigsawSubBoardDimensions {
+    return {
+        width: clampSubBoardWidth(dimensions.width),
+        height: clampSubBoardHeight(dimensions.height),
+    };
+}
+
+function clampSubBoardWidth(width: number) {
+    if (!Number.isFinite(width)) return defaultSubBoardWidth;
+    return Math.max(minSubBoardWidth, Math.min(maxSubBoardWidth, Math.round(width)));
 }
 
 function clampSubBoardHeight(height: number) {
@@ -3775,11 +3890,13 @@ function arrangeLocalUnplacedPieces(
     surfaceSize: {width: number; height: number},
     seed: number,
 ) {
+    const previewMargin = shufflePreviewMarginForStage(surfaceSize);
     const arranged = arrangeUnplacedPieces(
         board,
         localUnplacedDisplayPieces(board, pieces, seed),
         surfaceSize,
         seed,
+        previewMargin,
     );
     const result = new Map<number, Coord>();
     for (const [piece, position] of arranged) {

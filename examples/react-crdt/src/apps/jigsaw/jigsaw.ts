@@ -125,6 +125,8 @@ export type StageSize = {
     height: number;
 };
 
+export const shufflePreviewMarginRatio = 0.1;
+
 export type PieceRect = {
     left: number;
     top: number;
@@ -1004,10 +1006,56 @@ export function arrangeUnplacedPieces(
     pieces: number[],
     stage: StageSize,
     seed = 0,
+    stageMargin = 0,
+) {
+    if (!validStageSize(stage)) {
+        return arrangeUnplacedPiecesForStage(board, pieces, stage, seed);
+    }
+
+    const margin = Number.isFinite(stageMargin) ? Math.max(0, stageMargin) : 0;
+    if (margin <= 0) return arrangeUnplacedPiecesForStage(board, pieces, stage, seed);
+
+    const expandedStage = {
+        width: stage.width + margin * 2,
+        height: stage.height + margin * 2,
+    };
+    return translatePositions(
+        arrangeUnplacedPiecesForStage(board, pieces, expandedStage, seed),
+        {x: -margin, y: -margin},
+    );
+}
+
+export function shufflePreviewMarginForStage(stage: StageSize) {
+    if (!validStageSize(stage)) return 0;
+    return Math.min(stage.width, stage.height) * shufflePreviewMarginRatio;
+}
+
+function validStageSize(stage: StageSize) {
+    return (
+        Number.isFinite(stage.width) &&
+        Number.isFinite(stage.height) &&
+        stage.width > 0 &&
+        stage.height > 0
+    );
+}
+
+function arrangeUnplacedPiecesForStage(
+    board: JigsawBoardArtifact,
+    pieces: number[],
+    stage: StageSize,
+    seed = 0,
 ) {
     return shouldUsePerimeterShelves(board)
         ? arrangeUnplacedPiecesPerimeterShelves(board, pieces, stage, seed)
         : arrangeUnplacedPiecesBestFirstGrid(board, pieces, stage, seed);
+}
+
+function translatePositions(positions: Map<number, Coord>, offset: Coord) {
+    const result = new Map<number, Coord>();
+    for (const [piece, position] of positions) {
+        result.set(piece, add(position, offset));
+    }
+    return result;
 }
 
 export function arrangeUnplacedPiecesRingLane(

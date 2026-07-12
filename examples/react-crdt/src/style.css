@@ -451,7 +451,7 @@
 }
 
 .jigsawViewport.hasBottomRightSubBoards .jigsawMinimap {
-    bottom: calc(var(--jigsaw-sub-board-height, 220px) + 30px);
+    bottom: var(--jigsaw-bottom-right-sub-board-inset, 250px);
 }
 
 .jigsawSubBoardOverlays {
@@ -507,11 +507,11 @@
 }
 
 .jigsawSubBoardOverlays.hasTopAndBottomSubBoards .jigsawSubBoardPlacementGroup {
-    height: clamp(132px, calc((100% - 24px) / 2), var(--jigsaw-sub-board-height, 220px));
+    height: min(420px, calc((100% - 24px) / 2));
 }
 
 .jigsawSubBoardOverlays.hasTopAndBottomSubBoards.hasTopRightSubBoards .jigsawSubBoardPlacementGroup {
-    height: clamp(132px, calc((100% - 76px) / 2), var(--jigsaw-sub-board-height, 220px));
+    height: min(420px, calc((100% - 76px) / 2));
 }
 
 .jigsawSubBoardPanel,
@@ -520,24 +520,9 @@
     pointer-events: auto;
 }
 
-.jigsawSubBoardResize {
-    cursor: ns-resize;
-    touch-action: none;
-}
-
-.jigsawSubBoardResize::before {
-    content: '';
-    display: block;
-    width: 54px;
-    height: 4px;
-    margin: 2px auto;
-    border-radius: 999px;
-    background: rgb(71 85 105 / 80%);
-}
-
 .jigsawSubBoardPanel {
     display: grid;
-    width: min(800px, calc(100dvw - 20px));
+    width: min(var(--jigsaw-sub-board-width, 800px), calc(100dvw - 20px));
     height: var(--jigsaw-sub-board-height, 220px);
     min-width: 0;
     min-height: 0;
@@ -549,7 +534,7 @@
 }
 
 .jigsawSubBoardOverlays.hasTopAndBottomSubBoards .jigsawSubBoardPanel {
-    height: 100%;
+    height: min(var(--jigsaw-sub-board-height, 220px), 100%);
 }
 
 .jigsawSubBoardPanel.bottomPlacement {
@@ -558,6 +543,49 @@
 
 .jigsawSubBoardPanel.topPlacement {
     grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.jigsawSubBoardResizeRow {
+    display: flex;
+    align-items: center;
+    min-height: 16px;
+    padding: 2px 4px;
+    background: rgb(226 232 240 / 64%);
+}
+
+.jigsawSubBoardResizeRow[data-resize-corner$='left'] {
+    justify-content: flex-start;
+}
+
+.jigsawSubBoardResizeRow[data-resize-corner$='right'] {
+    justify-content: flex-end;
+}
+
+.jigsawSubBoardResize {
+    width: 24px;
+    height: 12px;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background-color: transparent;
+    touch-action: none;
+    user-select: none;
+}
+
+.jigsawSubBoardResize[data-resize-corner='top-left'],
+.jigsawSubBoardResize[data-resize-corner='bottom-right'] {
+    cursor: nwse-resize;
+    background:
+        linear-gradient(135deg, transparent 49%, #64748b 50%, #64748b 56%, transparent 57%),
+        linear-gradient(135deg, transparent 64%, #64748b 65%, #64748b 71%, transparent 72%);
+}
+
+.jigsawSubBoardResize[data-resize-corner='top-right'],
+.jigsawSubBoardResize[data-resize-corner='bottom-left'] {
+    cursor: nesw-resize;
+    background:
+        linear-gradient(45deg, transparent 49%, #64748b 50%, #64748b 56%, transparent 57%),
+        linear-gradient(45deg, transparent 64%, #64748b 65%, #64748b 71%, transparent 72%);
 }
 
 .jigsawSubBoardHeader {
@@ -789,7 +817,7 @@
     }
 
     .jigsawViewport.hasBottomRightSubBoards .jigsawMinimap {
-        bottom: calc(var(--jigsaw-sub-board-height, 180px) + 26px);
+        bottom: var(--jigsaw-bottom-right-sub-board-inset, 206px);
     }
 
     .jigsawSubBoardPlacementGroup {
@@ -807,11 +835,11 @@
     }
 
     .jigsawSubBoardOverlays.hasTopAndBottomSubBoards .jigsawSubBoardPlacementGroup {
-        height: clamp(124px, calc((100% - 18px) / 2), min(var(--jigsaw-sub-board-height, 180px), 42dvh));
+        height: min(42dvh, calc((100% - 18px) / 2));
     }
 
     .jigsawSubBoardOverlays.hasTopAndBottomSubBoards.hasTopRightSubBoards .jigsawSubBoardPlacementGroup {
-        height: clamp(124px, calc((100% - 60px) / 2), min(var(--jigsaw-sub-board-height, 180px), 42dvh));
+        height: min(42dvh, calc((100% - 60px) / 2));
     }
 
     .jigsawSubBoardPlacementGroup[data-placement^='bottom'] {
@@ -820,7 +848,7 @@
 
     .jigsawSubBoardPanel {
         height: min(var(--jigsaw-sub-board-height, 180px), 42dvh);
-        width: min(800px, calc(100dvw - 12px));
+        width: min(var(--jigsaw-sub-board-width, 800px), calc(100dvw - 12px));
     }
 
     .jigsawSubBoardHeader {

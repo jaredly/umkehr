@@ -15,9 +15,16 @@ import {
     type SerializedArtifact,
 } from '../artifacts';
 import {
+    createArtifactTransferId,
+    encodedStringSize,
     MAX_PEER_ARTIFACT_BYTES,
+    PEER_ARTIFACT_CHUNK_BYTES,
+    PEER_ARTIFACT_INLINE_BYTES,
     MAX_PEER_EPHEMERAL_BYTES,
     PEER_PROTOCOL_VERSION,
+    parsePeerArtifactsPayload,
+    serializedPeerArtifactsPayload,
+    splitStringByEncodedSize,
     validatePeerSnapshot,
 } from './protocol';
 
@@ -96,6 +103,18 @@ export type MeshPeerMessage<TState> =
           docId: string;
           requestId: string;
           artifacts: SerializedArtifact[];
+      }
+    | {
+          kind: 'artifact-response-chunk';
+          version: 1;
+          actor: string;
+          docId: string;
+          requestId: string;
+          transferId: string;
+          index: number;
+          total: number;
+          totalBytes: number;
+          payload: string;
       }
     | {
           kind: 'updates';
@@ -191,6 +210,11 @@ export function parseMeshPeerMessage<TState>(
         const artifacts = validateSerializedArtifacts(input.artifacts);
         if (!artifacts) return null;
         return {...input, artifacts} as MeshPeerMessage<TState>;
+    }
+
+    if (input.kind === 'artifact-response-chunk') {
+        if (!validateArtifactResponseChunk(input)) return null;
+        return input as MeshPeerMessage<TState>;
     }
 
     if (input.kind === 'updates') {
@@ -306,6 +330,12 @@ export function describeInvalidMeshPeerMessage<TState>(
         return 'artifact-response message failed validation for an unknown reason';
     }
 
+    if (input.kind === 'artifact-response-chunk') {
+        if (typeof input.requestId !== 'string' || input.requestId.length === 0) return 'artifact-response-chunk requestId is invalid';
+        if (!validateArtifactResponseChunk(input)) return 'artifact-response-chunk failed validation';
+        return 'artifact-response-chunk message failed validation for an unknown reason';
+    }
+
     if (input.kind === 'updates') {
         if (typeof input.batchId !== 'string' || input.batchId.length === 0) return 'updates batchId is invalid';
         if (!Array.isArray(input.updates) || input.updates.length === 0) return 'updates list is empty or invalid';
@@ -355,12 +385,60 @@ export function summarizeMeshPeerMessage(input: unknown): Record<string, unknown
         docId: input.docId,
         actor: input.actor,
         requestId: input.requestId,
+        transferId: input.transferId,
+        chunkIndex: input.index,
+        chunkTotal: input.total,
         batchId: input.batchId,
         peerCount: Array.isArray(input.peers) ? input.peers.length : undefined,
         artifactCount: Array.isArray(input.artifacts) ? input.artifacts.length : undefined,
         updateCount: Array.isArray(input.updates) ? input.updates.length : undefined,
         ephemeralCount: Array.isArray(input.messages) ? input.messages.length : undefined,
     };
+}
+
+export function meshArtifactResponseMessages<TState>({
+    actor,
+    docId,
+    requestId,
+    artifacts,
+}: {
+    actor: string;
+    docId: string;
+    requestId: string;
+    artifacts: SerializedArtifact[];
+}): MeshPeerMessage<TState>[] {
+    const payload = serializedPeerArtifactsPayload(artifacts);
+    if (encodedStringSize(payload) <= PEER_ARTIFACT_INLINE_BYTES) {
+        return [
+            {
+                kind: 'artifact-response',
+                version: PEER_PROTOCOL_VERSION,
+                actor,
+                docId,
+                requestId,
+                artifacts,
+            } as MeshPeerMessage<TState>,
+        ];
+    }
+
+    const transferId = createArtifactTransferId(actor);
+    const chunks = splitStringByEncodedSize(payload, PEER_ARTIFACT_CHUNK_BYTES);
+    return chunks.map((chunk, index) => ({
+        kind: 'artifact-response-chunk',
+        version: PEER_PROTOCOL_VERSION,
+        actor,
+        docId,
+        requestId,
+        transferId,
+        index,
+        total: chunks.length,
+        totalBytes: encodedStringSize(payload),
+        payload: chunk,
+    } as MeshPeerMessage<TState>));
+}
+
+export function parseMeshArtifactResponsePayload(payload: string): SerializedArtifact[] | null {
+    return parsePeerArtifactsPayload(payload);
 }
 
 export function manifestEntryForSerializedArtifact(
@@ -453,6 +531,26 @@ function validateArtifactIds(input: unknown): string[] | null {
         ids.push(item);
     }
     return ids;
+}
+
+function validateArtifactResponseChunk(input: Record<string, unknown>) {
+    if (typeof input.requestId !== 'string' || input.requestId.length === 0) return false;
+    if (typeof input.transferId !== 'string' || input.transferId.length === 0) return false;
+    if (!isSafeInteger(input.index) || !isSafeInteger(input.total) || !isSafeInteger(input.totalBytes)) {
+        return false;
+    }
+    if (input.total <= 0 || input.total > Math.ceil(MAX_PEER_ARTIFACT_BYTES / PEER_ARTIFACT_CHUNK_BYTES)) {
+        return false;
+    }
+    if (input.index < 0 || input.index >= input.total) return false;
+    if (input.totalBytes <= 0 || input.totalBytes > MAX_PEER_ARTIFACT_BYTES) return false;
+    if (typeof input.payload !== 'string' || input.payload.length === 0) return false;
+    if (encodedStringSize(input.payload) > PEER_ARTIFACT_CHUNK_BYTES) return false;
+    return true;
+}
+
+function isSafeInteger(input: unknown): input is number {
+    return Number.isSafeInteger(input);
 }
 
 function validateVersionVector(input: unknown): VersionVector | null {

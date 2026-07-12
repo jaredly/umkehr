@@ -5,6 +5,7 @@ import {
     nextKnownMeshPeers,
     reconcileSnapshotArtifactManifest,
     retainedUpdateCoverageCovers,
+    shouldReportJoinSnapshotTimeout,
     shouldReplaceDuplicateMeshConnection,
     updatesAfterVector,
 } from './usePeerJsMeshSync';
@@ -161,6 +162,30 @@ describe('usePeerJsMeshSync helpers', () => {
                 from,
                 {...through, right: '000000000000030:00000:right'},
             ),
+        ).toBe(false);
+    });
+
+    it('does not report a missing snapshot timeout after a valid snapshot starts artifact fetch', () => {
+        expect(
+            shouldReportJoinSnapshotTimeout({
+                initialized: false,
+                connections: [{gotSnapshot: false}],
+                pendingArtifactRequestCount: 0,
+            }),
+        ).toBe(true);
+        expect(
+            shouldReportJoinSnapshotTimeout({
+                initialized: false,
+                connections: [{gotSnapshot: true}],
+                pendingArtifactRequestCount: 1,
+            }),
+        ).toBe(false);
+        expect(
+            shouldReportJoinSnapshotTimeout({
+                initialized: true,
+                connections: [{gotSnapshot: false}],
+                pendingArtifactRequestCount: 0,
+            }),
         ).toBe(false);
     });
 });

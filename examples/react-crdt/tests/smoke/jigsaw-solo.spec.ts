@@ -130,6 +130,25 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await expect
         .poll(async () => Math.ceil((await subBoardPanel.boundingBox())?.width ?? 0))
         .toBeLessThanOrEqual(801);
+    const initialSubBoardBox = await requireBoundingBox(subBoardPanel);
+    await dragSubBoardResizeHandle(page, subBoardPanel, {x: 96, y: -48});
+    await expect
+        .poll(async () => Math.round((await subBoardPanel.boundingBox())?.width ?? 0))
+        .toBeGreaterThan(Math.round(initialSubBoardBox.width) + 40);
+    await expect
+        .poll(async () => Math.round((await subBoardPanel.boundingBox())?.height ?? 0))
+        .toBeGreaterThan(Math.round(initialSubBoardBox.height) + 24);
+    const expandedSubBoardBox = await requireBoundingBox(subBoardPanel);
+    await dragSubBoardResizeHandle(page, subBoardPanel, {x: -42, y: 24});
+    await expect
+        .poll(async () => Math.round((await subBoardPanel.boundingBox())?.width ?? 0))
+        .toBeLessThan(Math.round(expandedSubBoardBox.width) - 16);
+    await expect
+        .poll(async () => Math.round((await subBoardPanel.boundingBox())?.height ?? 0))
+        .toBeLessThan(Math.round(expandedSubBoardBox.height) - 8);
+    const resizedBottomLeftBox = await requireBoundingBox(subBoardPanel);
+    expect(resizedBottomLeftBox.width).toBeGreaterThanOrEqual(280);
+    expect(resizedBottomLeftBox.height).toBeGreaterThanOrEqual(140);
 
     await subBoardPanel.getByRole('button', {name: 'Close sub-board'}).click();
     const bottomLeftPill = page.locator('.jigsawSubBoardPill').first();
@@ -138,6 +157,9 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await expectNearPlacement(bottomLeftPill, viewport, 'bottom-left');
     await bottomLeftPill.click();
     await expect(subBoardPanel).toBeVisible();
+    const reopenedBottomLeftBox = await requireBoundingBox(subBoardPanel);
+    expect(Math.abs(reopenedBottomLeftBox.width - resizedBottomLeftBox.width)).toBeLessThanOrEqual(3);
+    expect(Math.abs(reopenedBottomLeftBox.height - resizedBottomLeftBox.height)).toBeLessThanOrEqual(3);
 
     const pieceInfo = await firstHitTestableUnplacedPiece(page);
     expect(pieceInfo).toBeTruthy();
@@ -179,6 +201,16 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
 
     await chooseSubBoardPlacement(subBoardPanel, 'Top right');
     await expectNearPlacement(subBoardPanel, viewport, 'top-right');
+    const topRightBeforeResize = await requireBoundingBox(subBoardPanel);
+    await dragSubBoardResizeHandle(page, subBoardPanel, {x: -72, y: 44});
+    await expect
+        .poll(async () => Math.round((await subBoardPanel.boundingBox())?.width ?? 0))
+        .toBeGreaterThan(Math.round(topRightBeforeResize.width) + 32);
+    await expect
+        .poll(async () => Math.round((await subBoardPanel.boundingBox())?.height ?? 0))
+        .toBeGreaterThan(Math.round(topRightBeforeResize.height) + 20);
+    await expectNearPlacement(subBoardPanel, viewport, 'top-right');
+    const persistedTopRightBox = await requireBoundingBox(subBoardPanel);
 
     await page.reload();
     await expect(page.getByTestId('jigsaw-panel')).toBeVisible();
@@ -186,6 +218,9 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     const reloadedPanel = page.locator('.jigsawSubBoardPanel').first();
     await expect(reloadedPanel).toBeVisible();
     await expectNearPlacement(reloadedPanel, reloadedViewport, 'top-right');
+    const reloadedTopRightBox = await requireBoundingBox(reloadedPanel);
+    expect(Math.abs(reloadedTopRightBox.width - persistedTopRightBox.width)).toBeLessThanOrEqual(3);
+    expect(Math.abs(reloadedTopRightBox.height - persistedTopRightBox.height)).toBeLessThanOrEqual(3);
     await expect(
         reloadedPanel.locator(`.jigsawSubBoardSurface .jigsawPiece[data-piece="${pieceInfo!.piece}"]`),
     ).toHaveCount(1);
@@ -500,6 +535,25 @@ async function expectNearPlacement(
     } else {
         expect(Math.abs(targetCenterX - viewportCenterX)).toBeLessThanOrEqual(24);
     }
+}
+
+async function requireBoundingBox(locator: import('@playwright/test').Locator) {
+    const box = await locator.boundingBox();
+    expect(box).toBeTruthy();
+    return box!;
+}
+
+async function dragSubBoardResizeHandle(
+    page: import('@playwright/test').Page,
+    panel: import('@playwright/test').Locator,
+    delta: {x: number; y: number},
+) {
+    const handle = panel.getByRole('button', {name: 'Resize sub-board'});
+    const box = await requireBoundingBox(handle);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + delta.x, box.y + box.height / 2 + delta.y, {steps: 8});
+    await page.mouse.up();
 }
 
 async function expectNoPieceHitOutsideViewport(page: import('@playwright/test').Page) {

@@ -13,7 +13,7 @@ import {validateSerializedArtifacts, type SerializedArtifact} from '../artifacts
 
 export const PEER_PROTOCOL_VERSION = 1;
 export const MAX_PEER_EPHEMERAL_BYTES = 16_384;
-export const MAX_PEER_ARTIFACT_BYTES = 5_000_000;
+export const MAX_PEER_ARTIFACT_BYTES = 32_000_000;
 export const PEER_ARTIFACT_INLINE_BYTES = 128_000;
 export const PEER_ARTIFACT_CHUNK_BYTES = 64_000;
 
@@ -333,11 +333,11 @@ function encodedSize(input: unknown) {
     return encodedStringSize(JSON.stringify(input));
 }
 
-function encodedStringSize(input: string) {
+export function encodedStringSize(input: string) {
     return new TextEncoder().encode(input).byteLength;
 }
 
-function splitStringByEncodedSize(input: string, maxBytes: number) {
+export function splitStringByEncodedSize(input: string, maxBytes: number) {
     const chunks: string[] = [];
     let start = 0;
     while (start < input.length) {
@@ -350,7 +350,7 @@ function splitStringByEncodedSize(input: string, maxBytes: number) {
     return chunks;
 }
 
-function createArtifactTransferId(actor: string) {
+export function createArtifactTransferId(actor: string) {
     const random =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
             ? crypto.randomUUID()
