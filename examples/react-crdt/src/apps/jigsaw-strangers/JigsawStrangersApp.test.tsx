@@ -37,6 +37,10 @@ import {
     savePrivateJigsawMeshMetadata,
     setPrivateJigsawMeshPersistenceDriverForTests,
 } from './meshPersistence';
+import {
+    resetPrivateGameActivityProbeForTests,
+    setPrivateGameActivityProbeDriverForTests,
+} from './privateGameActivityProbe';
 import {installFakeIndexedDb} from './testIndexedDb';
 
 installFakeIndexedDb();
@@ -46,6 +50,7 @@ beforeEach(async () => {
     await resetPrivateGamePersistenceForTests();
     await resetPrivateJigsawMeshPersistenceForTests();
     setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());
+    resetPrivateGameActivityProbeForTests();
     setPeerSelfTestForTests(null);
     setPublicLobbyClientForTests(publicLobbyClientFixture());
 });
@@ -53,6 +58,7 @@ beforeEach(async () => {
 afterEach(async () => {
     cleanup();
     setPublicLobbyClientForTests(null);
+    resetPrivateGameActivityProbeForTests();
     setPeerSelfTestForTests(null);
     await resetPrivateGamePersistenceForTests();
     await resetPrivateJigsawMeshPersistenceForTests();
@@ -403,6 +409,76 @@ describe('JigsawStrangersApp', () => {
 
         expect(await view.findByText('Resumed locally')).toBeTruthy();
         expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();
+    });
+
+    it('shows reachable private saved games as active before resume', async () => {
+        await savePrivateJigsawGameSession(
+            createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+                gameId: 'game-private-active',
+                now: '2026-07-04T12:00:00.000Z',
+            }),
+        );
+        setPrivateGameActivityProbeDriverForTests(async ({games, now = Date.now()}) => {
+            return new Map(
+                games.map((game) => [
+                    game.gameId,
+                    {kind: 'active' as const, activePeerCount: 2, checkedAt: now},
+                ]),
+            );
+        });
+
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        const activeList = await view.findByRole('list', {name: 'Active games'});
+        expect(within(activeList).getByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(within(activeList).getByText('Private saved game')).toBeTruthy();
+        expect(within(activeList).getByText('2')).toBeTruthy();
+        expect(view.getByText('No inactive saved games yet.')).toBeTruthy();
+    });
+
+    it('shows unknown private activity when probing cannot use PeerJS signaling', async () => {
+        await savePrivateJigsawGameSession(
+            createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+                gameId: 'game-private-unknown',
+                now: '2026-07-04T12:00:00.000Z',
+            }),
+        );
+        setPrivateGameActivityProbeDriverForTests(async ({games, now = Date.now()}) => {
+            return new Map(
+                games.map((game) => [
+                    game.gameId,
+                    {kind: 'unknown' as const, checkedAt: now, message: 'PeerJS unavailable'},
+                ]),
+            );
+        });
+
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        const inactiveList = await view.findByRole('list', {name: 'Inactive saved games'});
+        expect(within(inactiveList).getByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(within(inactiveList).getByText('Unknown')).toBeTruthy();
+    });
+
+    it('does not probe completed private saved games', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-private-complete-no-probe',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        const board = session.artifacts.find((artifact) => artifact.id === JIGSAW_BOARD_ARTIFACT_ID)
+            ?.data as JigsawBoardArtifact;
+        session.history.doc.state.connections = spanningTreeConnectionsForBoard(board);
+        await savePrivateJigsawGameSession(session);
+        let probeCalls = 0;
+        setPrivateGameActivityProbeDriverForTests(async () => {
+            probeCalls += 1;
+            return new Map();
+        });
+
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(view.getByText('Completed')).toBeTruthy();
+        await waitFor(() => expect(probeCalls).toBe(0));
     });
 
     it('shows completed badges on completed saved games', async () => {

@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
     deleteJigsawGame,
     listSavedJigsawGames,
@@ -10,6 +10,12 @@ import {PUBLIC_JIGSAW_KIND, type PublicGameLobbyEntry} from './publicLobbyTypes'
 import type {JigsawStrangersRoute} from './types';
 import {runCachedPeerSelfTest, type PeerSelfTestStatus} from '../../lib/peerjs/peerSelfTest';
 import {peerSelfTestFailureMessage} from './peerSelfTestUi';
+import {
+    cachedPrivateGameActivity,
+    clearPrivateGameActivityCache,
+    probePrivateGameActivities,
+    type PrivateGameActivityStatus,
+} from './privateGameActivityProbe';
 
 type LoadState<T> =
     | {kind: 'loading'; items?: T[]}
@@ -26,7 +32,22 @@ export function JigsawStrangersHome({
     const [publicState, setPublicState] = useState<LoadState<PublicGameLobbyEntry>>({kind: 'loading'});
     const [savedState, setSavedState] = useState<LoadState<SavedJigsawGameSummary>>({kind: 'loading'});
     const [peerSelfTest, setPeerSelfTest] = useState<PeerSelfTestStatus | null>(null);
+    const [privateActivity, setPrivateActivity] = useState<Record<string, PrivateGameActivityStatus>>({});
+    const [privateActivityRefresh, setPrivateActivityRefresh] = useState(0);
     const [busyGame, setBusyGame] = useState<BusyGame>(null);
+    const activityProbeAbortRef = useRef<AbortController | null>(null);
+    const lastPrivateActivityRefreshRef = useRef(0);
+
+    const publicGames = itemsForState(publicState);
+    const savedGames = itemsForState(savedState);
+    const savedByGameId = useMemo(
+        () => new Map(savedGames.map((game) => [game.gameId, game])),
+        [savedGames],
+    );
+    const publicByGameId = useMemo(
+        () => new Map(publicGames.map((game) => [game.gameId, game])),
+        [publicGames],
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -50,6 +71,67 @@ export function JigsawStrangersHome({
     }, []);
 
     useEffect(() => {
+        if (savedState.kind === 'loading') return;
+        const privateProbeGames = savedGames.filter(
+            (game) => game.visibility === 'private' && !game.completed,
+        );
+        const savedGameIds = new Set(savedGames.map((game) => game.gameId));
+        const now = Date.now();
+        const force = privateActivityRefresh !== lastPrivateActivityRefreshRef.current;
+        lastPrivateActivityRefreshRef.current = privateActivityRefresh;
+        if (privateProbeGames.length === 0) {
+            setPrivateActivity((current) => removeMissingActivity(current, savedGameIds));
+            return;
+        }
+
+        setPrivateActivity((current) => {
+            const next = removeMissingActivity(current, savedGameIds);
+            for (const game of privateProbeGames) {
+                const cached = force ? null : cachedPrivateGameActivity(game.gameId, now);
+                next[game.gameId] = cached ?? {kind: 'checking'};
+            }
+            return next;
+        });
+
+        const controller = new AbortController();
+        activityProbeAbortRef.current?.abort();
+        activityProbeAbortRef.current = controller;
+        probePrivateGameActivities({
+            games: privateProbeGames,
+            force,
+            signal: controller.signal,
+            now,
+        }).then((results) => {
+            if (controller.signal.aborted) return;
+            setPrivateActivity((current) => {
+                const next = removeMissingActivity(current, savedGameIds);
+                for (const game of privateProbeGames) {
+                    next[game.gameId] = results.get(game.gameId) ?? next[game.gameId] ?? {kind: 'inactive', checkedAt: now};
+                }
+                return next;
+            });
+        }).catch((error) => {
+            if (controller.signal.aborted) return;
+            setPrivateActivity((current) => {
+                const next = removeMissingActivity(current, savedGameIds);
+                for (const game of privateProbeGames) {
+                    next[game.gameId] = {
+                        kind: 'unknown',
+                        checkedAt: now,
+                        message: savedErrorMessage(error),
+                    };
+                }
+                return next;
+            });
+        });
+
+        return () => {
+            controller.abort();
+            if (activityProbeAbortRef.current === controller) activityProbeAbortRef.current = null;
+        };
+    }, [privateActivityRefresh, savedGames, savedState.kind]);
+
+    useEffect(() => {
         let cancelled = false;
         runCachedPeerSelfTest().then((result) => {
             if (!cancelled) setPeerSelfTest(result);
@@ -59,24 +141,28 @@ export function JigsawStrangersHome({
         };
     }, []);
 
-    const publicGames = itemsForState(publicState);
-    const savedGames = itemsForState(savedState);
-    const savedByGameId = useMemo(
-        () => new Map(savedGames.map((game) => [game.gameId, game])),
-        [savedGames],
-    );
-    const publicByGameId = useMemo(
-        () => new Map(publicGames.map((game) => [game.gameId, game])),
-        [publicGames],
-    );
     const activeRows = publicGames.map((game) => ({
         publicGame: game,
         savedGame: savedByGameId.get(game.gameId),
     }));
-    const inactiveRows = savedGames.filter((game) => !publicByGameId.has(game.gameId));
+    const activePrivateRows = savedGames
+        .filter((game) => game.visibility === 'private' && !game.completed && privateActivity[game.gameId]?.kind === 'active')
+        .map((game) => ({
+            savedGame: game,
+            activity: privateActivity[game.gameId] as Extract<PrivateGameActivityStatus, {kind: 'active'}>,
+        }));
+    const inactiveRows = savedGames.filter(
+        (game) =>
+            !publicByGameId.has(game.gameId) &&
+            !(game.visibility === 'private' && !game.completed && privateActivity[game.gameId]?.kind === 'active'),
+    );
+    const privateChecking = savedGames.some(
+        (game) => game.visibility === 'private' && privateActivity[game.gameId]?.kind === 'checking',
+    );
 
-    const refreshPublicGames = () => {
+    const refreshActiveGames = () => {
         setPublicState({kind: 'loading', items: publicGames});
+        setPrivateActivityRefresh((value) => value + 1);
         publicLobbyClient().listGames({kind: PUBLIC_JIGSAW_KIND})
             .then((games) => setPublicState({kind: 'ready', items: games}))
             .catch((error) =>
@@ -108,6 +194,9 @@ export function JigsawStrangersHome({
 
     const deleteLocalGame = async (gameId: string) => {
         setBusyGame({gameId, action: 'delete'});
+        activityProbeAbortRef.current?.abort();
+        clearPrivateGameActivityCache(gameId);
+        setPrivateActivity((current) => omitActivity(current, gameId));
         try {
             await deleteJigsawGame(gameId);
             await refreshSavedGames();
@@ -141,7 +230,7 @@ export function JigsawStrangersHome({
                 <section className="jigsawStrangersHomeSection" aria-labelledby="jigsaw-strangers-active-title">
                     <div className="jigsawStrangersSectionHeader">
                         <h2 id="jigsaw-strangers-active-title">Active games</h2>
-                        <button type="button" className="jigsawStrangersTextButton" onClick={refreshPublicGames}>
+                        <button type="button" className="jigsawStrangersTextButton" onClick={refreshActiveGames}>
                             Refresh
                         </button>
                     </div>
@@ -155,13 +244,18 @@ export function JigsawStrangersHome({
                             {publicState.message}
                         </p>
                     ) : null}
-                    {publicState.kind === 'ready' && !activeRows.length ? (
+                    {publicState.kind === 'ready' && !activeRows.length && !activePrivateRows.length && privateChecking ? (
+                        <div className="jigsawStrangersEmptyState" role="status">
+                            Checking saved private games...
+                        </div>
+                    ) : null}
+                    {publicState.kind === 'ready' && !activeRows.length && !activePrivateRows.length && !privateChecking ? (
                         <div className="jigsawStrangersEmptyState" role="status">
                             No active games are open.
                         </div>
                     ) : null}
-                    {activeRows.length ? (
-                        <ul className="jigsawStrangersSavedList" aria-label="Active public games">
+                    {activeRows.length || activePrivateRows.length ? (
+                        <ul className="jigsawStrangersSavedList" aria-label="Active games">
                             {activeRows.map((row) => (
                                 <ActiveGameRow
                                     key={row.publicGame.gameId}
@@ -173,6 +267,16 @@ export function JigsawStrangersHome({
                                     onClearLocalData={() =>
                                         row.savedGame && deleteLocalGame(row.savedGame.gameId)
                                     }
+                                />
+                            ))}
+                            {activePrivateRows.map((row) => (
+                                <ActivePrivateSavedGameRow
+                                    key={`private-${row.savedGame.gameId}`}
+                                    game={row.savedGame}
+                                    activity={row.activity}
+                                    busyGame={busyGame}
+                                    onResume={() => resumeGame(row.savedGame.gameId)}
+                                    onDelete={() => deleteLocalGame(row.savedGame.gameId)}
                                 />
                             ))}
                         </ul>
@@ -204,6 +308,7 @@ export function JigsawStrangersHome({
                                 <InactiveSavedGameRow
                                     key={game.gameId}
                                     game={game}
+                                    activity={privateActivity[game.gameId]}
                                     busyGame={busyGame}
                                     onResume={() => resumeGame(game.gameId)}
                                     onDelete={() => deleteLocalGame(game.gameId)}
@@ -214,6 +319,65 @@ export function JigsawStrangersHome({
                 </section>
             </section>
         </main>
+    );
+}
+
+function ActivePrivateSavedGameRow({
+    game,
+    activity,
+    busyGame,
+    onResume,
+    onDelete,
+}: {
+    game: SavedJigsawGameSummary;
+    activity: Extract<PrivateGameActivityStatus, {kind: 'active'}>;
+    busyGame: BusyGame;
+    onResume(): void;
+    onDelete(): void;
+}) {
+    const isBusy = busyGame !== null;
+    const isThisOpening = busyGame?.gameId === game.gameId && busyGame.action === 'resume';
+    const isThisDeleting = busyGame?.gameId === game.gameId && busyGame.action === 'delete';
+    return (
+        <li className="jigsawStrangersSavedGame">
+            <div className="jigsawStrangersSavedGameMain">
+                <h2>{game.title}</h2>
+                <dl className="jigsawStrangersSavedFacts">
+                    <div>
+                        <dt>Status</dt>
+                        <dd>Private saved game</dd>
+                    </div>
+                    <div>
+                        <dt>Game</dt>
+                        <dd title={game.gameId}>{shortGameId(game.gameId)}</dd>
+                    </div>
+                    <div>
+                        <dt>Active</dt>
+                        <dd>{activity.activePeerCount}</dd>
+                    </div>
+                    <div>
+                        <dt>Updated</dt>
+                        <dd>{formatDateTime(game.updatedAt)}</dd>
+                    </div>
+                    <div>
+                        <dt>Progress</dt>
+                        <dd>{game.completionPercent}%</dd>
+                    </div>
+                    <div>
+                        <dt>Artifacts</dt>
+                        <dd>{game.artifactCount}</dd>
+                    </div>
+                </dl>
+            </div>
+            <div className="jigsawStrangersSavedActions">
+                <button type="button" disabled={isBusy} onClick={onResume}>
+                    {isThisOpening ? 'Opening...' : 'Resume'}
+                </button>
+                <button type="button" disabled={isBusy} onClick={onDelete}>
+                    {isThisDeleting ? 'Deleting...' : 'Delete'}
+                </button>
+            </div>
+        </li>
     );
 }
 
@@ -330,11 +494,13 @@ function ActiveGameRow({
 
 function InactiveSavedGameRow({
     game,
+    activity,
     busyGame,
     onResume,
     onDelete,
 }: {
     game: SavedJigsawGameSummary;
+    activity?: PrivateGameActivityStatus;
     busyGame: BusyGame;
     onResume(): void;
     onDelete(): void;
@@ -354,6 +520,12 @@ function InactiveSavedGameRow({
                         <dt>Visibility</dt>
                         <dd>{game.visibility === 'public' ? 'Saved public game' : 'Private game'}</dd>
                     </div>
+                    {game.visibility === 'private' && !game.completed && activity ? (
+                        <div>
+                            <dt>Activity</dt>
+                            <dd>{privateActivityLabel(activity)}</dd>
+                        </div>
+                    ) : null}
                     <div>
                         <dt>Game</dt>
                         <dd title={game.gameId}>{shortGameId(game.gameId)}</dd>
@@ -386,6 +558,29 @@ function InactiveSavedGameRow({
 
 function itemsForState<T>(state: LoadState<T>): T[] {
     return state.items ?? [];
+}
+
+function removeMissingActivity(
+    current: Record<string, PrivateGameActivityStatus>,
+    savedGameIds: Set<string>,
+) {
+    const next: Record<string, PrivateGameActivityStatus> = {};
+    for (const [gameId, status] of Object.entries(current)) {
+        if (savedGameIds.has(gameId)) next[gameId] = status;
+    }
+    return next;
+}
+
+function omitActivity(current: Record<string, PrivateGameActivityStatus>, gameId: string) {
+    const {[gameId]: _removed, ...next} = current;
+    return next;
+}
+
+function privateActivityLabel(activity: PrivateGameActivityStatus) {
+    if (activity.kind === 'checking') return 'Checking...';
+    if (activity.kind === 'active') return `${activity.activePeerCount} active`;
+    if (activity.kind === 'unknown') return 'Unknown';
+    return 'Inactive';
 }
 
 function boardLabel(game: PublicGameLobbyEntry) {

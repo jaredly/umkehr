@@ -17,6 +17,11 @@ import type {SyncedTransport} from 'umkehr/react-crdt';
 import {type SerializedArtifact} from '../artifacts';
 import {createExternalStore, type ExternalStore} from '../store';
 import {
+    createPrivatePresenceProbeResponse,
+    PRIVATE_PRESENCE_PROBE_LABEL,
+    validatePrivatePresenceProbeMetadata,
+} from './privatePresenceProbe';
+import {
     artifactManifestForSerializedArtifacts,
     matchingArtifactsForManifest,
     describeInvalidMeshPeerMessage,
@@ -279,6 +284,68 @@ export function usePeerJsMeshSync<TState>({
             ...knownPeersRef.current.values(),
         ];
     }, [localPeerIdStore]);
+
+    const handlePresenceProbeConnection = useCallback(
+        (conn: DataConnection) => {
+            const metadata = validatePrivatePresenceProbeMetadata(conn.metadata, docId);
+            if (!metadata) {
+                conn.close();
+                return;
+            }
+
+            const sendResponse = () => {
+                const localPeerId = localPeerIdStore.getSnapshot();
+                if (!localPeerId) {
+                    conn.close();
+                    return;
+                }
+                const openPeers = [...connectionsRef.current.entries()]
+                    .filter(([, record]) => record.open && record.conn.open)
+                    .map(([peerId, record]) => ({
+                        peerId,
+                        ...(record.actor ? {actor: record.actor} : {}),
+                    }));
+                try {
+                    conn.send(createPrivatePresenceProbeResponse({
+                        docId: metadata.docId,
+                        peerId: localPeerId,
+                        actor: actorRef.current,
+                        openPeers,
+                    }));
+                } catch {
+                    conn.close();
+                    return;
+                }
+                setTimeout(() => conn.close(), 25);
+            };
+
+            if (conn.open) {
+                sendResponse();
+                return;
+            }
+
+            const cleanup = () => {
+                conn.off('open', onOpen);
+                conn.off('error', onError);
+                conn.off('close', onClose);
+            };
+            const onOpen = () => {
+                cleanup();
+                sendResponse();
+            };
+            const onError = () => {
+                cleanup();
+                conn.close();
+            };
+            const onClose = () => {
+                cleanup();
+            };
+            conn.on('open', onOpen);
+            conn.on('error', onError);
+            conn.on('close', onClose);
+        },
+        [docId, localPeerIdStore],
+    );
 
     const sendMembers = useCallback(
         (record: ConnectionRecord<TState>) => {
@@ -942,6 +1009,10 @@ export function usePeerJsMeshSync<TState>({
             for (const bootstrapPeerId of bootstrap) connect(bootstrapPeerId);
         });
         peer.on('connection', (conn) => {
+            if (conn.label === PRIVATE_PRESENCE_PROBE_LABEL) {
+                handlePresenceProbeConnection(conn);
+                return;
+            }
             trackConnection(conn, false);
         });
         peer.on('error', (error) => {

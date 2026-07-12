@@ -95,6 +95,50 @@ test('joined jigsaw strangers invite moves pieces without local remote-move anim
     }
 });
 
+test('private saved game home probes active peers without joining the mesh', async ({browser}, testInfo) => {
+    test.setTimeout(70_000);
+    const peerServer = await startPeerServer();
+    const hostContext = await browser.newContext();
+    const guestContext = await browser.newContext();
+
+    try {
+        await hostContext.grantPermissions(['clipboard-read', 'clipboard-write']);
+        const hostPage = await hostContext.newPage();
+
+        await hostPage.goto('/jigsaw-strangers.html');
+        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await setJigsawPieceCount(hostPage, '9');
+        await hostPage.getByRole('button', {name: 'Start private game'}).click();
+        await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();
+
+        const inviteUrl = await copyInviteUrl(hostPage);
+        expect(inviteUrl, testInfo.title).toContain('/jigsaw-strangers.html?');
+
+        const guestPage = await guestContext.newPage();
+        await guestPage.goto(inviteUrl);
+        await expect(guestPage.getByText('Joined by invite')).toBeVisible({timeout: 15_000});
+        await expect(hostPage.getByText('2 peers')).toBeVisible({timeout: 10_000});
+        await expect(guestPage.getByText('2 peers')).toBeVisible({timeout: 10_000});
+
+        await hostPage.getByRole('button', {name: 'Home'}).click();
+        await expect(hostPage.getByRole('heading', {name: 'Puzzles With Strangers'})).toBeVisible();
+        await expect(guestPage.getByText('Invite ready')).toBeVisible({timeout: 15_000});
+
+        await hostPage.getByRole('button', {name: 'Refresh'}).click();
+        const activeList = hostPage.getByRole('list', {name: 'Active games'});
+        await expect(activeList).toContainText('Private saved game', {timeout: 15_000});
+        await expect(activeList).toContainText('9 piece Rectangular puzzle');
+        await expect(activeList).toContainText('1');
+
+        await expect(guestPage.getByText('Invite ready')).toBeVisible();
+        await expect(guestPage.getByText('2 peers')).toHaveCount(0, {timeout: 1_000});
+    } finally {
+        await guestContext.close().catch(() => {});
+        await hostContext.close().catch(() => {});
+        await peerServer.stop();
+    }
+});
+
 test('replacement jigsaw strangers invite ignores stale guest peers and keeps cursor presence live', async ({
     browser,
 }, testInfo) => {

@@ -12,7 +12,7 @@ export function peerSelfTestFailureMessage(status: Extract<PeerSelfTestStatus, {
     const onlyMdnsCandidates =
         candidateKinds.length > 0 && candidateKinds.every((kind) => kind === 'mdns-hostname');
     if (onlyMdnsCandidates) {
-        return 'Your browser only exposed mDNS WebRTC candidates and could not open a local PeerJS data channel. In Brave, set WebRTC IP handling to "Default public and private interfaces", or use a browser/profile that allows local WebRTC candidates.';
+        return 'Your browser only exposed mDNS WebRTC candidates and could not open a local PeerJS data channel. Check your security settings, and ensure your browser is allowed to "Find and communicate with devices on your local network". On Mac, this is in "Privacy & Security > Local Network".';
     }
     return `${status.message} Check browser WebRTC/IP privacy settings, disable Brave Shields for this local page, or configure a TURN server fallback.`;
 }
