@@ -43,24 +43,12 @@ export function JigsawStrangersPublicJoining({
 
     useEffect(() => {
         let cancelled = false;
-        console.info('[Jigsaw public lobby] Joining public game', {gameId});
         Promise.all([
             publicLobbyClient().joinGame(gameId),
             loadPrivateJigsawMeshMetadata(gameId),
             loadJigsawGameSession(gameId),
         ]).then(([admission, metadata, savedSession]) => {
             if (cancelled) return;
-            console.info('[Jigsaw public lobby] Public join admitted', {
-                requestedGameId: gameId,
-                admittedGameId: admission.game.gameId,
-                bootstrapPeers: admission.bootstrapPeers.map((peer) => ({
-                    peerId: peer.peerId,
-                    actor: peer.actor,
-                    lastSeenAt: peer.lastSeenAt,
-                })),
-                savedSessionGameId: savedSession?.gameId,
-                savedSessionVisibility: savedSession?.visibility,
-            });
             if (admission.game.gameId !== gameId) {
                 throw new Error(`Lobby admitted mismatched game id ${admission.game.gameId}; expected ${gameId}.`);
             }
@@ -71,7 +59,6 @@ export function JigsawStrangersPublicJoining({
                 savedSession,
             });
         }).catch((error) => {
-            console.warn('[Jigsaw public lobby] Public join failed', {gameId, error});
             if (!cancelled) setInit({kind: 'error', message: errorMessage(error)});
         });
         return () => {

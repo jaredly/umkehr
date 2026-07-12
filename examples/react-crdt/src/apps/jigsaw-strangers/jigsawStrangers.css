@@ -87,6 +87,13 @@
     background: #eef2f6;
 }
 
+.jigsawStrangersHeaderActions button.jigsawStrangersInviteBlocked:disabled {
+    border-color: #d92d20;
+    color: #912018;
+    background: #fef3f2;
+    font-weight: 700;
+}
+
 .jigsawStrangersTitleRow {
     margin-bottom: 16px;
 }
@@ -146,6 +153,32 @@
 
 .jigsawStrangersHomeIntro {
     margin-bottom: 22px;
+}
+
+.jigsawStrangersConnectivityNotice {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 20px;
+    border: 1px solid #b8c2d2;
+    border-radius: 8px;
+    padding: 12px;
+    color: #344054;
+    background: #f6f8fb;
+}
+
+.jigsawStrangersConnectivityNotice.error {
+    border-color: #fda29b;
+    color: #912018;
+    background: #fef3f2;
+}
+
+.jigsawStrangersConnectivityNotice strong {
+    color: inherit;
+}
+
+.jigsawStrangersConnectivityNotice span {
+    color: inherit;
+    line-height: 1.35;
 }
 
 .jigsawStrangersHomeSection {

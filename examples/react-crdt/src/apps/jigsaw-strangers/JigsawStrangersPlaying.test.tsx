@@ -16,6 +16,7 @@ import {
 import {JigsawStrangersPlaying} from './JigsawStrangersPlaying';
 import {installFakeIndexedDb} from './testIndexedDb';
 import type {JigsawState} from '../jigsaw/model';
+import {setPeerSelfTestForTests} from '../../lib/peerjs/peerSelfTest';
 
 installFakeIndexedDb();
 
@@ -136,6 +137,7 @@ beforeEach(async () => {
     peerMock.publishEphemeral.mockClear();
     peerMock.connections = [];
     peerMock.knownPeers = [];
+    setPeerSelfTestForTests(null);
     await resetPrivateJigsawMeshPersistenceForTests();
     setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());
     setPublicLobbyClientForTests(null);
@@ -144,6 +146,7 @@ beforeEach(async () => {
 afterEach(async () => {
     cleanup();
     setPublicLobbyClientForTests(null);
+    setPeerSelfTestForTests(null);
     await resetPrivateJigsawMeshPersistenceForTests();
     vi.restoreAllMocks();
 });
@@ -189,6 +192,62 @@ describe('JigsawStrangersPlaying host flow', () => {
         expect(writeText).toHaveBeenCalledWith(
             expect.stringContaining('peer=peer-current'),
         );
+    });
+
+    it('disables invite copy as a red blocked action when the PeerJS self-test fails', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-copy-blocked',
+            now: '2026-07-05T12:00:00.000Z',
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+        setPeerSelfTestForTests({
+            kind: 'failed',
+            message: 'PeerJS test gathered ICE candidates, but ICE never started connectivity checks.',
+            details: {
+                step: 'connecting',
+                elapsedMs: 450,
+                initiator: {
+                    peerId: 'peer-a',
+                    peerOpen: true,
+                    connectionOpen: false,
+                    iceConnectionState: 'new',
+                    iceGatheringState: 'complete',
+                    connectionState: 'new',
+                    signalingState: 'stable',
+                    dataChannelState: 'connecting',
+                    localCandidateTypes: ['host'],
+                    remoteCandidateTypes: ['host'],
+                    localCandidateAddressKinds: ['mdns-hostname'],
+                    remoteCandidateAddressKinds: ['mdns-hostname'],
+                },
+                receiver: {
+                    peerId: 'peer-b',
+                    peerOpen: true,
+                    connectionOpen: false,
+                    iceConnectionState: 'new',
+                    iceGatheringState: 'complete',
+                    connectionState: 'new',
+                    signalingState: 'stable',
+                    dataChannelState: undefined,
+                    localCandidateTypes: ['host'],
+                    remoteCandidateTypes: ['host'],
+                    localCandidateAddressKinds: ['mdns-hostname'],
+                    remoteCandidateAddressKinds: ['mdns-hostname'],
+                },
+            },
+        });
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
+        const copy = view.getByRole('button', {name: 'Copy invite'});
+
+        await waitFor(() => {
+            expect(copy).toHaveProperty('disabled', true);
+        });
+        expect(copy.classList.contains('jigsawStrangersInviteBlocked')).toBe(true);
+        expect(copy.getAttribute('title')).toContain('Default public and private interfaces');
+        expect(view.getByRole('alert').textContent).toBe('1 error');
+        expect(view.getByRole('alert').getAttribute('aria-label')).toContain('Peer-to-peer unavailable');
     });
 
     it('keeps the board mounted when mesh reports a non-blocking connection error', () => {

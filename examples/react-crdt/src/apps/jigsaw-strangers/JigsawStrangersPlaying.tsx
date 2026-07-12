@@ -31,10 +31,12 @@ import {
     useJigsawStrangersSocialLayer,
 } from './JigsawStrangersSocial';
 import {usePeerJsMeshSync, type PeerJsMeshSync, type PeerMeshState} from '../../lib/peerjs/usePeerJsMeshSync';
+import {runCachedPeerSelfTest, type PeerSelfTestStatus} from '../../lib/peerjs/peerSelfTest';
 import {useStore} from '../../lib/store';
 import type {SerializedArtifact} from '../../lib/artifacts';
 import {currentJigsawImage, type JigsawState} from '../jigsaw/model';
 import type {JigsawGameSession, JigsawGameSource, JigsawStrangersRoute} from './types';
+import {peerSelfTestFailureMessage} from './peerSelfTestUi';
 
 type JigsawHeaderNotice = {
     title: string;
@@ -235,20 +237,8 @@ export function JigsawStrangersMeshPlaying({
             actor: meshMetadata.localActor,
             metadata: publicLobby.metadata,
         };
-        console.info('[Jigsaw public lobby] Creating public game', {
-            gameId: requestedGameId,
-            localPeerId,
-            actor: meshMetadata.localActor,
-            publicLobby,
-        });
         publicLobbyClient().createGame(createRequest).then((result) => {
             const {game} = result;
-            console.info('[Jigsaw public lobby] Created public game', {
-                requestedGameId,
-                returnedGameId: game.gameId,
-                createdAt: game.createdAt,
-                expiresAt: game.expiresAt,
-            });
             if (game.gameId !== requestedGameId) {
                 throw new Error(`Lobby returned mismatched game id ${game.gameId}; expected ${requestedGameId}.`);
             }
@@ -272,10 +262,6 @@ export function JigsawStrangersMeshPlaying({
             });
         }).catch((error) => {
             const message = errorMessage(error);
-            console.warn('[Jigsaw public lobby] Public create failed', {
-                gameId: requestedGameId,
-                error,
-            });
             setPublicCreateError(message);
             setPublicLobbyStatus(`Public lobby setup failed: ${message}`);
         });
@@ -310,12 +296,7 @@ export function JigsawStrangersMeshPlaying({
                 publicLobbyAdmissionToken: result.admissionToken,
             });
             savePrivateJigsawMeshMetadata(next).catch(() => {});
-        }).catch((error) => {
-            console.info('[Jigsaw public lobby] Public resume fell back to saved peers', {
-                gameId: initialSession.gameId,
-                error,
-            });
-        });
+        }).catch(() => {});
     }, [
         initialSession.gameId,
         initialSession.visibility,
@@ -569,13 +550,21 @@ export function JigsawStrangersGame({
     const previousPublicProgressRef = useRef<PublicJigsawProgressReport | null>(null);
     const [clueRequestId, setClueRequestId] = useState(0);
     const [boardBackgroundMode, setBoardBackgroundMode] = useState<JigsawBoardBackgroundMode>('light');
+    const [peerSelfTest, setPeerSelfTest] = useState<PeerSelfTestStatus | null>(null);
     const inviteUrl = createInviteUrl(
         typeof window === 'undefined' ? 'http://localhost/jigsaw-strangers.html' : window.location.href,
         {gameId: session.gameId, peerId: localPeerId ?? 'peer-pending'},
     );
     const openConnections = connections.filter((connection) => connection.open).length;
     const inviteReady = Boolean(localPeerId);
-    const inviteTitle = inviteReady ? inviteUrl : 'Invite will be ready after PeerJS connects.';
+    const peerSelfTestFailure = peerSelfTest?.kind === 'failed' ? peerSelfTest : null;
+    const inviteDisabledByPeerSelfTest = Boolean(peerSelfTestFailure);
+    const inviteDisabled = !inviteReady || inviteDisabledByPeerSelfTest;
+    const inviteTitle = peerSelfTestFailure
+        ? peerSelfTestFailureMessage(peerSelfTestFailure)
+        : inviteReady
+            ? inviteUrl
+            : 'Invite will be ready after PeerJS connects.';
     const statusNotices = headerStatusNotices({
         inviteCopyStatus,
         publicLobbyStatus,
@@ -587,6 +576,7 @@ export function JigsawStrangersGame({
         saveError,
         publicLobbyStatus,
         meshState,
+        peerSelfTestFailure,
     });
     const history = editor.useLocalHistory();
     const social = useJigsawStrangersSocialLayer({
@@ -623,6 +613,16 @@ export function JigsawStrangersGame({
             onPublicProgressChange?.(progress);
         }
     }, [onPublicProgressChange, stats]);
+
+    useEffect(() => {
+        let cancelled = false;
+        runCachedPeerSelfTest().then((result) => {
+            if (!cancelled) setPeerSelfTest(result);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     return (
         <main className="jigsawStrangersGameShell">
@@ -682,7 +682,8 @@ export function JigsawStrangersGame({
                     </button>
                     <button
                         type="button"
-                        disabled={!inviteReady}
+                        className={inviteDisabledByPeerSelfTest ? 'jigsawStrangersInviteBlocked' : undefined}
+                        disabled={inviteDisabled}
                         title={inviteTitle}
                         onClick={() => copyInvite(inviteUrl, setInviteCopyStatus)}
                     >
@@ -804,6 +805,7 @@ function headerErrorNotices({
     saveError,
     publicLobbyStatus,
     meshState,
+    peerSelfTestFailure,
 }: {
     inviteReady: boolean;
     inviteCopyStatus: 'idle' | 'copied' | 'fallback';
@@ -811,6 +813,7 @@ function headerErrorNotices({
     saveError: string | null;
     publicLobbyStatus?: string | null;
     meshState: PeerMeshState;
+    peerSelfTestFailure: Extract<PeerSelfTestStatus, {kind: 'failed'}> | null;
 }) {
     const notices: JigsawHeaderNotice[] = [];
     if (inviteCopyStatus === 'fallback' && inviteReady) {
@@ -822,6 +825,9 @@ function headerErrorNotices({
     }
     if (meshState.kind === 'error') {
         notices.push({title: 'Connection issue', detail: meshState.message});
+    }
+    if (peerSelfTestFailure) {
+        notices.push({title: 'Peer-to-peer unavailable', detail: peerSelfTestFailureMessage(peerSelfTestFailure)});
     }
     return notices;
 }

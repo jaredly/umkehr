@@ -13,6 +13,7 @@ import {
     type JigsawImageArtifact,
 } from '../jigsaw/model';
 import {JigsawStrangersApp, JigsawStrangersRouteView} from './JigsawStrangersApp';
+import {setPeerSelfTestForTests} from '../../lib/peerjs/peerSelfTest';
 import {setPublicLobbyClientForTests} from './publicLobbyClientForApp';
 import type {PublicLobbyClient} from './publicLobbyTypes';
 import {
@@ -45,12 +46,14 @@ beforeEach(async () => {
     await resetPrivateGamePersistenceForTests();
     await resetPrivateJigsawMeshPersistenceForTests();
     setPrivateJigsawMeshPersistenceDriverForTests(createMemoryPrivateJigsawMeshPersistenceDriver());
+    setPeerSelfTestForTests(null);
     setPublicLobbyClientForTests(publicLobbyClientFixture());
 });
 
 afterEach(async () => {
     cleanup();
     setPublicLobbyClientForTests(null);
+    setPeerSelfTestForTests(null);
     await resetPrivateGamePersistenceForTests();
     await resetPrivateJigsawMeshPersistenceForTests();
     window.history.replaceState({}, '', '/');
@@ -183,6 +186,51 @@ describe('JigsawStrangersApp', () => {
         expect(await view.findByText('No active games are open.')).toBeTruthy();
         expect(await view.findByText('No inactive saved games yet.')).toBeTruthy();
         expect(view.queryByRole('button', {name: 'Saved games'})).toBeNull();
+    });
+
+    it('shows suggested browser fixes when the PeerJS self-test fails', async () => {
+        setPeerSelfTestForTests({
+            kind: 'failed',
+            message: 'Timed out opening PeerJS test data channel.',
+            details: {
+                step: 'connecting',
+                elapsedMs: 7000,
+                initiator: {
+                    peerId: 'peer-a',
+                    peerOpen: true,
+                    connectionOpen: false,
+                    iceConnectionState: 'new',
+                    iceGatheringState: 'complete',
+                    connectionState: 'new',
+                    signalingState: 'stable',
+                    dataChannelState: 'connecting',
+                    localCandidateTypes: ['host'],
+                    remoteCandidateTypes: ['host'],
+                    localCandidateAddressKinds: ['mdns-hostname'],
+                    remoteCandidateAddressKinds: ['mdns-hostname'],
+                },
+                receiver: {
+                    peerId: 'peer-b',
+                    peerOpen: true,
+                    connectionOpen: false,
+                    iceConnectionState: 'new',
+                    iceGatheringState: 'complete',
+                    connectionState: 'new',
+                    signalingState: 'stable',
+                    dataChannelState: undefined,
+                    localCandidateTypes: ['host'],
+                    remoteCandidateTypes: ['host'],
+                    localCandidateAddressKinds: ['mdns-hostname'],
+                    remoteCandidateAddressKinds: ['mdns-hostname'],
+                },
+            },
+        });
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        const alert = await view.findByRole('alert');
+        expect(alert.textContent).toContain('Peer-to-peer connection test failed');
+        expect(alert.textContent).toContain('WebRTC IP handling');
+        expect(alert.textContent).toContain('Default public and private interfaces');
     });
 
     it('shows empty public lobby state', async () => {

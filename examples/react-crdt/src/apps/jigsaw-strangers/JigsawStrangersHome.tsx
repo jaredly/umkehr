@@ -8,6 +8,8 @@ import {
 import {publicLobbyClient} from './publicLobbyClientForApp';
 import {PUBLIC_JIGSAW_KIND, type PublicGameLobbyEntry} from './publicLobbyTypes';
 import type {JigsawStrangersRoute} from './types';
+import {runCachedPeerSelfTest, type PeerSelfTestStatus} from '../../lib/peerjs/peerSelfTest';
+import {peerSelfTestFailureMessage} from './peerSelfTestUi';
 
 type LoadState<T> =
     | {kind: 'loading'; items?: T[]}
@@ -23,6 +25,7 @@ export function JigsawStrangersHome({
 }) {
     const [publicState, setPublicState] = useState<LoadState<PublicGameLobbyEntry>>({kind: 'loading'});
     const [savedState, setSavedState] = useState<LoadState<SavedJigsawGameSummary>>({kind: 'loading'});
+    const [peerSelfTest, setPeerSelfTest] = useState<PeerSelfTestStatus | null>(null);
     const [busyGame, setBusyGame] = useState<BusyGame>(null);
 
     useEffect(() => {
@@ -41,6 +44,16 @@ export function JigsawStrangersHome({
             .catch((error) => {
                 if (!cancelled) setSavedState({kind: 'error', message: savedErrorMessage(error)});
             });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        runCachedPeerSelfTest().then((result) => {
+            if (!cancelled) setPeerSelfTest(result);
+        });
         return () => {
             cancelled = true;
         };
@@ -123,6 +136,8 @@ export function JigsawStrangersHome({
                     </div>
                 </div>
 
+                <PeerSelfTestNotice status={peerSelfTest} />
+
                 <section className="jigsawStrangersHomeSection" aria-labelledby="jigsaw-strangers-active-title">
                     <div className="jigsawStrangersSectionHeader">
                         <h2 id="jigsaw-strangers-active-title">Active games</h2>
@@ -199,6 +214,26 @@ export function JigsawStrangersHome({
                 </section>
             </section>
         </main>
+    );
+}
+
+function PeerSelfTestNotice({status}: {status: PeerSelfTestStatus | null}) {
+    if (!status || status.kind === 'passed') return null;
+    if (status.kind === 'skipped') {
+        return (
+            <aside className="jigsawStrangersConnectivityNotice" role="status">
+                <strong>Peer-to-peer test skipped</strong>
+                <span>{status.message}</span>
+            </aside>
+        );
+    }
+    return (
+        <aside className="jigsawStrangersConnectivityNotice error" role="alert">
+            <strong>Peer-to-peer connection test failed</strong>
+            <span>
+                {peerSelfTestFailureMessage(status)}
+            </span>
+        </aside>
     );
 }
 

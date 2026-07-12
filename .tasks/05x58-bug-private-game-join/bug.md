@@ -1,0 +1,1 @@
+examples/react-crdt: when I make a private jigsaw game (jigsaw-strangers.html) and I copy the link and open it in a different browser, that new window has the error 'Connection opened, but no valid snapshot arrived.'. Any ideas?
