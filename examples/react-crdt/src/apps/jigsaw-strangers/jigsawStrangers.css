@@ -72,13 +72,6 @@
     cursor: pointer;
 }
 
-.jigsawStrangersActions button:first-child,
-.jigsawStrangersHeaderActions button:first-child {
-    border-color: #0f766e;
-    background: #ccfbf1;
-    font-weight: 700;
-}
-
 .jigsawStrangersActions button:disabled,
 .jigsawStrangersHeaderActions button:disabled,
 .jigsawStrangersPresence button:disabled {
