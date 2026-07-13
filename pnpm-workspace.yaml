@@ -3,3 +3,8 @@ packages:
 
 allowBuilds:
   esbuild: true
+  sharp: true
+  workerd: true
+
+minimumReleaseAgeExclude:
+  - dosido@1.1.1
