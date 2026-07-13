@@ -1,5 +1,8 @@
 export {
+    boardOptionsForCatalogImage,
+    boardOptionsForStockImage,
     catalogImageErrorMessage,
+    catalogImageSizeForBoardOptions,
     catalogImageVariantForBoardOptions,
     catalogImageVariantForTargetMaxEdge,
     processPuzzleCatalogImage,

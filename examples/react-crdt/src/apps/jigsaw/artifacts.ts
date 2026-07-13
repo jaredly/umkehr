@@ -216,24 +216,24 @@ function boardOptionsForImageArtifact(
         return {
             ...options,
             image: JIGSAW_ARTIFACT_IMAGE_REF,
-            imageSize: contentImageSizeForArtifact(imageArtifact, options),
+            imageSize: jigsawContentImageSizeForArtifact(imageArtifact, options),
             imageName: imageArtifact.originalName,
         };
     }
     if (options.surface === 'mobius') {
-        const mobiusOrientation = mobiusOrientationForImageArtifact(imageArtifact, options) ?? 'vertical';
+        const mobiusOrientation = jigsawMobiusOrientationForImageArtifact(imageArtifact, options) ?? 'vertical';
         return {
             ...options,
             image: JIGSAW_ARTIFACT_IMAGE_REF,
             mobiusOrientation,
-            imageSize: contentImageSizeForArtifact(imageArtifact, {...options, mobiusOrientation}),
+            imageSize: jigsawContentImageSizeForArtifact(imageArtifact, {...options, mobiusOrientation}),
             imageName: imageArtifact.originalName,
         };
     }
     return {
         ...options,
         image: JIGSAW_ARTIFACT_IMAGE_REF,
-        imageSize: contentImageSizeForArtifact(imageArtifact, options),
+        imageSize: jigsawContentImageSizeForArtifact(imageArtifact, options),
         imageName: imageArtifact.originalName,
     };
 }
@@ -292,8 +292,8 @@ function estimatedJigsawPieceCount(options: JigsawBoardOptions) {
     }
 }
 
-function contentImageSizeForArtifact(
-    image: JigsawImageArtifact,
+export function jigsawContentImageSizeForArtifact(
+    image: Pick<JigsawImageArtifact, 'width' | 'height'>,
     options: JigsawBoardOptions,
 ): {width: number; height: number} {
     const surface = options.type === 'voronoi' ? options.surface : 'plane';
@@ -318,8 +318,8 @@ function normalizedMarginWidth(input: number) {
     return Number.isFinite(input) ? Math.max(0, Math.round(input)) : 0;
 }
 
-function mobiusOrientationForImageArtifact(
-    image: JigsawImageArtifact,
+export function jigsawMobiusOrientationForImageArtifact(
+    image: Pick<JigsawImageArtifact, 'width' | 'height'>,
     options: JigsawBoardOptions,
 ): JigsawMobiusOrientation | undefined {
     if (options.type !== 'voronoi' || options.surface !== 'mobius') return undefined;

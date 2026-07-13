@@ -27,7 +27,8 @@ import {JigsawBoardCreator} from './JigsawBoardCreator';
 import {JigsawPresetImagePicker} from './JigsawPresetImagePicker';
 import {findPuzzleCatalogImage, puzzleCatalogImages} from './catalogImages';
 import {
-    catalogImageSizeForBoardOptions,
+    boardOptionsForCatalogImage,
+    boardOptionsForStockImage,
     processPuzzleCatalogImage,
 } from './catalogImageProcessing';
 import {
@@ -194,9 +195,12 @@ function JigsawCreateFields({
     const updateImage = (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.currentTarget.files?.[0];
         if (!file) {
+            const stockOptions = boardOptionsForStockImage(value);
             onChange({
                 ...value,
+                ...stockOptions,
                 imageMode: 'stock',
+                imageName: undefined,
                 imageArtifact: undefined,
                 imageFile: undefined,
                 imageStatus: 'idle',
@@ -205,9 +209,12 @@ function JigsawCreateFields({
             return;
         }
         if (file.size > maxJigsawUploadBytes) {
+            const stockOptions = boardOptionsForStockImage(value);
             onChange({
                 ...value,
+                ...stockOptions,
                 imageMode: 'upload',
+                imageName: undefined,
                 imageArtifact: undefined,
                 imageFile: undefined,
                 imageStatus: 'error',
@@ -252,10 +259,12 @@ function JigsawCreateFields({
     const catalogImageId = value.catalogImageId ?? puzzleCatalogImages[0]?.id ?? '';
     const changeImageMode = (nextMode: JigsawCreateImageMode) => {
         if (nextMode === 'stock') {
-            const {imageName: _imageName, ...current} = value;
+            const stockOptions = boardOptionsForStockImage(value);
             onChange({
-                ...current,
+                ...value,
+                ...stockOptions,
                 imageMode: 'stock',
+                imageName: undefined,
                 imageArtifact: undefined,
                 imageFile: undefined,
                 imageStatus: 'idle',
@@ -267,10 +276,12 @@ function JigsawCreateFields({
             updateCatalogImage(catalogImageId);
             return;
         }
-        const {imageName: _imageName, ...current} = value;
+        const stockOptions = boardOptionsForStockImage(value);
         onChange({
-            ...current,
+            ...value,
+            ...stockOptions,
             imageMode: 'upload',
+            imageName: undefined,
             imageArtifact: undefined,
             imageFile: undefined,
             imageStatus: 'idle',
@@ -282,21 +293,39 @@ function JigsawCreateFields({
         if (!image) return;
         onChange({
             ...value,
+            ...boardOptionsForCatalogImage(image, value),
             imageMode: 'catalog',
             catalogImageId: image.id,
             imageArtifact: undefined,
             imageFile: undefined,
-            imageName: image.title,
-            imageSize: catalogImageSizeForBoardOptions(image, value),
             imageStatus: 'idle',
             imageError: undefined,
         });
+    };
+    const updateBoardOptions = (next: JigsawBoardOptions) => {
+        if (imageMode === 'catalog') {
+            const image = findPuzzleCatalogImage(catalogImageId) ?? puzzleCatalogImages[0];
+            if (image) {
+                onChange({
+                    ...value,
+                    ...boardOptionsForCatalogImage(image, next),
+                    imageMode: 'catalog',
+                    catalogImageId: image.id,
+                    imageArtifact: undefined,
+                    imageFile: undefined,
+                    imageStatus: 'idle',
+                    imageError: undefined,
+                });
+                return;
+            }
+        }
+        onChange({...value, ...next});
     };
 
     return (
         <JigsawBoardCreator
             value={boardOptionsFromParams(value)}
-            onChange={(next) => onChange({...value, ...next})}
+            onChange={updateBoardOptions}
             imageControl={
                 <>
                     <label className="documentCreateField">

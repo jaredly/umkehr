@@ -26,6 +26,11 @@ import {
     type JigsawSurface,
 } from './artifacts';
 import {jigsawApp} from './JigsawApp';
+import {
+    boardOptionsForCatalogImage,
+    boardOptionsForStockImage,
+    catalogImageVariantForBoardOptions,
+} from './catalogImageProcessing';
 import {puzzleCatalogImages} from './catalogImages';
 import {initialJigsawState, validateJigsawState, type JigsawState} from './schema';
 import {
@@ -804,6 +809,71 @@ describe('jigsaw board artifacts', () => {
             width: 1440,
             height: 720,
         });
+    });
+
+    it('resolves catalog image options to the same dimensions as final artifact setup', () => {
+        const image = puzzleCatalogImages[1];
+        const base = testSquareVoronoiOptions(30, {
+            margin: {width: 12, color: '#123456'},
+        });
+        const options = boardOptionsForCatalogImage(image, base);
+        const variant = catalogImageVariantForBoardOptions(image, options);
+        const processed = processedJigsawImageSize(
+            {width: variant.width, height: variant.height},
+            options.type === 'voronoi' ? options.surface : 'plane',
+            variant.targetMaxEdge,
+        );
+        const previewBoard = generateJigsawBoard(options);
+        const [boardArtifact] = initialJigsawArtifacts({
+            ...options,
+            imageArtifact: testImageArtifact(processed),
+        });
+
+        expect(boardArtifact.data).toMatchObject({
+            imageSize: previewBoard.imageSize,
+            surfaceSize: previewBoard.surfaceSize,
+        });
+    });
+
+    it('updates Mobius catalog orientation from the selected image aspect ratio', () => {
+        const portrait = puzzleCatalogImages[2];
+        const options = boardOptionsForCatalogImage(
+            portrait,
+            testSquareVoronoiOptions(30, {
+                surface: 'mobius',
+                mobiusOrientation: 'horizontal',
+            }),
+        );
+
+        expect(options).toMatchObject({
+            type: 'voronoi',
+            surface: 'mobius',
+            mobiusOrientation: 'vertical',
+            imageName: portrait.title,
+        });
+    });
+
+    it('resets stock image options without dropping board controls', () => {
+        const options = boardOptionsForStockImage({
+            ...testSquareVoronoiOptions(30, {
+                surface: 'mobius',
+                mobiusOrientation: 'horizontal',
+                imageSize: {width: 960, height: 1440},
+                shapesAcross: 8,
+                margin: {width: 16, color: '#123456'},
+            }),
+            imageName: 'Catalog image',
+        });
+
+        expect(options).toMatchObject({
+            type: 'voronoi',
+            surface: 'mobius',
+            mobiusOrientation: 'horizontal',
+            shapesAcross: 8,
+            margin: {width: 16, color: '#123456'},
+            imageSize: {width: 720, height: 540},
+        });
+        expect(options.imageName).toBeUndefined();
     });
 
     it('chooses higher image resolution targets for larger boards', () => {

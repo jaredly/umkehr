@@ -1,9 +1,10 @@
 import '../../../../../src/react/test-dom';
 
 import {cleanup, fireEvent, render, waitFor, within} from '@testing-library/react';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {maxJigsawUploadBytes} from '../jigsaw/jigsawImageProcessing';
 import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID} from '../jigsaw/artifacts';
+import {boardOptionsForCatalogImage} from '../jigsaw/catalogImageProcessing';
 import {puzzleCatalogImages} from '../jigsaw/catalogImages';
 import {connectionKey} from '../jigsaw/jigsaw';
 import {
@@ -57,6 +58,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
     cleanup();
+    vi.restoreAllMocks();
     setPublicLobbyClientForTests(null);
     resetPrivateGameActivityProbeForTests();
     setPeerSelfTestForTests(null);
@@ -619,6 +621,36 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByText(puzzleCatalogImages[1].title)).toBeTruthy();
     });
 
+    it('uses hidden random preset dimensions for the public create preview', async () => {
+        const randomIndex = 1;
+        const randomImage = puzzleCatalogImages[randomIndex];
+        vi.spyOn(Math, 'random').mockReturnValue(randomValueForCatalogIndex(randomIndex));
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Create public game'}));
+        fireEvent.click(view.getByLabelText('Tabs'));
+
+        expect(view.getByLabelText('Image source')).toHaveProperty('value', 'random-catalog');
+        expect(previewSvgSize(view.container)).toEqual(expectedCatalogPreviewSize(randomIndex));
+        expect(view.queryByText(randomImage.title)).toBeNull();
+    });
+
+    it('updates public create preview dimensions when the selected preset changes', async () => {
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Create public game'}));
+        fireEvent.change(view.getByLabelText('Image source'), {target: {value: 'catalog'}});
+        fireEvent.click(view.getByLabelText('Tabs'));
+        expect(previewSvgSize(view.container)).toEqual(expectedCatalogPreviewSize(0));
+
+        fireEvent.click(view.getByRole('button', {name: new RegExp(escapeRegExp(puzzleCatalogImages[0].title))}));
+        const dialog = view.getByRole('dialog', {name: 'Choose preset'});
+        fireEvent.click(within(dialog).getByRole('button', {name: new RegExp(escapeRegExp(puzzleCatalogImages[1].title))}));
+
+        expect(view.queryByRole('dialog')).toBeNull();
+        expect(previewSvgSize(view.container)).toEqual(expectedCatalogPreviewSize(1));
+    });
+
     it('preserves public stock image source when toggling to private', async () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
@@ -818,6 +850,28 @@ function publicLobbyClientFixture(overrides: Partial<PublicLobbyClient> = {}): P
             throw new Error('unused');
         },
         ...overrides,
+    };
+}
+
+function randomValueForCatalogIndex(index: number) {
+    return (index + 0.1) / puzzleCatalogImages.length;
+}
+
+function expectedCatalogPreviewSize(index: number) {
+    const image = puzzleCatalogImages[index] ?? puzzleCatalogImages[0];
+    const options = boardOptionsForCatalogImage(image, {
+        ...defaultVoronoiJigsawBoardOptions(),
+        tabs: false,
+    });
+    return options.imageSize;
+}
+
+function previewSvgSize(container: HTMLElement) {
+    const svg = container.querySelector('.documentJigsawPreview svg');
+    expect(svg).toBeTruthy();
+    return {
+        width: Number(svg?.getAttribute('width')),
+        height: Number(svg?.getAttribute('height')),
     };
 }
 

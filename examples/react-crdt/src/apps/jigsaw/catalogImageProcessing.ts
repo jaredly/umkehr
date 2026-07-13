@@ -1,5 +1,9 @@
 import {
+    defaultMonotileJigsawBoardOptions,
+    defaultVoronoiJigsawBoardOptions,
+    jigsawContentImageSizeForArtifact,
     jigsawImageTargetMaxEdgeForBoard,
+    jigsawMobiusOrientationForImageArtifact,
     normalizedJigsawImageTargetMaxEdge,
     processedJigsawImageSize,
     type JigsawBoardOptions,
@@ -47,12 +51,31 @@ export function catalogImageSizeForBoardOptions(
     image: PuzzleCatalogImage,
     options: JigsawBoardOptions,
 ) {
-    const variant = catalogImageVariantForBoardOptions(image, options);
-    return processedJigsawImageSize(
-        {width: variant.width, height: variant.height},
-        options.type === 'voronoi' ? options.surface : 'plane',
-        variant.targetMaxEdge,
-    );
+    return boardOptionsForCatalogImage(image, options).imageSize;
+}
+
+export function boardOptionsForCatalogImage(
+    image: PuzzleCatalogImage,
+    options: JigsawBoardOptions,
+): JigsawBoardOptions {
+    let resolved = boardOptionsForCatalogImageOnce(image, options);
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const next = boardOptionsForCatalogImageOnce(image, resolved);
+        if (sameCatalogBoardImageOptions(resolved, next)) return next;
+        resolved = next;
+    }
+    return resolved;
+}
+
+export function boardOptionsForStockImage(options: JigsawBoardOptions): JigsawBoardOptions {
+    const {image: _image, imageName: _imageName, ...coreOptions} = options;
+    return {
+        ...coreOptions,
+        imageSize:
+            options.type === 'monotile'
+                ? defaultMonotileJigsawBoardOptions().imageSize
+                : defaultVoronoiJigsawBoardOptions().imageSize,
+    } as JigsawBoardOptions;
 }
 
 export function catalogImageVariantForTargetMaxEdge(
@@ -71,6 +94,46 @@ export function catalogImageVariantForTargetMaxEdge(
 
 export function catalogImageErrorMessage(error: unknown) {
     return errorMessage(error);
+}
+
+function boardOptionsForCatalogImageOnce(
+    image: PuzzleCatalogImage,
+    options: JigsawBoardOptions,
+): JigsawBoardOptions {
+    const processed = processedCatalogImageSizeForBoardOptions(image, options);
+    const optionsForImage =
+        options.type === 'voronoi' && options.surface === 'mobius'
+            ? {
+                  ...options,
+                  mobiusOrientation:
+                      jigsawMobiusOrientationForImageArtifact(processed, options) ?? options.mobiusOrientation,
+              }
+            : options;
+    return {
+        ...optionsForImage,
+        imageName: image.title,
+        imageSize: jigsawContentImageSizeForArtifact(processed, optionsForImage),
+    } as JigsawBoardOptions;
+}
+
+function processedCatalogImageSizeForBoardOptions(
+    image: PuzzleCatalogImage,
+    options: JigsawBoardOptions,
+) {
+    const variant = catalogImageVariantForBoardOptions(image, options);
+    return processedJigsawImageSize(
+        {width: variant.width, height: variant.height},
+        options.type === 'voronoi' ? options.surface : 'plane',
+        variant.targetMaxEdge,
+    );
+}
+
+function sameCatalogBoardImageOptions(a: JigsawBoardOptions, b: JigsawBoardOptions) {
+    return (
+        a.imageSize.width === b.imageSize.width &&
+        a.imageSize.height === b.imageSize.height &&
+        (a.type !== 'voronoi' || b.type !== 'voronoi' || a.mobiusOrientation === b.mobiusOrientation)
+    );
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {

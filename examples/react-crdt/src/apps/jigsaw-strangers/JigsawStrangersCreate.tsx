@@ -6,15 +6,15 @@ import {
     processJigsawImageFile,
 } from '../jigsaw/jigsawImageProcessing';
 import {
-    defaultMonotileJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
+    jigsawContentImageSizeForArtifact,
     type JigsawBoardOptions,
     type JigsawImageArtifact,
 } from '../jigsaw/model';
 import {JigsawBoardCreator} from '../jigsaw/JigsawBoardCreator';
 import {JigsawPresetImagePicker} from '../jigsaw/JigsawPresetImagePicker';
-import {puzzleCatalogImages, randomPuzzleCatalogImage} from './catalogImages';
-import {processPuzzleCatalogImage} from './catalogImageProcessing';
+import {findPuzzleCatalogImage, puzzleCatalogImages, randomPuzzleCatalogImage, type PuzzleCatalogImage} from './catalogImages';
+import {boardOptionsForCatalogImage, boardOptionsForStockImage, processPuzzleCatalogImage} from './catalogImageProcessing';
 import {
     createJigsawGameSession,
     publicLobbyMetadataForJigsawSettings,
@@ -32,10 +32,21 @@ export function JigsawStrangersCreate({
     visibility?: JigsawGameVisibility;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
+    const initialRandomCatalogImage = useRef<PuzzleCatalogImage | null | undefined>(undefined);
+    if (initialRandomCatalogImage.current === undefined) {
+        initialRandomCatalogImage.current =
+            initialVisibility === 'public' ? randomPuzzleCatalogImage() : (puzzleCatalogImages[0] ?? null);
+    }
     const [visibility, setVisibility] = useState<JigsawGameVisibility>(initialVisibility);
-    const [settings, setSettings] = useState<JigsawBoardOptions>(() => defaultVoronoiJigsawBoardOptions());
+    const [settings, setSettings] = useState<JigsawBoardOptions>(() => {
+        const base = defaultVoronoiJigsawBoardOptions();
+        return initialVisibility === 'public' && initialRandomCatalogImage.current
+            ? boardOptionsForCatalogImage(initialRandomCatalogImage.current, base)
+            : base;
+    });
     const [imageMode, setImageMode] = useState<ImageMode>(initialVisibility === 'public' ? 'random-catalog' : 'upload');
     const [catalogImageId, setCatalogImageId] = useState(puzzleCatalogImages[0]?.id ?? '');
+    const [randomCatalogImageId, setRandomCatalogImageId] = useState(initialRandomCatalogImage.current?.id ?? '');
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [image, setImage] = useState<JigsawImageArtifact | undefined>();
     const [imageStatus, setImageStatus] = useState<ImageStatus>('idle');
@@ -108,6 +119,14 @@ export function JigsawStrangersCreate({
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [confirmPublicSwitch]);
 
+    const clearUploadState = () => {
+        imageRequest.current++;
+        setImageFile(null);
+        setImage(undefined);
+        setImageStatus('idle');
+        setImageError(undefined);
+    };
+
     const updateImage = (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.currentTarget.files?.[0] ?? null;
         imageRequest.current++;
@@ -116,7 +135,7 @@ export function JigsawStrangersCreate({
         setFormError(undefined);
         if (!file) {
             setImageFile(null);
-            setSettings(({imageName: _imageName, ...current}) => current);
+            setSettings(boardOptionsForStockImage);
             setImageStatus('idle');
             return;
         }
@@ -124,12 +143,65 @@ export function JigsawStrangersCreate({
         setSettings((current) => ({...current, imageName}));
         if (file.size > maxJigsawUploadBytes) {
             setImageFile(null);
+            setSettings(boardOptionsForStockImage);
             setImageStatus('error');
             setImageError('Choose an image smaller than 20 MB.');
             return;
         }
         setImageFile(file);
         setImageStatus('loading');
+    };
+
+    const changeImageMode = (nextMode: ImageMode) => {
+        if (nextMode === imageMode) return;
+        setFormError(undefined);
+        if (nextMode !== 'upload') clearUploadState();
+        if (nextMode === 'catalog') {
+            const selected = selectedCatalogImage(catalogImageId);
+            if (!selected) return;
+            setImageMode('catalog');
+            setCatalogImageId(selected.id);
+            setSettings((current) => boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)));
+            return;
+        }
+        if (nextMode === 'random-catalog') {
+            const selected = randomPuzzleCatalogImage();
+            if (!selected) return;
+            setImageMode('random-catalog');
+            setRandomCatalogImageId(selected.id);
+            setSettings((current) => boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)));
+            return;
+        }
+        if (nextMode === 'stock') {
+            setImageMode('stock');
+            setSettings(boardOptionsForStockImage);
+            return;
+        }
+        setImageMode('upload');
+        setSettings(boardOptionsForStockImage);
+    };
+
+    const updateCatalogImage = (nextId: string) => {
+        const selected = selectedCatalogImage(nextId);
+        if (!selected) return;
+        setCatalogImageId(selected.id);
+        setFormError(undefined);
+        setSettings((current) => boardOptionsForCatalogImage(selected, current));
+    };
+
+    const updateBoardSettings = (next: JigsawBoardOptions) => {
+        setFormError(undefined);
+        if (imageMode === 'catalog') {
+            const selected = selectedCatalogImage(catalogImageId);
+            setSettings(selected ? boardOptionsForCatalogImage(selected, next) : next);
+            return;
+        }
+        if (imageMode === 'random-catalog') {
+            const selected = selectedCatalogImage(randomCatalogImageId);
+            setSettings(selected ? boardOptionsForCatalogImage(selected, next) : next);
+            return;
+        }
+        setSettings(next);
     };
 
     const changeVisibility = (nextVisibility: JigsawGameVisibility) => {
@@ -149,17 +221,15 @@ export function JigsawStrangersCreate({
     const switchToPublic = (clearUpload: boolean) => {
         setVisibility('public');
         setFormError(undefined);
-        if (imageMode === 'upload') setImageMode('random-catalog');
-        if (clearUpload) clearUploadedImage();
-    };
-
-    const clearUploadedImage = () => {
-        imageRequest.current++;
-        setImageFile(null);
-        setImage(undefined);
-        setImageStatus('idle');
-        setImageError(undefined);
-        setSettings(clearUploadSettings);
+        if (imageMode === 'upload') {
+            const selected = randomPuzzleCatalogImage();
+            if (selected) {
+                setImageMode('random-catalog');
+                setRandomCatalogImageId(selected.id);
+                setSettings((current) => boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)));
+            }
+        }
+        if (clearUpload) clearUploadState();
     };
 
     const confirmSwitchToPublic = () => {
@@ -185,13 +255,15 @@ export function JigsawStrangersCreate({
         setSaveStatus('saving');
         setFormError(undefined);
         try {
+            const catalogImage = usesCatalog
+                ? imageMode === 'random-catalog'
+                    ? selectedCatalogImage(randomCatalogImageId)
+                    : selectedCatalogImage(catalogImageId)
+                : null;
             const selectedImage = usesCatalog
-                ? await processPuzzleCatalogImage(
-                      imageMode === 'random-catalog'
-                          ? randomPuzzleCatalogImage()
-                          : puzzleCatalogImages.find((option) => option.id === catalogImageId) ?? puzzleCatalogImages[0],
-                      settings,
-                  )
+                ? catalogImage
+                    ? await processPuzzleCatalogImage(catalogImage, settings)
+                    : undefined
                 : usesUpload
                   ? image
                   : undefined;
@@ -248,10 +320,7 @@ export function JigsawStrangersCreate({
                     </fieldset>
                     <JigsawBoardCreator
                         value={settings}
-                        onChange={(next) => {
-                            setSettings(next);
-                            setFormError(undefined);
-                        }}
+                        onChange={updateBoardSettings}
                         disabled={isProcessingImage || isSaving}
                         imageControl={
                             <>
@@ -260,10 +329,7 @@ export function JigsawStrangersCreate({
                                 <select
                                     disabled={isProcessingImage || isSaving}
                                     value={imageMode}
-                                    onChange={(event) => {
-                                        setImageMode(event.currentTarget.value as ImageMode);
-                                        setFormError(undefined);
-                                    }}
+                                    onChange={(event) => changeImageMode(event.currentTarget.value as ImageMode)}
                                 >
                                     {isPublic ? null : <option value="upload">Upload</option>}
                                     <option value="stock">Stock colors</option>
@@ -275,10 +341,7 @@ export function JigsawStrangersCreate({
                                 <JigsawPresetImagePicker
                                     value={catalogImageId}
                                     disabled={isProcessingImage || isSaving}
-                                    onChange={(nextId) => {
-                                        setCatalogImageId(nextId);
-                                        setFormError(undefined);
-                                    }}
+                                    onChange={updateCatalogImage}
                                 />
                             ) : null}
                             {usesCatalog ? (
@@ -352,38 +415,13 @@ export function JigsawStrangersCreate({
     );
 }
 
-function clearUploadSettings(options: JigsawBoardOptions): JigsawBoardOptions {
-    const {image: _image, imageName: _imageName, ...coreOptions} = options;
-    return {
-        ...coreOptions,
-        imageSize: defaultImageSizeForBoard(options),
-    } as JigsawBoardOptions;
-}
-
-function defaultImageSizeForBoard(options: JigsawBoardOptions) {
-    return options.type === 'monotile'
-        ? defaultMonotileJigsawBoardOptions().imageSize
-        : defaultVoronoiJigsawBoardOptions().imageSize;
-}
-
 function contentSizeForProcessedImage(
     options: JigsawBoardOptions,
     image: JigsawImageArtifact,
 ): {width: number; height: number} {
-    const surface = options.type === 'voronoi' ? options.surface : 'plane';
-    const margin = surface === 'torus' ? 0 : Math.max(0, Math.round(options.margin.width));
-    if (options.type === 'voronoi' && options.surface === 'mobius') {
-        const surfaceSize =
-            options.mobiusOrientation === 'horizontal'
-                ? {width: Math.max(1, image.width / 2), height: image.height}
-                : {width: image.width, height: Math.max(1, image.height / 2)};
-        return {
-            width: surfaceSize.width,
-            height: Math.max(1, surfaceSize.height - margin * 2),
-        };
-    }
-    return {
-        width: Math.max(1, image.width - margin * 2),
-        height: Math.max(1, image.height - margin * 2),
-    };
+    return jigsawContentImageSizeForArtifact(image, options);
+}
+
+function selectedCatalogImage(id: string) {
+    return findPuzzleCatalogImage(id) ?? puzzleCatalogImages[0] ?? null;
 }

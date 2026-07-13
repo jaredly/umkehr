@@ -39,6 +39,25 @@ describe('JigsawBoardCreator', () => {
         expect(view.getByRole('button', {name: 'Download'})).toBeTruthy();
     });
 
+    it('updates the preview SVG dimensions when image size changes', () => {
+        const options = {
+            ...defaultVoronoiJigsawBoardOptions({width: 720, height: 540}),
+            tabs: false,
+        };
+        const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
+        const initial = previewSvgSize(view.container);
+
+        view.rerender(
+            <JigsawBoardCreator
+                value={{...options, imageSize: {width: 960, height: 1440}}}
+                onChange={() => {}}
+            />,
+        );
+
+        expect(previewSvgSize(view.container)).not.toEqual(initial);
+        expect(previewSvgSize(view.container)).toEqual({width: 960, height: 1440});
+    });
+
     it('renders monotile small-piece sliders', () => {
         const options = defaultMonotileJigsawBoardOptions();
         const unclippedOptions = {...options, clipToBoard: false};
@@ -91,3 +110,12 @@ describe('JigsawBoardCreator', () => {
         }
     });
 });
+
+function previewSvgSize(container: HTMLElement) {
+    const svg = container.querySelector('.documentJigsawPreview svg');
+    expect(svg).toBeTruthy();
+    return {
+        width: Number(svg?.getAttribute('width')),
+        height: Number(svg?.getAttribute('height')),
+    };
+}
