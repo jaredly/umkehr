@@ -1,4 +1,4 @@
-import type {CrdtUpdate, HlcTimestamp} from 'umkehr/crdt';
+import type {CrdtUpdate, HlcTimestamp} from '@umkehr/crdt';
 
 export type ServerUser = {
     userId: string;

@@ -1,5 +1,6 @@
 {
-  "name": "peer-mesh-lobby",
+  "name": "@umkehr/example-peer-mesh-lobby",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {

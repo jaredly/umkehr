@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent} from 'react';
-import {useValue} from 'umkehr/react';
+import {useValue} from '@umkehr/react';
 import type {AppEditorContext, GridSlot} from '../../lib/crdtApp';
 import {colorForUserId} from '../../lib/server/presence';
 import type {GridPoint, WordsearchPuzzleArtifact} from './artifacts';

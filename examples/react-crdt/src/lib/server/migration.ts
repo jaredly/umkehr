@@ -1,11 +1,11 @@
 import type {IJsonSchemaCollection, IValidation} from 'typia';
-import {compareTimestamps} from 'umkehr/crdt';
+import {compareTimestamps} from '@umkehr/crdt';
 import {
     migrateCrdtUpdates,
     sha256Hex,
     type SchemaMigrationConfig,
     type VersionedSchema,
-} from 'umkehr/migration';
+} from '@umkehr/migration';
 import {createInitialCrdtHistory, type AppDefinition} from '../crdtApp';
 import {materializeServerBranch} from './materialize';
 import {sortServerEvents} from './persistence';

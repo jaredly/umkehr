@@ -1,4 +1,4 @@
-import type {CrdtLocalHistory} from 'umkehr/crdt';
+import type {CrdtLocalHistory} from '@umkehr/crdt';
 import type {SerializedArtifact} from '../../lib/artifacts';
 import type {
     JigsawBoardOptions,

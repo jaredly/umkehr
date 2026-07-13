@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {rootBlockIds} from 'umkehr/block-crdt';
+import {rootBlockIds} from '@umkehr/block-crdt';
 import {addSlide, convertBlockToSlideDeck, slideChildren, type CommandContext} from './editorInternals';
 import {createDemoState} from './blockEditorRuntime';
 import {caret} from './editorInternals';

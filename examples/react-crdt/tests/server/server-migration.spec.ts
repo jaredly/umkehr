@@ -29,7 +29,7 @@ import {
     todoFixtureV2Fingerprint,
     todoFixtureV2FingerprintHash,
     todoFixtureV3FingerprintHash,
-} from '../../../migration-fixtures/todos';
+} from '@umkehr/example-migration-fixtures/todos';
 
 test('syncs edits through a seeded server database', async ({browser}, testInfo) => {
     const dbPath = await createTempServerDbPath(testInfo);

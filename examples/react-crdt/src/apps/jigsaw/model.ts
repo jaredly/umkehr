@@ -1,5 +1,5 @@
-import {createHistoryContext} from 'umkehr/react';
-import {createSyncedContext} from 'umkehr/react-crdt';
+import {createHistoryContext} from '@umkehr/react';
+import {createSyncedContext} from '@umkehr/react-crdt';
 import {
     JIGSAW_DOC_ID,
     initialJigsawState,

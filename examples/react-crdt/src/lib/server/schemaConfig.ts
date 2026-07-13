@@ -1,4 +1,4 @@
-import type {SchemaMigration, VersionedSchema} from 'umkehr/migration';
+import type {SchemaMigration, VersionedSchema} from '@umkehr/migration';
 
 export type ServerMigration<TFrom, TTo> = {
     id: string;

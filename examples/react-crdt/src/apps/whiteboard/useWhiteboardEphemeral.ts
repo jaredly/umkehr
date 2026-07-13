@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef} from 'react';
-import type {EphemeralMessage} from 'umkehr';
+import type {EphemeralMessage} from '@umkehr/core';
 import {whiteboardEphemeralKinds, type WhiteboardEphemeralData} from './model';
 import type {WhiteboardEditorContext} from './types';
 

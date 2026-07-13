@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import type {AttachmentStore} from 'umkehr/block-editor';
+import type {AttachmentStore} from '@umkehr/block-editor';
 import {serializedArtifactsForStore} from '../../lib/artifacts';
 import {
     BLOCK_NOTES_IMAGE_ARTIFACT_KIND,

@@ -1,5 +1,5 @@
-import {fractionalIndexBetween} from 'umkehr/crdt';
-import type {Path} from 'umkehr';
+import {fractionalIndexBetween} from '@umkehr/crdt';
+import type {Path} from '@umkehr/core';
 import type {
     StrokePoint,
     WhiteboardElement,

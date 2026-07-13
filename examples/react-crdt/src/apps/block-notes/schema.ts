@@ -1,7 +1,7 @@
 import type {IValidation} from 'typia';
 import typia from 'typia';
-import {hlc} from 'umkehr/crdt';
-import {blockRichText, type BlockRichText} from 'umkehr/block-richtext';
+import {hlc} from '@umkehr/crdt';
+import {blockRichText, type BlockRichText} from '@umkehr/block-richtext';
 
 export type BlockNotesState = {
     body: BlockRichText;

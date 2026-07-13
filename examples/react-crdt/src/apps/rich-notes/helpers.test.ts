@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {richText} from 'umkehr/richtext';
+import {richText} from '@umkehr/richtext';
 import {
     byUpdatedDescThenTitle,
     noteListItems,

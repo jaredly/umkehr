@@ -1,6 +1,6 @@
 # Plim Block CRDT Example
 
-This example uses Plim as the editable React view for `umkehr/block-crdt`.
+This example uses Plim as the editable React view for `@umkehr/block-crdt`.
 
 The block CRDT state is authoritative. Plim handles DOM editing, commands,
 keyboard behavior, slash commands, marks, and React integration, but document
@@ -96,7 +96,7 @@ from CRDT state.
 
 ## Known Limits
 
-- This is an integration spike for Plim and `umkehr/block-crdt`, not a packaged
+- This is an integration spike for Plim and `@umkehr/block-crdt`, not a packaged
   collaboration provider.
 - Remote presence UI is not implemented. The example retains each editor's own
   selection, but it does not render peer cursors.

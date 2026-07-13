@@ -1,6 +1,6 @@
 import {useState, type CSSProperties} from 'react';
-import {createHistoryContext, useValue, type Updater} from 'umkehr/react';
-import {createSyncedContext} from 'umkehr/react-crdt';
+import {createHistoryContext, useValue, type Updater} from '@umkehr/react';
+import {createSyncedContext} from '@umkehr/react-crdt';
 import type {
     AppDefinition,
     AppEditorContext,
@@ -20,7 +20,7 @@ import {
     type TodoFixtureV3,
     type TodoFixtureStateV1,
     type TodoFixtureStateV3,
-} from '../../../../migration-fixtures/todos';
+} from '@umkehr/example-migration-fixtures/todos';
 import {TodoAddFormView} from './TodoAddForm';
 import {TodoItemView} from './TodoItem';
 

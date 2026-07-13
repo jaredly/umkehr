@@ -1,5 +1,5 @@
 import type {AppDefinition, CrdtRuntime, HistoryRuntime} from '../../lib/crdtApp';
-import {blockRichTextBuilderExtension, blockRichTextLeafPlugin} from 'umkehr/block-richtext';
+import {blockRichTextBuilderExtension, blockRichTextLeafPlugin} from '@umkehr/block-richtext';
 import {
     BLOCK_NOTES_DOC_ID,
     blockNotesSchema,

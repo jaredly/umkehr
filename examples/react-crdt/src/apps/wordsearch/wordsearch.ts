@@ -1,5 +1,5 @@
-import {compareTimestamps, hlc, type HlcTimestamp} from 'umkehr/crdt';
-import type {DraftPatch} from 'umkehr';
+import {compareTimestamps, hlc, type HlcTimestamp} from '@umkehr/crdt';
+import type {DraftPatch} from '@umkehr/core';
 import type {GridPoint, WordsearchPuzzleArtifact} from './artifacts';
 import type {WordsearchState} from './schema';
 

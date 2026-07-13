@@ -1,5 +1,5 @@
-import {blankHistory, type History} from 'umkehr';
-import type {CrdtLocalHistory} from 'umkehr/crdt';
+import {blankHistory, type History} from '@umkehr/core';
+import type {CrdtLocalHistory} from '@umkehr/crdt';
 import type {AppDefinition} from '../crdtApp';
 import type {LocalDocumentSummary, SeedModalItem} from '../documentArchive';
 import {schemaFingerprintHash} from '../local-first/schemaFingerprint';

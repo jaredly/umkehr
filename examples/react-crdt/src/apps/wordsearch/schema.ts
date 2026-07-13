@@ -1,6 +1,6 @@
 import type {IValidation} from 'typia';
 import typia from 'typia';
-import {hlc, type HlcTimestamp} from 'umkehr/crdt';
+import {hlc, type HlcTimestamp} from '@umkehr/crdt';
 
 export type WordsearchState = {
     found: Record<string, Record<string, HlcTimestamp>>;

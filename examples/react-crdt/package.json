@@ -1,4 +1,6 @@
 {
+  "name": "@umkehr/example-react-crdt",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +15,7 @@
     "preview:jigsaw-strangers": "vite preview --config vite.jigsaw-strangers.config.ts --outDir dist-jigsaw-strangers",
     "jigsaw:catalog": "bun scripts/generate-wikimedia-catalog.ts",
     "jigsaw:catalog:difficulty": "bun scripts/categorize-wikimedia-difficulty.ts",
-    "jigsaw:svg": "bun ../../src/jigsaw/jigsaw-board-svg.ts",
+    "jigsaw:svg": "jigsaw-board-svg",
     "jigsaw:pack-benchmark": "bun scripts/jigsaw-pack-benchmark.ts",
     "test:e2e": "playwright test -c playwright.config.ts",
     "test:e2e:smoke": "playwright test -c playwright.config.ts tests/smoke tests/server/server-history-preview.spec.ts",
@@ -24,12 +26,24 @@
     "test:e2e:demo": "playwright test -c playwright.demo.config.ts"
   },
   "dependencies": {
+    "@umkehr/block-editor": "workspace:*",
+    "@umkehr/block-richtext": "workspace:*",
+    "@umkehr/branches": "workspace:*",
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/example-migration-fixtures": "workspace:*",
+    "@umkehr/integration-tests": "workspace:*",
+    "@umkehr/jigsaw": "workspace:*",
+    "@umkehr/migration": "workspace:*",
+    "@umkehr/react": "workspace:*",
+    "@umkehr/react-crdt": "workspace:*",
+    "@umkehr/react-rich-text": "workspace:*",
+    "@umkehr/richtext": "workspace:*",
     "idb": "^8.0.3",
     "peerjs": "^1.5.5",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "typia": "^12.1.1",
-    "umkehr": "link:../..",
     "vite": "^7.2.7"
   },
   "devDependencies": {
@@ -41,6 +55,7 @@
     "@typia/unplugin": "^12.1.1",
     "fake-indexeddb": "^6.2.5",
     "peer": "1.0.2",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6"
   }
 }

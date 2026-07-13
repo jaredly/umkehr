@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {blockContents, materializeFormattedBlocks, rootBlockIds, visibleBlockChildren} from 'umkehr/block-crdt';
+import {blockContents, materializeFormattedBlocks, rootBlockIds, visibleBlockChildren} from '@umkehr/block-crdt';
 import {makeCommandContext, nextReplicaTs, type EditorId, type Replica} from './blockEditorRuntime';
 import {createTable} from './editorInternals';
 import {

@@ -6,8 +6,8 @@ import {
     type CrdtDocument,
     type CrdtLocalHistory,
     type CrdtUpdate,
-} from 'umkehr/crdt';
-import type {SyncedTransport} from 'umkehr/react-crdt';
+} from '@umkehr/crdt';
+import type {SyncedTransport} from '@umkehr/react-crdt';
 import type {IJsonSchemaCollection, IValidation} from 'typia';
 import {createExternalStore} from '../store';
 import {

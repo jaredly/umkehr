@@ -1,4 +1,4 @@
-import type {EphemeralMessage} from 'umkehr';
+import type {EphemeralMessage} from '@umkehr/core';
 import {
     elementPreviewMessage,
     selectionMessage,

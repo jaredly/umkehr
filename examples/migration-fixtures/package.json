@@ -1,0 +1,21 @@
+{
+  "name": "@umkehr/example-migration-fixtures",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./todos": "./todos.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/migration": "workspace:*",
+    "typia": "^12.1.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

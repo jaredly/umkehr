@@ -1,4 +1,4 @@
-import type {CrdtDocument} from 'umkehr/crdt';
+import type {CrdtDocument} from '@umkehr/crdt';
 import {
     cloneSerializableCrdtLocalHistory,
     hydrateCrdtLocalHistoryForApp,

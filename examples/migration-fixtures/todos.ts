@@ -1,5 +1,5 @@
 import type {IJsonSchemaCollection, IValidation} from 'typia';
-import type {History, Patch} from 'umkehr';
+import type {History, Patch} from '@umkehr/core';
 import {
     applyCrdtUpdate,
     createCrdtDocument,
@@ -10,13 +10,13 @@ import {
     type CrdtPathSegment,
     type CrdtUpdate,
     type JsonValue,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import {
     type SchemaMigration,
     type SchemaMigrationConfig,
     sha256Hex,
     type VersionedSchema,
-} from 'umkehr/migration';
+} from '@umkehr/migration';
 
 export type TodoFixtureV1 = {
     id: string;

@@ -1,5 +1,5 @@
-import {blankHistory} from 'umkehr';
-import {createHistoryContext, useValue} from 'umkehr/react';
+import {blankHistory} from '@umkehr/core';
+import {createHistoryContext, useValue} from '@umkehr/react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import './style.css';
 import {HistoryView} from './HistoryView';

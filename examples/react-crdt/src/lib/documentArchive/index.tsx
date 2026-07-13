@@ -1,12 +1,12 @@
 import {useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
-import {createPatchValidator} from 'umkehr/validation';
+import {createPatchValidator} from '@umkehr/core';
 import {
     createCrdtUpdateValidator,
     type CrdtDocument,
     type CrdtLocalHistory,
     type CrdtUpdate,
-} from 'umkehr/crdt';
-import type {History} from 'umkehr';
+} from '@umkehr/crdt';
+import type {History} from '@umkehr/core';
 import {
     hydrateCrdtLocalHistoryForApp,
     type AppDefinition,

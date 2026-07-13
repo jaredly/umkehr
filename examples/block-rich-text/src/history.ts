@@ -1,5 +1,5 @@
-import {applyMany, isDeleted, materializeFormattedBlocks, type Op} from 'umkehr/block-crdt';
-import * as hlc from '../../../src/crdt/hlc';
+import {applyMany, isDeleted, materializeFormattedBlocks, type Op} from '@umkehr/block-crdt';
+import * as hlc from '@umkehr/crdt/hlc';
 import {
     applyLocalChange,
     createDemoState,

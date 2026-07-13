@@ -1,5 +1,5 @@
 import type {IJsonSchemaCollection, IValidation} from 'typia';
-import type {EphemeralMessage, Path} from 'umkehr';
+import type {EphemeralMessage, Path} from '@umkehr/core';
 import {
     createCrdtUpdateValidator,
     type CrdtDocument,
@@ -7,7 +7,7 @@ import {
     type CrdtUpdate,
     type LeafCrdtPluginAny,
     type PendingUpdate,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import type {PeerRole} from './types';
 import {validateSerializedArtifacts, type SerializedArtifact} from '../artifacts';
 

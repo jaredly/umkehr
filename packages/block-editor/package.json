@@ -1,0 +1,178 @@
+{
+  "name": "@umkehr/block-editor",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
+    },
+    "./defaultBlockEditorPlugins.css": "./dist/defaultBlockEditorPlugins.css",
+    "./plugins": {
+      "types": "./dist/plugins/index.d.ts",
+      "import": "./dist/plugins/index.js"
+    },
+    "./plugins/*.css": "./dist/plugins/*.css",
+    "./plugins/annotations": {
+      "types": "./dist/plugins/annotations.d.ts",
+      "import": "./dist/plugins/annotations.js"
+    },
+    "./plugins/basicMarks": {
+      "types": "./dist/plugins/basicMarks.d.ts",
+      "import": "./dist/plugins/basicMarks.js"
+    },
+    "./plugins/blockTypeMenu": {
+      "types": "./dist/plugins/blockTypeMenu.d.ts",
+      "import": "./dist/plugins/blockTypeMenu.js"
+    },
+    "./plugins/callouts": {
+      "types": "./dist/plugins/callouts.d.ts",
+      "import": "./dist/plugins/callouts.js"
+    },
+    "./plugins/code": {
+      "types": "./dist/plugins/code.d.ts",
+      "import": "./dist/plugins/code.js"
+    },
+    "./plugins/columns": {
+      "types": "./dist/plugins/columns.d.ts",
+      "import": "./dist/plugins/columns.js"
+    },
+    "./plugins/compatibility": {
+      "types": "./dist/plugins/compatibility.d.ts",
+      "import": "./dist/plugins/compatibility.js"
+    },
+    "./plugins/defaultBlockEditorUi": {
+      "types": "./dist/plugins/defaultBlockEditorUi.d.ts",
+      "import": "./dist/plugins/defaultBlockEditorUi.js"
+    },
+    "./plugins/headings": {
+      "types": "./dist/plugins/headings.d.ts",
+      "import": "./dist/plugins/headings.js"
+    },
+    "./plugins/images": {
+      "types": "./dist/plugins/images.d.ts",
+      "import": "./dist/plugins/images.js"
+    },
+    "./plugins/ingredients": {
+      "types": "./dist/plugins/ingredients.d.ts",
+      "import": "./dist/plugins/ingredients.js"
+    },
+    "./plugins/inlineDate": {
+      "types": "./dist/plugins/inlineDate.d.ts",
+      "import": "./dist/plugins/inlineDate.js"
+    },
+    "./plugins/linkPreview": {
+      "types": "./dist/plugins/linkPreview.d.ts",
+      "import": "./dist/plugins/linkPreview.js"
+    },
+    "./plugins/links": {
+      "types": "./dist/plugins/links.d.ts",
+      "import": "./dist/plugins/links.js"
+    },
+    "./plugins/lists": {
+      "types": "./dist/plugins/lists.d.ts",
+      "import": "./dist/plugins/lists.js"
+    },
+    "./plugins/math": {
+      "types": "./dist/plugins/math.d.ts",
+      "import": "./dist/plugins/math.js"
+    },
+    "./plugins/metadata": {
+      "types": "./dist/plugins/metadata.d.ts",
+      "import": "./dist/plugins/metadata.js"
+    },
+    "./plugins/pluginStyles": {
+      "types": "./dist/plugins/pluginStyles.d.ts",
+      "import": "./dist/plugins/pluginStyles.js"
+    },
+    "./plugins/polls": {
+      "types": "./dist/plugins/polls.d.ts",
+      "import": "./dist/plugins/polls.js"
+    },
+    "./plugins/quote": {
+      "types": "./dist/plugins/quote.d.ts",
+      "import": "./dist/plugins/quote.js"
+    },
+    "./plugins/registry": {
+      "types": "./dist/plugins/registry.d.ts",
+      "import": "./dist/plugins/registry.js"
+    },
+    "./plugins/slides": {
+      "types": "./dist/plugins/slides.d.ts",
+      "import": "./dist/plugins/slides.js"
+    },
+    "./plugins/table": {
+      "types": "./dist/plugins/table.d.ts",
+      "import": "./dist/plugins/table.js"
+    },
+    "./plugins/todos": {
+      "types": "./dist/plugins/todos.d.ts",
+      "import": "./dist/plugins/todos.js"
+    },
+    "./plugins/types": {
+      "types": "./dist/plugins/types.d.ts",
+      "import": "./dist/plugins/types.js"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "description": "Typed JSON patch updates with undo/redo history and optional React bindings.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json && node scripts/copy-css.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "dependencies": {
+    "@umkehr/block-crdt": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "fast-deep-equal": "^3.1.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "highlight.js": "^11.11.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6"
+  },
+  "peerDependencies": {
+    "mermaid": "^11.15.0",
+    "react": ">=18",
+    "vega": "^6.2.0",
+    "vega-lite": "^6.4.3",
+    "yaml": "^2.9.0"
+  },
+  "peerDependenciesMeta": {
+    "mermaid": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "vega": {
+      "optional": true
+    },
+    "vega-lite": {
+      "optional": true
+    },
+    "yaml": {
+      "optional": true
+    }
+  }
+}

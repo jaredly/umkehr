@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import Peer, {type DataConnection} from 'peerjs';
-import type {EphemeralMessage} from 'umkehr';
-import {hlc, latestCrdtUpdateBatchTimestamp, type CrdtDocument, type CrdtUpdate} from 'umkehr/crdt';
-import type {SyncedTransport} from 'umkehr/react-crdt';
+import type {EphemeralMessage} from '@umkehr/core';
+import {hlc, latestCrdtUpdateBatchTimestamp, type CrdtDocument, type CrdtUpdate} from '@umkehr/crdt';
+import type {SyncedTransport} from '@umkehr/react-crdt';
 import {createExternalStore} from '../store';
 import {
     artifactsFitPeerInline,

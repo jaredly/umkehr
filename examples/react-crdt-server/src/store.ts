@@ -1,5 +1,5 @@
 import {Database} from 'bun:sqlite';
-import type {CrdtUpdate} from 'umkehr/crdt';
+import type {CrdtUpdate} from '@umkehr/crdt';
 import type {
     DocumentMetadata,
     DocumentSummary,

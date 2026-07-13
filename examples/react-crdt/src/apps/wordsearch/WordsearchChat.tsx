@@ -6,7 +6,7 @@ import {
     type FormEvent,
     type CSSProperties,
 } from 'react';
-import type {EphemeralRecord} from 'umkehr/react-crdt';
+import type {EphemeralRecord} from '@umkehr/react-crdt';
 import type {AppEditorContext} from '../../lib/crdtApp';
 import type {PeerConnectionInfo} from '../../lib/peerjs/types';
 import {colorForUserId} from '../../lib/server/presence';

@@ -1,6 +1,6 @@
 import {useCallback, useMemo, useRef, type MutableRefObject} from 'react';
-import type {CrdtUpdate} from 'umkehr/crdt';
-import {createStatusStore, type EphemeralMessage, type StatusStore} from 'umkehr/react-crdt';
+import type {CrdtUpdate} from '@umkehr/crdt';
+import {createStatusStore, type EphemeralMessage, type StatusStore} from '@umkehr/react-crdt';
 import {createExternalStore, type ExternalStore} from '../store';
 import {createDemoTransport, replicas, type DemoTransport, type ReplicaId} from './model';
 import {statusForWhiteboardSelection, whiteboardSelectionStatusId} from '../server/presence';

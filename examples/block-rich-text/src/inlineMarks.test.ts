@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import type {FormattedBlock} from 'umkehr/block-crdt';
+import type {FormattedBlock} from '@umkehr/block-crdt';
 import type {RichBlockMeta} from './editorInternals';
 import {
     codeLanguageForSelectionSegments,

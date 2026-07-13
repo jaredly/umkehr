@@ -1,5 +1,5 @@
-import type {Path} from 'umkehr';
-import type {Status} from 'umkehr/react-crdt';
+import type {Path} from '@umkehr/core';
+import type {Status} from '@umkehr/react-crdt';
 import type {
     ServerLastEditStatusData,
     ServerPresenceSession,

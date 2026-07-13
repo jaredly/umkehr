@@ -1,5 +1,5 @@
 import typia from 'typia';
-import {hlc, latestCrdtUpdateTimestamp, type CrdtUpdate, type HlcTimestamp} from 'umkehr/crdt';
+import {hlc, latestCrdtUpdateTimestamp, type CrdtUpdate, type HlcTimestamp} from '@umkehr/crdt';
 import type {
     ServerBranch,
     ServerBranchEvent,

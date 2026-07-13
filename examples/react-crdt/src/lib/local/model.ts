@@ -1,5 +1,5 @@
-import {hlc, latestCrdtUpdateTimestamp, type CrdtUpdate} from 'umkehr/crdt';
-import type {EphemeralMessage, SyncedTransport} from 'umkehr/react-crdt';
+import {hlc, latestCrdtUpdateTimestamp, type CrdtUpdate} from '@umkehr/crdt';
+import type {EphemeralMessage, SyncedTransport} from '@umkehr/react-crdt';
 
 export type ReplicaId = string;
 export type QueueCount = {label: string; count: number};

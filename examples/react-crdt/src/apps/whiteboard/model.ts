@@ -1,5 +1,5 @@
-import {createHistoryContext} from 'umkehr/react';
-import {createSyncedContext} from 'umkehr/react-crdt';
+import {createHistoryContext} from '@umkehr/react';
+import {createSyncedContext} from '@umkehr/react-crdt';
 import {validateWhiteboardEphemeralData, type WhiteboardEphemeralData} from './ephemeral';
 import type {WhiteboardState} from './schema';
 

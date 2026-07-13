@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {useValue} from 'umkehr/react';
+import {useValue} from '@umkehr/react';
 import type {GridSlot} from '../../lib/crdtApp';
 import {ArchiveTray} from './ArchiveTray';
 import {

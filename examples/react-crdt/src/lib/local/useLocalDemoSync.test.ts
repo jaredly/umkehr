@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {createStatusStore, type EphemeralMessage} from 'umkehr/react-crdt';
+import {createStatusStore, type EphemeralMessage} from '@umkehr/react-crdt';
 import {whiteboardSelectionStatusKind} from '../server/presence';
 import {__localDemoSyncTest} from './useLocalDemoSync';
 import {createDemoTransport, type ReplicaId} from './model';

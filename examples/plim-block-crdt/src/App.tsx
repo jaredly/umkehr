@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {boldMark, codeMark, defineAction, italicMark, linkMark, PlimDriver, triggers} from '@plim/core';
 import {PlimEditor, SlashCommandMenu, slashCommandExtension, useEditorHandle} from '@plim/react';
 import type {EditorState, Transaction} from '@plim/core';
-import {stateToString} from 'umkehr/block-crdt';
+import {stateToString} from '@umkehr/block-crdt';
 import {
     applyLocalTransaction,
     selectionToRetained,

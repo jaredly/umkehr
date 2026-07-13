@@ -1,4 +1,4 @@
-import {useValue} from 'umkehr/react';
+import {useValue} from '@umkehr/react';
 import {minimapHeight, minimapWidth} from './constants';
 import {BOARD_HEIGHT, BOARD_WIDTH} from './helpers';
 import type {WhiteboardEditorContext} from './types';

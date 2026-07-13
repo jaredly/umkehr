@@ -33,7 +33,7 @@ import {
     utf16OffsetToGraphemeOffset,
     visibleBlockOutline,
     visiblePathForBlockId,
-} from 'umkehr/block-crdt';
+} from '@umkehr/block-crdt';
 import type {
     CachedState,
     HLC,
@@ -42,8 +42,8 @@ import type {
     Op,
     RetainedSelection,
     State,
-} from 'umkehr/block-crdt';
-import {cachedState} from 'umkehr/block-crdt';
+} from '@umkehr/block-crdt';
+import {cachedState} from '@umkehr/block-crdt';
 
 export type PlimBlockMeta = {
     type: string;

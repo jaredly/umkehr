@@ -7,8 +7,8 @@ import {
     latestCrdtUpdateTimestamp,
     type CrdtDocument,
     type CrdtUpdate,
-} from 'umkehr/crdt';
-import {renameCrdtObjectField, schemaFingerprint, sha256Hex} from 'umkehr/migration';
+} from '@umkehr/crdt';
+import {renameCrdtObjectField, schemaFingerprint, sha256Hex} from '@umkehr/migration';
 import type {AppDefinition} from '../crdtApp';
 import {migrateServerDump, migrateServerReplica} from './migration';
 import type {ServerSchemaConfig} from './schemaConfig';

@@ -10,7 +10,7 @@ import {
     todoFixtureV1FingerprintHash,
     todoFixtureV2Fingerprint,
     todoFixtureV2FingerprintHash,
-} from '../../migration-fixtures/todos';
+} from '@umkehr/example-migration-fixtures/todos';
 import {ServerStore} from './store';
 import type {SeedDatabasePayload} from './types';
 

@@ -34,8 +34,8 @@ import {
     todoFixtureV2ToV3Migration,
     type TodoFixtureStateV2,
     type TodoFixtureStateV3,
-} from '../../../../migration-fixtures/todos';
-import {migrateHistory} from 'umkehr/migration';
+} from '@umkehr/example-migration-fixtures/todos';
+import {migrateHistory} from '@umkehr/migration';
 import {todoApp} from './TodoApp';
 import {todoV3App} from './TodoVersionApps';
 

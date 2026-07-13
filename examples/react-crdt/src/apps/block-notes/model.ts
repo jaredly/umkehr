@@ -1,7 +1,7 @@
-import {createHistoryContext} from 'umkehr/react';
-import {createSyncedContext} from 'umkehr/react-crdt';
-import {blockRichTextBuilderExtension} from 'umkehr/block-richtext';
-import type {RetainedSelectionSet} from 'umkehr/block-editor';
+import {createHistoryContext} from '@umkehr/react';
+import {createSyncedContext} from '@umkehr/react-crdt';
+import {blockRichTextBuilderExtension} from '@umkehr/block-richtext';
+import type {RetainedSelectionSet} from '@umkehr/block-editor';
 import type {BlockNotesState} from './schema';
 
 export {

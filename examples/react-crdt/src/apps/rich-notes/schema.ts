@@ -1,7 +1,7 @@
 import type {IValidation} from 'typia';
 import typia from 'typia';
-import {hlc} from 'umkehr/crdt';
-import {richText, type RichCollaborativeText} from 'umkehr/richtext';
+import {hlc} from '@umkehr/crdt';
+import {richText, type RichCollaborativeText} from '@umkehr/richtext';
 
 export type RichNote = {
     id: string;

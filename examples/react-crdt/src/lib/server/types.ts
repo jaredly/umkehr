@@ -1,5 +1,5 @@
-import type {CrdtLocalHistory, CrdtUpdate, HlcTimestamp} from 'umkehr/crdt';
-import type {StatusStore, SyncedTransport} from 'umkehr/react-crdt';
+import type {CrdtLocalHistory, CrdtUpdate, HlcTimestamp} from '@umkehr/crdt';
+import type {StatusStore, SyncedTransport} from '@umkehr/react-crdt';
 import type {ExternalStore} from '../store';
 import type {ArtifactManifestEntry, SerializedArtifact} from '../artifacts';
 
@@ -226,7 +226,7 @@ export type ServerMergePreview<TState> = {
     sourceThroughEventIndex: number;
     targetBranchId: string;
     preview: CrdtLocalHistory<TState>;
-    changedPaths: import('umkehr/crdt').CrdtPathSegment[][];
+    changedPaths: import('@umkehr/crdt').CrdtPathSegment[][];
     revertUpdates: CrdtUpdate[];
     impact: import('./materialize').MergeImpact;
     revertedPathKeys: Set<string>;

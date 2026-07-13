@@ -1,8 +1,8 @@
-import '../../../../../src/react/test-dom';
+import '@umkehr/integration-tests/test-dom';
 
 import {cleanup, fireEvent, render, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {CrdtDocument} from 'umkehr/crdt';
+import type {CrdtDocument} from '@umkehr/crdt';
 import {createExternalStore} from '../../lib/store';
 import {createPrivateJigsawGameSession, createPublicJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
 import {setPublicLobbyClientForTests} from './publicLobbyClientForApp';

@@ -3,7 +3,7 @@ import {
     hlc,
     type CrdtUpdate,
     type HlcTimestamp,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import type {VersionVector} from './types';
 import type {PersistedBatch} from './types';
 

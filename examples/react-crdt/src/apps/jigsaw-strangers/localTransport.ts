@@ -1,5 +1,5 @@
-import {hlc, type CrdtUpdate} from 'umkehr/crdt';
-import type {EphemeralMessage, SyncedTransport} from 'umkehr/react-crdt';
+import {hlc, type CrdtUpdate} from '@umkehr/crdt';
+import type {EphemeralMessage, SyncedTransport} from '@umkehr/react-crdt';
 
 export function createLocalJigsawTransport(
     actor = `local-${randomActorSuffix()}`,

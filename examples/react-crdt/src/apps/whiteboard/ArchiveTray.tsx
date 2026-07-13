@@ -1,4 +1,4 @@
-import {useValue} from 'umkehr/react';
+import {useValue} from '@umkehr/react';
 import type {WhiteboardElement} from './model';
 import type {WhiteboardEditorContext} from './types';
 

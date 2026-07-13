@@ -4,8 +4,9 @@ import {
     type CrdtUpdate,
     type HlcTimestamp,
     type LeafCrdtPluginAny,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import type {IJsonSchemaCollection} from 'typia';
+import type {Path} from '@umkehr/core';
 import type {
     ServerBranch,
     ServerBranchEvent,
@@ -13,7 +14,7 @@ import type {
     ServerPresenceUser,
 } from './types';
 import {parseSessionActor} from './session';
-import type {EphemeralMessage} from 'umkehr/react-crdt';
+import type {EphemeralMessage} from '@umkehr/react-crdt';
 import {validateSerializedArtifacts, type SerializedArtifact} from '../artifacts';
 
 export const SERVER_PROTOCOL_VERSION = 3;
@@ -594,7 +595,7 @@ function parseEphemeralMessage(input: unknown): EphemeralMessage<unknown> | null
     return input as EphemeralMessage<unknown>;
 }
 
-function isPath(input: unknown): input is import('umkehr').Path {
+function isPath(input: unknown): input is Path {
     if (!Array.isArray(input)) return false;
     return input.every((segment) => {
         if (!isRecord(segment)) return false;

@@ -1,5 +1,5 @@
 import type {AppDefinition, CrdtRuntime, HistoryRuntime} from '../../lib/crdtApp';
-import {richTextBuilderExtension, richTextLeafPlugin} from 'umkehr/richtext';
+import {richTextBuilderExtension, richTextLeafPlugin} from '@umkehr/richtext';
 import {
     initialRichNotesState,
     initialRichNotesTimestamp,

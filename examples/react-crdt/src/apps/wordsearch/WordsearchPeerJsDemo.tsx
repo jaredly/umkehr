@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {createCrdtLocalHistory, type CrdtLocalHistory} from 'umkehr/crdt';
+import {createCrdtLocalHistory, type CrdtLocalHistory} from '@umkehr/crdt';
 import {
     cloneSerializableCrdtLocalHistory,
     createInitialCrdtHistory,

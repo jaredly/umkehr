@@ -1,6 +1,6 @@
-import {createHistoryContext} from 'umkehr/react';
-import {createSyncedContext} from 'umkehr/react-crdt';
-import {richTextBuilderExtension} from 'umkehr/richtext';
+import {createHistoryContext} from '@umkehr/react';
+import {createSyncedContext} from '@umkehr/react-crdt';
+import {richTextBuilderExtension} from '@umkehr/richtext';
 import type {RichNotesState} from './schema';
 
 export {

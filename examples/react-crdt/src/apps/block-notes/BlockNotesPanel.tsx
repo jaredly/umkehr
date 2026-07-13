@@ -1,7 +1,7 @@
 import {useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {useValue} from 'umkehr/react';
-import {hlc} from 'umkehr/crdt';
-import {cachedBlockRichTextValue} from 'umkehr/block-richtext';
+import {useValue} from '@umkehr/react';
+import {hlc} from '@umkehr/crdt';
+import {cachedBlockRichTextValue} from '@umkehr/block-richtext';
 import {
     BlockRichTextEditor,
     createAttachmentFromFile,
@@ -15,7 +15,7 @@ import {
     type MultiCommandResult,
     type RetainedSelectionSet,
     type SerializedImageAttachment,
-} from 'umkehr/block-editor';
+} from '@umkehr/block-editor';
 import type {AppEditorContext, GridSlot} from '../../lib/crdtApp';
 import {
     attachmentStoreFromBlockNotesArtifacts,

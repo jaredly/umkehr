@@ -1,5 +1,5 @@
 import {useCallback, type CSSProperties} from 'react';
-import {useValue} from 'umkehr/react';
+import {useValue} from '@umkehr/react';
 import type {AppEditorContext} from '../../lib/crdtApp';
 import {TodoItemSlot} from './TodoItem';
 import type {TodoState} from './model';

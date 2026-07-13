@@ -1,7 +1,7 @@
-import {applyMany, planUndoOps, type Op} from 'umkehr/block-crdt';
-import type {CachedState} from 'umkehr/block-crdt/types';
-import {parseLamportString} from 'umkehr/block-crdt/utils';
-import * as hlc from '../../../src/crdt/hlc';
+import {applyMany, planUndoOps, type Op} from '@umkehr/block-crdt';
+import type {CachedState} from '@umkehr/block-crdt/types';
+import {parseLamportString} from '@umkehr/block-crdt/utils';
+import * as hlc from '@umkehr/crdt/hlc';
 import {
     applyLocalChange,
     createDemoState,

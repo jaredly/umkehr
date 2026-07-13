@@ -1,9 +1,9 @@
-import '../../../../../src/react/test-dom';
+import '@umkehr/integration-tests/test-dom';
 
 import {cleanup, fireEvent, render} from '@testing-library/react';
 import {afterEach, describe, expect, it} from 'vitest';
-import {blankHistory} from 'umkehr';
-import {createHistoryContext, Updater, useValue} from 'umkehr/react';
+import {blankHistory} from '@umkehr/core';
+import {createHistoryContext, Updater, useValue} from '@umkehr/react';
 import type {HistoryEditorContext} from '../crdtApp';
 import {withDisabledEphemeral} from '../crdtApp';
 import type {Todo, TodoState} from '../../apps/todos/model';

@@ -2,13 +2,8 @@
     "extends": "../../tsconfig.json",
     "compilerOptions": {
         "baseUrl": ".",
-        "noEmit": true,
-        "paths": {
-            "umkehr": ["../../src/index.ts"],
-            "umkehr/migration": ["../../src/migration/index.ts"],
-            "umkehr/validation": ["../../src/validation/index.ts"],
-            "umkehr/react": ["../../src/react/react.tsx"]
-        }
+        "noEmit": true
     },
-    "include": ["src/**/*.ts", "src/**/*.tsx"]
+    "include": ["src/**/*.ts", "src/**/*.tsx"],
+    "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

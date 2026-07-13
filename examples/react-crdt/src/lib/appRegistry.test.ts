@@ -1,13 +1,13 @@
 import {describe, expect, it} from 'vitest';
 import {apps, registeredAppForId, routeIdForRegisteredApp} from './appRegistry';
-import {createPatchBuilder} from 'umkehr';
-import {applyCrdtUpdate, createCrdtUpdates, hlc} from 'umkehr/crdt';
+import {createPatchBuilder} from '@umkehr/core';
+import {applyCrdtUpdate, createCrdtUpdates, hlc} from '@umkehr/crdt';
 import {
     BLOCK_RICH_TEXT_LEAF_PLUGIN_ID,
     blockRichTextBuilderExtension,
     blockRichTextRootBlockId,
     blockRichTextToString,
-} from 'umkehr/block-richtext';
+} from '@umkehr/block-richtext';
 import {cloneSerializableCrdtLocalHistory, createInitialCrdtHistory} from './crdtApp';
 import {validateCrdtUpdatesForApp} from './documentArchive';
 import {schemaFingerprint} from './local-first/schemaFingerprint';

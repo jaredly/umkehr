@@ -4,8 +4,8 @@ import {
     materializeFormattedBlocks,
     rootBlockIds,
     visibleBlockChildren,
-} from 'umkehr/block-crdt';
-import {lamportToString} from 'umkehr/block-crdt/utils';
+} from '@umkehr/block-crdt';
+import {lamportToString} from '@umkehr/block-crdt/utils';
 import type {CommandContext} from './editorInternals';
 import {annotationVirtualParents} from './editorInternals';
 import {

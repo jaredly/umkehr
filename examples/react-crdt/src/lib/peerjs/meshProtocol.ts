@@ -1,4 +1,4 @@
-import type {EphemeralMessage, Path} from 'umkehr';
+import type {EphemeralMessage, Path} from '@umkehr/core';
 import {
     createCrdtUpdateValidator,
     hlc,
@@ -6,7 +6,7 @@ import {
     type CrdtUpdate,
     type LeafCrdtPluginAny,
     type VersionVector,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import type {IJsonSchemaCollection, IValidation} from 'typia';
 import {
     validateArtifactManifest,

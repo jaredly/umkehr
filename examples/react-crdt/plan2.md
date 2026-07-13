@@ -3,7 +3,7 @@
 ## Goal
 
 Make app UI components independent of whether they are running on
-`umkehr/react-crdt` or `umkehr/react`. The app shell should construct the
+`@umkehr/react-crdt` or `@umkehr/react`. The app shell should construct the
 runtime-specific provider and context, then pass a generic `AppEditorContext`
 into the app panel as a prop.
 
@@ -30,8 +30,8 @@ export type AppEditorContext<TState, Tag extends string = 'type'> = {
 
 This is the common subset shared by:
 
-- `createSyncedContext` from `umkehr/react-crdt`
-- `createHistoryContext` from `umkehr/react`
+- `createSyncedContext` from `@umkehr/react-crdt`
+- `createHistoryContext` from `@umkehr/react`
 
 Then extend panel props:
 
@@ -137,10 +137,10 @@ runtimes.
 In `src/lib/crdtApp.ts`:
 
 - Import the common patch-builder types from the same modules used by
-  `umkehr/react` and `umkehr/react-crdt`.
+  `@umkehr/react` and `@umkehr/react-crdt`.
 - Import `useValue` from the shared `react-core` source, or expose it from a
-  local editor module as a stable import. It is the same hook for `umkehr/react`
-  and `umkehr/react-crdt`.
+  local editor module as a stable import. It is the same hook for `@umkehr/react`
+  and `@umkehr/react-crdt`.
 - Add `AppEditorContext<TState>`.
 - Change `AppPanelProps` to `AppPanelProps<TState>` and add `editor`.
 - Change `renderPanel(props: AppPanelProps<TState>)`.
@@ -264,7 +264,7 @@ In `src/apps/todos/TodoApp.tsx`:
 
 No runtime-specific imports should be added to `TodoPanel`.
 
-### 7. Verify CRDT behavior before adding `umkehr/react`
+### 7. Verify CRDT behavior before adding `@umkehr/react`
 
 Run:
 
@@ -281,9 +281,9 @@ Then manually check:
 
 This phase should be behavior-preserving.
 
-## Adding `umkehr/react` Afterward
+## Adding `@umkehr/react` Afterward
 
-Once panels consume `AppEditorContext`, adding `umkehr/react` becomes a shell
+Once panels consume `AppEditorContext`, adding `@umkehr/react` becomes a shell
 problem instead of an app UI problem.
 
 Needed additions:
@@ -319,10 +319,10 @@ annotations, or clearing history. Those should not be part of
 
 - `pnpm build` passes.
 - `TodoPanel` has no import from `./model` except todo types, and no import from
-  `umkehr/react-crdt`.
+  `@umkehr/react-crdt`.
 - `TodoPanel` receives `editor` as a prop and uses it for reads, writes,
   undo, and redo.
 - `src/lib` remains todo-independent except for the registry.
 - Existing CRDT local and PeerJS behavior is unchanged.
-- The next step of adding a regular `umkehr/react` shell does not require
+- The next step of adding a regular `@umkehr/react` shell does not require
   changing `TodoPanel`.

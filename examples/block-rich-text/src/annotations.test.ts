@@ -8,9 +8,9 @@ import {
     materializeFormattedBlocks,
     rootBlockIds,
     visibleBlockChildren,
-} from 'umkehr/block-crdt';
-import {lamportToString} from 'umkehr/block-crdt/utils';
-import {parseLamportString} from 'umkehr/block-crdt/utils';
+} from '@umkehr/block-crdt';
+import {lamportToString} from '@umkehr/block-crdt/utils';
+import {parseLamportString} from '@umkehr/block-crdt/utils';
 import {deleteBackward, insertText, splitBlock, type CommandContext} from './editorInternals';
 import {applyLocalChange, createDemoState, makeCommandContext} from './blockEditorRuntime';
 import {

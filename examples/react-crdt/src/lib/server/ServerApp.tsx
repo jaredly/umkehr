@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
-import {hlc, type CrdtUpdate} from 'umkehr/crdt';
-import type {SyncedTransport} from 'umkehr/react-crdt';
+import {hlc, type CrdtUpdate} from '@umkehr/crdt';
+import type {SyncedTransport} from '@umkehr/react-crdt';
 import {
     createInitialCrdtHistory,
     hydrateCrdtLocalHistoryForApp,

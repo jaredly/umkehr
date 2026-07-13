@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import Peer, {type DataConnection} from 'peerjs';
-import type {EphemeralMessage} from 'umkehr';
+import type {EphemeralMessage} from '@umkehr/core';
 import {
     actorForTimestamp,
     compareTimestamps,
@@ -12,8 +12,8 @@ import {
     type CrdtDocument,
     type CrdtUpdate,
     type VersionVector,
-} from 'umkehr/crdt';
-import type {SyncedTransport} from 'umkehr/react-crdt';
+} from '@umkehr/crdt';
+import type {SyncedTransport} from '@umkehr/react-crdt';
 import {type SerializedArtifact} from '../artifacts';
 import {createExternalStore, type ExternalStore} from '../store';
 import {

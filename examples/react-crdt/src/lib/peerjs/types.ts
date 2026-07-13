@@ -1,5 +1,5 @@
-import type {CrdtDocument} from 'umkehr/crdt';
-import type {SyncedTransport} from 'umkehr/react-crdt';
+import type {CrdtDocument} from '@umkehr/crdt';
+import type {SyncedTransport} from '@umkehr/react-crdt';
 import type {SerializedArtifact} from '../artifacts';
 import type {ExternalStore} from '../store';
 
