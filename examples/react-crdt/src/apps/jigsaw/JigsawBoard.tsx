@@ -153,6 +153,12 @@ export type JigsawSubBoardDimensions = {
     height: number;
 };
 
+type JigsawSubBoardLayoutFlags = {
+    hasTopEntries: boolean;
+    hasBottomEntries: boolean;
+    hasTopRightEntries: boolean;
+};
+
 export type JigsawSubBoardLocalState = {
     openIds: string[];
     dimensions: Record<string, JigsawSubBoardDimensions>;
@@ -225,6 +231,22 @@ const maxSubBoardWidth = 1400;
 const defaultSubBoardHeight = 220;
 const minSubBoardHeight = 100;
 const maxSubBoardHeight = 1400;
+const subBoardViewportUnmeasuredSize = 1;
+const subBoardDesktopHorizontalInset = 20;
+const subBoardMobileHorizontalInset = 12;
+const subBoardDesktopEdgeInset = 8;
+const subBoardMobileEdgeInset = 6;
+const subBoardDesktopPanelGap = 8;
+const subBoardMobilePanelGap = 6;
+const subBoardDesktopTopRightOffset = 60;
+const subBoardMobileTopRightOffset = 48;
+const subBoardMaxSingleSideVerticalInset = 18;
+const subBoardDesktopSplitReservedHeight = 24;
+const subBoardDesktopTopRightSplitReservedHeight = 76;
+const subBoardMobileSplitReservedHeight = 18;
+const subBoardMobileTopRightSplitReservedHeight = 60;
+const subBoardSplitMaxHeight = 420;
+const subBoardMobileBreakpoint = 620;
 const maxOpenSubBoards = 2;
 const defaultSubBoardZoom = 0.55;
 const minSubBoardZoom = 0.25;
@@ -435,7 +457,10 @@ export function JigsawBoard({
             ),
         [board],
     );
-    const [viewportSize, setViewportSize] = useState({width: 1, height: 1});
+    const [viewportSize, setViewportSize] = useState({
+        width: subBoardViewportUnmeasuredSize,
+        height: subBoardViewportUnmeasuredSize,
+    });
     const maxViewportZoom = useMemo(
         () => maxZoomForViewport(pieceSize, viewportSize),
         [pieceSize, viewportSize],
@@ -697,6 +722,10 @@ export function JigsawBoard({
         boardBackgroundMode === 'dark' ? 'light' : 'dark';
     const boardBackgroundToggleLabel =
         boardBackgroundMode === 'dark' ? 'Use light board background' : 'Use dark board background';
+    const subBoardLayoutFlags = useMemo(
+        () => subBoardLayoutFlagsFor(sortedSubBoards, subBoardLocalState),
+        [sortedSubBoards, subBoardLocalState],
+    );
     const bottomRightSubBoardInset = useMemo(() => {
         const openIds = new Set(subBoardLocalState.openIds);
         let maxHeight = 0;
@@ -704,11 +733,19 @@ export function JigsawBoard({
             if (subBoardPlacementFor(subBoardLocalState, id) !== 'bottom-right') continue;
             maxHeight = Math.max(
                 maxHeight,
-                openIds.has(id) ? subBoardDimensionsFor(subBoardLocalState, id).height : 32,
+                openIds.has(id)
+                    ? displayedSubBoardDimensionsFor(
+                          subBoardLocalState,
+                          id,
+                          'bottom-right',
+                          viewportSize,
+                          subBoardLayoutFlags,
+                      ).height
+                    : 32,
             );
         }
         return maxHeight > 0 ? maxHeight + 30 : null;
-    }, [sortedSubBoards, subBoardLocalState]);
+    }, [sortedSubBoards, subBoardLocalState, subBoardLayoutFlags, viewportSize]);
     const hasBottomRightSubBoards = bottomRightSubBoardInset !== null;
     const viewportClassName = [
         'jigsawViewport',
@@ -1632,6 +1669,7 @@ export function JigsawBoard({
                     subBoards={sortedSubBoards}
                     renderedSubBoards={renderedSubBoardPositions}
                     localState={subBoardLocalState}
+                    viewportSize={viewportSize}
                     readOnly={readOnly}
                     renderPiece={(projected) =>
                         renderPiece({
@@ -2045,6 +2083,7 @@ function JigsawSubBoardDock({
     subBoards,
     renderedSubBoards,
     localState,
+    viewportSize,
     readOnly,
     renderPiece,
     setSurfaceElement,
@@ -2059,6 +2098,7 @@ function JigsawSubBoardDock({
     subBoards: Array<[string, JigsawSubBoard]>;
     renderedSubBoards: Map<string, Map<number, ProjectedPiece>>;
     localState: JigsawSubBoardLocalState;
+    viewportSize: {width: number; height: number};
     readOnly: boolean;
     renderPiece(projected: ProjectedPiece): ReactNode;
     setSurfaceElement(id: string, element: HTMLElement | null): void;
@@ -2079,13 +2119,9 @@ function JigsawSubBoardDock({
     const [placementMenuId, setPlacementMenuId] = useState<string | null>(null);
     const openIds = new Set(localState.openIds);
     const entriesByPlacement = groupedSubBoardEntries(subBoards, localState);
-    const hasTopEntries = Array.from(entriesByPlacement).some(
-        ([placement, entries]) => entries.length > 0 && subBoardPlacementVertical(placement) === 'top',
-    );
-    const hasBottomEntries = Array.from(entriesByPlacement).some(
-        ([placement, entries]) => entries.length > 0 && subBoardPlacementVertical(placement) === 'bottom',
-    );
-    const hasTopRightEntries = (entriesByPlacement.get('top-right')?.length ?? 0) > 0;
+    const subBoardLayoutFlags = subBoardLayoutFlagsFor(subBoards, localState);
+    const openPanelCountsByPlacement = openSubBoardPanelCountsByPlacement(entriesByPlacement, openIds);
+    const {hasTopEntries, hasBottomEntries, hasTopRightEntries} = subBoardLayoutFlags;
     latestLocalStateRef.current = localState;
 
     useEffect(() => {
@@ -2107,7 +2143,14 @@ function JigsawSubBoardDock({
         event.currentTarget.setPointerCapture(event.pointerId);
         const startX = event.clientX;
         const startY = event.clientY;
-        const startDimensions = subBoardDimensionsFor(latestLocalStateRef.current, id);
+        const startDimensions = displayedSubBoardDimensionsFor(
+            latestLocalStateRef.current,
+            id,
+            placement,
+            viewportSize,
+            subBoardLayoutFlags,
+            openPanelCountsByPlacement.get(placement) ?? 1,
+        );
         const pointerId = event.pointerId;
         const vertical = subBoardPlacementVertical(placement);
         const corner = resizeCornerForPlacement(placement);
@@ -2294,10 +2337,22 @@ function JigsawSubBoardDock({
         );
     }
 
-    function renderPanel(id: string, subBoard: JigsawSubBoard, placement: JigsawSubBoardPlacement) {
+    function renderPanel(
+        id: string,
+        subBoard: JigsawSubBoard,
+        placement: JigsawSubBoardPlacement,
+        openPanelCount: number,
+    ) {
         const pieces = sortedProjectedPieces(renderedSubBoards.get(id));
         const subViewport = subBoardViewportFor(localState, id);
-        const dimensions = subBoardDimensionsFor(localState, id);
+        const dimensions = displayedSubBoardDimensionsFor(
+            localState,
+            id,
+            placement,
+            viewportSize,
+            subBoardLayoutFlags,
+            openPanelCount,
+        );
         const vertical = subBoardPlacementVertical(placement);
         return (
             <section
@@ -2427,7 +2482,12 @@ function JigsawSubBoardDock({
                     >
                         {entries.map(([id, subBoard]) =>
                             openIds.has(id)
-                                ? renderPanel(id, subBoard, placement)
+                                ? renderPanel(
+                                      id,
+                                      subBoard,
+                                      placement,
+                                      openPanelCountsByPlacement.get(placement) ?? 1,
+                                  )
                                 : renderPill(id, subBoard, placement),
                         )}
                     </div>
@@ -2452,6 +2512,33 @@ function groupedSubBoardEntries(
         groups.get(subBoardPlacementFor(localState, entry[0]))?.push(entry);
     }
     return groups;
+}
+
+function subBoardLayoutFlagsFor(
+    subBoards: Array<[string, JigsawSubBoard]>,
+    localState: JigsawSubBoardLocalState,
+): JigsawSubBoardLayoutFlags {
+    let hasTopEntries = false;
+    let hasBottomEntries = false;
+    let hasTopRightEntries = false;
+    for (const [id] of subBoards) {
+        const placement = subBoardPlacementFor(localState, id);
+        if (subBoardPlacementVertical(placement) === 'top') hasTopEntries = true;
+        if (subBoardPlacementVertical(placement) === 'bottom') hasBottomEntries = true;
+        if (placement === 'top-right') hasTopRightEntries = true;
+    }
+    return {hasTopEntries, hasBottomEntries, hasTopRightEntries};
+}
+
+function openSubBoardPanelCountsByPlacement(
+    entriesByPlacement: Map<JigsawSubBoardPlacement, Array<[string, JigsawSubBoard]>>,
+    openIds: Set<string>,
+) {
+    const result = new Map<JigsawSubBoardPlacement, number>();
+    for (const [placement, entries] of entriesByPlacement) {
+        result.set(placement, entries.filter(([id]) => openIds.has(id)).length);
+    }
+    return result;
 }
 
 function subBoardPlacementVertical(placement: JigsawSubBoardPlacement): 'top' | 'bottom' {
@@ -2603,6 +2690,77 @@ function subBoardPlacementFor(
 
 function defaultSubBoardDimensions(): JigsawSubBoardDimensions {
     return {width: defaultSubBoardWidth, height: defaultSubBoardHeight};
+}
+
+function displayedSubBoardDimensionsFor(
+    localState: JigsawSubBoardLocalState,
+    id: string,
+    placement: JigsawSubBoardPlacement,
+    viewportSize: {width: number; height: number},
+    layoutFlags: JigsawSubBoardLayoutFlags,
+    openPanelCount = 1,
+): JigsawSubBoardDimensions {
+    const dimensions = subBoardDimensionsFor(localState, id);
+    if (
+        viewportSize.width <= subBoardViewportUnmeasuredSize ||
+        viewportSize.height <= subBoardViewportUnmeasuredSize
+    ) {
+        return dimensions;
+    }
+    return {
+        width: Math.min(
+            dimensions.width,
+            maxDisplayedSubBoardWidth(viewportSize.width, openPanelCount),
+        ),
+        height: Math.min(
+            dimensions.height,
+            maxDisplayedSubBoardHeight(placement, viewportSize, layoutFlags),
+        ),
+    };
+}
+
+function maxDisplayedSubBoardWidth(viewportWidth: number, openPanelCount: number) {
+    const metrics = subBoardResponsiveMetrics(viewportWidth);
+    const panelCount = Math.max(1, openPanelCount);
+    const gapWidth = Math.max(0, panelCount - 1) * metrics.panelGap;
+    return Math.max(1, Math.floor((viewportWidth - metrics.horizontalInset - gapWidth) / panelCount));
+}
+
+function maxDisplayedSubBoardHeight(
+    placement: JigsawSubBoardPlacement,
+    viewportSize: {width: number; height: number},
+    layoutFlags: JigsawSubBoardLayoutFlags,
+) {
+    const metrics = subBoardResponsiveMetrics(viewportSize.width);
+    if (layoutFlags.hasTopEntries && layoutFlags.hasBottomEntries) {
+        const reservedHeight = layoutFlags.hasTopRightEntries
+            ? metrics.topRightSplitReservedHeight
+            : metrics.splitReservedHeight;
+        return Math.max(
+            1,
+            Math.floor(Math.min(subBoardSplitMaxHeight, (viewportSize.height - reservedHeight) / 2)),
+        );
+    }
+    if (placement === 'top-right') {
+        return Math.max(1, Math.floor(viewportSize.height - metrics.topRightOffset - metrics.edgeInset));
+    }
+    return Math.max(1, Math.floor(viewportSize.height - subBoardMaxSingleSideVerticalInset));
+}
+
+function subBoardResponsiveMetrics(viewportWidth: number) {
+    const mobile = viewportWidth <= subBoardMobileBreakpoint;
+    return {
+        horizontalInset: mobile ? subBoardMobileHorizontalInset : subBoardDesktopHorizontalInset,
+        edgeInset: mobile ? subBoardMobileEdgeInset : subBoardDesktopEdgeInset,
+        panelGap: mobile ? subBoardMobilePanelGap : subBoardDesktopPanelGap,
+        topRightOffset: mobile ? subBoardMobileTopRightOffset : subBoardDesktopTopRightOffset,
+        splitReservedHeight: mobile
+            ? subBoardMobileSplitReservedHeight
+            : subBoardDesktopSplitReservedHeight,
+        topRightSplitReservedHeight: mobile
+            ? subBoardMobileTopRightSplitReservedHeight
+            : subBoardDesktopTopRightSplitReservedHeight,
+    };
 }
 
 function subBoardDimensionsFor(

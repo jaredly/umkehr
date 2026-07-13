@@ -277,6 +277,35 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     expect(Math.abs(firstTopRightBox!.x - secondTopRightBox!.x)).toBeGreaterThan(120);
 });
 
+test('clamps open sub-board dimensions to the jigsaw viewport', async ({page}, testInfo) => {
+    const title = `Jigsaw sub-board clamp ${Date.now()}`;
+    await openApp(page, {
+        mode: 'local-first',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-sub-board-clamp'),
+    });
+    await createDocument(page, title);
+    await openDocument(page, title);
+
+    const viewport = page.getByTestId('jigsaw-viewport');
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+
+    const subBoardPanel = page.locator('.jigsawSubBoardPanel').first();
+    await expect(subBoardPanel).toBeVisible();
+    await dragSubBoardResizeHandle(page, subBoardPanel, {x: 1200, y: -520});
+    await expectInsideViewport(subBoardPanel, viewport);
+    const expandedBox = await requireBoundingBox(subBoardPanel);
+
+    await page.setViewportSize({width: 520, height: 620});
+    await expectInsideViewport(subBoardPanel, viewport);
+    const shrunkenBox = await requireBoundingBox(subBoardPanel);
+    expect(shrunkenBox.width).toBeLessThan(expandedBox.width);
+
+    await chooseSubBoardPlacement(subBoardPanel, 'Top right');
+    await dragSubBoardResizeHandle(page, subBoardPanel, {x: -900, y: 500});
+    await expectInsideViewport(subBoardPanel, viewport);
+});
+
 test('doubletaps and command-clicks main-board pieces into an open sub-board without overlap', async ({page}, testInfo) => {
     const title = `Jigsaw sub-board jump ${Date.now()}`;
     await openApp(page, {
@@ -667,6 +696,26 @@ async function expectNearPlacement(
     } else {
         expect(Math.abs(targetCenterX - viewportCenterX)).toBeLessThanOrEqual(24);
     }
+}
+
+async function expectInsideViewport(
+    target: import('@playwright/test').Locator,
+    viewport: import('@playwright/test').Locator,
+) {
+    await expect
+        .poll(async () => {
+            const targetBox = await target.boundingBox();
+            const viewportBox = await viewport.boundingBox();
+            if (!targetBox || !viewportBox) return false;
+            const tolerance = 1;
+            return (
+                targetBox.x >= viewportBox.x - tolerance &&
+                targetBox.y >= viewportBox.y - tolerance &&
+                targetBox.x + targetBox.width <= viewportBox.x + viewportBox.width + tolerance &&
+                targetBox.y + targetBox.height <= viewportBox.y + viewportBox.height + tolerance
+            );
+        })
+        .toBe(true);
 }
 
 async function requireBoundingBox(locator: import('@playwright/test').Locator) {
