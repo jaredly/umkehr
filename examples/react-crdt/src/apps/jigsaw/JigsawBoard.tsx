@@ -140,30 +140,31 @@ export type JigsawSubBoardViewport = {
     zoom: number;
 };
 
-export type JigsawSubBoardPlacement =
-    | 'bottom-left'
+export type JigsawSubBoardSnap = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
+
+type LegacyJigsawSubBoardPlacement =
+    | JigsawSubBoardSnap
     | 'bottom-center'
-    | 'bottom-right'
-    | 'top-left'
-    | 'top-center'
-    | 'top-right';
+    | 'top-center';
+
+export type JigsawSubBoardFrame = {
+    x: number;
+    y: number;
+    snap?: JigsawSubBoardSnap | null;
+};
 
 export type JigsawSubBoardDimensions = {
     width: number;
     height: number;
 };
 
-type JigsawSubBoardLayoutFlags = {
-    hasTopEntries: boolean;
-    hasBottomEntries: boolean;
-    hasTopRightEntries: boolean;
-};
+type JigsawSubBoardRect = JigsawSubBoardFrame & JigsawSubBoardDimensions;
 
 export type JigsawSubBoardLocalState = {
     openIds: string[];
     dimensions: Record<string, JigsawSubBoardDimensions>;
     viewports: Record<string, JigsawSubBoardViewport>;
-    placements: Record<string, JigsawSubBoardPlacement>;
+    frames: Record<string, JigsawSubBoardFrame>;
     height?: number;
 };
 
@@ -236,42 +237,60 @@ const subBoardDesktopHorizontalInset = 20;
 const subBoardMobileHorizontalInset = 12;
 const subBoardDesktopEdgeInset = 8;
 const subBoardMobileEdgeInset = 6;
-const subBoardDesktopPanelGap = 8;
-const subBoardMobilePanelGap = 6;
-const subBoardDesktopTopRightOffset = 60;
-const subBoardMobileTopRightOffset = 48;
-const subBoardMaxSingleSideVerticalInset = 18;
-const subBoardDesktopSplitReservedHeight = 24;
-const subBoardDesktopTopRightSplitReservedHeight = 76;
-const subBoardMobileSplitReservedHeight = 18;
-const subBoardMobileTopRightSplitReservedHeight = 60;
-const subBoardSplitMaxHeight = 420;
 const subBoardMobileBreakpoint = 620;
+const subBoardDesktopPillWidth = 180;
+const subBoardMobilePillWidth = 132;
+const subBoardDesktopPillHeight = 32;
+const subBoardMobilePillHeight = 30;
+const subBoardFrameSnapThreshold = 40;
+const subBoardFrameStagger = 34;
+const jigsawMinimapOverlayWidth = 132;
+const jigsawMinimapOverlayHeight = 92;
+const jigsawViewportDesktopControlWidth = 84;
+const jigsawViewportMobileControlWidth = 74;
+const jigsawViewportDesktopControlHeight = 38;
+const jigsawViewportMobileControlHeight = 34;
+const jigsawViewportFloatingGap = 8;
 const maxOpenSubBoards = 2;
 const defaultSubBoardZoom = 0.55;
 const minSubBoardZoom = 0.25;
 const maxSubBoardZoom = 2.5;
-const defaultSubBoardPlacement: JigsawSubBoardPlacement = 'bottom-left';
-const jigsawSubBoardUiStorageVersion = 2;
+const defaultSubBoardSnap: JigsawSubBoardSnap = 'bottom-left';
+const jigsawSubBoardUiStorageVersion = 3;
+const legacyJigsawSubBoardUiStorageVersion = 2;
 const drawOnlyConnectedComponentOuterBorders = true;
 const doubleTapMaxDelayMs = 400;
 const tapMaxDurationMs = 600;
 const tapMoveTolerancePx = 10;
 const doubleTapDistanceTolerancePx = 30;
 
-const jigsawSubBoardPlacements = [
+const jigsawSubBoardSnaps = [
+    'bottom-left',
+    'top-left',
+    'bottom-right',
+    'top-right',
+] as const satisfies readonly JigsawSubBoardSnap[];
+
+const legacyJigsawSubBoardPlacements = [
     'bottom-left',
     'bottom-center',
     'bottom-right',
     'top-left',
     'top-center',
     'top-right',
-] as const satisfies readonly JigsawSubBoardPlacement[];
+] as const satisfies readonly LegacyJigsawSubBoardPlacement[];
 
 type PersistedJigsawSubBoardUi = {
     storageVersion: typeof jigsawSubBoardUiStorageVersion;
     openIds: string[];
-    placements: Record<string, JigsawSubBoardPlacement>;
+    frames: Record<string, JigsawSubBoardFrame>;
+    dimensions: Record<string, JigsawSubBoardDimensions>;
+};
+
+type LegacyPersistedJigsawSubBoardUi = {
+    storageVersion: typeof legacyJigsawSubBoardUiStorageVersion;
+    openIds: string[];
+    placements: Record<string, LegacyJigsawSubBoardPlacement>;
     dimensions: Record<string, JigsawSubBoardDimensions>;
 };
 
@@ -485,16 +504,16 @@ export function JigsawBoard({
 
     useEffect(() => {
         const openIds = subBoardLocalState.openIds.filter((id) => subBoardIds.has(id));
-        const placements = filterRecordByKeys(subBoardLocalState.placements ?? {}, subBoardIds);
+        const frames = filterRecordByKeys(subBoardLocalState.frames ?? {}, subBoardIds);
         const viewports = filterRecordByKeys(subBoardLocalState.viewports ?? {}, subBoardIds);
         const dimensions = filterRecordByKeys(subBoardLocalState.dimensions ?? {}, subBoardIds);
         if (
             openIds.length !== subBoardLocalState.openIds.length ||
-            placements !== subBoardLocalState.placements ||
+            frames !== subBoardLocalState.frames ||
             viewports !== subBoardLocalState.viewports ||
             dimensions !== subBoardLocalState.dimensions
         ) {
-            onSubBoardLocalStateChange({...subBoardLocalState, openIds, placements, viewports, dimensions});
+            onSubBoardLocalStateChange({...subBoardLocalState, openIds, frames, viewports, dimensions});
         }
     }, [onSubBoardLocalStateChange, subBoardIds, subBoardLocalState]);
 
@@ -722,36 +741,34 @@ export function JigsawBoard({
         boardBackgroundMode === 'dark' ? 'light' : 'dark';
     const boardBackgroundToggleLabel =
         boardBackgroundMode === 'dark' ? 'Use light board background' : 'Use dark board background';
-    const subBoardLayoutFlags = useMemo(
-        () => subBoardLayoutFlagsFor(sortedSubBoards, subBoardLocalState),
-        [sortedSubBoards, subBoardLocalState],
+    const subBoardOverlayRects = useMemo(
+        () => subBoardOverlayRectsFor(sortedSubBoards, subBoardLocalState, viewportSize),
+        [sortedSubBoards, subBoardLocalState, viewportSize],
     );
-    const bottomRightSubBoardInset = useMemo(() => {
-        const openIds = new Set(subBoardLocalState.openIds);
-        let maxHeight = 0;
-        for (const [id] of sortedSubBoards) {
-            if (subBoardPlacementFor(subBoardLocalState, id) !== 'bottom-right') continue;
-            maxHeight = Math.max(
-                maxHeight,
-                openIds.has(id)
-                    ? displayedSubBoardDimensionsFor(
-                          subBoardLocalState,
-                          id,
-                          'bottom-right',
-                          viewportSize,
-                          subBoardLayoutFlags,
-                      ).height
-                    : 32,
-            );
-        }
-        return maxHeight > 0 ? maxHeight + 30 : null;
-    }, [sortedSubBoards, subBoardLocalState, subBoardLayoutFlags, viewportSize]);
-    const hasBottomRightSubBoards = bottomRightSubBoardInset !== null;
+    const minimapRect = useMemo(
+        () =>
+            chooseFloatingOverlayRect({
+                preferred: 'bottom-right',
+                size: {width: jigsawMinimapOverlayWidth, height: jigsawMinimapOverlayHeight},
+                viewportSize,
+                occupiedRects: subBoardOverlayRects,
+            }),
+        [subBoardOverlayRects, viewportSize],
+    );
+    const viewportControlsRect = useMemo(
+        () =>
+            chooseFloatingOverlayRect({
+                preferred: 'top-right',
+                size: viewportControlsDimensionsFor(viewportSize),
+                viewportSize,
+                occupiedRects: [...subBoardOverlayRects, minimapRect],
+            }),
+        [minimapRect, subBoardOverlayRects, viewportSize],
+    );
     const viewportClassName = [
         'jigsawViewport',
         className,
         subBoardLocalState.openIds.length ? 'hasOpenSubBoards' : '',
-        hasBottomRightSubBoards ? 'hasBottomRightSubBoards' : '',
         boardBackgroundMode === 'dark' ? 'darkBoardBackground' : '',
     ]
         .filter(Boolean)
@@ -1306,6 +1323,8 @@ export function JigsawBoard({
             const withoutId = current.openIds.filter((openId) => openId !== id);
             const viewports = current.viewports ?? {};
             const dimensions = current.dimensions ?? {};
+            const frames = current.frames ?? {};
+            const nextDimensions = dimensions[id] ?? defaultSubBoardDimensions();
             return {
                 ...current,
                 openIds: [...withoutId, id].slice(-maxOpenSubBoards),
@@ -1315,7 +1334,13 @@ export function JigsawBoard({
                 },
                 dimensions: {
                     ...dimensions,
-                    [id]: dimensions[id] ?? defaultSubBoardDimensions(),
+                    [id]: nextDimensions,
+                },
+                frames: {
+                    ...frames,
+                    [id]:
+                        frames[id] ??
+                        defaultSubBoardFrame(current, id, sortedSubBoards, viewportSize, nextDimensions),
                 },
             };
         });
@@ -1338,6 +1363,44 @@ export function JigsawBoard({
         }));
     }
 
+    function setSubBoardFrame(id: string, frame: JigsawSubBoardFrame) {
+        updateSubBoardLocalState((current) => ({
+            ...current,
+            frames: {
+                ...(current.frames ?? {}),
+                [id]: clampRawSubBoardFrame(frame),
+            },
+        }));
+    }
+
+    function setSubBoardDimensionsAndFrame(
+        id: string,
+        dimensions: JigsawSubBoardDimensions,
+        frame: JigsawSubBoardFrame,
+    ) {
+        updateSubBoardLocalState((current) => ({
+            ...current,
+            dimensions: {
+                ...(current.dimensions ?? {}),
+                [id]: clampSubBoardDimensions(dimensions),
+            },
+            frames: {
+                ...(current.frames ?? {}),
+                [id]: clampRawSubBoardFrame(frame),
+            },
+        }));
+    }
+
+    function bringOpenSubBoardToFront(id: string) {
+        updateSubBoardLocalState((current) => {
+            if (!current.openIds.includes(id)) return current;
+            return {
+                ...current,
+                openIds: [...current.openIds.filter((openId) => openId !== id), id],
+            };
+        });
+    }
+
     function updateSubBoardViewport(
         id: string,
         updater: (current: JigsawSubBoardViewport) => JigsawSubBoardViewport,
@@ -1352,16 +1415,6 @@ export function JigsawBoard({
                 },
             };
         });
-    }
-
-    function setSubBoardPlacement(id: string, placement: JigsawSubBoardPlacement) {
-        updateSubBoardLocalState((current) => ({
-            ...current,
-            placements: {
-                ...(current.placements ?? {}),
-                [id]: placement,
-            },
-        }));
     }
 
     function createSubBoard() {
@@ -1479,11 +1532,6 @@ export function JigsawBoard({
                     {
                         '--jigsaw-outer-grid-x': `${viewport.panX}px`,
                         '--jigsaw-outer-grid-y': `${viewport.panY}px`,
-                        ...(bottomRightSubBoardInset !== null
-                            ? {
-                                  '--jigsaw-bottom-right-sub-board-inset': `${bottomRightSubBoardInset}px`,
-                              }
-                            : {}),
                     } as CSSProperties
                 }
                 onPointerDown={startPan}
@@ -1491,7 +1539,15 @@ export function JigsawBoard({
                 onPointerUp={finishDrag}
                 onPointerCancel={cancelDrag}
             >
-                <div className="jigsawViewportControls" aria-label="Jigsaw view controls">
+                <div
+                    className="jigsawViewportControls"
+                    aria-label="Jigsaw view controls"
+                    style={{
+                        left: `${viewportControlsRect.x}px`,
+                        top: `${viewportControlsRect.y}px`,
+                        right: 'auto',
+                    }}
+                >
                     <button
                         type="button"
                         className="jigsawViewportIconButton jigsawSubBoardFloatingCreate"
@@ -1688,8 +1744,9 @@ export function JigsawBoard({
                     closeSubBoard={closeSubBoard}
                     renameSubBoard={renameSubBoard}
                     deleteSubBoard={deleteSubBoard}
-                    setPlacement={setSubBoardPlacement}
-                    setDimensions={setSubBoardDimensions}
+                    setDimensionsAndFrame={setSubBoardDimensionsAndFrame}
+                    setFrame={setSubBoardFrame}
+                    bringToFront={bringOpenSubBoardToFront}
                     updateViewport={updateSubBoardViewport}
                 />
                 <JigsawMinimap
@@ -1715,6 +1772,12 @@ export function JigsawBoard({
                     dragging={draggingMinimap}
                     setDragging={setDraggingMinimap}
                     recenter={recenterFromMinimap}
+                    style={{
+                        left: `${minimapRect.x}px`,
+                        top: `${minimapRect.y}px`,
+                        right: 'auto',
+                        bottom: 'auto',
+                    }}
                 />
                 {overlay?.({
                     boardToViewport,
@@ -2061,15 +2124,6 @@ function JigsawPlusIcon() {
     );
 }
 
-function JigsawPlacementIcon() {
-    return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <rect x="4" y="4" width="16" height="16" rx="2" />
-            <path d="M8 8h3v3H8zM13 13h3v3h-3z" />
-        </svg>
-    );
-}
-
 type SubBoardGesture = {
     id: string;
     pointers: Map<number, Coord>;
@@ -2078,6 +2132,8 @@ type SubBoardGesture = {
     startDistance?: number;
     startMidpoint?: Coord;
 };
+
+type SubBoardOverlayDragKind = 'panel' | 'pill';
 
 function JigsawSubBoardDock({
     subBoards,
@@ -2091,8 +2147,9 @@ function JigsawSubBoardDock({
     closeSubBoard,
     renameSubBoard,
     deleteSubBoard,
-    setPlacement,
-    setDimensions,
+    setDimensionsAndFrame,
+    setFrame,
+    bringToFront,
     updateViewport,
 }: {
     subBoards: Array<[string, JigsawSubBoard]>;
@@ -2106,8 +2163,13 @@ function JigsawSubBoardDock({
     closeSubBoard(id: string): void;
     renameSubBoard(id: string, name: string): void;
     deleteSubBoard(id: string): void;
-    setPlacement(id: string, placement: JigsawSubBoardPlacement): void;
-    setDimensions(id: string, dimensions: JigsawSubBoardDimensions): void;
+    setDimensionsAndFrame(
+        id: string,
+        dimensions: JigsawSubBoardDimensions,
+        frame: JigsawSubBoardFrame,
+    ): void;
+    setFrame(id: string, frame: JigsawSubBoardFrame): void;
+    bringToFront(id: string): void;
     updateViewport(
         id: string,
         updater: (current: JigsawSubBoardViewport) => JigsawSubBoardViewport,
@@ -2116,26 +2178,15 @@ function JigsawSubBoardDock({
     const dockRef = useRef<HTMLDivElement>(null);
     const latestLocalStateRef = useRef(localState);
     const gestureRef = useRef<SubBoardGesture | null>(null);
-    const [placementMenuId, setPlacementMenuId] = useState<string | null>(null);
+    const pillClickSuppressionRef = useRef(new Set<string>());
+    const [dragPreview, setDragPreview] = useState<{id: string; frame: JigsawSubBoardFrame} | null>(null);
+    const [activeOverlayId, setActiveOverlayId] = useState<string | null>(null);
     const openIds = new Set(localState.openIds);
-    const entriesByPlacement = groupedSubBoardEntries(subBoards, localState);
-    const subBoardLayoutFlags = subBoardLayoutFlagsFor(subBoards, localState);
-    const openPanelCountsByPlacement = openSubBoardPanelCountsByPlacement(entriesByPlacement, openIds);
-    const {hasTopEntries, hasBottomEntries, hasTopRightEntries} = subBoardLayoutFlags;
     latestLocalStateRef.current = localState;
-
-    useEffect(() => {
-        if (!placementMenuId) return;
-        const closePlacementMenu = () => setPlacementMenuId(null);
-        window.addEventListener('pointerdown', closePlacementMenu);
-        return () => {
-            window.removeEventListener('pointerdown', closePlacementMenu);
-        };
-    }, [placementMenuId]);
 
     const startSubBoardResize = (
         id: string,
-        placement: JigsawSubBoardPlacement,
+        snap: JigsawSubBoardSnap | null | undefined,
         event: PointerEvent<HTMLButtonElement>,
     ) => {
         event.preventDefault();
@@ -2143,34 +2194,106 @@ function JigsawSubBoardDock({
         event.currentTarget.setPointerCapture(event.pointerId);
         const startX = event.clientX;
         const startY = event.clientY;
-        const startDimensions = displayedSubBoardDimensionsFor(
+        const startDimensions = displayedSubBoardDimensionsFor(latestLocalStateRef.current, id, viewportSize);
+        const startRect = displayedSubBoardRectFor(
             latestLocalStateRef.current,
             id,
-            placement,
+            subBoards,
             viewportSize,
-            subBoardLayoutFlags,
-            openPanelCountsByPlacement.get(placement) ?? 1,
+            startDimensions,
         );
         const pointerId = event.pointerId;
-        const vertical = subBoardPlacementVertical(placement);
-        const corner = resizeCornerForPlacement(placement);
+        const corner = resizeCornerForSnap(snap);
         const onMove = (moveEvent: globalThis.PointerEvent) => {
             if (moveEvent.pointerId !== pointerId) return;
             const widthDelta = corner.endsWith('left')
                 ? startX - moveEvent.clientX
                 : moveEvent.clientX - startX;
             const heightDelta =
-                vertical === 'top' ? moveEvent.clientY - startY : startY - moveEvent.clientY;
-            setDimensions(id, {
+                corner.startsWith('top') ? startY - moveEvent.clientY : moveEvent.clientY - startY;
+            const nextDimensions = clampSubBoardDimensions({
                 width: startDimensions.width + widthDelta,
                 height: startDimensions.height + heightDelta,
             });
+            setDimensionsAndFrame(
+                id,
+                nextDimensions,
+                startRect.snap
+                    ? cornerSnapFrame(startRect.snap, nextDimensions, viewportSize)
+                    : clampSubBoardFrame(
+                          {x: startRect.x, y: startRect.y, snap: null},
+                          nextDimensions,
+                          viewportSize,
+                      ),
+            );
         };
         const onEnd = (endEvent: globalThis.PointerEvent) => {
             if (endEvent.pointerId !== pointerId) return;
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onEnd);
             window.removeEventListener('pointercancel', onEnd);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onEnd);
+        window.addEventListener('pointercancel', onEnd);
+    };
+
+    const startSubBoardOverlayDrag = (
+        id: string,
+        kind: SubBoardOverlayDragKind,
+        dimensions: JigsawSubBoardDimensions,
+        event: PointerEvent<HTMLElement>,
+    ) => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        const dock = dockRef.current;
+        if (!dock) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setActiveOverlayId(id);
+        if (kind === 'panel') bringToFront(id);
+        try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+            // Synthetic pointer events in tests do not always create capturable active pointers.
+        }
+        const startFrame = displayedSubBoardFrameFor(
+            subBoardFrameFor(latestLocalStateRef.current, id, subBoards, viewportSize, dimensions),
+            dimensions,
+            viewportSize,
+        );
+        const startPoint = {x: event.clientX, y: event.clientY};
+        let moved = false;
+        let lastFrame: JigsawSubBoardFrame = {...startFrame, snap: null};
+        const pointerId = event.pointerId;
+        const onMove = (moveEvent: globalThis.PointerEvent) => {
+            if (moveEvent.pointerId !== pointerId) return;
+            moveEvent.preventDefault();
+            const dx = moveEvent.clientX - startPoint.x;
+            const dy = moveEvent.clientY - startPoint.y;
+            if (Math.hypot(dx, dy) > tapMoveTolerancePx) moved = true;
+            lastFrame = clampSubBoardFrame(
+                {
+                    x: startFrame.x + dx,
+                    y: startFrame.y + dy,
+                    snap: null,
+                },
+                dimensions,
+                viewportSize,
+            );
+            setDragPreview({id, frame: lastFrame});
+        };
+        const onEnd = (endEvent: globalThis.PointerEvent) => {
+            if (endEvent.pointerId !== pointerId) return;
+            endEvent.preventDefault();
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onEnd);
+            window.removeEventListener('pointercancel', onEnd);
+            setDragPreview(null);
+            setFrame(id, moved ? snappedOrFreeSubBoardFrame(lastFrame, dimensions, viewportSize) : startFrame);
+            if (kind === 'pill' && moved) {
+                pillClickSuppressionRef.current.add(id);
+                window.setTimeout(() => pillClickSuppressionRef.current.delete(id), 0);
+            }
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onEnd);
@@ -2288,8 +2411,8 @@ function JigsawSubBoardDock({
         };
     }
 
-    function renderResizeHandle(id: string, placement: JigsawSubBoardPlacement) {
-        const corner = resizeCornerForPlacement(placement);
+    function renderResizeHandle(id: string, snap: JigsawSubBoardSnap | null | undefined) {
+        const corner = resizeCornerForSnap(snap);
         return (
             <div className="jigsawSubBoardResizeRow" data-resize-corner={corner}>
                 <button
@@ -2298,41 +2421,8 @@ function JigsawSubBoardDock({
                     data-resize-corner={corner}
                     aria-label="Resize sub-board"
                     title="Resize"
-                    onPointerDown={(event) => startSubBoardResize(id, placement, event)}
+                    onPointerDown={(event) => startSubBoardResize(id, snap, event)}
                 />
-            </div>
-        );
-    }
-
-    function renderPlacementMenu(id: string, selected: JigsawSubBoardPlacement) {
-        if (placementMenuId !== id) return null;
-        return (
-            <div
-                className="jigsawSubBoardPlacementMenu"
-                role="menu"
-                aria-label="Sub-board placement"
-                onPointerDown={(event) => event.stopPropagation()}
-                onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                        event.stopPropagation();
-                        setPlacementMenuId(null);
-                    }
-                }}
-            >
-                {jigsawSubBoardPlacements.map((placement) => (
-                    <button
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={placement === selected}
-                        key={placement}
-                        onClick={() => {
-                            setPlacement(id, placement);
-                            setPlacementMenuId(null);
-                        }}
-                    >
-                        {subBoardPlacementLabel(placement)}
-                    </button>
-                ))}
             </div>
         );
     }
@@ -2340,34 +2430,46 @@ function JigsawSubBoardDock({
     function renderPanel(
         id: string,
         subBoard: JigsawSubBoard,
-        placement: JigsawSubBoardPlacement,
-        openPanelCount: number,
     ) {
         const pieces = sortedProjectedPieces(renderedSubBoards.get(id));
         const subViewport = subBoardViewportFor(localState, id);
-        const dimensions = displayedSubBoardDimensionsFor(
-            localState,
-            id,
-            placement,
-            viewportSize,
-            subBoardLayoutFlags,
-            openPanelCount,
-        );
-        const vertical = subBoardPlacementVertical(placement);
+        const dimensions = displayedSubBoardDimensionsFor(localState, id, viewportSize);
+        const rect =
+            dragPreview?.id === id
+                ? {
+                      ...displayedSubBoardFrameFor(dragPreview.frame, dimensions, viewportSize),
+                      width: dimensions.width,
+                      height: dimensions.height,
+                  }
+                : displayedSubBoardRectFor(localState, id, subBoards, viewportSize, dimensions);
+        const resizeCorner = resizeCornerForSnap(rect.snap);
+        const resizeBeforeHeader = resizeCorner.startsWith('top');
         return (
             <section
-                className={`jigsawSubBoardPanel ${vertical === 'top' ? 'topPlacement' : 'bottomPlacement'}`}
-                data-sub-board-placement={placement}
+                className={`jigsawSubBoardPanel ${resizeBeforeHeader ? 'topResize' : 'bottomResize'}`}
+                data-sub-board-snap={rect.snap ?? undefined}
                 key={id}
                 style={
                     {
-                        '--jigsaw-sub-board-width': `${dimensions.width}px`,
-                        '--jigsaw-sub-board-height': `${dimensions.height}px`,
+                        left: `${rect.x}px`,
+                        top: `${rect.y}px`,
+                        width: `${dimensions.width}px`,
+                        height: `${dimensions.height}px`,
+                        zIndex: subBoardZIndex(id),
                     } as CSSProperties
                 }
             >
-                {vertical === 'bottom' ? renderResizeHandle(id, placement) : null}
+                {resizeBeforeHeader ? renderResizeHandle(id, rect.snap) : null}
                 <header className="jigsawSubBoardHeader">
+                    <button
+                        type="button"
+                        className="jigsawSubBoardDragGrip"
+                        aria-label={`Move sub-board ${subBoard.name}`}
+                        title="Move"
+                        onPointerDown={(event) => startSubBoardOverlayDrag(id, 'panel', dimensions, event)}
+                    >
+                        <span aria-hidden="true">::</span>
+                    </button>
                     <input
                         type="text"
                         value={subBoard.name}
@@ -2376,20 +2478,6 @@ function JigsawSubBoardDock({
                         onChange={(event) => renameSubBoard(id, event.currentTarget.value)}
                     />
                     <span>{pieces.length}</span>
-                    <div className="jigsawSubBoardPlacementControl">
-                        <button
-                            type="button"
-                            aria-label="Sub-board placement"
-                            aria-haspopup="menu"
-                            aria-expanded={placementMenuId === id}
-                            title="Placement"
-                            onPointerDown={stopControlPointerDown}
-                            onClick={() => setPlacementMenuId((current) => (current === id ? null : id))}
-                        >
-                            <JigsawPlacementIcon />
-                        </button>
-                        {renderPlacementMenu(id, placement)}
-                    </div>
                     <div className="jigsawSubBoardViewControls" aria-label="Sub-board view controls">
                         <button
                             type="button"
@@ -2438,22 +2526,45 @@ function JigsawSubBoardDock({
                         {pieces.map(renderPiece)}
                     </div>
                 </div>
-                {vertical === 'top' ? renderResizeHandle(id, placement) : null}
+                {resizeBeforeHeader ? null : renderResizeHandle(id, rect.snap)}
             </section>
         );
     }
 
-    function renderPill(id: string, subBoard: JigsawSubBoard, placement: JigsawSubBoardPlacement) {
+    function renderPill(id: string, subBoard: JigsawSubBoard) {
         const count = renderedSubBoards.get(id)?.size ?? 0;
+        const dimensions = displayedSubBoardPillDimensionsFor(viewportSize);
+        const rect =
+            dragPreview?.id === id
+                ? {
+                      ...displayedSubBoardFrameFor(dragPreview.frame, dimensions, viewportSize),
+                      width: dimensions.width,
+                      height: dimensions.height,
+                  }
+                : displayedSubBoardRectFor(localState, id, subBoards, viewportSize, dimensions);
         return (
             <button
                 type="button"
                 key={id}
                 className="jigsawSubBoardPill"
-                data-sub-board-placement={placement}
+                data-sub-board-snap={rect.snap ?? undefined}
                 title={`${subBoard.name} (${count})`}
                 aria-label={`Open sub-board ${subBoard.name}`}
-                onClick={() => openSubBoard(id)}
+                style={{
+                    left: `${rect.x}px`,
+                    top: `${rect.y}px`,
+                    width: `${dimensions.width}px`,
+                    height: `${dimensions.height}px`,
+                    zIndex: subBoardZIndex(id),
+                }}
+                onPointerDown={(event) => startSubBoardOverlayDrag(id, 'pill', dimensions, event)}
+                onClick={(event) => {
+                    if (pillClickSuppressionRef.current.has(id)) {
+                        event.preventDefault();
+                        return;
+                    }
+                    openSubBoard(id);
+                }}
             >
                 <span>{subBoard.name}</span>
                 <small>{count}</small>
@@ -2461,37 +2572,20 @@ function JigsawSubBoardDock({
         );
     }
 
+    function subBoardZIndex(id: string) {
+        const openIndex = localState.openIds.indexOf(id);
+        const entryIndex = subBoards.findIndex(([entryId]) => entryId === id);
+        return (id === activeOverlayId ? 1000 : 0) + (openIndex >= 0 ? 100 + openIndex : entryIndex);
+    }
+
     return (
         <div
             ref={dockRef}
-            className={[
-                'jigsawSubBoardOverlays',
-                hasTopEntries && hasBottomEntries ? 'hasTopAndBottomSubBoards' : '',
-                hasTopRightEntries ? 'hasTopRightSubBoards' : '',
-            ]
-                .filter(Boolean)
-                .join(' ')}
+            className="jigsawSubBoardOverlays"
             onPointerDown={(event) => event.stopPropagation()}
         >
-            {Array.from(entriesByPlacement, ([placement, entries]) =>
-                entries.length ? (
-                    <div
-                        className="jigsawSubBoardPlacementGroup"
-                        data-placement={placement}
-                        key={placement}
-                    >
-                        {entries.map(([id, subBoard]) =>
-                            openIds.has(id)
-                                ? renderPanel(
-                                      id,
-                                      subBoard,
-                                      placement,
-                                      openPanelCountsByPlacement.get(placement) ?? 1,
-                                  )
-                                : renderPill(id, subBoard, placement),
-                        )}
-                    </div>
-                ) : null,
+            {subBoards.map(([id, subBoard]) =>
+                openIds.has(id) ? renderPanel(id, subBoard) : renderPill(id, subBoard),
             )}
         </div>
     );
@@ -2501,80 +2595,269 @@ function sortedProjectedPieces(pieces: Map<number, ProjectedPiece> | undefined) 
     return Array.from(pieces?.values() ?? []).sort((left, right) => left.piece - right.piece);
 }
 
-function groupedSubBoardEntries(
-    subBoards: Array<[string, JigsawSubBoard]>,
+function displayedSubBoardFrameFor(
+    frame: JigsawSubBoardFrame,
+    dimensions: JigsawSubBoardDimensions,
+    viewportSize: {width: number; height: number},
+): JigsawSubBoardFrame {
+    const inset = subBoardResponsiveMetrics(viewportSize.width).edgeInset;
+    if (
+        viewportSize.width <= subBoardViewportUnmeasuredSize ||
+        viewportSize.height <= subBoardViewportUnmeasuredSize
+    ) {
+        return clampRawSubBoardFrame(frame);
+    }
+    if (frame.snap && isJigsawSubBoardSnap(frame.snap)) {
+        return cornerSnapFrame(frame.snap, dimensions, viewportSize, inset);
+    }
+    return clampSubBoardFrame(frame, dimensions, viewportSize, inset);
+}
+
+function cornerSnapFrame(
+    snap: JigsawSubBoardSnap,
+    dimensions: JigsawSubBoardDimensions,
+    viewportSize: {width: number; height: number},
+    inset = subBoardResponsiveMetrics(viewportSize.width).edgeInset,
+): JigsawSubBoardFrame {
+    const maxX = Math.max(inset, viewportSize.width - dimensions.width - inset);
+    const maxY = Math.max(inset, viewportSize.height - dimensions.height - inset);
+    return {
+        x: snap.endsWith('right') ? maxX : inset,
+        y: snap.startsWith('bottom') ? maxY : inset,
+        snap,
+    };
+}
+
+function nearestSubBoardSnap(
+    frame: JigsawSubBoardFrame,
+    dimensions: JigsawSubBoardDimensions,
+    viewportSize: {width: number; height: number},
+    threshold = subBoardFrameSnapThreshold,
+): JigsawSubBoardSnap | null {
+    if (
+        viewportSize.width <= subBoardViewportUnmeasuredSize ||
+        viewportSize.height <= subBoardViewportUnmeasuredSize
+    ) {
+        return frame.snap && isJigsawSubBoardSnap(frame.snap) ? frame.snap : null;
+    }
+    const inset = subBoardResponsiveMetrics(viewportSize.width).edgeInset;
+    let nearest: {snap: JigsawSubBoardSnap; distance: number} | null = null;
+    for (const snap of jigsawSubBoardSnaps) {
+        const corner = cornerSnapFrame(snap, dimensions, viewportSize, inset);
+        const distance = Math.hypot(frame.x - corner.x, frame.y - corner.y);
+        if (!nearest || distance < nearest.distance) nearest = {snap, distance};
+    }
+    return nearest && nearest.distance <= threshold ? nearest.snap : null;
+}
+
+function snappedOrFreeSubBoardFrame(
+    frame: JigsawSubBoardFrame,
+    dimensions: JigsawSubBoardDimensions,
+    viewportSize: {width: number; height: number},
+): JigsawSubBoardFrame {
+    const inset = subBoardResponsiveMetrics(viewportSize.width).edgeInset;
+    const clamped = clampSubBoardFrame(frame, dimensions, viewportSize, inset);
+    const snap = nearestSubBoardSnap(clamped, dimensions, viewportSize);
+    return snap ? cornerSnapFrame(snap, dimensions, viewportSize, inset) : {...clamped, snap: null};
+}
+
+function clampSubBoardFrame(
+    frame: JigsawSubBoardFrame,
+    dimensions: JigsawSubBoardDimensions,
+    viewportSize: {width: number; height: number},
+    inset = subBoardResponsiveMetrics(viewportSize.width).edgeInset,
+): JigsawSubBoardFrame {
+    const raw = clampRawSubBoardFrame(frame);
+    if (
+        viewportSize.width <= subBoardViewportUnmeasuredSize ||
+        viewportSize.height <= subBoardViewportUnmeasuredSize
+    ) {
+        return raw;
+    }
+    const maxX = Math.max(inset, viewportSize.width - dimensions.width - inset);
+    const maxY = Math.max(inset, viewportSize.height - dimensions.height - inset);
+    return {
+        x: clamp(raw.x, inset, maxX),
+        y: clamp(raw.y, inset, maxY),
+        snap: raw.snap,
+    };
+}
+
+function clampRawSubBoardFrame(frame: JigsawSubBoardFrame): JigsawSubBoardFrame {
+    return {
+        x: Number.isFinite(frame.x) ? Math.round(frame.x) : 0,
+        y: Number.isFinite(frame.y) ? Math.round(frame.y) : 0,
+        snap: frame.snap && isJigsawSubBoardSnap(frame.snap) ? frame.snap : null,
+    };
+}
+
+function subBoardFrameFor(
     localState: JigsawSubBoardLocalState,
-): Map<JigsawSubBoardPlacement, Array<[string, JigsawSubBoard]>> {
-    const groups = new Map<JigsawSubBoardPlacement, Array<[string, JigsawSubBoard]>>(
-        jigsawSubBoardPlacements.map((placement) => [placement, []]),
+    id: string,
+    subBoards: Array<[string, JigsawSubBoard]>,
+    viewportSize: {width: number; height: number},
+    dimensions: JigsawSubBoardDimensions,
+): JigsawSubBoardFrame {
+    return (
+        localState.frames?.[id] ??
+        defaultSubBoardFrame(localState, id, subBoards, viewportSize, dimensions)
     );
-    for (const entry of subBoards) {
-        groups.get(subBoardPlacementFor(localState, entry[0]))?.push(entry);
-    }
-    return groups;
 }
 
-function subBoardLayoutFlagsFor(
-    subBoards: Array<[string, JigsawSubBoard]>,
+function displayedSubBoardRectFor(
     localState: JigsawSubBoardLocalState,
-): JigsawSubBoardLayoutFlags {
-    let hasTopEntries = false;
-    let hasBottomEntries = false;
-    let hasTopRightEntries = false;
-    for (const [id] of subBoards) {
-        const placement = subBoardPlacementFor(localState, id);
-        if (subBoardPlacementVertical(placement) === 'top') hasTopEntries = true;
-        if (subBoardPlacementVertical(placement) === 'bottom') hasBottomEntries = true;
-        if (placement === 'top-right') hasTopRightEntries = true;
+    id: string,
+    subBoards: Array<[string, JigsawSubBoard]>,
+    viewportSize: {width: number; height: number},
+    dimensions: JigsawSubBoardDimensions,
+): JigsawSubBoardRect {
+    const frame = displayedSubBoardFrameFor(
+        subBoardFrameFor(localState, id, subBoards, viewportSize, dimensions),
+        dimensions,
+        viewportSize,
+    );
+    return {...frame, width: dimensions.width, height: dimensions.height};
+}
+
+function defaultSubBoardFrame(
+    localState: JigsawSubBoardLocalState,
+    id: string,
+    subBoards: Array<[string, JigsawSubBoard]>,
+    viewportSize: {width: number; height: number},
+    dimensions: JigsawSubBoardDimensions,
+): JigsawSubBoardFrame {
+    const occupied = new Set<JigsawSubBoardSnap>();
+    for (const [entryId] of subBoards) {
+        if (entryId === id) continue;
+        const frame = localState.frames?.[entryId];
+        if (frame?.snap && isJigsawSubBoardSnap(frame.snap)) occupied.add(frame.snap);
     }
-    return {hasTopEntries, hasBottomEntries, hasTopRightEntries};
+    const preferred = jigsawSubBoardSnaps.find((snap) => !occupied.has(snap)) ?? defaultSubBoardSnap;
+    const snapped = cornerSnapFrame(preferred, dimensions, viewportSize);
+    if (!occupied.has(preferred)) return snapped;
+    const index = Math.max(0, subBoards.findIndex(([entryId]) => entryId === id));
+    return clampSubBoardFrame(
+        {
+            x: snapped.x + subBoardFrameStagger * (index + 1),
+            y: snapped.y - subBoardFrameStagger * (index + 1),
+            snap: null,
+        },
+        dimensions,
+        viewportSize,
+    );
 }
 
-function openSubBoardPanelCountsByPlacement(
-    entriesByPlacement: Map<JigsawSubBoardPlacement, Array<[string, JigsawSubBoard]>>,
-    openIds: Set<string>,
-) {
-    const result = new Map<JigsawSubBoardPlacement, number>();
-    for (const [placement, entries] of entriesByPlacement) {
-        result.set(placement, entries.filter(([id]) => openIds.has(id)).length);
+function displayedSubBoardDimensionsFor(
+    localState: JigsawSubBoardLocalState,
+    id: string,
+    viewportSize: {width: number; height: number},
+): JigsawSubBoardDimensions {
+    const dimensions = subBoardDimensionsFor(localState, id);
+    if (
+        viewportSize.width <= subBoardViewportUnmeasuredSize ||
+        viewportSize.height <= subBoardViewportUnmeasuredSize
+    ) {
+        return dimensions;
     }
-    return result;
+    const metrics = subBoardResponsiveMetrics(viewportSize.width);
+    return {
+        width: Math.min(
+            dimensions.width,
+            Math.max(1, Math.floor(viewportSize.width - metrics.horizontalInset)),
+        ),
+        height: Math.min(
+            dimensions.height,
+            Math.max(1, Math.floor(viewportSize.height - metrics.edgeInset * 2)),
+        ),
+    };
 }
 
-function subBoardPlacementVertical(placement: JigsawSubBoardPlacement): 'top' | 'bottom' {
-    return placement.startsWith('top') ? 'top' : 'bottom';
+function displayedSubBoardPillDimensionsFor(viewportSize: {width: number; height: number}) {
+    const mobile = viewportSize.width <= subBoardMobileBreakpoint;
+    return {
+        width: mobile ? subBoardMobilePillWidth : subBoardDesktopPillWidth,
+        height: mobile ? subBoardMobilePillHeight : subBoardDesktopPillHeight,
+    };
 }
 
-function subBoardPlacementLabel(placement: JigsawSubBoardPlacement) {
-    switch (placement) {
+function resizeCornerForSnap(snap: JigsawSubBoardSnap | null | undefined) {
+    switch (snap) {
         case 'bottom-left':
-            return 'Bottom left';
-        case 'bottom-center':
-            return 'Bottom center';
-        case 'bottom-right':
-            return 'Bottom right';
-        case 'top-left':
-            return 'Top left';
-        case 'top-center':
-            return 'Top center';
-        case 'top-right':
-            return 'Top right';
-    }
-}
-
-function resizeCornerForPlacement(placement: JigsawSubBoardPlacement) {
-    switch (placement) {
-        case 'bottom-left':
-        case 'bottom-center':
             return 'top-right';
         case 'bottom-right':
             return 'top-left';
         case 'top-left':
-        case 'top-center':
             return 'bottom-right';
         case 'top-right':
             return 'bottom-left';
+        default:
+            return 'bottom-right';
     }
+}
+
+function subBoardOverlayRectsFor(
+    subBoards: Array<[string, JigsawSubBoard]>,
+    localState: JigsawSubBoardLocalState,
+    viewportSize: {width: number; height: number},
+): JigsawSubBoardRect[] {
+    const openIds = new Set(localState.openIds);
+    return subBoards.map(([id]) => {
+        const dimensions = openIds.has(id)
+            ? displayedSubBoardDimensionsFor(localState, id, viewportSize)
+            : displayedSubBoardPillDimensionsFor(viewportSize);
+        return displayedSubBoardRectFor(localState, id, subBoards, viewportSize, dimensions);
+    });
+}
+
+function viewportControlsDimensionsFor(viewportSize: {width: number; height: number}) {
+    const mobile = viewportSize.width <= subBoardMobileBreakpoint;
+    return {
+        width: mobile ? jigsawViewportMobileControlWidth : jigsawViewportDesktopControlWidth,
+        height: mobile ? jigsawViewportMobileControlHeight : jigsawViewportDesktopControlHeight,
+    };
+}
+
+function chooseFloatingOverlayRect({
+    preferred,
+    size,
+    viewportSize,
+    occupiedRects,
+}: {
+    preferred: JigsawSubBoardSnap;
+    size: JigsawSubBoardDimensions;
+    viewportSize: {width: number; height: number};
+    occupiedRects: JigsawSubBoardRect[];
+}): JigsawSubBoardRect {
+    const inset = subBoardResponsiveMetrics(viewportSize.width).edgeInset + jigsawViewportFloatingGap;
+    const preferredRect = floatingOverlayRectFor(preferred, size, viewportSize, inset);
+    const candidates = [
+        preferred,
+        ...jigsawSubBoardSnaps.filter((snap) => snap !== preferred),
+    ].map((snap) => floatingOverlayRectFor(snap, size, viewportSize, inset));
+    return candidates.find((candidate) => !rectOverlapsAny(candidate, occupiedRects)) ?? preferredRect;
+}
+
+function floatingOverlayRectFor(
+    snap: JigsawSubBoardSnap,
+    size: JigsawSubBoardDimensions,
+    viewportSize: {width: number; height: number},
+    inset: number,
+): JigsawSubBoardRect {
+    const frame = cornerSnapFrame(snap, size, viewportSize, inset);
+    return {...frame, width: size.width, height: size.height};
+}
+
+function rectOverlapsAny(rect: JigsawSubBoardRect, others: JigsawSubBoardRect[]) {
+    return others.some((other) => rectsOverlap(rect, other, jigsawViewportFloatingGap));
+}
+
+function rectsOverlap(left: JigsawSubBoardRect, right: JigsawSubBoardRect, gap = 0) {
+    return !(
+        left.x + left.width + gap <= right.x ||
+        right.x + right.width + gap <= left.x ||
+        left.y + left.height + gap <= right.y ||
+        right.y + right.height + gap <= left.y
+    );
 }
 
 function projectedMainBoardPieces(pieces: Map<number, ProjectedPiece>): Map<number, ProjectedPiece> {
@@ -2603,14 +2886,14 @@ export function createInitialJigsawSubBoardLocalState(storageScope?: string): Ji
         openIds: [],
         dimensions: {},
         viewports: {},
-        placements: {},
+        frames: {},
     };
     const persisted = loadJigsawSubBoardLocalState(storageScope);
     return persisted
         ? {
               ...initial,
               openIds: persisted.openIds,
-              placements: persisted.placements,
+              frames: persisted.frames,
               dimensions: persisted.dimensions,
           }
         : initial;
@@ -2627,7 +2910,7 @@ export function saveJigsawSubBoardLocalState(
             JSON.stringify({
                 storageVersion: jigsawSubBoardUiStorageVersion,
                 openIds: state.openIds,
-                placements: state.placements ?? {},
+                frames: state.frames ?? {},
                 dimensions: state.dimensions ?? {},
             } satisfies PersistedJigsawSubBoardUi),
         );
@@ -2639,9 +2922,18 @@ export function saveJigsawSubBoardLocalState(
 function loadJigsawSubBoardLocalState(storageScope: string | undefined): PersistedJigsawSubBoardUi | null {
     if (!storageScope || typeof window === 'undefined') return null;
     try {
-        return parsePersistedJigsawSubBoardUi(
+        const current = parsePersistedJigsawSubBoardUi(
             JSON.parse(window.localStorage.getItem(jigsawSubBoardUiStorageKey(storageScope)) ?? 'null'),
         );
+        if (current) return current;
+        const legacy = parseLegacyPersistedJigsawSubBoardUi(
+            JSON.parse(
+                window.localStorage.getItem(
+                    jigsawSubBoardUiStorageKey(storageScope, legacyJigsawSubBoardUiStorageVersion),
+                ) ?? 'null',
+            ),
+        );
+        return legacy ? migrateLegacySubBoardUi(legacy) : null;
     } catch {
         return null;
     }
@@ -2652,10 +2944,11 @@ function parsePersistedJigsawSubBoardUi(input: unknown): PersistedJigsawSubBoard
     const openIds = Array.isArray(input.openIds)
         ? input.openIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
         : [];
-    const placements: Record<string, JigsawSubBoardPlacement> = {};
-    if (isRecord(input.placements)) {
-        for (const [id, placement] of Object.entries(input.placements)) {
-            if (id && isJigsawSubBoardPlacement(placement)) placements[id] = placement;
+    const frames: Record<string, JigsawSubBoardFrame> = {};
+    if (isRecord(input.frames)) {
+        for (const [id, value] of Object.entries(input.frames)) {
+            const parsed = parseJigsawSubBoardFrame(value);
+            if (id && parsed) frames[id] = parsed;
         }
     }
     const dimensions: Record<string, JigsawSubBoardDimensions> = {};
@@ -2665,86 +2958,76 @@ function parsePersistedJigsawSubBoardUi(input: unknown): PersistedJigsawSubBoard
             if (id && parsed) dimensions[id] = parsed;
         }
     }
-    return {storageVersion: jigsawSubBoardUiStorageVersion, openIds, placements, dimensions};
+    return {storageVersion: jigsawSubBoardUiStorageVersion, openIds, frames, dimensions};
 }
 
-function jigsawSubBoardUiStorageKey(storageScope: string) {
-    return `umkehr:react-crdt:jigsaw-sub-board-ui:v${jigsawSubBoardUiStorageVersion}:${storageScope}`;
+function parseLegacyPersistedJigsawSubBoardUi(input: unknown): LegacyPersistedJigsawSubBoardUi | null {
+    if (!isRecord(input) || input.storageVersion !== legacyJigsawSubBoardUiStorageVersion) return null;
+    const openIds = Array.isArray(input.openIds)
+        ? input.openIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+        : [];
+    const placements: Record<string, LegacyJigsawSubBoardPlacement> = {};
+    if (isRecord(input.placements)) {
+        for (const [id, placement] of Object.entries(input.placements)) {
+            if (id && isLegacyJigsawSubBoardPlacement(placement)) placements[id] = placement;
+        }
+    }
+    const dimensions: Record<string, JigsawSubBoardDimensions> = {};
+    if (isRecord(input.dimensions)) {
+        for (const [id, value] of Object.entries(input.dimensions)) {
+            const parsed = parseJigsawSubBoardDimensions(value);
+            if (id && parsed) dimensions[id] = parsed;
+        }
+    }
+    return {storageVersion: legacyJigsawSubBoardUiStorageVersion, openIds, placements, dimensions};
+}
+
+function migrateLegacySubBoardUi(input: LegacyPersistedJigsawSubBoardUi): PersistedJigsawSubBoardUi {
+    const frames: Record<string, JigsawSubBoardFrame> = {};
+    for (const [id, placement] of Object.entries(input.placements)) {
+        frames[id] = {x: 0, y: 0, snap: legacySubBoardPlacementSnap(placement)};
+    }
+    return {
+        storageVersion: jigsawSubBoardUiStorageVersion,
+        openIds: input.openIds,
+        frames,
+        dimensions: input.dimensions,
+    };
+}
+
+function legacySubBoardPlacementSnap(placement: LegacyJigsawSubBoardPlacement): JigsawSubBoardSnap {
+    switch (placement) {
+        case 'bottom-right':
+            return 'bottom-right';
+        case 'top-left':
+        case 'top-center':
+            return 'top-left';
+        case 'top-right':
+            return 'top-right';
+        case 'bottom-left':
+        case 'bottom-center':
+            return 'bottom-left';
+    }
+}
+
+function jigsawSubBoardUiStorageKey(storageScope: string, version = jigsawSubBoardUiStorageVersion) {
+    return `umkehr:react-crdt:jigsaw-sub-board-ui:v${version}:${storageScope}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function isJigsawSubBoardPlacement(value: unknown): value is JigsawSubBoardPlacement {
-    return jigsawSubBoardPlacements.includes(value as JigsawSubBoardPlacement);
+export function isJigsawSubBoardSnap(value: unknown): value is JigsawSubBoardSnap {
+    return jigsawSubBoardSnaps.includes(value as JigsawSubBoardSnap);
 }
 
-function subBoardPlacementFor(
-    localState: JigsawSubBoardLocalState,
-    id: string,
-): JigsawSubBoardPlacement {
-    const placement = localState.placements?.[id];
-    return isJigsawSubBoardPlacement(placement) ? placement : defaultSubBoardPlacement;
+function isLegacyJigsawSubBoardPlacement(value: unknown): value is LegacyJigsawSubBoardPlacement {
+    return legacyJigsawSubBoardPlacements.includes(value as LegacyJigsawSubBoardPlacement);
 }
 
 function defaultSubBoardDimensions(): JigsawSubBoardDimensions {
     return {width: defaultSubBoardWidth, height: defaultSubBoardHeight};
-}
-
-function displayedSubBoardDimensionsFor(
-    localState: JigsawSubBoardLocalState,
-    id: string,
-    placement: JigsawSubBoardPlacement,
-    viewportSize: {width: number; height: number},
-    layoutFlags: JigsawSubBoardLayoutFlags,
-    openPanelCount = 1,
-): JigsawSubBoardDimensions {
-    const dimensions = subBoardDimensionsFor(localState, id);
-    if (
-        viewportSize.width <= subBoardViewportUnmeasuredSize ||
-        viewportSize.height <= subBoardViewportUnmeasuredSize
-    ) {
-        return dimensions;
-    }
-    return {
-        width: Math.min(
-            dimensions.width,
-            maxDisplayedSubBoardWidth(viewportSize.width, openPanelCount),
-        ),
-        height: Math.min(
-            dimensions.height,
-            maxDisplayedSubBoardHeight(placement, viewportSize, layoutFlags),
-        ),
-    };
-}
-
-function maxDisplayedSubBoardWidth(viewportWidth: number, openPanelCount: number) {
-    const metrics = subBoardResponsiveMetrics(viewportWidth);
-    const panelCount = Math.max(1, openPanelCount);
-    const gapWidth = Math.max(0, panelCount - 1) * metrics.panelGap;
-    return Math.max(1, Math.floor((viewportWidth - metrics.horizontalInset - gapWidth) / panelCount));
-}
-
-function maxDisplayedSubBoardHeight(
-    placement: JigsawSubBoardPlacement,
-    viewportSize: {width: number; height: number},
-    layoutFlags: JigsawSubBoardLayoutFlags,
-) {
-    const metrics = subBoardResponsiveMetrics(viewportSize.width);
-    if (layoutFlags.hasTopEntries && layoutFlags.hasBottomEntries) {
-        const reservedHeight = layoutFlags.hasTopRightEntries
-            ? metrics.topRightSplitReservedHeight
-            : metrics.splitReservedHeight;
-        return Math.max(
-            1,
-            Math.floor(Math.min(subBoardSplitMaxHeight, (viewportSize.height - reservedHeight) / 2)),
-        );
-    }
-    if (placement === 'top-right') {
-        return Math.max(1, Math.floor(viewportSize.height - metrics.topRightOffset - metrics.edgeInset));
-    }
-    return Math.max(1, Math.floor(viewportSize.height - subBoardMaxSingleSideVerticalInset));
 }
 
 function subBoardResponsiveMetrics(viewportWidth: number) {
@@ -2752,14 +3035,6 @@ function subBoardResponsiveMetrics(viewportWidth: number) {
     return {
         horizontalInset: mobile ? subBoardMobileHorizontalInset : subBoardDesktopHorizontalInset,
         edgeInset: mobile ? subBoardMobileEdgeInset : subBoardDesktopEdgeInset,
-        panelGap: mobile ? subBoardMobilePanelGap : subBoardDesktopPanelGap,
-        topRightOffset: mobile ? subBoardMobileTopRightOffset : subBoardDesktopTopRightOffset,
-        splitReservedHeight: mobile
-            ? subBoardMobileSplitReservedHeight
-            : subBoardDesktopSplitReservedHeight,
-        topRightSplitReservedHeight: mobile
-            ? subBoardMobileTopRightSplitReservedHeight
-            : subBoardDesktopTopRightSplitReservedHeight,
     };
 }
 
@@ -2781,6 +3056,15 @@ function parseJigsawSubBoardDimensions(value: unknown): JigsawSubBoardDimensions
     const height = Number(value.height);
     if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
     return clampSubBoardDimensions({width, height});
+}
+
+function parseJigsawSubBoardFrame(value: unknown): JigsawSubBoardFrame | null {
+    if (!isRecord(value)) return null;
+    const x = Number(value.x);
+    const y = Number(value.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const snap = isJigsawSubBoardSnap(value.snap) ? value.snap : null;
+    return clampRawSubBoardFrame({x, y, snap});
 }
 
 function clampSubBoardDimensions(dimensions: JigsawSubBoardDimensions): JigsawSubBoardDimensions {

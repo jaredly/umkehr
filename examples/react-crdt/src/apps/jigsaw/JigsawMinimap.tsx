@@ -1,4 +1,4 @@
-import type {PointerEvent} from 'react';
+import type {CSSProperties, PointerEvent} from 'react';
 import type {JigsawBoardArtifact} from './artifacts';
 import type {Coord, PathSegment} from './model';
 
@@ -30,6 +30,7 @@ export function JigsawMinimap({
     dragging,
     setDragging,
     recenter,
+    style,
 }: {
     board: JigsawBoardArtifact;
     boardSpace: JigsawBoardSpace;
@@ -49,6 +50,7 @@ export function JigsawMinimap({
     dragging: boolean;
     setDragging(value: boolean): void;
     recenter(point: Coord): void;
+    style?: CSSProperties;
 }) {
     const innerWidth = minimapWidth - minimapPadding * 2;
     const innerHeight = minimapHeight - minimapPadding * 2;
@@ -88,6 +90,7 @@ export function JigsawMinimap({
             className="jigsawMinimap"
             aria-label="Recenter puzzle"
             data-testid="jigsaw-minimap"
+            style={style}
             onPointerDown={(event) => {
                 event.preventDefault();
                 event.stopPropagation();

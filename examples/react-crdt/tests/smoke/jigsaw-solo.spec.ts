@@ -145,6 +145,7 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await expect(subBoardPanel).toBeVisible();
     await expect(subBoardCanvas).toBeVisible();
     await expectNearPlacement(subBoardPanel, viewport, 'bottom-left');
+    await expect(subBoardPanel.getByRole('button', {name: 'Sub-board placement'})).toHaveCount(0);
     await expect.poll(() => inlineTransform(subBoardCanvas)).toBe('translate(0px, 0px) scale(0.55)');
     await expect(subBoardPanel.getByRole('button', {name: 'Zoom out sub-board'})).toHaveCount(0);
     await expect(subBoardPanel.getByRole('button', {name: 'Zoom in sub-board'})).toHaveCount(0);
@@ -222,7 +223,7 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await expect.poll(() => inlineTransform(mainCanvas)).toBe(beforeWheelMain);
     await expect(viewport).toHaveCSS('overflow', 'hidden');
 
-    await chooseSubBoardPlacement(subBoardPanel, 'Top right');
+    await dragSubBoardToSnap(page, subBoardPanel, viewport, 'top-right');
     await expectNearPlacement(subBoardPanel, viewport, 'top-right');
     const topRightBeforeResize = await requireBoundingBox(subBoardPanel);
     await dragSubBoardResizeHandle(page, subBoardPanel, {x: -72, y: 44});
@@ -260,21 +261,22 @@ test('supports sub-board open-by-default, pan, zoom, reset, and width cap', asyn
     await expect(persistedPill).toBeVisible();
     await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(0);
     await expectNearPlacement(persistedPill, page.getByTestId('jigsaw-viewport'), 'top-right');
+    await dragSubBoardToSnap(page, persistedPill, page.getByTestId('jigsaw-viewport'), 'bottom-left');
+    await expectNearPlacement(persistedPill, page.getByTestId('jigsaw-viewport'), 'bottom-left');
     await persistedPill.click();
     await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(1);
+    await expectNearPlacement(page.locator('.jigsawSubBoardPanel').first(), page.getByTestId('jigsaw-viewport'), 'bottom-left');
 
     await page.getByRole('button', {name: 'New sub-board'}).click();
-    const secondPanel = page.locator('.jigsawSubBoardPanel[data-sub-board-placement="bottom-left"]').first();
+    const panels = page.locator('.jigsawSubBoardPanel');
+    await expect(panels).toHaveCount(2);
+    const secondPanel = panels.nth(1);
     await expect(secondPanel).toBeVisible();
-    await chooseSubBoardPlacement(secondPanel, 'Top right');
-    const topRightPanels = page.locator('.jigsawSubBoardPanel[data-sub-board-placement="top-right"]');
-    await expect(topRightPanels).toHaveCount(2);
-    const firstTopRightBox = await topRightPanels.nth(0).boundingBox();
-    const secondTopRightBox = await topRightPanels.nth(1).boundingBox();
-    expect(firstTopRightBox).toBeTruthy();
-    expect(secondTopRightBox).toBeTruthy();
-    expect(Math.abs(firstTopRightBox!.y - secondTopRightBox!.y)).toBeLessThan(8);
-    expect(Math.abs(firstTopRightBox!.x - secondTopRightBox!.x)).toBeGreaterThan(120);
+    const firstPanelBox = await panels.nth(0).boundingBox();
+    const secondPanelBox = await secondPanel.boundingBox();
+    expect(firstPanelBox).toBeTruthy();
+    expect(secondPanelBox).toBeTruthy();
+    expect(Math.hypot(firstPanelBox!.x - secondPanelBox!.x, firstPanelBox!.y - secondPanelBox!.y)).toBeGreaterThan(24);
 });
 
 test('clamps open sub-board dimensions to the jigsaw viewport', async ({page}, testInfo) => {
@@ -301,7 +303,7 @@ test('clamps open sub-board dimensions to the jigsaw viewport', async ({page}, t
     const shrunkenBox = await requireBoundingBox(subBoardPanel);
     expect(shrunkenBox.width).toBeLessThan(expandedBox.width);
 
-    await chooseSubBoardPlacement(subBoardPanel, 'Top right');
+    await dragSubBoardToSnap(page, subBoardPanel, viewport, 'top-right');
     await dragSubBoardResizeHandle(page, subBoardPanel, {x: -900, y: 500});
     await expectInsideViewport(subBoardPanel, viewport);
 });
@@ -360,29 +362,34 @@ test('doubletap sends a main-board piece to the visually nearest open sub-board'
     await openDocument(page, title);
 
     await page.getByRole('button', {name: 'New sub-board'}).click();
-    const firstPanel = page.locator('.jigsawSubBoardPanel[data-sub-board-placement="bottom-left"]').first();
-    await chooseSubBoardPlacement(firstPanel, 'Top right');
+    const firstPanel = page.locator('.jigsawSubBoardPanel').first();
+    await dragSubBoardToSnap(page, firstPanel, page.getByTestId('jigsaw-viewport'), 'top-right');
     await page.getByRole('button', {name: 'New sub-board'}).click();
 
-    const topRightSurface = page
-        .locator('.jigsawSubBoardPanel[data-sub-board-placement="top-right"]')
-        .first()
-        .locator('.jigsawSubBoardSurface');
-    const bottomLeftSurface = page
-        .locator('.jigsawSubBoardPanel[data-sub-board-placement="bottom-left"]')
-        .first()
-        .locator('.jigsawSubBoardSurface');
+    const topRightPanel = page.locator('.jigsawSubBoardPanel[data-sub-board-snap="top-right"]').first();
+    const bottomLeftPanel = page.locator('.jigsawSubBoardPanel[data-sub-board-snap="bottom-left"]').first();
+    await expect(topRightPanel).toBeVisible();
+    await expect(bottomLeftPanel).toBeVisible();
+    await dragSubBoardResizeHandle(page, topRightPanel, {x: 420, y: -80});
+    await dragSubBoardResizeHandle(page, bottomLeftPanel, {x: -420, y: 80});
+
+    const topRightSurface = topRightPanel.locator('.jigsawSubBoardSurface');
+    const bottomLeftSurface = bottomLeftPanel.locator('.jigsawSubBoardSurface');
     await expect(bottomLeftSurface).toBeVisible();
     await expect(topRightSurface).toBeVisible();
 
     const topRightBox = await requireBoundingBox(topRightSurface);
     const bottomLeftBox = await requireBoundingBox(bottomLeftSurface);
-    const piece = await hitTestableUnplacedPieceCloserTo(page, topRightBox, bottomLeftBox);
+    const piece = await firstHitTestableUnplacedPiece(page);
     expect(piece).toBeTruthy();
+    const topRightDistance = distanceToBox(piece!.center, topRightBox);
+    const bottomLeftDistance = distanceToBox(piece!.center, bottomLeftBox);
+    const expectedSurface = topRightDistance <= bottomLeftDistance ? topRightSurface : bottomLeftSurface;
+    const otherSurface = topRightDistance <= bottomLeftDistance ? bottomLeftSurface : topRightSurface;
     await doubleTapPoint(page, piece!.center);
 
-    await expect(topRightSurface.locator(`.jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(1);
-    await expect(bottomLeftSurface.locator(`.jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(0);
+    await expect(expectedSurface.locator(`.jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(1);
+    await expect(otherSurface.locator(`.jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(0);
 });
 
 test('renders torus pieces through wrapped sub-canvas interactions', async ({page}, testInfo) => {
@@ -658,29 +665,18 @@ test('opens the document manager when jigsaw has no current document', async ({p
     await expect(page.getByTestId('jigsaw-panel')).toHaveCount(0);
 });
 
-async function chooseSubBoardPlacement(
-    panel: import('@playwright/test').Locator,
-    placement: string,
-) {
-    await panel.getByRole('button', {name: 'Sub-board placement'}).click();
-    await panel.getByRole('menuitemradio', {name: placement}).click();
-}
-
 async function expectNearPlacement(
     target: import('@playwright/test').Locator,
     viewport: import('@playwright/test').Locator,
-    placement: 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-left' | 'top-center' | 'top-right',
+    placement: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right',
 ) {
     const targetBox = await target.boundingBox();
     const viewportBox = await viewport.boundingBox();
     expect(targetBox).toBeTruthy();
     expect(viewportBox).toBeTruthy();
-    const targetCenterX = targetBox!.x + targetBox!.width / 2;
-    const viewportCenterX = viewportBox!.x + viewportBox!.width / 2;
-    const topLimit = placement === 'top-right' ? 84 : 18;
 
     if (placement.startsWith('top')) {
-        expect(targetBox!.y).toBeLessThanOrEqual(viewportBox!.y + topLimit);
+        expect(targetBox!.y).toBeLessThanOrEqual(viewportBox!.y + 18);
     } else {
         expect(targetBox!.y + targetBox!.height).toBeGreaterThanOrEqual(
             viewportBox!.y + viewportBox!.height - 18,
@@ -693,9 +689,38 @@ async function expectNearPlacement(
         expect(targetBox!.x + targetBox!.width).toBeGreaterThanOrEqual(
             viewportBox!.x + viewportBox!.width - 18,
         );
-    } else {
-        expect(Math.abs(targetCenterX - viewportCenterX)).toBeLessThanOrEqual(24);
     }
+}
+
+async function dragSubBoardToSnap(
+    page: import('@playwright/test').Page,
+    target: import('@playwright/test').Locator,
+    viewport: import('@playwright/test').Locator,
+    placement: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right',
+) {
+    const targetBox = await requireBoundingBox(target);
+    const viewportBox = await requireBoundingBox(viewport);
+    const grip =
+        (await target.evaluate((element) => element.classList.contains('jigsawSubBoardPill')))
+            ? target
+            : target.getByRole('button', {name: /^Move sub-board/});
+    const gripBox = await requireBoundingBox(grip);
+    const targetX = placement.endsWith('right')
+        ? viewportBox.x + viewportBox.width - targetBox.width - 8
+        : viewportBox.x + 8;
+    const targetY = placement.startsWith('bottom')
+        ? viewportBox.y + viewportBox.height - targetBox.height - 8
+        : viewportBox.y + 8;
+    const deltaX = targetX - targetBox.x;
+    const deltaY = targetY - targetBox.y;
+    await page.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(
+        gripBox.x + gripBox.width / 2 + deltaX,
+        gripBox.y + gripBox.height / 2 + deltaY,
+        {steps: 10},
+    );
+    await page.mouse.up();
 }
 
 async function expectInsideViewport(
@@ -903,57 +928,17 @@ function boxesOverlap(
     );
 }
 
-async function hitTestableUnplacedPieceCloserTo(
-    page: import('@playwright/test').Page,
-    nearBox: {x: number; y: number; width: number; height: number},
-    farBox: {x: number; y: number; width: number; height: number},
+function distanceToBox(
+    point: {x: number; y: number},
+    box: {x: number; y: number; width: number; height: number},
 ) {
-    return page.evaluate(
-        ({near, far}) => {
-            const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
-            if (!viewport) return null;
-            const viewportRect = viewport.getBoundingClientRect();
-            const distanceToBox = (
-                point: {x: number; y: number},
-                box: {x: number; y: number; width: number; height: number},
-            ) => {
-                const left = box.x;
-                const right = box.x + box.width;
-                const top = box.y;
-                const bottom = box.y + box.height;
-                const dx = point.x < left ? left - point.x : point.x > right ? point.x - right : 0;
-                const dy = point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
-                return Math.hypot(dx, dy);
-            };
-            let best: {piece: number; center: {x: number; y: number}; distance: number} | null = null;
-            for (const piece of document.querySelectorAll<HTMLElement>('.jigsawCanvas > .jigsawPiece.unplaced')) {
-                const rect = piece.getBoundingClientRect();
-                const center = {
-                    x: rect.left + rect.width / 2,
-                    y: rect.top + rect.height / 2,
-                };
-                if (
-                    center.x < viewportRect.left ||
-                    center.x > viewportRect.right ||
-                    center.y < viewportRect.top ||
-                    center.y > viewportRect.bottom
-                ) {
-                    continue;
-                }
-                const top = document.elementsFromPoint(center.x, center.y)[0];
-                if (top !== piece && !piece.contains(top)) continue;
-                const nearDistance = distanceToBox(center, near);
-                if (nearDistance >= distanceToBox(center, far)) continue;
-                const pieceId = Number(piece.dataset.piece);
-                if (!Number.isInteger(pieceId)) continue;
-                if (!best || nearDistance < best.distance) {
-                    best = {piece: pieceId, center, distance: nearDistance};
-                }
-            }
-            return best ? {piece: best.piece, center: best.center} : null;
-        },
-        {near: nearBox, far: farBox},
-    );
+    const left = box.x;
+    const right = box.x + box.width;
+    const top = box.y;
+    const bottom = box.y + box.height;
+    const dx = point.x < left ? left - point.x : point.x > right ? point.x - right : 0;
+    const dy = point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
+    return Math.hypot(dx, dy);
 }
 
 async function firstHitTestablePieceLabel(page: import('@playwright/test').Page) {

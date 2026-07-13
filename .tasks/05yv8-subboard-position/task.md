@@ -1,0 +1,1 @@
+examples/react-crdt: we currently have jigsaw subboards placed into one of 6 positions. Let's remove the dropdown, and just let users drag boards wherever they want (by the header), snapping to the corners (4 possible snap points), but placeable anywhere.

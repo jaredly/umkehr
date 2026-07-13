@@ -36,7 +36,7 @@ const peerMock = vi.hoisted(() => ({
 
 vi.mock('../jigsaw/JigsawBoard', () => ({
     createInitialJigsawBoardLocalLayout: () => ({}),
-    createInitialJigsawSubBoardLocalState: () => ({openIds: [], dimensions: {}, viewports: {}, placements: {}}),
+    createInitialJigsawSubBoardLocalState: () => ({openIds: [], dimensions: {}, viewports: {}, frames: {}}),
     saveJigsawSubBoardLocalState: () => {},
     reshuffleJigsawBoardLocalLayout: (current: unknown) => current,
     JigsawBoard: (props: {
