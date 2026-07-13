@@ -1,5 +1,5 @@
-import type {RichBlockMeta} from './blockMeta.js';
-import {legacyRichTextCrdtPlugins} from './editorCrdtConfig.js';
+import type {DefaultBlockEditorMeta} from './defaultBlockEditorMeta.js';
+import {defaultBlockEditorCrdtPlugins} from './editorCrdtConfig.js';
 import {
     basicMarksPlugin,
     codeMermaidPlugin,
@@ -11,8 +11,7 @@ import {
     imagesPlugin,
     inlineDatePlugin,
     ingredientsPlugin,
-    legacyRichTextBlocksPlugin,
-    legacyRichTextUiPlugin,
+    defaultBlockEditorUiPlugin,
     linkPreviewPlugin,
     linksPlugin,
     listsPlugin,
@@ -23,7 +22,7 @@ import {
     type BlockEditorPlugin,
 } from './plugins/index.js';
 
-export const defaultBlockEditorPlugins: readonly BlockEditorPlugin<RichBlockMeta>[] = [
+export const defaultBlockEditorPlugins: readonly BlockEditorPlugin<DefaultBlockEditorMeta>[] = [
     basicMarksPlugin,
     calloutsPlugin,
     codePlugin,
@@ -34,8 +33,7 @@ export const defaultBlockEditorPlugins: readonly BlockEditorPlugin<RichBlockMeta
     imagesPlugin,
     inlineDatePlugin,
     ingredientsPlugin,
-    legacyRichTextBlocksPlugin,
-    legacyRichTextUiPlugin,
+    defaultBlockEditorUiPlugin,
     linkPreviewPlugin,
     linksPlugin,
     listsPlugin,
@@ -43,5 +41,5 @@ export const defaultBlockEditorPlugins: readonly BlockEditorPlugin<RichBlockMeta
     quotePlugin,
     slidesPlugin,
     todosPlugin,
-    ...legacyRichTextCrdtPlugins,
+    ...defaultBlockEditorCrdtPlugins,
 ];

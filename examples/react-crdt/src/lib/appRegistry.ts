@@ -1,4 +1,5 @@
 import type {AppDefinition, CrdtRuntime, HistoryRuntime} from './crdtApp';
+import type {AppMode} from './useUrlSelection';
 import type {LeafBuilderExtensionAny} from 'umkehr';
 import {todoApp, todoCrdtRuntime, todoHistoryRuntime} from '../apps/todos/TodoApp';
 import type {TodoState} from '../apps/todos/model';
@@ -57,6 +58,7 @@ type RegisteredApp<TState = unknown, Extensions extends readonly LeafBuilderExte
     app: AppDefinition<TState, never, Extensions>;
     crdt: CrdtRuntime<TState, never, Extensions>;
     history: HistoryRuntime<TState>;
+    unsupportedModes?: AppMode[];
     serverSchemaConfig?: ServerSchemaConfig<TState>;
     localFirstSchemaConfig?: LocalFirstSchemaConfig<TState>;
     serverOldPendingChangesPolicy?: ServerOldPendingChangesPolicy;
@@ -154,6 +156,7 @@ export const registeredApps = [
         app: jigsawApp,
         crdt: jigsawCrdtRuntime,
         history: jigsawHistoryRuntime,
+        unsupportedModes: ['solo'],
         serverSchemaConfig: undefined,
     },
 ] satisfies [

@@ -1,7 +1,6 @@
-import type {CachedState} from '../block-crdt/types.js';
+import type {CachedState, TimestampedBlockMeta} from '../block-crdt/types.js';
 import {isDeleted} from '../block-crdt/index.js';
-import type {RichBlockMeta} from './blockMeta';
-import {segmentText} from './selectionModel';
+import {segmentText} from './selectionModel.js';
 
 export const textSegments = (text: string): string[] => {
     if (/^[\x00-\x7F]*$/.test(text)) return text.split('');
@@ -9,7 +8,7 @@ export const textSegments = (text: string): string[] => {
 };
 
 export const visibleCharIdBeforeOffset = (
-    state: CachedState<RichBlockMeta>,
+    state: CachedState<TimestampedBlockMeta>,
     blockId: string,
     offset: number,
 ): string | null => {

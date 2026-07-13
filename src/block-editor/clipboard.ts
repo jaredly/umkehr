@@ -2,26 +2,27 @@ import {
     blockContents,
     formattedMarkValues,
     isDeleted,
+    markRangeOp,
     materializeFormattedBlocks,
     orderedCharIdsForBlock,
     type FormattedBlock,
     type FormattedRun,
 } from '../block-crdt/index.js';
-import {lamportToString} from '../block-crdt/utils.js';
-import type {Lamport} from '../block-crdt/types.js';
-import {annotationBodyBlockIds} from './annotations';
-import {LINK_MARK, MATH_MARK, mathDisplayModeFromMarkValue} from './inlineMarks';
+import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
+import type {JsonValue, Lamport} from '../block-crdt/types.js';
+import {annotationBodyBlockIds} from './annotations.js';
+import {LINK_MARK, MATH_MARK, mathDisplayModeFromMarkValue, mathMarkValueForMode} from './inlineMarks.js';
 import {
     INLINE_EMBED_MARK,
     INLINE_EMBED_TEXT,
     inlineEmbedPlugins,
     isInlineEmbedData,
     plainTextForInlineEmbed,
-} from './inlineEmbeds';
+} from './inlineEmbeds.js';
 import {
     highlightIngredientLine,
     type IngredientHighlightClassName,
-} from './ingredientHighlight';
+} from './ingredientHighlight.js';
 import {
     editableBlockIds,
     normalizeSelectionSegments,
@@ -33,35 +34,40 @@ import {
     tableRowsForSelection,
     visibleSubtreeBlockIds,
     type EditorSelection,
-} from './selectionModel';
-import type {BlockEditorRegistry} from './plugins/types.js';
+} from './selectionModel.js';
+import type {
+    BlockEditorClipboardBlockHook,
+    BlockEditorClipboardHtmlDecoration,
+    BlockEditorClipboardMarkHook,
+    BlockEditorClipboardResourceHook,
+    BlockEditorClipboardSelectionHook,
+    BlockEditorRegistry,
+} from './plugins/types.js';
 import {selectedBlockIdsFromRegistry} from './selectionPlugins.js';
 import {
-    codePreviewKindForLanguage,
+    isDefaultClipboardBlockEditorMeta,
+    type RichBlockMeta,
+} from './blockMeta.js';
+import {
     blockStyleHasDocumentValues,
     documentStyleFromBlockStyle,
-    isSlideDeckFooterMode,
-    isSlideTransition,
     normalizeRichBlockStyleValue,
-    type PreviewMetadata,
     type RichBlockDocumentStyle,
     type RichBlockStyleAttribute,
-    type RichBlockMeta,
-} from './blockMeta';
-import {isPollMeta} from './pollBlocks';
-import {isSerializedImageAttachment, type SerializedImageAttachment} from './attachments';
+} from './blockStyle.js';
+import {isSerializedImageAttachment, type SerializedImageAttachment} from './attachments.js';
 import {
     ANNOTATION_MARK,
     annotationMarkBehavior,
     richTextVirtualParents,
     type AnnotationMarkData,
     type AnnotationPresentation,
-} from './virtualParents';
+} from './virtualParents.js';
 import {
     mergeOverlappingRanges,
     resolveSelectionSet,
     type RetainedSelectionSet,
-} from './selectionSet';
+} from './selectionSet.js';
 import type {CachedState} from '../block-crdt/types.js';
 
 export const BLOCK_RICH_TEXT_MIME = 'application/x-umkehr-block-rich-text+json';
@@ -157,6 +163,314 @@ const normalizeClipboardInlineFeatures = (
     inlineEmbeds: features.inlineEmbeds ?? null,
 });
 
+export type BlockEditorClipboardPlan = {
+    markHooks: readonly BlockEditorClipboardMarkHook<RichBlockMeta>[];
+    markHooksByType: ReadonlyMap<string, readonly BlockEditorClipboardMarkHook<RichBlockMeta>[]>;
+    blockHooksByType: ReadonlyMap<string, BlockEditorClipboardBlockHook<RichBlockMeta>>;
+    resourceHooks: readonly BlockEditorClipboardResourceHook<RichBlockMeta>[];
+    selectionHooksByType: ReadonlyMap<string, BlockEditorClipboardSelectionHook<RichBlockMeta>>;
+};
+
+export const clipboardPlanFromRegistry = (
+    registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'clipboard'>,
+): BlockEditorClipboardPlan => {
+    const clipboardHooks = [...registry.clipboard.values()];
+    return makeClipboardPlan({
+        marks: clipboardHooks.flatMap((hooks) => [...(hooks.marks ?? []), ...(hooks.inlineEmbeds ?? [])]),
+        blocks: [coreParagraphClipboardBlockHook, ...clipboardHooks.flatMap((hooks) => [...(hooks.blocks ?? [])])],
+        resources: clipboardHooks.flatMap((hooks) => [...(hooks.resources ?? [])]),
+        selections: clipboardHooks.flatMap((hooks) => [...(hooks.selections ?? [])]),
+    });
+};
+
+export const clipboardPlanFromFeatures = (
+    inlineFeatures?: ClipboardInlineFeatureSet,
+    blockFeatures?: ClipboardBlockFeatureSet,
+    tableClipboardAvailable = true,
+): BlockEditorClipboardPlan => {
+    const normalizedInlineFeatures = normalizeClipboardInlineFeatures(inlineFeatures);
+    const marks: BlockEditorClipboardMarkHook<RichBlockMeta>[] = [];
+    for (const type of ALL_CLIPBOARD_BOOLEAN_MARKS) {
+        if (normalizedInlineFeatures.booleanMarks.has(type)) marks.push(booleanClipboardMarkHook(type));
+    }
+    if (normalizedInlineFeatures.links) marks.push(linkClipboardMarkHook);
+    if (normalizedInlineFeatures.annotations) marks.push(annotationClipboardMarkHook);
+    if (normalizedInlineFeatures.math) marks.push(mathClipboardMarkHook);
+    if (!normalizedInlineFeatures.inlineEmbeds || normalizedInlineFeatures.inlineEmbeds.has('date')) {
+        marks.push(dateClipboardInlineEmbedHook);
+    }
+
+    const blockTypes = blockFeatures?.blockTypes;
+    const blocks = ALL_CLIPBOARD_BLOCK_TYPES
+        .filter((blockType) => blockType === 'paragraph' || !blockTypes || blockTypes.has(blockType))
+        .map(legacyClipboardBlockHook);
+    const resources = blockTypes && !blockTypes.has('image') ? [] : [imageClipboardResourceHook];
+    const selections = tableClipboardAvailable ? [tableClipboardSelectionHook] : [];
+
+    return makeClipboardPlan({marks, blocks, resources, selections});
+};
+
+const makeClipboardPlan = (context: {
+    marks: readonly BlockEditorClipboardMarkHook<RichBlockMeta>[];
+    blocks: readonly BlockEditorClipboardBlockHook<RichBlockMeta>[];
+    resources: readonly BlockEditorClipboardResourceHook<RichBlockMeta>[];
+    selections: readonly BlockEditorClipboardSelectionHook<RichBlockMeta>[];
+}): BlockEditorClipboardPlan => {
+    const markHooks = context.marks.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id));
+    const markHooksByType = new Map<string, BlockEditorClipboardMarkHook<RichBlockMeta>[]>();
+    for (const hook of markHooks) {
+        const hooks = markHooksByType.get(hook.type) ?? [];
+        hooks.push(hook);
+        markHooksByType.set(hook.type, hooks);
+    }
+    const blockHooksByType = new Map<string, BlockEditorClipboardBlockHook<RichBlockMeta>>();
+    for (const hook of context.blocks) {
+        if (!blockHooksByType.has(hook.blockType)) blockHooksByType.set(hook.blockType, hook);
+    }
+    const selectionHooksByType = new Map<string, BlockEditorClipboardSelectionHook<RichBlockMeta>>();
+    for (const hook of context.selections) {
+        if (!selectionHooksByType.has(hook.selectionType)) selectionHooksByType.set(hook.selectionType, hook);
+    }
+    return {
+        markHooks,
+        markHooksByType,
+        blockHooksByType,
+        resourceHooks: [...context.resources],
+        selectionHooksByType,
+    };
+};
+
+export const clipboardMarkHooksForMark = (
+    plan: BlockEditorClipboardPlan,
+    mark: ClipboardMarkRange,
+): readonly BlockEditorClipboardMarkHook<RichBlockMeta>[] =>
+    (plan.markHooksByType.get(mark.type) ?? []).filter((hook) => !hook.matches || hook.matches(mark));
+
+const clipboardMarkEnabled = (mark: ClipboardMarkRange, plan: BlockEditorClipboardPlan): boolean =>
+    clipboardMarkHooksForMark(plan, mark).some((hook) => !hook.validate || hook.validate(mark));
+
+const coreParagraphClipboardBlockHook: BlockEditorClipboardBlockHook<RichBlockMeta> = {
+    id: 'clipboard:block:paragraph',
+    blockType: 'paragraph',
+};
+
+const ALL_CLIPBOARD_BLOCK_TYPES: readonly RichBlockMeta['type'][] = [
+    'paragraph',
+    'blockquote',
+    'recipe_ingredient',
+    'table',
+    'columns',
+    'slide_deck',
+    'slide',
+    'poll',
+    'heading',
+    'list_item',
+    'todo',
+    'code',
+    'callout',
+    'image',
+    'preview',
+];
+
+const legacyClipboardBlockHook = (blockType: RichBlockMeta['type']): BlockEditorClipboardBlockHook<RichBlockMeta> => {
+    if (blockType === 'heading') {
+        return {
+            id: 'clipboard:block:heading',
+            blockType,
+            htmlTag: ({fragment}) => fragment.meta.type === 'heading' ? `h${fragment.meta.level}` : 'p',
+        };
+    }
+    if (blockType === 'blockquote') return {id: 'clipboard:block:blockquote', blockType, htmlTag: () => 'blockquote'};
+    if (blockType === 'code') return {id: 'clipboard:block:code', blockType, htmlTag: () => 'pre'};
+    if (blockType === 'list_item') return {id: 'clipboard:block:list-item', blockType, htmlTag: () => 'li'};
+    if (blockType === 'preview') return previewClipboardBlockHook;
+    if (blockType === 'recipe_ingredient') return ingredientClipboardBlockHook;
+    if (blockType === 'image') return {id: 'clipboard:block:image', blockType, preserveEmpty: true};
+    return {id: `clipboard:block:${blockType}`, blockType};
+};
+
+const previewClipboardBlockHook: BlockEditorClipboardBlockHook<RichBlockMeta> = {
+    id: 'clipboard:block:preview',
+    blockType: 'preview',
+    renderHtml({fragment, innerHtml, attributes, escapeHtml, escapeAttribute}) {
+        if (fragment.meta.type !== 'preview') return null;
+        const title = fragment.meta.preview?.title || fragment.meta.url;
+        const link = `<a href="${escapeAttribute(fragment.meta.url)}">${escapeHtml(title)}</a>`;
+        const body = innerHtml ? `${link}<br>${innerHtml}` : link;
+        return `<p${attributes} data-umkehr-preview-url="${escapeAttribute(fragment.meta.url)}">${body}</p>`;
+    },
+};
+
+const ingredientClipboardBlockHook: BlockEditorClipboardBlockHook<RichBlockMeta> = {
+    id: 'clipboard:block:recipe-ingredient',
+    blockType: 'recipe_ingredient',
+    htmlDecorations: ({fragment}) => highlightIngredientLine(fragment.text).map((token) => ({
+        startOffset: token.startOffset,
+        endOffset: token.endOffset,
+        type: token.className,
+    })),
+    wrapHtmlDecoration({html, decoration, marks}) {
+        if (
+            (decoration.type === 'ingredient-amount' || decoration.type === 'ingredient-unit') &&
+            !marks.some((mark) => mark.type === 'bold')
+        ) {
+            return `<strong>${html}</strong>`;
+        }
+        if (decoration.type === 'ingredient-prep' && !marks.some((mark) => mark.type === 'italic')) {
+            return `<em>${html}</em>`;
+        }
+        if (decoration.type === 'ingredient-name') {
+            return `<span style="color: #1e7f4f">${html}</span>`;
+        }
+        return html;
+    },
+};
+
+const booleanClipboardMarkHook = (type: ClipboardBooleanMarkType): BlockEditorClipboardMarkHook<RichBlockMeta> => ({
+    id: `clipboard:mark:${type}`,
+    type,
+    markType: type,
+    order: htmlMarkRank(type),
+    serialize({run, startOffset, endOffset}) {
+        return run.marks[type] === true ? {type, startOffset, endOffset} : null;
+    },
+    validate: (mark) => mark.data === undefined || mark.data === true,
+    dataForPaste: () => undefined,
+    wrapHtml({html}) {
+        if (type === 'bold') return `<strong>${html}</strong>`;
+        if (type === 'italic') return `<em>${html}</em>`;
+        if (type === 'strikethrough') return `<s>${html}</s>`;
+        return `<u>${html}</u>`;
+    },
+});
+
+const linkClipboardMarkHook: BlockEditorClipboardMarkHook<RichBlockMeta> = {
+    id: 'clipboard:mark:link',
+    type: 'link',
+    markType: LINK_MARK,
+    order: htmlMarkRank('link'),
+    serialize({run, startOffset, endOffset}) {
+        const href = run.marks[LINK_MARK];
+        return typeof href === 'string' ? {type: 'link', startOffset, endOffset, data: href} : null;
+    },
+    validate: (mark) => typeof mark.data === 'string',
+    dataForPaste: (mark) => typeof mark.data === 'string' ? mark.data : null,
+    wrapHtml({html, mark, escapeAttribute}) {
+        return typeof mark.data === 'string' ? `<a href="${escapeAttribute(mark.data)}">${html}</a>` : html;
+    },
+};
+
+const mathClipboardMarkHook: BlockEditorClipboardMarkHook<RichBlockMeta> = {
+    id: 'clipboard:mark:math',
+    type: 'math',
+    markType: MATH_MARK,
+    order: htmlMarkRank('math'),
+    serialize({run, startOffset, endOffset}) {
+        const mathMode = mathDisplayModeFromMarkValue(run.marks[MATH_MARK]);
+        if (!mathMode) return null;
+        return {
+            type: 'math',
+            startOffset,
+            endOffset,
+            ...(mathMode === 'display' ? {data: {display: true}} : {}),
+        };
+    },
+    validate: (mark) => mark.data === undefined || isClipboardMathData(mark.data),
+    dataForPaste: (mark) => {
+        const mode = isClipboardMathData(mark.data) && mark.data.display ? 'display' : 'inline';
+        return mathMarkValueForMode(mode) as JsonValue;
+    },
+    wrapHtml({html, mark}) {
+        const display = isClipboardMathData(mark.data) && mark.data.display ? 'true' : 'false';
+        return `<span data-umkehr-math-display="${display}">${html}</span>`;
+    },
+};
+
+const annotationClipboardMarkHook: BlockEditorClipboardMarkHook<RichBlockMeta> = {
+    id: 'clipboard:mark:annotation',
+    type: 'annotation',
+    markType: ANNOTATION_MARK,
+    order: htmlMarkRank('annotation'),
+    serialize({run, startOffset, endOffset}) {
+        return formattedMarkValues(run, ANNOTATION_MARK)
+            .filter(isAnnotationMarkData)
+            .map((data) => {
+                const ref: ClipboardAnnotationRef = {
+                    originalId: lamportToString(data.id),
+                    presentation: data.presentation,
+                    ...(data.resolved ? {resolved: true} : {}),
+                };
+                return {type: 'annotation' as const, startOffset, endOffset, data: ref};
+            });
+    },
+    validate: (mark) => isClipboardAnnotationRef(mark.data),
+    wrapHtml({html, mark, escapeAttribute}) {
+        if (!isClipboardAnnotationRef(mark.data)) return html;
+        const resolved = mark.data.resolved ? ` data-umkehr-annotation-resolved="true"` : '';
+        return `<span data-umkehr-annotation-id="${escapeAttribute(mark.data.originalId)}" data-umkehr-annotation-presentation="${escapeAttribute(mark.data.presentation)}"${resolved}>${html}</span>`;
+    },
+};
+
+const dateClipboardInlineEmbedHook: BlockEditorClipboardMarkHook<RichBlockMeta> = {
+    id: 'clipboard:inline-embed:date',
+    type: 'embed',
+    markType: INLINE_EMBED_MARK,
+    order: htmlMarkRank('embed'),
+    matches: (mark) => isInlineEmbedData(mark.data) && mark.data.type === 'date',
+    serialize({run, startOffset, endOffset}) {
+        const embed = run.marks[INLINE_EMBED_MARK];
+        return isInlineEmbedData(embed) && embed.type === 'date'
+            ? {type: 'embed', startOffset, endOffset, data: embed}
+            : null;
+    },
+    validate: (mark) => isInlineEmbedData(mark.data) && mark.data.type === 'date',
+    dataForPaste: (mark) => isInlineEmbedData(mark.data) && mark.data.type === 'date' ? mark.data as JsonValue : null,
+    plainText({mark}) {
+        return plainTextForInlineEmbed(
+            isInlineEmbedData(mark.data) ? mark.data : null,
+            inlineEmbedPlugins,
+            {ambientMarks: {}},
+        );
+    },
+    renderHtml({mark, escapeAttribute, escapeHtml}) {
+        if (!isInlineEmbedData(mark.data)) return null;
+        const plainText = plainTextForInlineEmbed(mark.data, inlineEmbedPlugins, {ambientMarks: {}});
+        return `<span data-umkehr-embed-type="${escapeAttribute(mark.data.type)}">${escapeHtml(plainText)}</span>`;
+    },
+};
+
+const imageClipboardResourceHook: BlockEditorClipboardResourceHook<RichBlockMeta> = {
+    id: 'clipboard:resource:image-attachments',
+    collect({fragments, attachments}) {
+        const attachmentIds = imageAttachmentIdsForFragments(fragments);
+        const copiedAttachments = (attachments ?? [])
+            .filter(isSerializedImageAttachment)
+            .filter((attachment) => attachmentIds.has(attachment.id));
+        return copiedAttachments.length ? {attachments: copiedAttachments} : null;
+    },
+    filter({payload, fragments}) {
+        const attachmentIds = imageAttachmentIdsForFragments(fragments);
+        const attachments = payload.attachments?.filter((attachment) => attachmentIds.has(attachment.id));
+        return attachments?.length ? {attachments} : {attachments: undefined};
+    },
+    paste({payload}) {
+        return payload.attachments?.length ? {attachments: payload.attachments} : null;
+    },
+};
+
+const tableClipboardSelectionHook: BlockEditorClipboardSelectionHook<RichBlockMeta> = {
+    id: 'clipboard:selection:table-cells',
+    selectionType: 'table-cells',
+    sourceSelectionType: 'table-cells',
+    selectedBlockIds({state, selection, registry}) {
+        return selectedBlockIdsFromRegistry(registry, state, selection);
+    },
+    serialize({state, selection}) {
+        const tsv = tableSelectionToTsv(state, selection);
+        return tsv ? {tsv} : null;
+    },
+};
+
 export const parseBlockRichTextClipboardPayload = (value: string): RichClipboardPayload | null => {
     if (!value || value.trimStart()[0] !== '{') return null;
     let parsed: unknown;
@@ -222,56 +536,41 @@ export const filterRichClipboardPayloadInlineFeatures = (
     payload: RichClipboardPayload,
     inlineFeatures: ClipboardInlineFeatureSet,
 ): RichClipboardPayload => {
-    const normalizedInlineFeatures = normalizeClipboardInlineFeatures(inlineFeatures);
-    const fragments = payload.fragments.map((fragment) =>
-        filterClipboardFragmentInlineFeatures(fragment, normalizedInlineFeatures),
-    );
-    const annotations = normalizedInlineFeatures.annotations
-        ? payload.annotations.map((annotation) => ({
-              ...annotation,
-              bodyBlocks: annotation.bodyBlocks.map((fragment) =>
-                  filterClipboardFragmentInlineFeatures(fragment, normalizedInlineFeatures),
-              ),
-          }))
-        : [];
-    return {
-        ...payload,
-        fragments,
-        annotations,
-        plainText: fragments.map(fragmentToPlainText).join('\n'),
-        html: fragmentsToHtml(fragments),
-    };
+    const plan = clipboardPlanFromFeatures(inlineFeatures);
+    return filterRichClipboardPayloadForPlan(payload, plan);
 };
 
 export const filterRichClipboardPayloadBlockFeatures = (
     payload: RichClipboardPayload,
     blockFeatures: ClipboardBlockFeatureSet,
 ): RichClipboardPayload => {
+    const plan = clipboardPlanFromFeatures(undefined, blockFeatures);
+    return filterRichClipboardPayloadForPlan(payload, plan);
+};
+
+export const filterRichClipboardPayloadForPlan = (
+    payload: RichClipboardPayload,
+    plan: BlockEditorClipboardPlan,
+): RichClipboardPayload => {
     const fragments = payload.fragments
-        .map((fragment) => filterClipboardFragmentBlockFeatures(fragment, blockFeatures))
-        .filter((fragment) => fragment.text || fragment.marks.length || fragment.meta.type === 'image');
-    const annotations = payload.annotations.map((annotation) => ({
-        ...annotation,
-        bodyBlocks: annotation.bodyBlocks
-            .map((fragment) => filterClipboardFragmentBlockFeatures(fragment, blockFeatures))
-            .filter((fragment) => fragment.text || fragment.marks.length || fragment.meta.type === 'image'),
-    }));
-    const attachmentIds = new Set(
-        fragments
-            .map((fragment) =>
-                fragment.meta.type === 'image' ? fragment.meta.attachmentId : null,
-            )
-            .filter((id): id is string => Boolean(id)),
-    );
-    const attachments = payload.attachments?.filter((attachment) => attachmentIds.has(attachment.id));
-    return {
+        .map((fragment) => filterClipboardFragmentForPlan(fragment, plan))
+        .filter((fragment) => clipboardFragmentIncluded(fragment, plan));
+    const annotations = plan.markHooksByType.has('annotation')
+        ? payload.annotations.map((annotation) => ({
+              ...annotation,
+              bodyBlocks: annotation.bodyBlocks
+                  .map((fragment) => filterClipboardFragmentForPlan(fragment, plan))
+                  .filter((fragment) => clipboardFragmentIncluded(fragment, plan)),
+          }))
+        : [];
+    const filtered: RichClipboardPayload = {
         ...payload,
         fragments,
         annotations,
-        plainText: fragments.map(fragmentToPlainText).join('\n'),
-        html: fragmentsToHtml(fragments),
-        ...(attachments?.length ? {attachments} : {attachments: undefined}),
+        plainText: fragments.map((fragment) => fragmentToPlainText(fragment, plan)).join('\n'),
+        html: fragmentsToHtml(fragments, plan),
     };
+    return {...filtered, ...clipboardResourcePayloadForFilter(plan, filtered, fragments)};
 };
 
 export const serializeSelectionToClipboardPayload = (
@@ -280,19 +579,21 @@ export const serializeSelectionToClipboardPayload = (
     attachments: SerializedImageAttachment[] = [],
     inlineFeatures?: ClipboardInlineFeatureSet,
     blockFeatures?: ClipboardBlockFeatureSet,
-    registry?: Pick<BlockEditorRegistry<RichBlockMeta>, 'selectionPlugins' | 'commands'>,
+    registry?: Pick<BlockEditorRegistry<RichBlockMeta>, 'selectionPlugins'> &
+        Partial<Pick<BlockEditorRegistry<RichBlockMeta>, 'commands' | 'clipboard'>>,
 ): RichClipboardPayload | null => {
-    const normalizedInlineFeatures = normalizeClipboardInlineFeatures(inlineFeatures);
+    const plan = registry?.clipboard
+        ? clipboardPlanFromRegistry(registry as Pick<BlockEditorRegistry<RichBlockMeta>, 'clipboard'>)
+        : clipboardPlanFromFeatures(inlineFeatures, blockFeatures, registry?.commands?.has('table:clipboard') ?? true);
     const formatted = materializeFormattedBlocks(state, annotationMarkBehavior);
     const formattedById = new Map(formatted.map((block) => [block.id, block]));
     const initialResolved = resolveSelectionSet(state, selection);
-    const tableClipboardAvailable = registry ? registry.commands.has('table:clipboard') : true;
     const hasBlockLevelSelection = initialResolved.entries.some(
         (entry) =>
             entry.selection.type === 'block' ||
-            (tableClipboardAvailable && entry.selection.type === 'table-cells'),
+            Boolean(clipboardSelectionHookForSelection(plan, entry.selection)),
     );
-    const sourceSelectionType = clipboardSourceSelectionType(initialResolved.entries, tableClipboardAvailable);
+    const sourceSelectionType = clipboardSourceSelectionType(initialResolved.entries, plan);
     const merged = hasBlockLevelSelection ? selection.entries : mergeOverlappingRanges(state, selection);
     const resolved = resolveSelectionSet(state, {primaryId: selection.primaryId, entries: merged});
     const fragments: ClipboardFragment[] = [];
@@ -301,8 +602,9 @@ export const serializeSelectionToClipboardPayload = (
     let tsv: string | null = null;
 
     for (const entry of resolved.entries) {
-        if (entry.selection.type === 'block' || (tableClipboardAvailable && entry.selection.type === 'table-cells')) {
-            for (const blockId of clipboardBlockIdsForBlockLevelSelection(state, entry.selection, registry)) {
+        const selectionHook = clipboardSelectionHookForSelection(plan, entry.selection);
+        if (entry.selection.type === 'block' || selectionHook) {
+            for (const blockId of clipboardBlockIdsForBlockLevelSelection(state, entry.selection, registry, selectionHook)) {
                 if (includedBlockIds.has(blockId)) continue;
                 const block = formattedById.get(blockId);
                 if (!block) continue;
@@ -310,15 +612,15 @@ export const serializeSelectionToClipboardPayload = (
                     block,
                     0,
                     formattedRunsTextLength(block.runs),
-                    normalizedInlineFeatures,
+                    plan,
                 );
                 built.fragment.sourceBlockId = block.id;
                 fragments.push(built.fragment);
                 refs.push(...built.annotationRefs);
                 includedBlockIds.add(block.id);
             }
-            if (tableClipboardAvailable && entry.selection.type === 'table-cells' && entry.id === resolved.primaryId) {
-                tsv = tableSelectionToTsv(state, entry.selection);
+            if (selectionHook && entry.id === resolved.primaryId) {
+                tsv = selectionHook.serialize?.({state, selection: entry.selection})?.tsv ?? null;
             }
             continue;
         }
@@ -329,18 +631,18 @@ export const serializeSelectionToClipboardPayload = (
                 block,
                 segment.startOffset,
                 segment.endOffset,
-                normalizedInlineFeatures,
+                plan,
             );
-            if (!built.fragment.text && built.fragment.meta.type !== 'image') continue;
+            if (!clipboardFragmentIncluded(built.fragment, plan)) continue;
             fragments.push(built.fragment);
             refs.push(...built.annotationRefs);
             includedBlockIds.add(block.id);
         }
-        for (const blockId of emptyImageBlockIdsForSelection(state, entry.selection)) {
+        for (const blockId of emptyImageBlockIdsForSelection(state, entry.selection, plan)) {
             if (includedBlockIds.has(blockId)) continue;
             const block = formattedById.get(blockId);
             if (!block) continue;
-            const built = fragmentForRange(block, 0, 0, normalizedInlineFeatures);
+            const built = fragmentForRange(block, 0, 0, plan);
             fragments.push(built.fragment);
             refs.push(...built.annotationRefs);
             includedBlockIds.add(block.id);
@@ -349,76 +651,56 @@ export const serializeSelectionToClipboardPayload = (
 
     if (!fragments.length) return null;
 
-    const annotations = collectAnnotations(state, refs, normalizedInlineFeatures);
-    const plainText = fragments.map(fragmentToPlainText).join('\n');
-    const html = fragmentsToHtml(fragments);
-    const attachmentIds = new Set(
-        fragments
-            .map((fragment) =>
-                fragment.meta.type === 'image' ? fragment.meta.attachmentId : null,
-            )
-            .filter((id): id is string => Boolean(id)),
-    );
-    const copiedAttachments = attachments.filter((attachment) => attachmentIds.has(attachment.id));
+    const annotations = collectAnnotations(state, refs, plan);
+    const plainText = fragments.map((fragment) => fragmentToPlainText(fragment, plan)).join('\n');
+    const html = fragmentsToHtml(fragments, plan);
     const payload: RichClipboardPayload = {
         version: 1,
         plainText,
         html,
         fragments,
         annotations,
-        ...(copiedAttachments.length ? {attachments: copiedAttachments} : {}),
+        ...clipboardResourcePayloadForCopy(plan, state, fragments, attachments),
         ...(tsv ? {tsv} : {}),
         ...(sourceSelectionType ? {sourceSelectionType} : {}),
     };
-    return blockFeatures ? filterRichClipboardPayloadBlockFeatures(payload, blockFeatures) : payload;
+    return filterRichClipboardPayloadForPlan(payload, plan);
 };
 
-const filterClipboardFragmentInlineFeatures = (
+const filterClipboardFragmentForPlan = (
     fragment: ClipboardFragment,
-    inlineFeatures: NormalizedClipboardInlineFeatureSet,
-): ClipboardFragment => ({
-    ...fragment,
-    marks: fragment.marks.filter((mark) => clipboardMarkEnabled(mark, inlineFeatures)),
-});
-
-const filterClipboardFragmentBlockFeatures = (
-    fragment: ClipboardFragment,
-    blockFeatures: ClipboardBlockFeatureSet,
+    plan: BlockEditorClipboardPlan,
 ): ClipboardFragment => {
-    if (clipboardBlockMetaEnabled(fragment.meta, blockFeatures)) return fragment;
+    const marks = fragment.marks.filter((mark) => clipboardMarkEnabled(mark, plan));
+    if (clipboardBlockMetaEnabled(fragment.meta, plan)) return {...fragment, marks};
     return {
         ...fragment,
+        marks,
         meta: {type: 'paragraph', ts: fragment.meta.ts},
     };
 };
 
 const clipboardBlockMetaEnabled = (
     meta: RichBlockMeta,
-    blockFeatures: ClipboardBlockFeatureSet,
-): boolean => meta.type === 'paragraph' || blockFeatures.blockTypes === null || blockFeatures.blockTypes.has(meta.type);
+    plan: BlockEditorClipboardPlan,
+): boolean => meta.type === 'paragraph' || plan.blockHooksByType.has(meta.type);
 
-const clipboardMarkEnabled = (
-    mark: ClipboardMarkRange,
-    inlineFeatures: NormalizedClipboardInlineFeatureSet,
-): boolean => {
-    if (mark.type === 'annotation') return inlineFeatures.annotations;
-    if (mark.type === 'link') return inlineFeatures.links;
-    if (mark.type === 'math') return inlineFeatures.math;
-    if (mark.type === 'embed') {
-        return (
-            isInlineEmbedData(mark.data) &&
-            (!inlineFeatures.inlineEmbeds || inlineFeatures.inlineEmbeds.has(mark.data.type))
-        );
-    }
-    return inlineFeatures.booleanMarks.has(mark.type);
-};
+const clipboardFragmentIncluded = (fragment: ClipboardFragment, plan: BlockEditorClipboardPlan): boolean =>
+    Boolean(
+        fragment.text ||
+            fragment.marks.length ||
+            plan.blockHooksByType.get(fragment.meta.type)?.preserveEmpty,
+    );
 
 const clipboardSourceSelectionType = (
     entries: ReturnType<typeof resolveSelectionSet>['entries'],
-    tableClipboardAvailable = true,
+    plan: BlockEditorClipboardPlan,
 ): RichClipboardPayload['sourceSelectionType'] | undefined => {
     if (entries.some((entry) => entry.selection.type === 'block')) return 'block';
-    if (tableClipboardAvailable && entries.some((entry) => entry.selection.type === 'table-cells')) return 'table-cells';
+    for (const entry of entries) {
+        const hook = clipboardSelectionHookForSelection(plan, entry.selection);
+        if (hook?.sourceSelectionType) return hook.sourceSelectionType;
+    }
     return undefined;
 };
 
@@ -450,8 +732,17 @@ export const blockIdFromBlockLinkHref = (href: string): string | null => {
 const clipboardBlockIdsForBlockLevelSelection = (
     state: CachedState<RichBlockMeta>,
     selection: EditorSelection,
-    registry?: Pick<BlockEditorRegistry<RichBlockMeta>, 'selectionPlugins'>,
+    registry: (Pick<BlockEditorRegistry<RichBlockMeta>, 'selectionPlugins'> &
+        Partial<Pick<BlockEditorRegistry<RichBlockMeta>, 'clipboard'>>) | undefined,
+    selectionHook?: BlockEditorClipboardSelectionHook<RichBlockMeta>,
 ): string[] => {
+    if (selectionHook?.selectedBlockIds && registry?.selectionPlugins) {
+        return [...selectionHook.selectedBlockIds({
+            state,
+            selection,
+            registry: registry as BlockEditorRegistry<RichBlockMeta>,
+        })];
+    }
     if (selection.type !== 'block') {
         return registry
             ? selectedBlockIdsFromRegistry(registry, state, selection)
@@ -461,6 +752,57 @@ const clipboardBlockIdsForBlockLevelSelection = (
         visibleSubtreeBlockIds(state, blockId),
     );
 };
+
+const clipboardSelectionHookForSelection = (
+    plan: BlockEditorClipboardPlan,
+    selection: EditorSelection,
+): BlockEditorClipboardSelectionHook<RichBlockMeta> | undefined => plan.selectionHooksByType.get(selection.type);
+
+const clipboardResourcePayloadForCopy = (
+    plan: BlockEditorClipboardPlan,
+    state: CachedState<RichBlockMeta>,
+    fragments: readonly ClipboardFragment[],
+    attachments: readonly SerializedImageAttachment[],
+): Partial<Pick<RichClipboardPayload, 'attachments'>> => {
+    const result: Partial<Pick<RichClipboardPayload, 'attachments'>> = {};
+    for (const hook of plan.resourceHooks) {
+        Object.assign(result, hook.collect?.({state, fragments, attachments}) ?? {});
+    }
+    return result.attachments?.length ? result : {};
+};
+
+const clipboardResourcePayloadForFilter = (
+    plan: BlockEditorClipboardPlan,
+    payload: RichClipboardPayload,
+    fragments: readonly ClipboardFragment[],
+): Partial<Pick<RichClipboardPayload, 'attachments'>> => {
+    const result: Partial<Pick<RichClipboardPayload, 'attachments'>> = {attachments: undefined};
+    for (const hook of plan.resourceHooks) {
+        Object.assign(result, hook.filter?.({payload, fragments}) ?? {});
+    }
+    return result.attachments?.length ? result : {attachments: undefined};
+};
+
+export const serializedAttachmentsForClipboardPaste = (
+    payload: RichClipboardPayload,
+    plan: BlockEditorClipboardPlan,
+): SerializedImageAttachment[] => {
+    const attachments: SerializedImageAttachment[] = [];
+    for (const hook of plan.resourceHooks) {
+        const resourcePayload = hook.paste?.({payload});
+        if (resourcePayload?.attachments) attachments.push(...resourcePayload.attachments);
+    }
+    return attachments;
+};
+
+const imageAttachmentIdsForFragments = (fragments: readonly ClipboardFragment[]): Set<string> =>
+    new Set(
+        fragments
+            .map((fragment) =>
+                fragment.meta.type === 'image' ? fragment.meta.attachmentId : null,
+            )
+            .filter((id): id is string => Boolean(id)),
+    );
 
 const tableSelectionToTsv = (
     state: CachedState<RichBlockMeta>,
@@ -496,7 +838,9 @@ const tsvCell = (value: string): string => {
 const emptyImageBlockIdsForSelection = (
     state: CachedState<RichBlockMeta>,
     selection: EditorSelection,
+    plan: BlockEditorClipboardPlan,
 ): string[] => {
+    if (!plan.blockHooksByType.get('image')?.preserveEmpty) return [];
     if (selection.type !== 'range') return [];
     const blocks = editableBlockIds(state);
     const anchorIndex = blocks.indexOf(selection.anchor.blockId);
@@ -552,9 +896,9 @@ const parseAttachments = (value: unknown): SerializedImageAttachment[] | null =>
 const collectAnnotations = (
     state: CachedState<RichBlockMeta>,
     initialRefs: ClipboardAnnotationRef[],
-    inlineFeatures: NormalizedClipboardInlineFeatureSet,
+    plan: BlockEditorClipboardPlan,
 ): ClipboardAnnotation[] => {
-    if (!inlineFeatures.annotations) return [];
+    if (!plan.markHooksByType.has('annotation')) return [];
     const formattedBodies = materializeFormattedBlocks(state, richTextVirtualParents(state));
     const formattedById = new Map(formattedBodies.map((block) => [block.id, block]));
     const byId = new Map<string, ClipboardAnnotationRef>();
@@ -577,7 +921,7 @@ const collectAnnotations = (
         const ref = queue.shift();
         if (!ref || visited.has(ref.originalId)) continue;
         visited.add(ref.originalId);
-        const bodyBlocks = bodyFragmentsForAnnotation(state, formattedById, ref, inlineFeatures);
+        const bodyBlocks = bodyFragmentsForAnnotation(state, formattedById, ref, plan);
         result.push({
             originalId: ref.originalId,
             presentation: ref.presentation,
@@ -596,14 +940,14 @@ const bodyFragmentsForAnnotation = (
     state: CachedState<RichBlockMeta>,
     formattedById: Map<string, FormattedBlock<RichBlockMeta>>,
     ref: ClipboardAnnotationRef,
-    inlineFeatures: NormalizedClipboardInlineFeatureSet,
+    plan: BlockEditorClipboardPlan,
 ): FragmentBuildResult[] => {
     const id = parseLamportStringOrNull(ref.originalId);
     if (!id) return [];
     return annotationBodyBlockIds(state, id)
         .map((blockId) => formattedById.get(blockId))
         .filter((block): block is FormattedBlock<RichBlockMeta> => Boolean(block))
-        .map((block) => fragmentForRange(block, 0, formattedRunsTextLength(block.runs), inlineFeatures))
+        .map((block) => fragmentForRange(block, 0, formattedRunsTextLength(block.runs), plan))
         .filter((result) => result.fragment.text || result.fragment.marks.length || result.fragment.meta);
 };
 
@@ -611,7 +955,7 @@ const fragmentForRange = (
     block: FormattedBlock<RichBlockMeta>,
     startOffset: number,
     endOffset: number,
-    inlineFeatures: NormalizedClipboardInlineFeatureSet,
+    plan: BlockEditorClipboardPlan,
 ): FragmentBuildResult => {
     const chars: string[] = [];
     const marks: ClipboardMarkRange[] = [];
@@ -626,7 +970,7 @@ const fragmentForRange = (
         const runChars = segmentText(run.run.text);
         chars.push(...runChars.slice(start - run.startOffset, end - run.startOffset));
         const localEnd = chars.length;
-        appendRunMarks(marks, annotationRefs, run.run, localStart, localEnd, inlineFeatures);
+        appendRunMarks(marks, annotationRefs, run.run, localStart, localEnd, plan);
     }
 
     const style = documentStyleFromBlockStyle(block.block.style);
@@ -647,42 +991,19 @@ const appendRunMarks = (
     run: FormattedRun,
     startOffset: number,
     endOffset: number,
-    inlineFeatures: NormalizedClipboardInlineFeatureSet,
+    plan: BlockEditorClipboardPlan,
 ) => {
     if (startOffset >= endOffset) return;
-    for (const type of ['bold', 'italic', 'strikethrough', 'underline'] as const) {
-        if (inlineFeatures.booleanMarks.has(type) && run.marks[type] === true) {
-            marks.push({type, startOffset, endOffset});
+    for (const hook of plan.markHooks) {
+        const serialized = hook.serialize?.({run, startOffset, endOffset});
+        const serializedMarks = Array.isArray(serialized) ? serialized : serialized ? [serialized] : [];
+        for (const mark of serializedMarks) {
+            if (!clipboardMarkEnabled(mark, plan)) continue;
+            marks.push(mark);
+            if (mark.type === 'annotation' && isClipboardAnnotationRef(mark.data)) {
+                annotationRefs.push(mark.data);
+            }
         }
-    }
-    const href = run.marks[LINK_MARK];
-    if (inlineFeatures.links && typeof href === 'string') {
-        marks.push({type: 'link', startOffset, endOffset, data: href});
-    }
-    const mathMode = mathDisplayModeFromMarkValue(run.marks[MATH_MARK]);
-    if (inlineFeatures.math && mathMode) {
-        marks.push({
-            type: 'math',
-            startOffset,
-            endOffset,
-            ...(mathMode === 'display' ? {data: {display: true}} : {}),
-        });
-    }
-    if (inlineFeatures.annotations) {
-        for (const data of formattedMarkValues(run, ANNOTATION_MARK)) {
-            if (!isAnnotationMarkData(data)) continue;
-            const ref: ClipboardAnnotationRef = {
-                originalId: lamportToString(data.id),
-                presentation: data.presentation,
-                ...(data.resolved ? {resolved: true} : {}),
-            };
-            marks.push({type: 'annotation', startOffset, endOffset, data: ref});
-            annotationRefs.push(ref);
-        }
-    }
-    const embed = run.marks[INLINE_EMBED_MARK];
-    if (isInlineEmbedData(embed) && (!inlineFeatures.inlineEmbeds || inlineFeatures.inlineEmbeds.has(embed.type))) {
-        marks.push({type: 'embed', startOffset, endOffset, data: embed});
     }
 };
 
@@ -704,20 +1025,22 @@ const mergeAdjacentMarks = (marks: ClipboardMarkRange[]): ClipboardMarkRange[] =
     return result;
 };
 
-export const fragmentsToHtml = (fragments: ClipboardFragment[]): string =>
-    fragments.map(fragmentToHtml).join('');
+export const fragmentsToHtml = (
+    fragments: ClipboardFragment[],
+    plan: BlockEditorClipboardPlan = clipboardPlanFromFeatures(),
+): string => fragments.map((fragment) => fragmentToHtml(fragment, plan)).join('');
 
-const fragmentToHtml = (fragment: ClipboardFragment): string => {
+const fragmentToHtml = (fragment: ClipboardFragment, plan: BlockEditorClipboardPlan): string => {
     const boundaries = new Set<number>([0, segmentText(fragment.text).length]);
-    const ingredientTokens =
-        fragment.meta.type === 'recipe_ingredient' ? highlightIngredientLine(fragment.text) : [];
+    const blockHook = plan.blockHooksByType.get(fragment.meta.type);
+    const htmlDecorations = blockHook?.htmlDecorations?.({fragment}) ?? [];
     for (const mark of fragment.marks) {
         boundaries.add(mark.startOffset);
         boundaries.add(mark.endOffset);
     }
-    for (const token of ingredientTokens) {
-        boundaries.add(token.startOffset);
-        boundaries.add(token.endOffset);
+    for (const decoration of htmlDecorations) {
+        boundaries.add(decoration.startOffset);
+        boundaries.add(decoration.endOffset);
     }
     const offsets = [...boundaries].sort((a, b) => a - b);
     const chars = segmentText(fragment.text);
@@ -727,24 +1050,25 @@ const fragmentToHtml = (fragment: ClipboardFragment): string => {
         const end = offsets[index + 1];
         if (start === undefined || end === undefined || start >= end) continue;
         const active = fragment.marks.filter((mark) => mark.startOffset <= start && mark.endOffset >= end);
-        const activeIngredients = ingredientTokens
-            .filter((token) => token.startOffset <= start && token.endOffset >= end)
-            .map((token) => token.className);
-        inner += wrapHtmlText(chars.slice(start, end).join(''), active, activeIngredients);
+        const activeDecorations = htmlDecorations
+            .filter((decoration) => decoration.startOffset <= start && decoration.endOffset >= end);
+        inner += wrapHtmlText(chars.slice(start, end).join(''), active, activeDecorations, plan, blockHook);
     }
-    const tag = htmlTagForMeta(fragment.meta);
+    const tag = blockHook?.htmlTag?.({fragment}) ?? 'p';
     const style = fragment.style ? styleAttributeForDocumentStyle(fragment.style) : '';
     const attrs = ` data-umkehr-block-type="${escapeAttribute(fragment.meta.type)}"${style ? ` style="${escapeAttribute(style)}"` : ''}`;
-    if (fragment.meta.type === 'preview') {
-        const title = fragment.meta.preview?.title || fragment.meta.url;
-        const link = `<a href="${escapeAttribute(fragment.meta.url)}">${escapeHtml(title)}</a>`;
-        const body = inner ? `${link}<br>${inner}` : link;
-        return `<${tag}${attrs} data-umkehr-preview-url="${escapeAttribute(fragment.meta.url)}">${body}</${tag}>`;
-    }
+    const rendered = blockHook?.renderHtml?.({
+        fragment,
+        innerHtml: inner,
+        attributes: attrs,
+        escapeHtml,
+        escapeAttribute,
+    });
+    if (rendered) return rendered;
     return `<${tag}${attrs}>${inner || '<br>'}</${tag}>`;
 };
 
-const fragmentToPlainText = (fragment: ClipboardFragment): string => {
+const fragmentToPlainText = (fragment: ClipboardFragment, plan: BlockEditorClipboardPlan): string => {
     const chars = segmentText(fragment.text);
     let result = '';
     for (let offset = 0; offset < chars.length; offset++) {
@@ -756,11 +1080,12 @@ const fragmentToPlainText = (fragment: ClipboardFragment): string => {
                     mark.endOffset > offset &&
                     isInlineEmbedData(mark.data),
             );
-            result += plainTextForInlineEmbed(
-                embed && isInlineEmbedData(embed.data) ? embed.data : null,
-                inlineEmbedPlugins,
-                {ambientMarks: {}},
-            );
+            const hookText = embed
+                ? clipboardMarkHooksForMark(plan, embed)
+                      .map((hook) => hook.plainText?.({mark: embed, text: chars[offset] ?? ''}))
+                      .find((text): text is string => typeof text === 'string')
+                : null;
+            result += hookText ?? chars[offset];
         } else {
             result += chars[offset];
         }
@@ -771,70 +1096,41 @@ const fragmentToPlainText = (fragment: ClipboardFragment): string => {
 const wrapHtmlText = (
     text: string,
     marks: ClipboardMarkRange[],
-    ingredientClasses: IngredientHighlightClassName[] = [],
+    decorations: readonly BlockEditorClipboardHtmlDecoration[],
+    plan: BlockEditorClipboardPlan,
+    blockHook?: BlockEditorClipboardBlockHook<RichBlockMeta>,
 ): string => {
     const embed = marks.find((mark) => mark.type === 'embed' && isInlineEmbedData(mark.data));
     if (text === INLINE_EMBED_TEXT) {
-        if (!embed || !isInlineEmbedData(embed.data)) return escapeHtml(text);
-        const plainText = plainTextForInlineEmbed(
-            embed.data,
-            inlineEmbedPlugins,
-            {ambientMarks: {}},
-        );
-        return `<span data-umkehr-embed-type="${escapeAttribute(
-            embed.data.type,
-        )}">${escapeHtml(plainText)}</span>`;
+        if (!embed) return escapeHtml(text);
+        const rendered = clipboardMarkHooksForMark(plan, embed)
+            .map((hook) => {
+                const plainText = hook.plainText?.({mark: embed, text}) ?? text;
+                return hook.renderHtml?.({mark: embed, plainText, escapeHtml, escapeAttribute});
+            })
+            .find((html): html is string => typeof html === 'string');
+        return rendered ?? escapeHtml(text);
     }
     let result = escapeHtml(text);
-    for (const mark of sortedHtmlMarks(marks)) {
-        if (mark.type === 'bold') result = `<strong>${result}</strong>`;
-        if (mark.type === 'italic') result = `<em>${result}</em>`;
-        if (mark.type === 'strikethrough') result = `<s>${result}</s>`;
-        if (mark.type === 'underline') result = `<u>${result}</u>`;
-        if (mark.type === 'link' && typeof mark.data === 'string') {
-            result = `<a href="${escapeAttribute(mark.data)}">${result}</a>`;
-        }
-        if (mark.type === 'annotation' && isClipboardAnnotationRef(mark.data)) {
-            const resolved = mark.data.resolved ? ` data-umkehr-annotation-resolved="true"` : '';
-            result = `<span data-umkehr-annotation-id="${escapeAttribute(mark.data.originalId)}" data-umkehr-annotation-presentation="${escapeAttribute(mark.data.presentation)}"${resolved}>${result}</span>`;
-        }
-        if (mark.type === 'math') {
-            const display = isClipboardMathData(mark.data) && mark.data.display ? 'true' : 'false';
-            result = `<span data-umkehr-math-display="${display}">${result}</span>`;
-        }
+    for (const mark of sortedHtmlMarks(marks, plan)) {
+        const wrapped = clipboardMarkHooksForMark(plan, mark)
+            .map((hook) => hook.wrapHtml?.({html: result, mark, escapeHtml, escapeAttribute}))
+            .find((html): html is string => typeof html === 'string');
+        result = wrapped ?? result;
     }
-    result = wrapIngredientHtml(result, marks, ingredientClasses);
-    return result;
-};
-
-const wrapIngredientHtml = (
-    html: string,
-    marks: ClipboardMarkRange[],
-    ingredientClasses: IngredientHighlightClassName[],
-): string => {
-    let result = html;
-    for (const className of ingredientClasses) {
-        if (
-            (className === 'ingredient-amount' || className === 'ingredient-unit') &&
-            !marks.some((mark) => mark.type === 'bold')
-        ) {
-            result = `<strong>${result}</strong>`;
-        } else if (
-            className === 'ingredient-prep' &&
-            !marks.some((mark) => mark.type === 'italic')
-        ) {
-            result = `<em>${result}</em>`;
-        } else if (className === 'ingredient-name') {
-            result = `<span style="color: #1e7f4f">${result}</span>`;
-        }
+    for (const decoration of decorations) {
+        result = blockHook?.wrapHtmlDecoration?.({html: result, decoration, marks, escapeHtml, escapeAttribute}) ?? result;
     }
     return result;
 };
 
-const sortedHtmlMarks = (marks: ClipboardMarkRange[]): ClipboardMarkRange[] =>
-    marks.slice().sort((a, b) => htmlMarkRank(a.type) - htmlMarkRank(b.type));
+const sortedHtmlMarks = (marks: ClipboardMarkRange[], plan: BlockEditorClipboardPlan): ClipboardMarkRange[] =>
+    marks.slice().sort((a, b) => markHtmlRank(a, plan) - markHtmlRank(b, plan));
 
-const htmlMarkRank = (type: ClipboardInlineMarkType): number => {
+const markHtmlRank = (mark: ClipboardMarkRange, plan: BlockEditorClipboardPlan): number =>
+    clipboardMarkHooksForMark(plan, mark)[0]?.order ?? htmlMarkRank(mark.type);
+
+function htmlMarkRank(type: ClipboardInlineMarkType): number {
     switch (type) {
         case 'annotation':
             return 0;
@@ -853,15 +1149,7 @@ const htmlMarkRank = (type: ClipboardInlineMarkType): number => {
         case 'bold':
             return 7;
     }
-};
-
-const htmlTagForMeta = (meta: RichBlockMeta): string => {
-    if (meta.type === 'heading') return `h${meta.level}`;
-    if (meta.type === 'blockquote') return 'blockquote';
-    if (meta.type === 'code') return 'pre';
-    if (meta.type === 'list_item') return 'li';
-    return 'p';
-};
+}
 
 const styleAttributeForDocumentStyle = (style: RichBlockDocumentStyle): string => {
     const declarations: string[] = [];
@@ -949,7 +1237,7 @@ const parseFragments = (value: unknown[]): ClipboardFragment[] | null => {
     for (const item of value) {
         if (!isRecord(item)) return null;
         if (typeof item.text !== 'string') return null;
-        if (!isRichBlockMeta(item.meta)) return null;
+        if (!isDefaultClipboardBlockEditorMeta(item.meta)) return null;
         const style = parseDocumentStyle(item.style);
         if (!style) return null;
         if (!Array.isArray(item.marks)) return null;
@@ -1040,86 +1328,3 @@ export const isClipboardMathData = (value: unknown): value is {display?: boolean
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isRichBlockMeta = (value: unknown): value is RichBlockMeta => {
-    if (!isRecord(value) || typeof value.ts !== 'string') return false;
-    switch (value.type) {
-        case 'paragraph':
-        case 'blockquote':
-        case 'recipe_ingredient':
-        case 'table':
-            return true;
-        case 'columns':
-            return value.display === 'blocks' || value.display === 'cards';
-        case 'slide_deck':
-            return (
-                Number.isInteger(value.width) &&
-                (value.width as number) > 0 &&
-                Number.isInteger(value.height) &&
-                (value.height as number) > 0 &&
-                isSlideDeckFooterMode(value.footer)
-            );
-        case 'slide':
-            return (
-                typeof value.showTitle === 'boolean' &&
-                isSlideTransition(value.transition)
-            );
-        case 'poll':
-            return isPollMeta(value);
-        case 'heading':
-            return value.level === 1 || value.level === 2 || value.level === 3;
-        case 'list_item':
-            return value.kind === 'ordered' || value.kind === 'unordered';
-        case 'todo':
-            return typeof value.checked === 'boolean';
-        case 'code':
-            return (
-                typeof value.language === 'string' &&
-                (value.preview === undefined ||
-                    ((value.preview === 'mermaid' || value.preview === 'vega-lite') &&
-                        codePreviewKindForLanguage(value.language) === value.preview))
-            );
-        case 'callout':
-            return value.kind === 'info' || value.kind === 'warning' || value.kind === 'error';
-        case 'image':
-            return (
-                typeof value.attachmentId === 'string' &&
-                value.attachmentId.length > 0 &&
-                isImagePresentationSize(value.size)
-            );
-        case 'preview':
-            return (
-                typeof value.url === 'string' &&
-                (value.url === '' || isAbsoluteHttpUrl(value.url)) &&
-                (value.preview === null || isPreviewMetadata(value.preview))
-            );
-        default:
-            return false;
-    }
-};
-
-const isImagePresentationSize = (value: unknown): boolean =>
-    value === 'small' || value === 'medium' || value === 'large' || value === 'original';
-
-const isPreviewMetadata = (value: unknown): value is PreviewMetadata => {
-    if (!isRecord(value)) return false;
-    return (
-        optionalString(value.title) &&
-        optionalString(value.description) &&
-        optionalString(value.siteName) &&
-        optionalString(value.imageUrl) &&
-        optionalString(value.resolvedUrl) &&
-        optionalString(value.fetchedAt)
-    );
-};
-
-const optionalString = (value: unknown): boolean => value === undefined || typeof value === 'string';
-
-const isAbsoluteHttpUrl = (value: string): boolean => {
-    try {
-        const url = new URL(value);
-        return url.protocol === 'http:' || url.protocol === 'https:';
-    } catch {
-        return false;
-    }
-};

@@ -10,7 +10,9 @@ import {
     type PointerEvent,
 } from 'react';
 
-import {richBlockStyleValue, type RichBlockMeta, type SlideTransition} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import {richBlockStyleValue} from '../blockStyle.js';
+import {BlockStyleControls} from '../blockOptionControls.js';
 import {stopEditorControlEvent} from '../editorUiUtils.js';
 import type {
     BlockEditorBlockRenderer,
@@ -18,6 +20,7 @@ import type {
     BlockEditorRenderedBlockNode,
     BlockEditorSlideDeckDisplayMode,
 } from './types.js';
+import {SlideSettings} from './slidesOptionPanel.js';
 
 type SlideNode = BlockEditorRenderedBlockNode<RichBlockMeta>;
 type SlideContext = Parameters<BlockEditorBlockRenderer<RichBlockMeta>['render']>[1];
@@ -469,13 +472,13 @@ function SlideBlockView({
     mode: 'presentation' | 'overview' | 'orphan';
 }) {
     const meta = node.block.block.meta;
-    const [setViewportElement, viewportSize] = context.slides.measureElement<HTMLElement>();
+    const [setViewportElement, viewportSize] = useElementSize<HTMLElement>();
     const contextRef = useRef(context);
     contextRef.current = context;
     if (meta.type !== 'slide') return <div className="renderTreeBranch">{context.blocks.renderEditableBlock(node)}</div>;
 
-    const footer = context.slides.footerText(deck.footer, deckTitle, slideIndex, slideCount);
-    const scale = context.slides.calculateScale(viewportSize, deck);
+    const footer = slideFooterText(deck.footer, deckTitle, slideIndex, slideCount);
+    const scale = calculateSlideScale(viewportSize, deck);
     const dropTarget = context.dragDrop.dropTargetForBlock(node.id);
     const decoration = context.decorations.blockLevel(node.id);
     const style = {
@@ -593,80 +596,21 @@ function SlideBlockOptions({
                 <span aria-hidden="true">...</span>
             </summary>
             <div className="blockOptionsMenu">
-                <label className="blockOptionsToggle">
-                    <input
-                        type="checkbox"
-                        checked={meta.showTitle}
-                        aria-label="Show slide title"
-                        onChange={(event) => context.slides.setSlideTitleVisibility(blockId, event.currentTarget.checked)}
-                    />
-                    Show title
-                </label>
-                <label className="blockOptionsField">
-                    <span>Transition</span>
-                    <select
-                        className="blockOptionsSelect"
-                        value={meta.transition}
-                        aria-label="Slide transition"
-                        onChange={(event) => context.slides.setSlideTransition(blockId, event.currentTarget.value as SlideTransition)}
-                    >
-                        <option value="none">None</option>
-                        <option value="fade">Fade</option>
-                        <option value="slide">Slide</option>
-                    </select>
-                </label>
-                <label className="blockOptionsField">
-                    <span>Text</span>
-                    <input
-                        className="blockOptionsText"
-                        value={richBlockStyleValue(style, 'color') ?? ''}
-                        placeholder="default"
-                        aria-label="Block text color"
-                        onChange={(event) => context.slides.setBlockStyle(blockId, 'color', event.currentTarget.value || null)}
-                    />
-                </label>
-                <label className="blockOptionsField">
-                    <span>Background</span>
-                    <input
-                        className="blockOptionsText"
-                        value={richBlockStyleValue(style, 'background-color') ?? ''}
-                        placeholder="default"
-                        aria-label="Block background color"
-                        onChange={(event) => context.slides.setBlockStyle(blockId, 'background-color', event.currentTarget.value || null)}
-                    />
-                </label>
-                <label className="blockOptionsField">
-                    <span>Size</span>
-                    <select
-                        className="blockOptionsSelect"
-                        value={richBlockStyleValue(style, 'font-size') ?? ''}
-                        aria-label="Block font size"
-                        onChange={(event) => context.slides.setBlockStyle(blockId, 'font-size', event.currentTarget.value || null)}
-                    >
-                        <option value="">Default</option>
-                        <option value="xsmall">Extra small</option>
-                        <option value="small">Small</option>
-                        <option value="normal">Normal</option>
-                        <option value="large">Large</option>
-                        <option value="xlarge">Extra large</option>
-                    </select>
-                </label>
-                <label className="blockOptionsField">
-                    <span>Padding</span>
-                    <select
-                        className="blockOptionsSelect"
-                        value={richBlockStyleValue(style, 'padding') ?? ''}
-                        aria-label="Block padding"
-                        onChange={(event) => context.slides.setBlockStyle(blockId, 'padding', event.currentTarget.value || null)}
-                    >
-                        <option value="">Default</option>
-                        <option value="xsmall">Extra small</option>
-                        <option value="small">Small</option>
-                        <option value="normal">Normal</option>
-                        <option value="large">Large</option>
-                        <option value="xlarge">Extra large</option>
-                    </select>
-                </label>
+                <SlideSettings
+                    meta={meta}
+                    onSetTitleVisibility={(showTitle) =>
+                        context.slides.setSlideTitleVisibility(blockId, showTitle)
+                    }
+                    onSetTransition={(transition) =>
+                        context.slides.setSlideTransition(blockId, transition)
+                    }
+                />
+                <BlockStyleControls
+                    style={style}
+                    onSetBlockStyle={(attribute, value) =>
+                        context.slides.setBlockStyle(blockId, attribute, value)
+                    }
+                />
             </div>
         </details>
     );

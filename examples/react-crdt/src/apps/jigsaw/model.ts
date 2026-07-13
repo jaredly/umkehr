@@ -7,22 +7,33 @@ import {
     jigsawSchema,
     validateJigsawState,
     type Coord,
+    type JigsawSubBoard,
     type JigsawState,
 } from './schema';
 import {
+    defaultMonotileJigsawBoardOptions,
+    defaultVoronoiJigsawBoardOptions,
+    generateJigsawBoard,
     initialJigsawArtifacts,
-    isJigsawPieceCount,
+    currentJigsawImage,
     isJigsawImageArtifact,
+    isJigsawMobiusOrientation,
     isJigsawSurface,
+    jigsawImageTargetMaxEdgeForBoard,
+    jigsawContentImageSizeForArtifact,
+    jigsawMobiusOrientationForImageArtifact,
     jigsawArtifactStore,
+    normalizedJigsawImageTargetMaxEdge,
+    processedJigsawImageSize,
+    type JigsawBoardOptions,
     type JigsawBoardArtifact,
-    type JigsawGenerationType,
     type JigsawImageArtifact,
     type JigsawImageMimeType,
     type JigsawImageRef,
+    type JigsawMobiusOrientation,
     type JigsawPiece,
-    type JigsawPieceCount,
     type JigsawSurface,
+    type JigsawVoronoiFundamentalShape,
     type PathSegment,
 } from './artifacts';
 
@@ -32,25 +43,39 @@ export {
     initialJigsawTimestamp,
     jigsawSchema,
     validateJigsawState,
+    defaultMonotileJigsawBoardOptions,
+    defaultVoronoiJigsawBoardOptions,
+    generateJigsawBoard,
     initialJigsawArtifacts,
-    isJigsawPieceCount,
+    currentJigsawImage,
     isJigsawImageArtifact,
+    isJigsawMobiusOrientation,
     isJigsawSurface,
+    jigsawImageTargetMaxEdgeForBoard,
+    jigsawContentImageSizeForArtifact,
+    jigsawMobiusOrientationForImageArtifact,
     jigsawArtifactStore,
+    normalizedJigsawImageTargetMaxEdge,
+    processedJigsawImageSize,
     type Coord,
+    type JigsawSubBoard,
+    type JigsawBoardOptions,
     type JigsawBoardArtifact,
-    type JigsawGenerationType,
     type JigsawImageArtifact,
     type JigsawImageMimeType,
     type JigsawImageRef,
-    type JigsawPieceCount,
+    type JigsawMobiusOrientation,
     type JigsawSurface,
+    type JigsawVoronoiFundamentalShape,
     type JigsawPiece,
     type JigsawState,
     type PathSegment,
 };
 
-export type JigsawEphemeralData = never;
+export type JigsawEphemeralData = {
+    type: 'jigsaw-strangers:social';
+    message: unknown;
+};
 
 export const [ProvideJigsawHistory, useJigsawHistory] = createHistoryContext<
     JigsawState,
@@ -62,4 +87,20 @@ export const [ProvideJigsaw, useJigsaw] = createSyncedContext<
     JigsawState,
     'type',
     JigsawEphemeralData
->('type');
+>(
+    'type',
+    undefined,
+    {
+        validateEphemeralData: isJigsawEphemeralData,
+        maxEphemeralBytes: 2048,
+    },
+);
+
+function isJigsawEphemeralData(input: unknown): input is JigsawEphemeralData {
+    return (
+        typeof input === 'object' &&
+        input !== null &&
+        !Array.isArray(input) &&
+        (input as {type?: unknown}).type === 'jigsaw-strangers:social'
+    );
+}

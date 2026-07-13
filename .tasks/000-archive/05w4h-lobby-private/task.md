@@ -1,0 +1,1 @@
+examples/react-crdt: jigsaw with strangers. In the lobby we currently treat all private games as inactive, even if some peers might still be online. Is there a way to know if a peer is reachable without establishing a full connection with it? it would be nice to be able to show 'active user counts' for private games before you join them.

@@ -1,10 +1,10 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState} from '../block-crdt/types';
-import {createBlockEditorRegistry} from './plugins/registry';
-import {blockEditorDocumentCompatibilityIssues} from './plugins/compatibility';
-import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins';
-import type {RichBlockMeta} from './blockMeta';
+import type {CachedState} from '../block-crdt/types.js';
+import {createBlockEditorRegistry} from './plugins/registry.js';
+import {blockEditorDocumentCompatibilityIssues} from './plugins/compatibility.js';
+import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
+import type {RichBlockMeta} from './blockMeta.js';
 
 const emptyState = (): CachedState<RichBlockMeta> => ({
     state: {
@@ -35,12 +35,11 @@ describe('defaultBlockEditorPlugins', () => {
             'code/mermaid',
             'code/vega',
             'columns',
+            'default-block-editor-ui',
             'headings',
             'images',
             'ingredients',
             'inline-date',
-            'legacy-rich-text-blocks',
-            'legacy-rich-text-ui',
             'link-preview',
             'links',
             'lists',
@@ -85,8 +84,7 @@ describe('defaultBlockEditorPlugins', () => {
             'columns:styles',
             'slides:styles',
             'table:styles',
-            'legacy-rich-text-ui:styles',
-            'legacy-rich-text-blocks:styles',
+            'default-block-editor-ui:styles',
         ]);
         expect(registry.styles.map((style) => style.pluginId)).toEqual([
             'basic-marks',
@@ -107,8 +105,7 @@ describe('defaultBlockEditorPlugins', () => {
             'columns',
             'slides',
             'table',
-            'legacy-rich-text-ui',
-            'legacy-rich-text-blocks',
+            'default-block-editor-ui',
         ]);
     });
 

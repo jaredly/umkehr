@@ -16,7 +16,7 @@ export async function startPeerServer({
 }: {port?: number; path?: string} = {}) {
     const child = spawn(
         path.join(reactCrdtDir, 'node_modules/.bin/peerjs'),
-        ['--port', String(port), '--host', '127.0.0.1', '--path', serverPath],
+        ['--host', '127.0.0.1', '--port', String(port), '--key', 'peerjs', '--path', serverPath],
         {cwd: reactCrdtDir, stdio: 'pipe'},
     );
 

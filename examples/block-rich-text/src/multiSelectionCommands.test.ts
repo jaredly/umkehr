@@ -10,10 +10,10 @@ import {
 import {initialState} from 'umkehr/block-crdt/initialState';
 import type {CachedState} from 'umkehr/block-crdt/types';
 import {lamportToString} from 'umkehr/block-crdt/utils';
-import {createTable, insertText, pastePlainText, type CommandContext} from 'umkehr/block-editor';
-import {ANNOTATION_MARK, annotationVirtualParents, createAnnotation, renderedAnnotations, setAnnotationBodyText} from 'umkehr/block-editor';
+import {createTable, insertText, pastePlainText, type CommandContext} from './editorInternals';
+import {ANNOTATION_MARK, annotationVirtualParents, createAnnotation, renderedAnnotations, setAnnotationBodyText} from './editorInternals';
 import {createDemoState, makeCommandContext} from './blockEditorRuntime';
-import {caret, type EditorSelection} from 'umkehr/block-editor';
+import {caret, type EditorSelection} from './editorInternals';
 import {
     deleteBackwardEverywhere,
     deleteForwardEverywhere,
@@ -33,10 +33,10 @@ import {
     toggleMarkEverywhere,
     unindentSelections,
     closeRetainedInlineMarkSessionsEverywhere,
-} from 'umkehr/block-editor';
-import {appendSelection, resolveSelectionSet, singleRetainedSelectionSet} from 'umkehr/block-editor';
-import {serializeSelectionToClipboardPayload, type RichClipboardPayload} from 'umkehr/block-editor';
-import type {RichBlockMeta} from 'umkehr/block-editor';
+} from './editorInternals';
+import {appendSelection, resolveSelectionSet, singleRetainedSelectionSet} from './editorInternals';
+import {serializeSelectionToClipboardPayload, type RichClipboardPayload} from './editorInternals';
+import type {RichBlockMeta} from './editorInternals';
 
 const ctx = (actor = 'left'): CommandContext => {
     let i = 1;

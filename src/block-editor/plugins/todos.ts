@@ -1,10 +1,16 @@
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {TodoBlockMeta} from './todosMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {editableBlockRenderer, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const todoBlockTypeSpec = simpleRichBlockTypeSpec('todo', (meta) => typeof meta.checked === 'boolean');
+export type {TodoBlockMeta} from './todosMeta.js';
+
+export const todoBlockTypeSpec = simpleRichBlockTypeSpec<TodoBlockMeta>(
+    'todo',
+    (meta) => typeof meta.checked === 'boolean',
+);
 
 export const todoToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([
     toolbarItem('block-type:todo', 'Block type', 'Todo'),
@@ -48,7 +54,7 @@ export const todosPlugin: BlockEditorPlugin<RichBlockMeta> = {
     markdownShortcuts: todoMarkdownShortcuts,
     commands: [{id: 'todo:toggle', handle: () => undefined}],
     blockRenderers: [editableBlockRenderer('render:todo', 'todo')],
-    optionPanels: [{id: 'options:todo', blockType: 'todo', render: () => null}],
+    clipboard: [blockClipboardHooks('clipboard:todos', [simpleBlockClipboardHook('todo')])],
     styles: [bundledPluginStyle('todos', 'todos.css', 70)],
 };
 

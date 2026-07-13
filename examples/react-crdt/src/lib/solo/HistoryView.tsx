@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject} from 'react';
 import type {History} from 'umkehr';
 
 const addToMap = <T,>(map: Record<string | number, T[]>, key: string | number, value: T) => {
@@ -60,6 +60,8 @@ export function HistoryView({
     }, [collapseUnannotated, history]);
 
     const [previewing, setPreviewing] = useState<null | string>(null);
+    const scrollerRef = useRef<HTMLDivElement | null>(null);
+    const currentNodeRef = useRef<HTMLButtonElement | null>(null);
     const preview = useCallback(
         (id: string) => {
             previewJump(id);
@@ -68,8 +70,15 @@ export function HistoryView({
         [previewJump],
     );
 
+    useLayoutEffect(() => {
+        const scroller = scrollerRef.current;
+        const currentNode = currentNodeRef.current;
+        if (!scroller || !currentNode) return;
+        scrollElementIntoContainer(currentNode, scroller);
+    }, [history.tip]);
+
     const context = useMemo(
-        () => ({history, byParent, sizes, jump, previewJump: preview, previewing}),
+        () => ({history, byParent, sizes, jump, previewJump: preview, previewing, currentNodeRef}),
         [history, byParent, sizes, jump, preview, previewing],
     );
 
@@ -82,7 +91,7 @@ export function HistoryView({
             }}
         >
             <h2>History</h2>
-            <div className="historyScroller">
+            <div className="historyScroller" ref={scrollerRef}>
                 <div className="historyTree">{renderNode(history.root, context)}</div>
             </div>
         </div>
@@ -96,6 +105,7 @@ type RenderContext = {
     jump: (id: string) => void;
     previewJump: (id: string) => void;
     previewing: null | string;
+    currentNodeRef: RefObject<HTMLButtonElement | null>;
 };
 
 function renderNode(id: string, context: RenderContext) {
@@ -106,9 +116,7 @@ function renderNode(id: string, context: RenderContext) {
         <div className="historyNodeRow" key={id}>
             {id === history.root ? null : <div className="historyNodeStem" />}
             <button
-                ref={(node) => {
-                    if (id === history.tip && node) node.scrollIntoView();
-                }}
+                ref={id === history.tip ? context.currentNodeRef : undefined}
                 aria-label={id === history.tip ? 'Current history point' : 'Jump to history point'}
                 className={
                     context.previewing === id
@@ -165,4 +173,25 @@ function renderNode(id: string, context: RenderContext) {
             </div>
         </div>
     );
+}
+
+function scrollElementIntoContainer(element: HTMLElement, container: HTMLElement) {
+    const elementRect = element.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+
+    const topOverflow = elementRect.top - containerRect.top;
+    if (topOverflow < 0) {
+        container.scrollTop += topOverflow;
+    } else {
+        const bottomOverflow = elementRect.bottom - containerRect.bottom;
+        if (bottomOverflow > 0) container.scrollTop += bottomOverflow;
+    }
+
+    const leftOverflow = elementRect.left - containerRect.left;
+    if (leftOverflow < 0) {
+        container.scrollLeft += leftOverflow;
+    } else {
+        const rightOverflow = elementRect.right - containerRect.right;
+        if (rightOverflow > 0) container.scrollLeft += rightOverflow;
+    }
 }

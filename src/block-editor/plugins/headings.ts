@@ -1,11 +1,16 @@
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {HeadingBlockMeta} from './headingsMeta.js';
+import {isHeadingLevel} from './headingsMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {editableBlockRenderer, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const headingBlockTypeSpec = simpleRichBlockTypeSpec('heading', (meta) =>
-    meta.level === 1 || meta.level === 2 || meta.level === 3,
+export {isHeadingLevel} from './headingsMeta.js';
+export type {HeadingBlockMeta} from './headingsMeta.js';
+
+export const headingBlockTypeSpec = simpleRichBlockTypeSpec<HeadingBlockMeta>('heading', (meta) =>
+    isHeadingLevel(meta.level),
 );
 
 export const headingToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([
@@ -41,5 +46,12 @@ export const headingsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     ]),
     markdownShortcuts: headingMarkdownShortcuts,
     blockRenderers: [editableBlockRenderer('render:heading', 'heading')],
+    clipboard: [
+        blockClipboardHooks('clipboard:headings', [
+            simpleBlockClipboardHook('heading', {
+                htmlTag: ({fragment}) => fragment.meta.type === 'heading' ? `h${fragment.meta.level}` : 'p',
+            }),
+        ]),
+    ],
     styles: [bundledPluginStyle('headings', 'headings.css', 50)],
 };

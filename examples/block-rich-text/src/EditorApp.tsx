@@ -14,7 +14,7 @@ import {
     type PointerEvent,
     type ReactElement,
 } from 'react';
-import {BlockRichTextEditor, defaultBlockEditorPlugins} from 'umkehr/block-editor';
+import {BlockRichTextEditor, defaultBlockEditorPlugins} from './editorInternals';
 import {
     applyMany,
     blockContents,
@@ -75,7 +75,7 @@ import {
     type MoveTarget,
     type RetainedInlineMarkSession,
     type TableCellSlotTarget,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     annotationVirtualParents,
     ANNOTATION_MARK,
@@ -98,7 +98,7 @@ import {
     toggleAnnotationBodyCodeMark,
     toggleAnnotationBodyMark,
     type AnnotationMarkData,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     applyLocalChange,
     makeCommandContext,
@@ -128,7 +128,7 @@ import {
     type RichBlockMeta,
     type SlideDeckFooterMode,
     type SlideTransition,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     closestCaretOffsetForHorizontalIntent,
     caretRectForBlockOffset,
@@ -140,7 +140,7 @@ import {
     readSelectionFromDom,
     restoreCaretToDom,
     restoreSelectionToDom,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     caret,
     editableBlockIds,
@@ -158,8 +158,8 @@ import {
     visibleBlockIds,
     visibleSubtreeBlockIds,
     type EditorSelection,
-} from 'umkehr/block-editor';
-import {constrainSelectionToFullscreenSlide} from 'umkehr/block-editor';
+} from './editorInternals';
+import {constrainSelectionToFullscreenSlide} from './editorInternals';
 import {
     deleteBackwardEverywhere,
     deleteForwardEverywhere,
@@ -187,7 +187,7 @@ import {
     type HorizontalMovementUnit,
     type MultiCommandResult,
     type RetainedInlineMarkSessionMap,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     BLOCK_RICH_TEXT_MIME,
     blockIdFromBlockLinkHref,
@@ -198,8 +198,8 @@ import {
     parseBlockRichTextClipboardPayload,
     serializeSelectionToClipboardPayload,
     type RichClipboardPayload,
-} from 'umkehr/block-editor';
-import {useBlockReorder, type DropTarget} from 'umkehr/block-editor';
+} from './editorInternals';
+import {useBlockReorder, type DropTarget} from './editorInternals';
 import {
     appendSelection,
     blockLevelDecorationsForSelectionSet,
@@ -219,9 +219,9 @@ import {
     type EditorSelectionSet,
     type RetainedSelectionEntry,
     type RetainedSelectionSet,
-} from 'umkehr/block-editor';
-import {resolveSelection, retainSelection} from 'umkehr/block-editor';
-import {findWordOccurrences, wordAtPoint} from 'umkehr/block-editor';
+} from './editorInternals';
+import {resolveSelection, retainSelection} from './editorInternals';
+import {findWordOccurrences, wordAtPoint} from './editorInternals';
 import {
     applyHistoryAction,
     appendHistoryAction,
@@ -242,7 +242,7 @@ import {
     useAnnotationPopoverController,
     type ActivePopover,
     type PopoverPointerTransition,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     isLinkLikeText,
     linkHrefForSelectionSegments,
@@ -260,7 +260,7 @@ import {
     textForSelectionSegments,
     type BooleanInlineMark,
     type LinkTargetRange,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     INLINE_EMBED_MARK,
     INLINE_EMBED_TEXT,
@@ -269,10 +269,10 @@ import {
     isInlineEmbedData,
     plainTextForInlineEmbed,
     renderInlineEmbed,
-} from 'umkehr/block-editor';
-import {BrowserMathJaxRenderer, type MathRenderer} from 'umkehr/block-editor';
-import {highlightIngredientLine, type IngredientHighlightToken} from 'umkehr/block-editor';
-import {highlightCode, type SyntaxToken} from 'umkehr/block-editor';
+} from './editorInternals';
+import {BrowserMathJaxRenderer, type MathRenderer} from './editorInternals';
+import {highlightIngredientLine, type IngredientHighlightToken} from './editorInternals';
+import {highlightCode, type SyntaxToken} from './editorInternals';
 import {
     createAttachmentFromFile,
     deserializeAttachments,
@@ -281,7 +281,7 @@ import {
     type AttachmentStore,
     type ImageAttachment,
     type SerializedImageAttachment,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {documentFixtures, fixtureById} from './documentFixtures';
 import {
     KEY_PERF_SAMPLE_LIMIT,
@@ -297,21 +297,21 @@ import type {
     LinkHoverPopoverState,
     LinkPopoverState,
     PendingInlineMarks,
-} from 'umkehr/block-editor';
-import {Toolbar} from 'umkehr/block-editor';
+} from './editorInternals';
+import {Toolbar} from './editorInternals';
 import {
     CodeFloatingPopover,
     CodeHoverPopover,
     DateEmbedFloatingPopover,
     LinkFloatingPopover,
     LinkHoverPopover,
-} from 'umkehr/block-editor';
-import {deriveActiveInlineMarks} from 'umkehr/block-editor';
+} from './editorInternals';
+import {deriveActiveInlineMarks} from './editorInternals';
 import {
     blockDropTargetFromPoint,
     orderDraggedBlockIds,
     orderDraggedBlockIdsForCellSlot,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     activePollVotes,
     choiceResults,
@@ -324,7 +324,7 @@ import {
     votedOptionIds,
     type PollResult,
     type PollVoteCommandData,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {
     beforeInputLabel,
     editorSelectionKey,
@@ -340,9 +340,9 @@ import {
     removePrimaryDecorations,
     sameSelectionRange,
     stopEditorControlEvent,
-} from 'umkehr/block-editor';
-import {ImagePreview, PreviewableCodeBlock, PreviewBlockCard} from 'umkehr/block-editor';
-import {blockTypeMenuValue, blockTypeMeta, deriveOrderedListNumbers} from 'umkehr/block-editor';
+} from './editorInternals';
+import {ImagePreview, PreviewableCodeBlock, PreviewBlockCard} from './editorInternals';
+import {blockTypeMenuValue, blockTypeMeta, deriveOrderedListNumbers} from './editorInternals';
 import {
     actionsSharePrefix,
     deriveToolbarUndoState,
@@ -356,7 +356,7 @@ import {
     slashTriggersFromInsertResult,
     type SlashCommand,
     type SlashMenuState,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
 type RenderedAnnotation = ReturnType<typeof renderedAnnotations>[number];

@@ -1,15 +1,14 @@
 import type {HLC, TimestampedBlockMeta} from '../../block-crdt/types.js';
+import {
+    CORE_PARAGRAPH_BLOCK_TYPE,
+    coreParagraphMeta,
+    type CoreBlockMeta,
+} from '../coreBlockMeta.js';
 
 import type {BlockEditorRegistry} from './types.js';
 
-export const CORE_PARAGRAPH_BLOCK_TYPE = 'paragraph';
-
-export type CoreBlockMeta = {type: typeof CORE_PARAGRAPH_BLOCK_TYPE; ts: HLC};
-
-export const coreParagraphMeta = (ts: HLC): CoreBlockMeta => ({
-    type: CORE_PARAGRAPH_BLOCK_TYPE,
-    ts,
-});
+export {CORE_PARAGRAPH_BLOCK_TYPE, coreParagraphMeta};
+export type {CoreBlockMeta};
 
 export type BlockEditorMetaValidationOptions = {
     coreBlockTypes?: readonly string[];

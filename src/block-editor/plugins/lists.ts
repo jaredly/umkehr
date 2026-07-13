@@ -1,11 +1,16 @@
 import type {RichBlockMeta} from '../blockMeta.js';
+import type {ListItemBlockMeta} from './listsMeta.js';
+import {isListItemKind} from './listsMeta.js';
 import type {BlockEditorMarkdownShortcutSpec, BlockEditorPlugin, BlockEditorToolbarItemSpec} from './types.js';
-import {editableBlockRenderer, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem, withOrder} from './legacyRichTextUi.js';
+import {blockClipboardHooks, editableBlockRenderer, simpleRichBlockTypeSpec, simpleBlockClipboardHook} from './blockPluginUtils.js';
+import {blockSlashCommand, toolbarItem, withOrder} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
 
-export const listBlockTypeSpec = simpleRichBlockTypeSpec('list_item', (meta) =>
-    meta.kind === 'ordered' || meta.kind === 'unordered',
+export {isListItemKind} from './listsMeta.js';
+export type {ListItemBlockMeta, ListItemKind} from './listsMeta.js';
+
+export const listBlockTypeSpec = simpleRichBlockTypeSpec<ListItemBlockMeta>('list_item', (meta) =>
+    isListItemKind(meta.kind),
 );
 
 export const listToolbarItems: readonly BlockEditorToolbarItemSpec[] = withOrder([
@@ -52,5 +57,10 @@ export const listsPlugin: BlockEditorPlugin<RichBlockMeta> = {
     ]),
     markdownShortcuts: listMarkdownShortcuts,
     blockRenderers: [editableBlockRenderer('render:list-item', 'list_item')],
+    clipboard: [
+        blockClipboardHooks('clipboard:lists', [
+            simpleBlockClipboardHook('list_item', {htmlTag: () => 'li'}),
+        ]),
+    ],
     styles: [bundledPluginStyle('lists', 'lists.css', 60)],
 };

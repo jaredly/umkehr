@@ -1,7 +1,7 @@
 import type {KeyboardEvent, MouseEvent} from 'react';
 
-import type {EditorSelection} from './selectionModel';
-import type {BlockSelectionDecorations} from './selectionSet';
+import type {EditorSelection} from './selectionModel.js';
+import type {BlockSelectionDecorations} from './selectionSet.js';
 
 export const stopEditorControlEvent = (event: {stopPropagation(): void}) => {
     event.stopPropagation();

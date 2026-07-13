@@ -38,7 +38,13 @@ export async function createDocument(
     const modal = await openDocumentManager(page);
     await modal.getByLabel('New document title').fill(title);
     if (options.pieceCount) {
-        await modal.getByLabel('Number of pieces').selectOption(options.pieceCount);
+        const pieceCountSelect = modal.getByLabel('Number of pieces');
+        if ((await pieceCountSelect.count()) > 0) {
+            await pieceCountSelect.selectOption(options.pieceCount);
+        } else {
+            await setRangeValue(modal.getByLabel('Shapes across'), shapesAcrossForPieceCount(options.pieceCount));
+            await expect(modal.getByText(`${Number(options.pieceCount).toLocaleString()} pieces`)).toBeVisible();
+        }
     }
     if (options.boardType) {
         await modal.getByLabel('Board type').selectOption(options.boardType);
@@ -50,6 +56,47 @@ export async function createDocument(
     await expect(modal.getByText('Document created')).toBeVisible();
     await expect(documentRow(modal, title)).toBeVisible();
     return modal;
+}
+
+async function setRangeValue(locator: Locator, value: string) {
+    const target = Number(value);
+    const {min, max, step} = await locator.evaluate((element) => {
+        const input = element as HTMLInputElement;
+        return {
+            min: Number(input.min),
+            max: Number(input.max),
+            step: Number(input.step || '1'),
+        };
+    });
+    expect(target).toBeGreaterThanOrEqual(min);
+    expect(target).toBeLessThanOrEqual(max);
+    const keyPresses = Math.round((target - min) / step);
+
+    await locator.focus();
+    await locator.press('Home');
+    for (let index = 0; index < keyPresses; index++) {
+        await locator.press('ArrowRight');
+    }
+    await expect(locator).toHaveValue(value);
+}
+
+function shapesAcrossForPieceCount(pieceCount: string) {
+    switch (pieceCount) {
+        case '12':
+            return '4';
+        case '30':
+            return '6';
+        case '60':
+            return '10';
+        case '120':
+            return '15';
+        case '600':
+            return '30';
+        case '1000':
+            return '40';
+        default:
+            throw new Error(`Unsupported jigsaw smoke piece count: ${pieceCount}`);
+    }
 }
 
 export async function openDocument(page: Page, title: string) {

@@ -1,8 +1,6 @@
-import {
-    CODE_PREVIEW_LANGUAGES,
-    type CodePreviewKind,
-    type RichBlockMeta,
-} from './blockMeta.js';
+import {CODE_PREVIEW_LANGUAGES, type CodePreviewKind} from './plugins/codeMeta.js';
+import type {CodeBlockMeta} from './plugins/codeMeta.js';
+import type {RichBlockMeta} from './blockMeta.js';
 import type {BlockEditorCodePreviewRenderer, BlockEditorRegistry} from './plugins/index.js';
 
 export const normalizeCodePreviewLanguage = (language: string): string => language.trim().toLowerCase();
@@ -29,14 +27,14 @@ export const codePreviewRendererForMeta = (
 export const isPreviewableCodeMetaFromRegistry = (
     registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'codePreviewRenderersByLanguage'>,
     meta: RichBlockMeta,
-): meta is Extract<RichBlockMeta, {type: 'code'}> & {preview: CodePreviewKind} =>
+): meta is CodeBlockMeta & {preview: CodePreviewKind} =>
     meta.type === 'code' && codePreviewRendererForMeta(registry, meta) !== null;
 
 export const codeMetaWithPreviewForRegistry = (
     registry: Pick<BlockEditorRegistry<RichBlockMeta>, 'codePreviewRenderersByLanguage'>,
-    meta: Extract<RichBlockMeta, {type: 'code'}>,
+    meta: CodeBlockMeta,
     enabled: boolean,
-): Extract<RichBlockMeta, {type: 'code'}> => {
+): CodeBlockMeta => {
     const renderer = codePreviewRendererForLanguage(registry, meta.language);
     if (!enabled || !renderer) {
         const {preview: _preview, ...rest} = meta;

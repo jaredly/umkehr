@@ -3,14 +3,14 @@ import type {ClipboardEvent, KeyboardEvent, MutableRefObject, ReactElement} from
 import type {FormattedBlock, FormattedRun, VirtualBlockParentConfig} from '../../block-crdt/index.js';
 import type {
     Block,
-    BlockStyle,
     CachedState,
     JsonValue,
+    Lamport,
     Mark,
     Op,
     TimestampedBlockMeta,
 } from '../../block-crdt/types.js';
-import type {RetainedSelectionSet} from '../selectionSet.js';
+import type {EditorSelectionSet, RetainedSelectionSet} from '../selectionSet.js';
 import type {
     BlockPoint,
     EditorSelection,
@@ -18,20 +18,19 @@ import type {
     PluginRetainedSelection,
 } from '../selectionModel.js';
 import type {BlockLevelSelectionDecorations} from '../selectionSet.js';
-import type {
-    CodePreviewKind,
-    RichBlockMeta,
-    RichBlockStyleAttribute,
-    SlideDeckFooterMode,
-    SlideTransition,
-} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {RichBlockStyleAttribute} from '../blockStyle.js';
+import type {CodePreviewKind} from './codeMeta.js';
+import type {SlideTransition} from './slidesMeta.js';
 import type {MoveTarget, TableCellSlotTarget} from '../blockCommands.js';
-import type {CommandContext, CommandResult} from '../blockCommands.js';
+import type {CommandContext, CommandResult, RetainedInlineMarkSession} from '../blockCommands.js';
 import type {TableCellRectangle} from '../tableSelectionPlugin.js';
 import type {AnnotationPresentation, RenderedAnnotation} from '../annotations.js';
-import type {InlineRenderFeatures} from '../blockEditorTypes.js';
 import type {CodeTargetRange, LinkTargetRange} from '../inlineMarks.js';
+import type {MathRenderer} from '../mathRendering.js';
 import type {ActivePopover, PopoverPointerTransition} from '../useAnnotationPopoverController.js';
+import type {PollVoteCommandData} from '../pollBlocks.js';
+import type {ClipboardFragment, ClipboardMarkRange, RichClipboardPayload} from '../clipboard.js';
 
 export type BlockEditorPluginId = string;
 export type BlockEditorContributionId = string;
@@ -122,30 +121,139 @@ export type BlockEditorMarkdownShortcutSpec<Meta extends TimestampedBlockMeta = 
     }): null | {length: number; meta: Meta; kind?: string};
 };
 
-export type BlockEditorCommandContext<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+export type BlockEditorCommandContext<
+    Meta extends TimestampedBlockMeta = TimestampedBlockMeta,
+    Effect extends BlockEditorCommandHostEffect = BlockEditorCommandHostEffect,
+    HistoryMetadata = BlockEditorDefaultCommandHistoryMetadata,
+> = {
     state: CachedState<Meta>;
     selection: RetainedSelectionSet;
-    dispatch(command: BlockEditorCommand): void;
+    clock: BlockEditorCommandClock;
+    registry: BlockEditorRegistry<Meta>;
+    selectionServices: BlockEditorCommandSelectionServices<Meta>;
+    inlineMarks: BlockEditorInlineMarkCommandState;
+    host: BlockEditorCommandHostSnapshot;
+    user: BlockEditorCommandUserSnapshot;
 };
 
-export type BlockEditorCommand = {
+export type BlockEditorCommand<
+    Id extends string = string,
+    Payload = JsonValue | undefined,
+> = undefined extends Payload
+    ? {id: Id; payload?: Exclude<Payload, undefined>}
+    : {id: Id; payload: Payload};
+
+export type BlockEditorAnyCommand = BlockEditorCommand<string, unknown>;
+
+export type BlockEditorPopoverPosition = {
+    top: number;
+    left: number;
+};
+
+export type BlockEditorPollVoteHistoryMetadata = {
+    type: 'poll-vote';
+    pollVote: PollVoteCommandData;
+};
+
+export type BlockEditorDefaultCommandHistoryMetadata = BlockEditorPollVoteHistoryMetadata;
+
+export type BlockEditorCommandHistory<Metadata = BlockEditorDefaultCommandHistoryMetadata> = {
+    label?: string;
+    metadata?: Metadata;
+};
+
+export type BlockEditorCommandSubmitOptions = {
+    constrainFullscreenSlideSelection?: boolean;
+};
+
+export type BlockEditorCommandClock = {
+    actor: string;
+    nextTs(): string;
+};
+
+export type BlockEditorCommandSelectionServices<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    live(): RetainedSelectionSet;
+    resolve(selection?: RetainedSelectionSet): EditorSelectionSet;
+    primary(selection?: RetainedSelectionSet): EditorSelection;
+    replacePrimary(selection: RetainedSelectionSet, nextPrimary: EditorSelection): RetainedSelectionSet;
+    restoreEffect(selection: EditorSelection): BlockEditorCommandHostEffect;
+};
+
+export type BlockEditorRetainedInlineMarkSessions = Readonly<
+    Record<string, readonly RetainedInlineMarkSession[]>
+>;
+
+export type BlockEditorInlineMarkCommandState = {
+    pending: Readonly<Record<string, boolean | undefined>>;
+    retained: BlockEditorRetainedInlineMarkSessions;
+};
+
+export type BlockEditorCommandHostSnapshot = {
+    activeAnnotationBodySelection: EditorSelection | null;
+    linkPopoverPosition: BlockEditorPopoverPosition | null;
+    codePopoverPosition: BlockEditorPopoverPosition | null;
+    inlineEmbedPopoverPosition: BlockEditorPopoverPosition | null;
+};
+
+export type BlockEditorCommandUserSnapshot = {
     id: string;
-    payload?: JsonValue;
 };
 
-export type BlockEditorCommandResult<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+export type BlockEditorCommandHostEffect =
+    | {type: 'clear-vertical-caret-intent'}
+    | {type: 'restore-selection'; selection: EditorSelection}
+    | {type: 'focus-selection-target'; selection: EditorSelection | null}
+    | {type: 'clear-pending-inline-marks'}
+    | {type: 'set-pending-inline-mark'; markType: string; active: boolean}
+    | {type: 'set-retained-inline-marks'; retained: BlockEditorRetainedInlineMarkSessions}
+    | {type: 'open-link-popover'; ranges: readonly LinkTargetRange[]; href: string; position: BlockEditorPopoverPosition}
+    | {type: 'close-link-popover'}
+    | {type: 'open-code-popover'; ranges: readonly CodeTargetRange[]; language: string; position: BlockEditorPopoverPosition}
+    | {type: 'close-code-popover'}
+    | {
+          type: 'open-inline-embed-popover';
+          charId: string;
+          embedType: string;
+          value: string;
+          position: BlockEditorPopoverPosition;
+      }
+    | {type: 'close-inline-embed-popover'}
+    | {type: 'request-image-upload'; selection: RetainedSelectionSet}
+    | {type: 'set-poll-mode'; blockId: string; mode: string}
+    | {type: 'set-slide-deck-current-slide'; deckId: string; slideId: string | null}
+    | {type: 'open-annotation-sidebar'}
+    | {type: 'focus-annotation-body'; blockId: string | null; selection?: EditorSelection}
+    | {type: 'record-annotation-body-activity'; annotationId: string; bodyBlockId: string};
+
+export type BlockEditorCommandResult<
+    Meta extends TimestampedBlockMeta = TimestampedBlockMeta,
+    Effect extends BlockEditorCommandHostEffect = BlockEditorCommandHostEffect,
+    HistoryMetadata = BlockEditorDefaultCommandHistoryMetadata,
+    FollowUpCommand extends BlockEditorAnyCommand = BlockEditorAnyCommand,
+> = {
     state: CachedState<Meta>;
     ops: Array<Op<Meta>>;
     selection?: RetainedSelectionSet;
+    effects?: readonly Effect[];
+    followUpCommands?: readonly FollowUpCommand[];
+    history?: BlockEditorCommandHistory<HistoryMetadata>;
+    submit?: BlockEditorCommandSubmitOptions;
 };
 
-export type BlockEditorCommandSpec<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
-    id: string;
+export type BlockEditorCommandSpec<
+    Meta extends TimestampedBlockMeta = TimestampedBlockMeta,
+    Command extends BlockEditorAnyCommand = BlockEditorAnyCommand,
+    Effect extends BlockEditorCommandHostEffect = BlockEditorCommandHostEffect,
+    HistoryMetadata = BlockEditorDefaultCommandHistoryMetadata,
+> = {
+    id: Command['id'];
     pluginId?: BlockEditorPluginId;
-    handle(
-        command: BlockEditorCommand,
-        context: BlockEditorCommandContext<Meta>,
-    ): BlockEditorCommandResult<Meta> | void;
+    handle: {
+        bivarianceHack(
+            command: Command,
+            context: BlockEditorCommandContext<Meta, Effect, HistoryMetadata>,
+        ): BlockEditorCommandResult<Meta, Effect, HistoryMetadata> | void;
+    }['bivarianceHack'];
 };
 
 export type BlockEditorRenderContext<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
@@ -170,6 +278,7 @@ export type BlockEditorEditableBlockOptions = {
     hideInlineControls?: boolean;
     hideBlockLevelDecoration?: boolean;
     registerBlockRow?: boolean;
+    renderContent?(editableSurface: ReactElement): ReactElement;
     onSplit?(): void;
 };
 
@@ -334,17 +443,6 @@ export type BlockEditorSlideRenderServices = {
     isCurrentBlockSelection(blockId: string): boolean;
     isEditableSurfaceEventTarget(target: EventTarget | null): boolean;
     registerSlideViewport(slideId: string, element: HTMLElement | null): void;
-    measureElement<T extends HTMLElement>(): [(element: T | null) => void, BlockEditorElementSize];
-    calculateScale(
-        viewport: BlockEditorElementSize,
-        deckSize: {width: number; height: number},
-    ): number;
-    footerText(
-        footer: SlideDeckFooterMode,
-        deckTitle: string,
-        slideIndex: number,
-        slideCount: number,
-    ): string;
     setSlideTitleVisibility(slideId: string, showTitle: boolean): void;
     setSlideTransition(slideId: string, transition: SlideTransition): void;
     setBlockStyle(blockId: string, attribute: RichBlockStyleAttribute, value: string | null): void;
@@ -384,7 +482,6 @@ export type BlockEditorAnnotationEditableSurfaceProps = {
     placeholder: string;
     popoverTextById: Map<string, string>;
     footnoteNumberById: Map<string, number>;
-    inlineRenderFeatures: InlineRenderFeatures;
     onPopoverTriggerEnter(id: string, element: HTMLElement): void;
     onPopoverTriggerLeave(id?: string, transition?: PopoverPointerTransition): void;
     onLinkHoverEnter(range: LinkTargetRange & {href: string}, element: HTMLElement): void;
@@ -430,7 +527,6 @@ export type BlockEditorAnnotationRenderServices = {
     cancelPopoverHide(): void;
     setPopoverFocusPinned(focused: boolean, id?: string, relatedTarget?: EventTarget | null): void;
     closeDeepestPopover(): void;
-    inlineRenderFeatures(): InlineRenderFeatures;
     registry(): BlockEditorRegistry<RichBlockMeta>;
     rainbowLamportIds(): boolean;
     renderEditableSurface(props: BlockEditorAnnotationEditableSurfaceProps): ReactElement;
@@ -453,10 +549,32 @@ export type BlockEditorBlockRenderContext<Meta extends TimestampedBlockMeta = Ti
         annotations: BlockEditorAnnotationRenderServices;
     };
 
+export type BlockEditorInlineRenderChunk = {
+    run: FormattedRun;
+    text: string;
+    blockStartOffset: number;
+    blockEndOffset: number;
+    decoratorClassNames: readonly string[];
+};
+
+export type BlockEditorInlineRenderDecoration = {
+    classNames?: readonly string[];
+    attributes?: Record<string, string | undefined>;
+    dataset?: Record<string, string | undefined>;
+};
+
 export type BlockEditorInlineRenderContext<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> =
     BlockEditorRenderContext<Meta> & {
-        markClassNames(markType: string, value: unknown): readonly string[];
-        markAttributes(markType: string, value: unknown): Record<string, string | undefined>;
+        blockId: string;
+        charIdAt(offset: number): string | undefined;
+        visibleBlockIds: ReadonlySet<string>;
+        selection?: EditorSelection;
+        activeMathSourceKey?: string | null;
+        mathRenderer?: MathRenderer | null;
+        popoverTextById: ReadonlyMap<string, string>;
+        footnoteNumberById: ReadonlyMap<string, number>;
+        rainbowLamportIds: boolean;
+        selectionIntersectsChunk(chunk: BlockEditorInlineRenderChunk): boolean;
         dispatch(command: BlockEditorCommand): void;
     };
 
@@ -470,8 +588,9 @@ export type BlockEditorDestinationRenderContext<Meta extends TimestampedBlockMet
 
 export type BlockEditorOptionPanelRenderContext<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> =
     BlockEditorRenderContext<Meta> & {
+        blockId: string;
         updateBlockMeta(blockId: string, meta: Meta): void;
-        updateBlockStyle(blockId: string, style: BlockStyle | undefined): void;
+        updateBlockStyle(blockId: string, attribute: RichBlockStyleAttribute, value: string | null): void;
         dispatch(command: BlockEditorCommand): void;
     };
 
@@ -489,9 +608,22 @@ export type BlockEditorBlockRenderer<Meta extends TimestampedBlockMeta = Timesta
 export type BlockEditorInlineRenderer<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
     id: string;
     pluginId?: BlockEditorPluginId;
+    order?: number;
     markType?: string;
     embedType?: string;
-    render(run: FormattedRun, context: BlockEditorInlineRenderContext<Meta>): ReactElement | null;
+    decorate?(
+        chunk: BlockEditorInlineRenderChunk,
+        context: BlockEditorInlineRenderContext<Meta>,
+    ): BlockEditorInlineRenderDecoration | void;
+    replace?(
+        chunk: BlockEditorInlineRenderChunk,
+        context: BlockEditorInlineRenderContext<Meta>,
+    ): HTMLElement | null | undefined;
+    afterRun?(
+        chunk: BlockEditorInlineRenderChunk,
+        nextChunk: BlockEditorInlineRenderChunk | null,
+        context: BlockEditorInlineRenderContext<Meta>,
+    ): readonly Node[];
 };
 
 export type BlockEditorDestinationRenderer<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
@@ -506,6 +638,7 @@ export type BlockEditorOptionPanelSpec<Meta extends TimestampedBlockMeta = Times
     id: string;
     pluginId?: BlockEditorPluginId;
     blockType: string;
+    label?: string;
     render(block: Block<Meta>, context: BlockEditorOptionPanelRenderContext<Meta>): ReactElement | null;
 };
 
@@ -529,9 +662,112 @@ export type BlockEditorCrdtHooks<Meta extends TimestampedBlockMeta = Timestamped
     mergeBlockMetaTypes?: readonly string[];
 };
 
+export type BlockEditorClipboardTextHelpers = {
+    escapeHtml(value: string): string;
+    escapeAttribute(value: string): string;
+};
+
+export type BlockEditorClipboardMarkHook<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    id: string;
+    pluginId?: BlockEditorPluginId;
+    type: string;
+    markType?: string;
+    order?: number;
+    serialize?(context: {
+        run: FormattedRun;
+        startOffset: number;
+        endOffset: number;
+    }): ClipboardMarkRange | readonly ClipboardMarkRange[] | null | undefined;
+    matches?(mark: ClipboardMarkRange): boolean;
+    validate?(mark: ClipboardMarkRange): boolean;
+    dataForPaste?(mark: ClipboardMarkRange): JsonValue | undefined | null;
+    apply?(context: {
+        state: CachedState<Meta>;
+        blockId: string;
+        baseOffset: number;
+        mark: ClipboardMarkRange;
+        actor: string;
+        markId: Lamport;
+    }): Op<Meta> | null;
+    wrapHtml?(context: BlockEditorClipboardTextHelpers & {
+        html: string;
+        mark: ClipboardMarkRange;
+    }): string;
+    plainText?(context: {
+        mark: ClipboardMarkRange;
+        text: string;
+    }): string | null | undefined;
+    renderHtml?(context: BlockEditorClipboardTextHelpers & {
+        mark: ClipboardMarkRange;
+        plainText: string;
+    }): string | null | undefined;
+};
+
+export type BlockEditorClipboardHtmlDecoration = {
+    startOffset: number;
+    endOffset: number;
+    type: string;
+    data?: unknown;
+};
+
+export type BlockEditorClipboardBlockHook<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    id: string;
+    pluginId?: BlockEditorPluginId;
+    blockType: string;
+    preserveEmpty?: boolean;
+    htmlTag?(context: {fragment: ClipboardFragment}): string | null | undefined;
+    renderHtml?(context: BlockEditorClipboardTextHelpers & {
+        fragment: ClipboardFragment;
+        innerHtml: string;
+        attributes: string;
+    }): string | null | undefined;
+    htmlDecorations?(context: {fragment: ClipboardFragment}): readonly BlockEditorClipboardHtmlDecoration[];
+    wrapHtmlDecoration?(context: BlockEditorClipboardTextHelpers & {
+        html: string;
+        decoration: BlockEditorClipboardHtmlDecoration;
+        marks: readonly ClipboardMarkRange[];
+    }): string;
+};
+
+export type BlockEditorClipboardResourceHook<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    id: string;
+    pluginId?: BlockEditorPluginId;
+    collect?(context: {
+        state: CachedState<Meta>;
+        fragments: readonly ClipboardFragment[];
+        attachments?: readonly unknown[];
+    }): Partial<Pick<RichClipboardPayload, 'attachments'>> | null | undefined;
+    filter?(context: {
+        payload: RichClipboardPayload;
+        fragments: readonly ClipboardFragment[];
+    }): Partial<Pick<RichClipboardPayload, 'attachments'>> | null | undefined;
+    paste?(context: {payload: RichClipboardPayload}): Partial<Pick<RichClipboardPayload, 'attachments'>> | null | undefined;
+};
+
+export type BlockEditorClipboardSelectionHook<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
+    id: string;
+    pluginId?: BlockEditorPluginId;
+    selectionType: string;
+    sourceSelectionType?: RichClipboardPayload['sourceSelectionType'];
+    selectedBlockIds?(context: {
+        state: CachedState<Meta>;
+        selection: EditorSelection;
+        registry: BlockEditorRegistry<Meta>;
+    }): readonly string[];
+    serialize?(context: {
+        state: CachedState<Meta>;
+        selection: EditorSelection;
+    }): Pick<RichClipboardPayload, 'tsv'> | null | undefined;
+};
+
 export type BlockEditorClipboardHooks<Meta extends TimestampedBlockMeta = TimestampedBlockMeta> = {
     id: string;
     pluginId?: BlockEditorPluginId;
+    marks?: readonly BlockEditorClipboardMarkHook<Meta>[];
+    inlineEmbeds?: readonly BlockEditorClipboardMarkHook<Meta>[];
+    blocks?: readonly BlockEditorClipboardBlockHook<Meta>[];
+    resources?: readonly BlockEditorClipboardResourceHook<Meta>[];
+    selections?: readonly BlockEditorClipboardSelectionHook<Meta>[];
     serialize?(context: {state: CachedState<Meta>}): JsonValue | undefined;
     deserialize?(context: {state: CachedState<Meta>; data: JsonValue}): Array<Op<Meta>>;
 };

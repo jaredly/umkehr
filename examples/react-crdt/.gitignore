@@ -8,5 +8,7 @@ node_modules/
 /playwright/.auth/
 /.seed-dist/
 /dist-wordsearch-peerjs/
+/dist-jigsaw-strangers/
+/dist-*
 
 *.svg

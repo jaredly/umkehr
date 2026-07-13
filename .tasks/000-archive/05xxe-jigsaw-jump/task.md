@@ -1,0 +1,1 @@
+examples/react-crdt: for the jigsaw game -- if you have an open sub-board, you should be able to doubletap a piece on the main board to move it to the subboard. it should be placed without overlapping other pieces.

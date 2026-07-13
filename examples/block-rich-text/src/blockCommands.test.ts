@@ -70,20 +70,20 @@ import {
     unindentBlock,
     closeRetainedInlineMarkSessions,
     type CommandContext,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {applyLocalChange, createDemoState, makeCommandContext, toggleOnline} from './blockEditorRuntime';
 import {
     annotationBodyBlockIds,
     annotationVirtualParents,
     createAnnotation,
     pasteAnnotationBodyTextWithMarkdownShortcuts,
-} from 'umkehr/block-editor';
-import {paragraphMeta, type RichBlockMeta} from 'umkehr/block-editor';
-import {toggleMarkEverywhere} from 'umkehr/block-editor';
-import {retainSelection} from 'umkehr/block-editor';
-import {caret, focusPoint, pointTextLength, type EditorSelection} from 'umkehr/block-editor';
-import {INLINE_EMBED_MARK, INLINE_EMBED_TEXT} from 'umkehr/block-editor';
-import {MATH_MARK} from 'umkehr/block-editor';
+} from './editorInternals';
+import {paragraphMeta, type RichBlockMeta} from './editorInternals';
+import {toggleMarkEverywhere} from './editorInternals';
+import {retainSelection} from './editorInternals';
+import {caret, focusPoint, pointTextLength, type EditorSelection} from './editorInternals';
+import {INLINE_EMBED_MARK, INLINE_EMBED_TEXT} from './editorInternals';
+import {MATH_MARK} from './editorInternals';
 
 const ctx = (actor = 'left'): CommandContext => {
     let i = 1;

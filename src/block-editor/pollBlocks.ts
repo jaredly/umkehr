@@ -1,5 +1,7 @@
 import type {HLC} from '../block-crdt/types.js';
-import type {PollChoiceMode, PollMeta, PollVote, RichBlockMeta} from './blockMeta';
+import type {RichBlockMeta} from './blockMeta.js';
+import type {PollChoiceMode, PollMeta, PollVote} from './plugins/pollsMeta.js';
+export {isPollMeta, isPollVote} from './plugins/pollsMeta.js';
 
 export type PollResult = {
     optionId: string;
@@ -142,6 +144,28 @@ export const pollMetaWithChoiceMode = (
     return {...meta, choiceMode, ts};
 };
 
+export const togglePollOptionId = (optionIds: string[], optionId: string): string[] =>
+    optionIds.includes(optionId)
+        ? optionIds.filter((id) => id !== optionId)
+        : [...optionIds, optionId];
+
+export const normalizedRatingMax = (max: number): number => {
+    const normalizedMax = Number.isFinite(max) ? Math.trunc(max) : 5;
+    return Math.max(1, Math.min(10, normalizedMax));
+};
+
+export const nextMatrixPollAnswers = (
+    answers: Record<string, string | string[]>,
+    rowId: string,
+    columnId: string,
+    multiple: boolean,
+): Record<string, string | string[]> => {
+    if (!multiple) return {...answers, [rowId]: columnId};
+    const current = answers[rowId];
+    const currentIds = Array.isArray(current) ? current : typeof current === 'string' ? [current] : [];
+    return {...answers, [rowId]: togglePollOptionId(currentIds, columnId)};
+};
+
 export const singleChoicePollVotes = (
     votes: Record<string, PollVote>,
     ts: HLC,
@@ -196,63 +220,7 @@ export const mergePollMeta = (current: PollMeta, incoming: PollMeta): PollMeta =
     return {...base, votes: mergedVotes};
 };
 
-export const isPollMeta = (value: unknown): value is PollMeta => {
-    if (!isRecord(value) || value.type !== 'poll' || typeof value.ts !== 'string') return false;
-    if (
-        value.kind !== 'rating' &&
-        value.kind !== 'children' &&
-        value.kind !== 'matrix' &&
-        value.kind !== 'long'
-    ) {
-        return false;
-    }
-    if (typeof value.allowChange !== 'boolean') return false;
-    if (value.choiceMode !== undefined && value.choiceMode !== 'single' && value.choiceMode !== 'multiple') {
-        return false;
-    }
-    if (value.displayMode !== undefined && value.displayMode !== 'inline' && value.displayMode !== 'list') {
-        return false;
-    }
-    if (
-        value.ratingPresentation !== undefined &&
-        value.ratingPresentation !== 'numbers' &&
-        value.ratingPresentation !== 'stars'
-    ) {
-        return false;
-    }
-    if (value.max !== undefined && !Number.isInteger(value.max)) return false;
-    if (!isRecord(value.votes)) return false;
-    return Object.values(value.votes).every(isPollVote);
-};
-
-export const isPollVote = (value: unknown): value is PollVote => {
-    if (!isRecord(value) || typeof value.ts !== 'string') return false;
-    if (value.deleted !== undefined && typeof value.deleted !== 'boolean') return false;
-    switch (value.type) {
-        case 'single':
-            return typeof value.optionId === 'string';
-        case 'multiple':
-            return Array.isArray(value.optionIds) && value.optionIds.every((item) => typeof item === 'string');
-        case 'matrix':
-            return (
-                isRecord(value.answers) &&
-                Object.values(value.answers).every(
-                    (answer) =>
-                        typeof answer === 'string' ||
-                        (Array.isArray(answer) && answer.every((item) => typeof item === 'string')),
-                )
-            );
-        case 'long':
-            return typeof value.text === 'string';
-        default:
-            return false;
-    }
-};
-
 export const deletedPollVote = (previous: PollVote | undefined, ts: HLC): PollVote => {
     if (previous) return {...previous, ts, deleted: true};
     return {type: 'single', optionId: '', ts, deleted: true};
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);

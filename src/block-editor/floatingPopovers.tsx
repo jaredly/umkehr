@@ -1,14 +1,14 @@
 import {useLayoutEffect, useState} from 'react';
 
-import type {CodeTargetRange} from './inlineMarks';
+import type {CodeTargetRange} from './inlineMarks.js';
 import type {
     CodeHoverPopoverState,
     CodePopoverState,
     EmbedPopoverState,
     LinkHoverPopoverState,
     LinkPopoverState,
-} from './blockEditorTypes';
-import {blockIdFromBlockLinkHref} from './clipboard';
+} from './blockEditorTypes.js';
+import {blockIdFromBlockLinkHref} from './clipboard.js';
 
 export function LinkFloatingPopover({
     state,

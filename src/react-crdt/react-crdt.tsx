@@ -75,6 +75,7 @@ export type SyncedContext<
     publishEphemeral(messages: EphemeralMessage<EphemeralData>[]): void;
     useEphemeral(query?: EphemeralQuery): EphemeralRecord<EphemeralData>[];
     previewHistory(history: CrdtLocalHistory<T> | null): void;
+    replaceRemoteDocument(document: CrdtDocument<T>): void;
     canUndo(): boolean;
     canRedo(): boolean;
     undo(): void;
@@ -211,6 +212,9 @@ export const createSyncedContext = <
                         } else {
                             replaceExternalPreview(ctx, history);
                         }
+                    },
+                    replaceRemoteDocument(document) {
+                        replaceRemoteDocument(ctx, document);
                     },
                     canUndo() {
                         return canUndoLocalCommand(ctx.history, ctx.transport.actor);
@@ -661,6 +665,21 @@ function receiveRemoteUpdate<
 
     if (paths) notifyChanged(ctx, paths);
     else notifyAll(ctx);
+}
+
+function replaceRemoteDocument<
+    T,
+    Tag extends string,
+    Extensions extends readonly LeafBuilderExtensionAny[],
+>(ctx: SyncedContextBase<T, Tag, any, Extensions>, document: CrdtDocument<T>) {
+    clearSyncedPreview(ctx);
+    clearExternalPreview(ctx);
+    ctx.history = {
+        ...ctx.history,
+        doc: document,
+    };
+    ctx.save(ctx.history);
+    notifyAll(ctx);
 }
 
 function receiveRemoteEphemeral<

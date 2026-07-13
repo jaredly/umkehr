@@ -1,14 +1,14 @@
 import {describe, expect, it} from 'vitest';
 import {applyMany, blockContents, insertBlockOps, materializeFormattedBlocks, rootBlockIds, type Op} from 'umkehr/block-crdt';
-import {insertText, pastePlainText, splitBlock, toggleMark} from 'umkehr/block-editor';
-import {deriveActiveInlineMarks} from 'umkehr/block-editor';
+import {insertText, pastePlainText, splitBlock, toggleMark} from './editorInternals';
+import {deriveActiveInlineMarks} from './editorInternals';
 import {applyLocalChange, createDemoState, makeCommandContext, type DemoState} from './blockEditorRuntime';
-import {annotationVirtualParents} from 'umkehr/block-editor';
-import {paragraphMeta, type RichBlockMeta} from 'umkehr/block-editor';
+import {annotationVirtualParents} from './editorInternals';
+import {paragraphMeta, type RichBlockMeta} from './editorInternals';
 import {lamportToString} from 'umkehr/block-crdt/utils';
-import {replacePrimarySelection} from 'umkehr/block-editor';
-import {caret, type EditorSelection} from 'umkehr/block-editor';
-import {insertTextWithMarkdownShortcutsEverywhere, splitBlockEverywhere} from 'umkehr/block-editor';
+import {replacePrimarySelection} from './editorInternals';
+import {caret, type EditorSelection} from './editorInternals';
+import {insertTextWithMarkdownShortcutsEverywhere, splitBlockEverywhere} from './editorInternals';
 
 const typedText = (length: number): string =>
     Array.from({length}, (_, index) => String.fromCharCode(97 + (index % 26))).join('');

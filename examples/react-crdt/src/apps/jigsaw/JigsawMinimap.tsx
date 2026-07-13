@@ -1,4 +1,4 @@
-import type {PointerEvent} from 'react';
+import type {CSSProperties, PointerEvent} from 'react';
 import type {JigsawBoardArtifact} from './artifacts';
 import type {Coord, PathSegment} from './model';
 
@@ -30,6 +30,7 @@ export function JigsawMinimap({
     dragging,
     setDragging,
     recenter,
+    style,
 }: {
     board: JigsawBoardArtifact;
     boardSpace: JigsawBoardSpace;
@@ -44,10 +45,12 @@ export function JigsawMinimap({
         panX: number;
         panY: number;
         mobius?: boolean;
+        mobiusOrientation?: 'vertical' | 'horizontal';
     };
     dragging: boolean;
     setDragging(value: boolean): void;
     recenter(point: Coord): void;
+    style?: CSSProperties;
 }) {
     const innerWidth = minimapWidth - minimapPadding * 2;
     const innerHeight = minimapHeight - minimapPadding * 2;
@@ -87,6 +90,7 @@ export function JigsawMinimap({
             className="jigsawMinimap"
             aria-label="Recenter puzzle"
             data-testid="jigsaw-minimap"
+            style={style}
             onPointerDown={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
@@ -135,7 +139,7 @@ export function JigsawMinimap({
                     />
                     {torusCut ? (
                         <g opacity={0.82}>
-                            {torus?.mobius ? null : (
+                            {torus?.mobius && torus.mobiusOrientation !== 'horizontal' ? null : (
                                 <line
                                     x1={torusCut.x}
                                     y1={imageOffset.y}
@@ -146,15 +150,17 @@ export function JigsawMinimap({
                                     strokeDasharray="18 14"
                                 />
                             )}
-                            <line
-                                x1={imageOffset.x}
-                                y1={torusCut.y}
-                                x2={imageOffset.x + imageSize.width}
-                                y2={torusCut.y}
-                                stroke="#0f766e"
-                                strokeWidth={8}
-                                strokeDasharray="18 14"
-                            />
+                            {torus?.mobius && torus.mobiusOrientation === 'horizontal' ? null : (
+                                <line
+                                    x1={imageOffset.x}
+                                    y1={torusCut.y}
+                                    x2={imageOffset.x + imageSize.width}
+                                    y2={torusCut.y}
+                                    stroke="#0f766e"
+                                    strokeWidth={8}
+                                    strokeDasharray="18 14"
+                                />
+                            )}
                         </g>
                     ) : null}
                     {Array.from(renderedPositions.entries()).map(([piece, position]) => {

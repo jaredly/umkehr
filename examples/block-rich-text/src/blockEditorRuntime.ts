@@ -8,11 +8,11 @@ import type {
     State,
 } from 'umkehr/block-crdt/types';
 import * as hlc from '../../../src/crdt/hlc';
-import {paragraphMeta, type RichBlockMeta} from 'umkehr/block-editor';
-import {initialRetainedSelectionSet, type RetainedSelectionSet} from 'umkehr/block-editor';
-import {applyCharInsertOps} from 'umkehr/block-editor';
+import {paragraphMeta, type RichBlockMeta} from './editorInternals';
+import {initialRetainedSelectionSet, type RetainedSelectionSet} from './editorInternals';
+import {applyCharInsertOps} from './editorInternals';
 import {importDocument, type ImportDocument} from './documentFormat';
-import {richTextCrdtConfig} from 'umkehr/block-editor';
+import {richTextCrdtConfig} from './editorInternals';
 
 export type EditorId = 'left' | 'right';
 

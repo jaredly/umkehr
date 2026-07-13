@@ -7,6 +7,7 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>', {
 Object.defineProperties(globalThis, {
     window: {value: dom.window, configurable: true},
     document: {value: dom.window.document, configurable: true},
+    location: {value: dom.window.location, configurable: true},
     navigator: {value: dom.window.navigator, configurable: true},
     HTMLElement: {value: dom.window.HTMLElement, configurable: true},
     HTMLButtonElement: {value: dom.window.HTMLButtonElement, configurable: true},

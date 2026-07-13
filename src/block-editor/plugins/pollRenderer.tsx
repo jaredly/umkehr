@@ -1,12 +1,7 @@
-import {
-    Fragment,
-    useEffect,
-    useState,
-    type CSSProperties,
-    type ReactElement,
-} from 'react';
+import {Fragment, useEffect, useState, type CSSProperties, type ReactElement} from 'react';
 
-import type {PollMeta} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import type {PollMeta, PollVote} from './pollsMeta.js';
 import {
     activePollVotes,
     choiceResults,
@@ -17,9 +12,9 @@ import {
     votedOptionIds,
     type PollResult,
 } from '../pollBlocks.js';
-import type {BlockEditorBlockRenderer} from './types.js';
-import type {RichBlockMeta} from '../blockMeta.js';
+import type {BlockEditorBlockRenderer, BlockEditorRenderedBlockNode} from './types.js';
 
+type PollNode = BlockEditorRenderedBlockNode<RichBlockMeta>;
 type PollOptionView = {id: string; label: string; archived?: boolean};
 type MatrixPollView = {rows: PollOptionView[]; columns: PollOptionView[]};
 type PollEditorMode = 'view' | 'edit';
@@ -33,12 +28,12 @@ export const pollBlockRenderer: BlockEditorBlockRenderer<RichBlockMeta> = {
         if (meta.type !== 'poll') return null;
         const editorMode = pollEditorMode(context.polls.modeForBlock(node.id));
         const isChildBackedPoll = meta.kind === 'children' || meta.kind === 'matrix';
-        return (
-            <div className="renderTreeBranch">
+        const question = context.blocks.renderEditableBlock(node, {
+            renderContent: (editableSurface) => (
                 <PollBlock
                     meta={meta}
                     userId={context.userId}
-                    question={context.blocks.renderEditableBlock(node)}
+                    question={editableSurface}
                     childOptions={childPollOptionsForNode(node)}
                     matrixPoll={matrixPollViewForNode(node)}
                     editorMode={editorMode}
@@ -46,39 +41,15 @@ export const pollBlockRenderer: BlockEditorBlockRenderer<RichBlockMeta> = {
                     onVote={(optionId, rowId) => context.polls.vote(node.id, optionId, rowId)}
                     onLongAnswer={(text) => context.polls.answerLong(node.id, text)}
                 />
+            ),
+        });
+        return (
+            <div className="renderTreeBranch">
+                {question}
                 {!isChildBackedPoll || editorMode === 'edit' ? context.blocks.renderChildren(node) : null}
             </div>
         );
     },
-};
-
-const pollEditorMode = (value: string): PollEditorMode => (value === 'edit' ? 'edit' : 'view');
-
-const blockPlainText = (node: Parameters<BlockEditorBlockRenderer<RichBlockMeta>['render']>[0]): string =>
-    node.block.runs.map((run) => run.text).join('');
-
-const childPollOptionsForNode = (
-    node: Parameters<BlockEditorBlockRenderer<RichBlockMeta>['render']>[0],
-): PollOptionView[] =>
-    node.children.map((child) => ({
-        id: child.id,
-        label: blockPlainText(child) || 'Untitled option',
-    }));
-
-const matrixPollViewForNode = (
-    node: Parameters<BlockEditorBlockRenderer<RichBlockMeta>['render']>[0],
-): MatrixPollView => {
-    const [rowGroup, columnGroup] = node.children;
-    return {
-        rows: (rowGroup?.children ?? []).map((row) => ({
-            id: row.id,
-            label: blockPlainText(row) || 'Untitled row',
-        })),
-        columns: (columnGroup?.children ?? []).map((column) => ({
-            id: column.id,
-            label: blockPlainText(column) || 'Untitled column',
-        })),
-    };
 };
 
 function PollBlock({
@@ -97,8 +68,8 @@ function PollBlock({
     question: ReactElement;
     childOptions: PollOptionView[];
     matrixPoll: MatrixPollView;
-    editorMode: PollEditorMode;
-    onSetEditorMode(mode: PollEditorMode): void;
+    editorMode?: PollEditorMode;
+    onSetEditorMode?(mode: PollEditorMode): void;
     onVote(optionId: string, rowId?: string): void;
     onLongAnswer(text: string): void;
 }) {
@@ -112,13 +83,15 @@ function PollBlock({
                 userId={userId}
                 question={question}
                 matrixPoll={matrixPollWithArchivedOptions(meta, matrixPoll)}
-                editorMode={editorMode}
+                editorMode={editorMode ?? 'view'}
                 onSetEditorMode={onSetEditorMode}
                 onVote={onVote}
             />
         );
     }
-
+    if (meta.kind !== 'rating' && meta.kind !== 'children') {
+        return <div className="pollBlock">{question}</div>;
+    }
     const options: PollOptionView[] =
         meta.kind === 'rating'
             ? ratingOptionIds(meta).map((id) => ({id, label: id}))
@@ -133,6 +106,10 @@ function PollBlock({
     const multiple = meta.kind === 'children' && meta.choiceMode === 'multiple';
     const displayMode = meta.kind === 'children' ? meta.displayMode ?? 'inline' : 'inline';
     const useResultBackground = showResults && (meta.kind === 'rating' || displayMode === 'inline');
+    const modeToggle =
+        meta.kind === 'children' && onSetEditorMode ? (
+            <PollEditorModeToggle mode={editorMode ?? 'view'} onSetMode={onSetEditorMode} />
+        ) : null;
 
     if (meta.kind === 'rating' && meta.ratingPresentation === 'stars') {
         return (
@@ -155,10 +132,14 @@ function PollBlock({
     return (
         <div className="pollBlock">
             {question}
-            {meta.kind === 'children' ? <PollEditorModeToggle mode={editorMode} onSetMode={onSetEditorMode} /> : null}
-            {editorMode === 'view' ? (
+            {modeToggle}
+            {(editorMode ?? 'view') === 'view' ? (
                 <div className="pollControls" contentEditable={false}>
-                    <div className={['pollOptions', `pollOptions-${displayMode}`].join(' ')} role={multiple ? 'group' : 'radiogroup'} aria-label="Poll options">
+                    <div
+                        className={['pollOptions', `pollOptions-${displayMode}`].join(' ')}
+                        role={multiple ? 'group' : 'radiogroup'}
+                        aria-label="Poll options"
+                    >
                         {options.map((option) => {
                             const result = resultsByOption.get(option.id);
                             const selected = selectedOptionIds.has(option.id);
@@ -181,7 +162,9 @@ function PollBlock({
                                 >
                                     <span>{option.label}</span>
                                     {showResults && !useResultBackground ? (
-                                        <span className="pollResult">{result?.percentage ?? 0}% · {result?.count ?? 0}</span>
+                                        <span className="pollResult">
+                                            {result?.percentage ?? 0}% · {result?.count ?? 0}
+                                        </span>
                                     ) : null}
                                 </button>
                             );
@@ -193,7 +176,13 @@ function PollBlock({
     );
 }
 
-function PollEditorModeToggle({mode, onSetMode}: {mode: PollEditorMode; onSetMode(mode: PollEditorMode): void}) {
+function PollEditorModeToggle({
+    mode,
+    onSetMode,
+}: {
+    mode: PollEditorMode;
+    onSetMode(mode: PollEditorMode): void;
+}) {
     return (
         <div className="pollEditorMode" contentEditable={false} aria-label="Poll editor mode">
             {(['view', 'edit'] as const).map((option) => (
@@ -221,7 +210,7 @@ function RatingStars({
     max,
     onVote,
 }: {
-    userVote: ReturnType<typeof currentUserVote>;
+    userVote: PollVote | null;
     canVote: boolean;
     showResults: boolean;
     resultsByOption: Map<string, PollResult>;
@@ -242,7 +231,12 @@ function RatingStars({
                     <button
                         key={value}
                         type="button"
-                        className={['ratingStar', value <= active ? 'lit' : '', selectedValue ? 'selected' : '', showResults ? 'pollResultBackground' : ''].filter(Boolean).join(' ')}
+                        className={[
+                            'ratingStar',
+                            value <= active ? 'lit' : '',
+                            selectedValue ? 'selected' : '',
+                            showResults ? 'pollResultBackground' : '',
+                        ].filter(Boolean).join(' ')}
                         aria-label={`${value} ${value === 1 ? 'star' : 'stars'}`}
                         aria-pressed={selectedValue}
                         disabled={!canVote}
@@ -276,7 +270,7 @@ function MatrixPollBlock({
     question: ReactElement;
     matrixPoll: MatrixPollView;
     editorMode: PollEditorMode;
-    onSetEditorMode(mode: PollEditorMode): void;
+    onSetEditorMode?(mode: PollEditorMode): void;
     onVote(optionId: string, rowId?: string): void;
 }) {
     const userVote = userId ? currentUserVote(meta, userId) : null;
@@ -289,7 +283,7 @@ function MatrixPollBlock({
     return (
         <div className="pollBlock">
             {question}
-            <PollEditorModeToggle mode={editorMode} onSetMode={onSetEditorMode} />
+            {onSetEditorMode ? <PollEditorModeToggle mode={editorMode} onSetMode={onSetEditorMode} /> : null}
             {editorMode === 'view' ? (
                 <div className="pollControls matrixPollControls" contentEditable={false}>
                     <div className="matrixPollGrid" style={{'--matrix-columns': matrixPoll.columns.length} as CSSProperties}>
@@ -301,7 +295,9 @@ function MatrixPollBlock({
                         ))}
                         {matrixPoll.rows.map((row) => (
                             <Fragment key={row.id}>
-                                <div className={row.archived ? 'matrixPollRowLabel archived' : 'matrixPollRowLabel'}>{row.label}</div>
+                                <div className={row.archived ? 'matrixPollRowLabel archived' : 'matrixPollRowLabel'}>
+                                    {row.label}
+                                </div>
                                 {matrixPoll.columns.map((column) => {
                                     const selected = matrixVote ? matrixAnswerSelected(matrixVote.answers[row.id], column.id) : false;
                                     const result = results.get(row.id)?.get(column.id);
@@ -309,7 +305,11 @@ function MatrixPollBlock({
                                         <button
                                             key={column.id}
                                             type="button"
-                                            className={['matrixPollCell', selected ? 'selected' : '', showResults ? 'pollResultBackground' : ''].filter(Boolean).join(' ')}
+                                            className={[
+                                                'matrixPollCell',
+                                                selected ? 'selected' : '',
+                                                showResults ? 'pollResultBackground' : '',
+                                            ].filter(Boolean).join(' ')}
                                             aria-pressed={selected}
                                             disabled={!canVote}
                                             data-poll-result={showResults ? pollResultTitle(result) : undefined}
@@ -317,7 +317,9 @@ function MatrixPollBlock({
                                             onMouseDown={(event) => event.preventDefault()}
                                             onClick={() => onVote(column.id, row.id)}
                                         >
-                                            <span>{multiple ? (selected ? '✓' : '+') : selected ? '●' : '○'}</span>
+                                            <span>
+                                                {multiple ? (selected ? '✓' : '+') : selected ? '●' : '○'}
+                                            </span>
                                         </button>
                                     );
                                 })}
@@ -355,10 +357,20 @@ function LongAnswerPollBlock({
         <div className="pollBlock">
             {question}
             <div className="pollControls longPollControls" contentEditable={false}>
-                {!userVote || meta.allowChange ? (
+                {(!userVote || meta.allowChange) ? (
                     <div className="longPollComposer">
-                        <textarea value={draft} rows={3} disabled={!userId} onChange={(event) => setDraft(event.currentTarget.value)} />
-                        <button type="button" disabled={!canSubmit} onMouseDown={(event) => event.preventDefault()} onClick={() => onAnswer(draft)}>
+                        <textarea
+                            value={draft}
+                            rows={3}
+                            disabled={!userId}
+                            onChange={(event) => setDraft(event.currentTarget.value)}
+                        />
+                        <button
+                            type="button"
+                            disabled={!canSubmit}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => onAnswer(draft)}
+                        >
                             Submit
                         </button>
                     </div>
@@ -378,7 +390,11 @@ function LongAnswerPollBlock({
     );
 }
 
-const selectedPollOptionIds = (vote: ReturnType<typeof currentUserVote>): Set<string> => {
+const pollEditorMode = (value: string): PollEditorMode => (value === 'edit' ? 'edit' : 'view');
+
+const capitalize = (value: string): string => (value ? value[0].toUpperCase() + value.slice(1) : value);
+
+const selectedPollOptionIds = (vote: PollVote | null): Set<string> => {
     if (!vote) return new Set();
     if (vote.type === 'single') return new Set([vote.optionId]);
     if (vote.type === 'multiple') return new Set(vote.optionIds);
@@ -393,6 +409,11 @@ const childPollOptions = (meta: PollMeta, childOptions: PollOptionView[]): PollO
     return [...childOptions, ...archived];
 };
 
+const toggleOptionId = (optionIds: string[], optionId: string): string[] =>
+    optionIds.includes(optionId)
+        ? optionIds.filter((id) => id !== optionId)
+        : [...optionIds, optionId];
+
 const normalizedRatingMax = (max: number): number => {
     const normalizedMax = Number.isFinite(max) ? Math.trunc(max) : 5;
     return Math.max(1, Math.min(10, normalizedMax));
@@ -405,7 +426,10 @@ const pollResultTitle = (result: PollResult | undefined): string =>
           ? `${result.percentage}% · ${result.count} ${result.count === 1 ? 'vote' : 'votes'}`
           : '0% · 0 votes';
 
-const pollResultBackgroundStyle = (result: PollResult | undefined, selected = false): CSSProperties => {
+const pollResultBackgroundStyle = (
+    result: PollResult | undefined,
+    selected = false,
+): CSSProperties => {
     const percentage = Math.max(0, Math.min(100, result?.percentage ?? 0));
     return {
         '--poll-result-fill': `${percentage}%`,
@@ -432,9 +456,35 @@ const matrixPollWithArchivedOptions = (meta: PollMeta, matrixPoll: MatrixPollVie
         }
     }
     return {
-        rows: [...matrixPoll.rows, ...[...archivedRows].map((id) => ({id, label: 'Deleted row', archived: true}))],
-        columns: [...matrixPoll.columns, ...[...archivedColumns].map((id) => ({id, label: 'Deleted column', archived: true}))],
+        rows: [
+            ...matrixPoll.rows,
+            ...[...archivedRows].map((id) => ({id, label: 'Deleted row', archived: true})),
+        ],
+        columns: [
+            ...matrixPoll.columns,
+            ...[...archivedColumns].map((id) => ({id, label: 'Deleted column', archived: true})),
+        ],
     };
 };
 
-const capitalize = (value: string): string => (value ? value[0].toUpperCase() + value.slice(1) : value);
+const blockPlainText = (node: PollNode): string => node.block.runs.map((run) => run.text).join('');
+
+const childPollOptionsForNode = (node: PollNode): PollOptionView[] =>
+    node.children.map((child) => ({
+        id: child.id,
+        label: blockPlainText(child) || 'Untitled option',
+    }));
+
+const matrixPollViewForNode = (node: PollNode): MatrixPollView => {
+    const [rowGroup, columnGroup] = node.children;
+    return {
+        rows: (rowGroup?.children ?? []).map((row) => ({
+            id: row.id,
+            label: blockPlainText(row) || 'Untitled row',
+        })),
+        columns: (columnGroup?.children ?? []).map((column) => ({
+            id: column.id,
+            label: blockPlainText(column) || 'Untitled column',
+        })),
+    };
+};

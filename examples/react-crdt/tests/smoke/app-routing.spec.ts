@@ -48,3 +48,18 @@ test('deep links and browser history restore app selection', async ({page}, test
     await expect(page.getByRole('heading', {name: 'Whiteboard'})).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`doc=${whiteboardDocId}`));
 });
+
+test('jigsaw is disabled in solo mode because it requires CRDT metadata', async ({page}, testInfo) => {
+    await openApp(page, {
+        mode: 'solo',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-solo-disabled'),
+    });
+
+    await expect(page.getByTestId('unsupported-mode-panel')).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Jigsaw is unavailable in Solo'})).toBeVisible();
+    await expect(page.getByTestId('jigsaw-panel')).toHaveCount(0);
+
+    await selectArchitecture(page, 'Local-first');
+    await expect(page.getByTestId('document-manager-modal')).toBeVisible();
+});

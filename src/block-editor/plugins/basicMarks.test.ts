@@ -1,11 +1,11 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState} from '../../block-crdt/types';
-import type {RichBlockMeta} from '../blockMeta';
+import type {CachedState} from '../../block-crdt/types.js';
+import type {RichBlockMeta} from '../blockMeta.js';
 
-import {blockEditorDocumentCompatibilityIssues} from './compatibility';
-import {basicMarkIds, basicMarksPlugin} from './basicMarks';
-import {createBlockEditorRegistry} from './registry';
+import {blockEditorDocumentCompatibilityIssues} from './compatibility.js';
+import {basicMarkIds, basicMarksPlugin} from './basicMarks.js';
+import {createBlockEditorRegistry} from './registry.js';
 
 const emptyState = (): CachedState<RichBlockMeta> => ({
     state: {

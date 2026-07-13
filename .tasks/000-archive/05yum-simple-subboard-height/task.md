@@ -1,0 +1,1 @@
+examples/react-crdt: subboard height/width should not be allowed to be so large that any part of it is clipping outside of the screen. currently it's possible to make a subboard taller than the screen. Also if you resize the window, it's possible for the subboard to be larger than the screen. When displayed, dimensions should be clamped.

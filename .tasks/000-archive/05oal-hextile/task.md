@@ -1,0 +1,1 @@
+src/jigsaw: let's make a tile type that is hexagons. like the rectangle pieces, but tiled hexagons. edge pieces are clipped. it's OK of the number of pieces only approximates the requested piece count.

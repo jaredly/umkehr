@@ -21,10 +21,10 @@ import {
 } from '../block-crdt/index.js';
 import type {CachedState, JsonValue, Lamport, Mark} from '../block-crdt/types.js';
 import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
-import {paragraphMeta, type RichBlockMeta} from './blockMeta';
-import {caret, focusPoint, normalizeSelectionSegments, segmentText, type EditorSelection} from './selectionModel';
-import type {CommandContext, CommandResult} from './blockCommands';
-import {legacyMarkdownShortcutSpecs, markdownShortcutPrefixFromSpecs} from './markdownShortcuts';
+import {paragraphMeta, type RichBlockMeta} from './blockMeta.js';
+import {caret, focusPoint, normalizeSelectionSegments, segmentText, type EditorSelection} from './selectionModel.js';
+import type {CommandContext, CommandResult} from './blockCommands.js';
+import {legacyMarkdownShortcutSpecs, markdownShortcutPrefixFromSpecs} from './markdownShortcuts.js';
 import type {BlockEditorMarkdownShortcutSpec} from './plugins/index.js';
 import {markRangeOp} from '../block-crdt/index.js';
 import {
@@ -33,9 +33,9 @@ import {
     richTextVirtualParents,
     type AnnotationMarkData,
     type AnnotationPresentation,
-} from './virtualParents';
-import {applyCharInsertOpsOrApplyMany, localInsertTextOps} from './localTextOps';
-import {CODE_MARK, normalizeStoredCodeLanguage} from './inlineMarks';
+} from './virtualParents.js';
+import {applyCharInsertOpsOrApplyMany, localInsertTextOps} from './localTextOps.js';
+import {CODE_MARK, normalizeStoredCodeLanguage} from './inlineMarks.js';
 
 export {
     ANNOTATION_MARK,

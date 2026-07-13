@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import type {FormattedBlock} from 'umkehr/block-crdt';
-import type {RichBlockMeta} from 'umkehr/block-editor';
+import type {RichBlockMeta} from './editorInternals';
 import {
     codeLanguageForSelectionSegments,
     codeRangeAroundOffset,
@@ -12,7 +12,7 @@ import {
     linkRangeAroundOffset,
     normalizeStoredCodeLanguage,
     textForSelectionSegments,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 
 const block = (
     runs: FormattedBlock<RichBlockMeta>['runs'],

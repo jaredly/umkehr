@@ -37,6 +37,4 @@
 
 @import './plugins/table.css';
 
-@import './plugins/legacyRichTextUi.css';
-
-@import './plugins/legacyRichTextBlocks.css';
+@import './plugins/defaultBlockEditorUi.css';

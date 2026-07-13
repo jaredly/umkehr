@@ -9,18 +9,18 @@ import {
 import type {CachedState, Op} from '../block-crdt/types.js';
 import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
 
-import {annotationVirtualParents} from './annotations';
-import type {RichBlockMeta} from './blockMeta';
-import type {BlockTypeMenuValue} from './blockEditorTypes';
-import type {MultiCommandResult} from './multiSelectionCommands';
+import {annotationVirtualParents} from './annotations.js';
+import type {RichBlockMeta} from './blockMeta.js';
+import type {BlockTypeMenuValue} from './blockEditorTypes.js';
+import type {MultiCommandResult} from './multiSelectionCommands.js';
 import type {BlockEditorRegistry, BlockEditorSlashCommandSpec} from './plugins/index.js';
-import {caret, focusPoint, segmentText, type EditorSelection} from './selectionModel';
+import {caret, focusPoint, segmentText, type EditorSelection} from './selectionModel.js';
 import {
     dedupeSelectionSet,
     resolveSelectionSet,
     type RetainedSelectionSet,
-} from './selectionSet';
-import {resolveSelection, retainSelection} from './retainedSelection';
+} from './selectionSet.js';
+import {resolveSelection, retainSelection} from './retainedSelection.js';
 
 export type SlashTrigger = {
     selectionId: string;

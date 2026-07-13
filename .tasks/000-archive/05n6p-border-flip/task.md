@@ -1,0 +1,1 @@
+examples/react-crdt/src/apps/jigsaw: for a mobius board, we've got a weird bug where pieces on the top or bottom border will render flipped then their centerpoint passes out of the visible board. if you pan up and down you see them flip back and forth.

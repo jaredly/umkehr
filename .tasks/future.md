@@ -1,4 +1,18 @@
 
+- [x] adding a subboard should expand it
+- [x] better initial UI / lobby stuff
+- [x] higher res photos
+- [x] more example photos
+- [x] custom table background
+- [ ] the fancy tilingssss
+- [x] home screen should report percent completion
+- [x] in-game completion reporting should be '# of tiles - # of components' / '# of tiles', instead of connection count. Determining your contribution would be '# your connections / # all created connections'
+- [x] main lobby connection validation -- is there no way to ping a peerId to see if it's still live?
+
+
+nowwww do we split it up maybe
+
+
 - refactor block-rich-text so that
     - the 'single block editor' can be used indpendently as like a Peritext+ editor
     - the full editor can be used, with a variety of plugins adding block types

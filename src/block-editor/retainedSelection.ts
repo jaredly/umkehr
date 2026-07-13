@@ -4,7 +4,7 @@ import {
     retainPoint as retainBlockPoint,
 } from '../block-crdt/index.js';
 import type {CachedState} from '../block-crdt/types.js';
-import type {RichBlockMeta} from './blockMeta';
+import type {RichBlockMeta} from './blockMeta.js';
 import {
     caret,
     editableBlockIds,
@@ -12,13 +12,13 @@ import {
     type DecorationAffinity,
     type EditorSelection,
     type PluginRetainedSelection,
-} from './selectionModel';
+} from './selectionModel.js';
 import {
     resolveTableCellSelection,
     retainTableCellSelection,
     type RetainedTableCellSelection,
-} from './tableSelectionPlugin';
-import {BlockEditorSelectionPluginError} from './selectionPluginError';
+} from './tableSelectionPlugin.js';
+import {BlockEditorSelectionPluginError} from './selectionPluginError.js';
 
 export type RetainedPoint = {
     blockId: string;

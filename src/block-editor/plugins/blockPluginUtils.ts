@@ -1,12 +1,12 @@
 import {createElement, type CSSProperties} from 'react';
 
-import type {ImagePresentationSize, PreviewMetadata, RichBlockMeta} from '../blockMeta.js';
-import {sameTypeWithTs} from '../blockMeta.js';
+import type {RichBlockMeta} from '../blockMeta.js';
 import type {
     BlockEditorBlockRenderer,
     BlockEditorBlockTypeSpec,
+    BlockEditorClipboardBlockHook,
+    BlockEditorClipboardHooks,
     BlockEditorEditableBlockOptions,
-    BlockEditorOptionPanelSpec,
     BlockEditorRenderedBlockNode,
 } from './types.js';
 
@@ -21,7 +21,7 @@ export const simpleRichBlockTypeSpec = <Meta extends RichBlockMeta>(
     validate: (meta): meta is RichBlockMeta =>
         isRecord(meta) && meta.type === id && typeof meta.ts === 'string' && validateMeta(meta),
     isMeta: (meta): meta is RichBlockMeta => (meta as {type?: unknown}).type === id,
-    withTs: (meta, ts) => sameTypeWithTs(meta, ts),
+    withTs: (meta, ts) => ({...meta, ts}),
 });
 
 export const declarationBlockRenderer = (id: string, blockType: string): BlockEditorBlockRenderer<RichBlockMeta> => ({
@@ -64,25 +64,19 @@ export const groupedBlockRenderer = (
         ),
 });
 
-export const declarationOptionPanel = (id: string, blockType: string): BlockEditorOptionPanelSpec<RichBlockMeta> => ({
+export const blockClipboardHooks = (
+    id: string,
+    blocks: readonly BlockEditorClipboardBlockHook<RichBlockMeta>[],
+): BlockEditorClipboardHooks<RichBlockMeta> => ({
     id,
-    blockType,
-    render: () => null,
+    blocks,
 });
 
-export const isImagePresentationSize = (value: unknown): value is ImagePresentationSize =>
-    value === 'small' || value === 'medium' || value === 'large' || value === 'original';
-
-export const isPreviewMetadata = (value: unknown): value is PreviewMetadata => {
-    if (!isRecord(value)) return false;
-    return (
-        optionalString(value.title) &&
-        optionalString(value.description) &&
-        optionalString(value.siteName) &&
-        optionalString(value.imageUrl) &&
-        optionalString(value.resolvedUrl) &&
-        optionalString(value.fetchedAt)
-    );
-};
-
-const optionalString = (value: unknown): boolean => value === undefined || typeof value === 'string';
+export const simpleBlockClipboardHook = (
+    blockType: RichBlockMeta['type'],
+    options: Omit<BlockEditorClipboardBlockHook<RichBlockMeta>, 'id' | 'blockType'> = {},
+): BlockEditorClipboardBlockHook<RichBlockMeta> => ({
+    id: `clipboard:block:${blockType}`,
+    blockType,
+    ...options,
+});

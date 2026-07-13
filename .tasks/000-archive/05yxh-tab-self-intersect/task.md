@@ -1,0 +1,1 @@
+src/jigsaw: our jigsaw creation logic has an issue, where sometimes the 'tabs' cause self-intersections. for example, if the polygon is a very acute triangle, the tabs on the two long ends can both face out, but the curves on the sides of the tabs end up intersecting. Can we make the curves gentler in those cases to prevent self-intersection?

@@ -1,11 +1,11 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState} from '../../block-crdt/types';
-import type {RichBlockMeta} from '../blockMeta';
-import {blockTypeMenuValueFromRegistry, blockTypeMetaFromRegistry} from '../blockTypeHelpers';
-import {markdownShortcutPrefixFromSpecs} from '../markdownShortcuts';
-import {blockEditorDocumentCompatibilityIssues} from './compatibility';
-import {createBlockEditorRegistry} from './registry';
+import type {CachedState} from '../../block-crdt/types.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import {blockTypeMenuValueFromRegistry, blockTypeMetaFromRegistry} from '../blockTypeHelpers.js';
+import {markdownShortcutPrefixFromSpecs} from '../markdownShortcuts.js';
+import {blockEditorDocumentCompatibilityIssues} from './compatibility.js';
+import {createBlockEditorRegistry} from './registry.js';
 import {
     calloutsPlugin,
     headingsPlugin,
@@ -15,7 +15,7 @@ import {
     listsPlugin,
     quotePlugin,
     todosPlugin,
-} from './index';
+} from './index.js';
 
 const emptyState = (meta: RichBlockMeta): CachedState<RichBlockMeta> => ({
     state: {
@@ -113,7 +113,29 @@ describe('simple block plugins', () => {
         );
         expect(registry.optionPanels.get('callout')?.map((panel) => panel.id)).toEqual(['options:callout']);
         expect(registry.optionPanels.get('image')?.map((panel) => panel.id)).toEqual(['options:image']);
-        expect(registry.optionPanels.get('preview')?.map((panel) => panel.id)).toEqual(['options:preview']);
+        expect(registry.optionPanels.has('preview')).toBe(false);
+        expect(registry.optionPanels.get('callout')?.[0]?.render(
+            emptyState({type: 'callout', kind: 'info', ts: '1'}).state.blocks.b1,
+            {
+                state: emptyState({type: 'callout', kind: 'info', ts: '1'}),
+                registry,
+                blockId: 'b1',
+                updateBlockMeta: () => {},
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            },
+        )).not.toBeNull();
+        expect(registry.optionPanels.get('image')?.[0]?.render(
+            emptyState({type: 'image', attachmentId: 'i1', size: 'medium', ts: '1'}).state.blocks.b1,
+            {
+                state: emptyState({type: 'image', attachmentId: 'i1', size: 'medium', ts: '1'}),
+                registry,
+                blockId: 'b1',
+                updateBlockMeta: () => {},
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            },
+        )).not.toBeNull();
     });
 
     it('gates markdown shortcuts by registered plugin', () => {

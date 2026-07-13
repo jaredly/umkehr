@@ -1,12 +1,12 @@
 import {applyMany, compareLamportStrings, type Op} from '../block-crdt/index.js';
-import type {CachedState, Lamport} from '../block-crdt/types.js';
+import type {CachedState, Lamport, TimestampedBlockMeta} from '../block-crdt/types.js';
 import {lamportToString} from '../block-crdt/utils.js';
-import type {RichBlockMeta} from './blockMeta';
-import {richTextVirtualParents} from './virtualParents';
-import {textSegments, visibleCharIdBeforeOffset} from './charUtils';
+import type {RichBlockMeta} from './blockMeta.js';
+import {richTextVirtualParents} from './virtualParents.js';
+import {textSegments, visibleCharIdBeforeOffset} from './charUtils.js';
 
-export const localInsertTextOps = (
-    state: CachedState<RichBlockMeta>,
+export const localInsertTextOps = <Meta extends TimestampedBlockMeta>(
+    state: CachedState<Meta>,
     {
         actor,
         block,
@@ -18,7 +18,7 @@ export const localInsertTextOps = (
         offset: number;
         text: string;
     },
-): Array<Op<RichBlockMeta>> => {
+): Array<Op<Meta>> => {
     const blockId = lamportToString(block);
     const previousCharId = visibleCharIdBeforeOffset(state, blockId, offset);
     if (offset < 0 || (offset > 0 && !previousCharId)) {
@@ -31,7 +31,7 @@ export const localInsertTextOps = (
         after = state.state.chars[previousCharId].id;
     }
     let next = state.state.maxSeenCount + 1;
-    const ops: Array<Op<RichBlockMeta>> = [];
+    const ops: Array<Op<Meta>> = [];
 
     for (const segment of textSegments(text)) {
         const id: Lamport = [next++, actor];
@@ -45,10 +45,10 @@ export const localInsertTextOps = (
     return ops;
 };
 
-export const applyCharInsertOps = (
-    state: CachedState<RichBlockMeta>,
-    ops: Array<Op<RichBlockMeta>>,
-): CachedState<RichBlockMeta> | null => {
+export const applyCharInsertOps = <Meta extends TimestampedBlockMeta>(
+    state: CachedState<Meta>,
+    ops: Array<Op<Meta>>,
+): CachedState<Meta> | null => {
     if (!ops.length || !ops.every((op) => op.type === 'char')) return null;
 
     const chars = {...state.state.chars};

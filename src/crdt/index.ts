@@ -17,6 +17,7 @@ export {
 } from './history.js';
 export * as hlc from './hlc.js';
 export {materialize} from './materialize.js';
+export {CrdtDocumentMergeError, mergeCrdtDocuments} from './merge.js';
 export {
     assertRequiredLeafPlugins,
     builderExtensionsFromLeafPlugins,
@@ -31,6 +32,14 @@ export {
     normalPathForCrdtPath,
 } from './path.js';
 export {createCrdtUpdates} from './updates.js';
+export {
+    actorForTimestamp,
+    advanceTimestamp,
+    documentVersionVector,
+    mergeVectors,
+    vectorDominates,
+    type VersionVector,
+} from './vector.js';
 export {
     CrdtUpdateValidationError,
     createCrdtUpdateValidator,
@@ -52,6 +61,8 @@ export type {
 export type {
     LeafCrdtPlugin,
     LeafCrdtPluginAny,
+    LeafMergeInput,
+    LeafMergeResult,
     LeafOperationValidationIssue,
     LeafOperationValidationResult,
     LeafPluginDescriptor,

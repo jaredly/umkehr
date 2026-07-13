@@ -1,5 +1,5 @@
-import type {BlockPoint, DecorationAffinity, EditorSelection} from './selectionModel';
-import {caret, segmentText} from './selectionModel';
+import type {BlockPoint, DecorationAffinity, EditorSelection} from './selectionModel.js';
+import {caret, segmentText} from './selectionModel.js';
 
 export type CaretHorizontalIntent = {
     x: number;

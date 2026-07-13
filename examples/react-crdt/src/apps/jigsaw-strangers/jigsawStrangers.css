@@ -1,0 +1,791 @@
+.jigsawStrangersScreen,
+.jigsawStrangersGameShell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    color: #18212f;
+    background: #eef3f8;
+}
+
+.jigsawStrangersScreen {
+    display: grid;
+    place-items: center;
+    padding: 18px;
+}
+
+.jigsawStrangersPanel {
+    width: min(720px, 100%);
+    border: 1px solid #d0d8e4;
+    border-radius: 8px;
+    padding: 18px;
+    background: #fdfefe;
+    box-shadow: 0 12px 28px rgb(25 42 62 / 10%);
+}
+
+.jigsawStrangersHomePanel {
+    width: min(980px, 100%);
+}
+
+.jigsawStrangersPanel h1,
+.jigsawStrangersBoardPlaceholder h1 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 1.15;
+}
+
+.jigsawStrangersPanel p,
+.jigsawStrangersBoardPlaceholder p {
+    margin: 8px 0 0;
+    color: #667085;
+}
+
+.jigsawStrangersActions,
+.jigsawStrangersHeaderActions,
+.jigsawStrangersTitleRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.jigsawStrangersHeaderActions {
+    position: relative;
+}
+
+.jigsawStrangersActions {
+    margin-top: 18px;
+}
+
+.jigsawStrangersHomeActions {
+    margin-top: 0;
+}
+
+.jigsawStrangersActions button,
+.jigsawStrangersHeaderActions button,
+.jigsawStrangersPresence button,
+.jigsawStrangersTextButton {
+    border: 1px solid #98a8bb;
+    border-radius: 6px;
+    padding: 8px 12px;
+    color: #17202a;
+    background: #ffffff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.jigsawStrangersActions button:disabled,
+.jigsawStrangersHeaderActions button:disabled,
+.jigsawStrangersPresence button:disabled {
+    cursor: not-allowed;
+    color: #667085;
+    background: #eef2f6;
+}
+
+.jigsawStrangersHeaderActions button.jigsawStrangersInviteBlocked:disabled {
+    border-color: #d92d20;
+    color: #912018;
+    background: #fef3f2;
+    font-weight: 700;
+}
+
+.jigsawStrangersTitleRow {
+    margin-bottom: 16px;
+}
+
+.jigsawStrangersTitleRow h1 {
+    flex: 1 1 240px;
+}
+
+.jigsawStrangersTextButton {
+    padding: 6px 10px;
+}
+
+.jigsawStrangersVisibilityToggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 16px;
+    padding: 0;
+    border: 0;
+}
+
+.jigsawStrangersVisibilityToggle legend {
+    margin-right: 4px;
+    color: #475467;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.jigsawStrangersVisibilityToggle label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #98a8bb;
+    border-radius: 6px;
+    padding: 7px 10px;
+    background: #ffffff;
+    cursor: pointer;
+}
+
+.jigsawStrangersVisibilityToggle label:has(input:checked) {
+    border-color: #0f766e;
+    background: #ccfbf1;
+    font-weight: 700;
+}
+
+.jigsawStrangersVisibilityToggle input {
+    margin: 0;
+}
+
+.jigsawStrangersHomeIntro,
+.jigsawStrangersSectionHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.jigsawStrangersHomeIntro {
+    margin-bottom: 22px;
+}
+
+.jigsawStrangersConnectivityNotice {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 20px;
+    border: 1px solid #b8c2d2;
+    border-radius: 8px;
+    padding: 12px;
+    color: #344054;
+    background: #f6f8fb;
+}
+
+.jigsawStrangersConnectivityNotice.error {
+    border-color: #fda29b;
+    color: #912018;
+    background: #fef3f2;
+}
+
+.jigsawStrangersConnectivityNotice strong {
+    color: inherit;
+}
+
+.jigsawStrangersConnectivityNotice span {
+    color: inherit;
+    line-height: 1.35;
+}
+
+.jigsawStrangersHomeSection {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.jigsawStrangersSectionHeader {
+    align-items: center;
+}
+
+.jigsawStrangersSectionHeader h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.2;
+}
+
+.jigsawStrangersFormGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.jigsawStrangersFormGrid label {
+    display: grid;
+    gap: 5px;
+    color: #475467;
+    font-size: 13px;
+}
+
+.jigsawStrangersFormGrid select,
+.jigsawStrangersFormGrid input[type='file'] {
+    min-width: 0;
+    border: 1px solid #b8c2d2;
+    border-radius: 6px;
+    padding: 8px;
+    font: inherit;
+}
+
+.jigsawStrangersFormGrid small {
+    color: #667085;
+}
+
+.jigsawStrangersFormGrid .jigsawStrangersFieldError,
+.jigsawStrangersFormError {
+    color: #b42318;
+}
+
+.jigsawStrangersFormError,
+.jigsawStrangersFormStatus {
+    margin: 12px 0 0;
+}
+
+.jigsawStrangersFormStatus {
+    color: #475467;
+}
+
+.jigsawStrangersCheckbox {
+    align-content: end;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+}
+
+.jigsawStrangersWideField {
+    grid-column: 1 / -1;
+}
+
+.jigsawStrangersEmptyState {
+    border: 1px dashed #b8c2d2;
+    border-radius: 8px;
+    padding: 24px;
+    color: #667085;
+    text-align: center;
+    background: #f6f8fb;
+}
+
+.jigsawStrangersSavedList {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jigsawStrangersSavedGame {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px;
+    border: 1px solid #d0d8e4;
+    border-radius: 8px;
+    padding: 14px;
+    background: #ffffff;
+}
+
+.jigsawStrangersSavedGameMain {
+    min-width: 0;
+}
+
+.jigsawStrangersSavedTitleRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.jigsawStrangersSavedGame h2 {
+    margin: 0;
+    min-width: 0;
+    font-size: 17px;
+    line-height: 1.25;
+}
+
+.jigsawStrangersSavedFacts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    margin: 0;
+}
+
+.jigsawStrangersSavedFacts div {
+    min-width: 0;
+}
+
+.jigsawStrangersSavedFacts dt {
+    color: #667085;
+    font-size: 12px;
+}
+
+.jigsawStrangersSavedFacts dd {
+    min-width: 0;
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+}
+
+.jigsawStrangersSavedActions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-self: start;
+}
+
+.jigsawStrangersSavedActions button {
+    min-width: 86px;
+    border: 1px solid #98a8bb;
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: #17202a;
+    background: #ffffff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.jigsawStrangersSavedActions button:first-child {
+    border-color: #0f766e;
+    background: #ccfbf1;
+    font-weight: 700;
+}
+
+.jigsawStrangersSavedActions button:disabled {
+    cursor: not-allowed;
+    color: #667085;
+    background: #eef2f6;
+}
+
+.jigsawStrangersFacts {
+    display: grid;
+    gap: 8px;
+    margin: 16px 0 0;
+    text-align: left;
+}
+
+.jigsawStrangersFacts div {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 10px;
+}
+
+.jigsawStrangersFacts dt {
+    color: #667085;
+}
+
+.jigsawStrangersFacts dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.jigsawStrangersGameShell {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
+}
+
+.jigsawStrangersHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    border-bottom: 1px solid #d0d8e4;
+    padding: 8px 12px;
+    background: #fdfefe;
+}
+
+.jigsawStrangersHeaderInfo {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+}
+
+.jigsawStrangersHeaderInfo strong {
+    min-width: 0;
+    max-width: min(420px, 36vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jigsawStrangersHeader span {
+    color: #667085;
+    font-size: 12px;
+}
+
+.jigsawStrangersHeaderNotices {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.jigsawStrangersHeaderNoticeSummary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    max-width: 220px;
+    overflow: hidden;
+    border: 1px solid #b8c2d2;
+    border-radius: 6px;
+    padding: 0 10px;
+    color: #344054;
+    background: #f6f8fb;
+    font-size: 13px;
+    line-height: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    outline: none;
+}
+
+.jigsawStrangersHeaderNotices.error .jigsawStrangersHeaderNoticeSummary {
+    border-color: #fda29b;
+    color: #912018;
+    background: #fef3f2;
+    font-weight: 700;
+}
+
+.jigsawStrangersHeaderNoticeSummary:focus-visible {
+    box-shadow: 0 0 0 3px rgb(15 118 110 / 18%);
+}
+
+.jigsawStrangersHeaderNoticePanel {
+    position: absolute;
+    z-index: 24;
+    top: calc(100% + 8px);
+    right: 0;
+    display: none;
+    width: min(360px, calc(100vw - 24px));
+    border: 1px solid #c8d2df;
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #ffffff;
+    box-shadow: 0 16px 40px rgb(25 42 62 / 16%);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.jigsawStrangersHeaderNotices:hover .jigsawStrangersHeaderNoticePanel,
+.jigsawStrangersHeaderNotices:focus-within .jigsawStrangersHeaderNoticePanel {
+    display: grid;
+    gap: 8px;
+}
+
+.jigsawStrangersHeaderNoticePanel strong {
+    font-size: 12px;
+    line-height: 1.2;
+}
+
+.jigsawStrangersHeaderNoticePanel ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jigsawStrangersHeaderNoticePanel li {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.jigsawStrangersHeaderNoticeTitle,
+.jigsawStrangersHeaderNoticeDetail {
+    display: block;
+}
+
+.jigsawStrangersHeaderNoticeTitle {
+    color: #344054;
+    font-weight: 700;
+}
+
+.jigsawStrangersHeaderNoticeDetail {
+    color: #667085;
+}
+
+.jigsawStrangersBoardPlaceholder {
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background:
+        linear-gradient(#d8e0ea 1px, transparent 1px),
+        linear-gradient(90deg, #d8e0ea 1px, transparent 1px), #edf2f7;
+    background-size: 32px 32px;
+}
+
+.jigsawStrangersBoardPlaceholder > div {
+    width: min(460px, 100%);
+    border: 1px solid #c8d2df;
+    border-radius: 8px;
+    padding: 18px;
+    background: rgb(253 254 254 / 92%);
+    text-align: center;
+}
+
+.jigsawStrangersBoard {
+    height: 100%;
+    min-height: 0;
+    border-width: 0;
+    border-radius: 0;
+}
+
+.jigsawStrangersPresence {
+    position: relative;
+}
+
+.jigsawStrangersPresencePanel {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(280px, calc(100vw - 24px));
+    border: 1px solid #c8d2df;
+    border-radius: 8px;
+    padding: 12px;
+    background: #ffffff;
+    box-shadow: 0 16px 40px rgb(25 42 62 / 16%);
+}
+
+.jigsawStrangersPresencePanel label {
+    display: grid;
+    gap: 5px;
+    color: #475467;
+    font-size: 12px;
+}
+
+.jigsawStrangersPresencePanel input,
+.jigsawStrangersChatForm input {
+    min-width: 0;
+    border: 1px solid #b8c2d2;
+    border-radius: 6px;
+    padding: 8px;
+    font: inherit;
+}
+
+.jigsawStrangersPresencePanel ul,
+.jigsawStrangersChatMessages {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jigsawStrangersPresencePanel li,
+.jigsawStrangersChatMessages li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.jigsawStrangersPresencePanel li + li,
+.jigsawStrangersChatMessages li + li {
+    margin-top: 8px;
+}
+
+.jigsawStrangersSwatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+.jigsawStrangersChat {
+    position: absolute;
+    z-index: 18;
+    top: calc(100% + 8px);
+    right: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(360px, calc(100vw - 24px));
+    max-height: min(520px, calc(100dvh - 86px));
+    border: 1px solid #c8d2df;
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 16px 40px rgb(25 42 62 / 16%);
+}
+
+.jigsawStrangersChatHeader,
+.jigsawStrangersChatForm {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+}
+
+.jigsawStrangersChatHeader {
+    justify-content: space-between;
+    border-bottom: 1px solid #e4eaf1;
+}
+
+.jigsawStrangersChatMessages {
+    min-height: 120px;
+    overflow: auto;
+    padding: 10px;
+}
+
+.jigsawStrangersChatMessages li {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+}
+
+.jigsawStrangersChatMessages li.local {
+    opacity: 0.9;
+}
+
+.jigsawStrangersChatMessages strong {
+    display: block;
+    font-size: 12px;
+}
+
+.jigsawStrangersChatMessages p {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+}
+
+.jigsawStrangersChatEmpty {
+    color: #667085;
+}
+
+.jigsawStrangersChatForm {
+    border-top: 1px solid #e4eaf1;
+}
+
+.jigsawStrangersChatForm input {
+    flex: 1 1 auto;
+}
+
+.jigsawStrangersCursors {
+    position: absolute;
+    inset: 0;
+    z-index: 7600;
+    pointer-events: none;
+}
+
+.jigsawStrangersCursor {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 96px;
+    filter: drop-shadow(0 2px 4px rgb(25 42 62 / 22%));
+}
+
+.jigsawStrangersCursor span {
+    width: 0;
+    height: 0;
+    border-top: 12px solid var(--jigsaw-strangers-cursor-color);
+    border-right: 8px solid transparent;
+}
+
+.jigsawStrangersCursor strong {
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 4px;
+    padding: 2px 5px;
+    color: #ffffff;
+    background: var(--jigsaw-strangers-cursor-color);
+    font-size: 11px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jigsawStrangersAttribution {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    z-index: 18;
+    display: flex;
+    gap: 8px;
+    max-width: min(520px, calc(100vw - 24px));
+    overflow: hidden;
+    border: 1px solid rgb(16 24 40 / 12%);
+    border-radius: 6px;
+    padding: 6px 8px;
+    color: #344054;
+    background: rgb(255 255 255 / 90%);
+    box-shadow: 0 6px 18px rgb(16 24 40 / 12%);
+    font-size: 12px;
+    line-height: 1.2;
+}
+
+.jigsawStrangersAttribution a,
+.jigsawStrangersAttribution span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+    .jigsawStrangersScreen {
+        padding: 10px;
+    }
+
+    .jigsawStrangersPanel {
+        padding: 14px;
+    }
+
+    .jigsawStrangersFormGrid {
+        grid-template-columns: 1fr;
+    }
+
+    .jigsawStrangersHeader {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .jigsawStrangersHeaderInfo strong {
+        max-width: 100%;
+    }
+
+    .jigsawStrangersHeaderNotices {
+        flex: 1 1 120px;
+    }
+
+    .jigsawStrangersHeaderNoticeSummary {
+        width: 100%;
+        max-width: none;
+        justify-content: center;
+    }
+
+    .jigsawStrangersHeaderNoticePanel {
+        right: auto;
+        left: 0;
+    }
+
+    .jigsawStrangersHeaderActions button {
+        flex: 1 1 120px;
+    }
+
+    .jigsawStrangersPresence {
+        flex: 1 1 120px;
+    }
+
+    .jigsawStrangersPresence > button {
+        width: 100%;
+    }
+
+    .jigsawStrangersPresencePanel,
+    .jigsawStrangersChat {
+        position: fixed;
+        top: auto;
+        right: 10px;
+        bottom: 10px;
+        left: 10px;
+        width: auto;
+        max-height: min(70dvh, 520px);
+    }
+
+    .jigsawStrangersSavedGame {
+        grid-template-columns: 1fr;
+    }
+
+    .jigsawStrangersSavedFacts {
+        grid-template-columns: 1fr;
+    }
+
+    .jigsawStrangersSavedActions {
+        flex-direction: row;
+    }
+
+    .jigsawStrangersSavedActions button {
+        flex: 1 1 120px;
+    }
+
+    .jigsawStrangersAttribution {
+        right: 8px;
+        bottom: 8px;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        max-width: calc(100vw - 16px);
+        font-size: 11px;
+    }
+}

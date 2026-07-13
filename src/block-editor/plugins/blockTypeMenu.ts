@@ -1,0 +1,91 @@
+import type {BlockTypeMenuValue} from '../blockEditorTypes.js';
+import type {
+    BlockEditorSlashCommandSpec,
+    BlockEditorToolbarItemSpec,
+} from './types.js';
+
+export type BlockTypeMenuItem = {
+    value: BlockTypeMenuValue;
+    label: string;
+};
+
+const BLOCK_TYPE_MENU_ORDER: Record<BlockTypeMenuValue, number> = {
+    paragraph: 0,
+    heading1: 1,
+    heading2: 2,
+    heading3: 3,
+    unordered: 4,
+    ordered: 5,
+    todo: 6,
+    blockquote: 7,
+    code: 8,
+    mermaid: 9,
+    'vega-lite': 10,
+    'callout-info': 11,
+    'callout-warning': 12,
+    'callout-error': 13,
+    'recipe-ingredient': 14,
+    table: 15,
+    columns: 16,
+    'card-columns': 17,
+    'slide-deck': 18,
+    slide: 19,
+    preview: 20,
+    'poll-rating': 21,
+    'poll-children': 22,
+    'poll-matrix': 23,
+    'poll-long': 24,
+};
+
+export function blockSlashCommand(
+    value: BlockTypeMenuValue,
+    label: string,
+    keywords: string[],
+): BlockEditorSlashCommandSpec {
+    return {
+        id: `block-type:${value}`,
+        label,
+        group: 'Block type',
+        keywords,
+        order: BLOCK_TYPE_MENU_ORDER[value],
+        commandId: `block-type:${value}`,
+    };
+}
+
+export function toolbarItem(
+    id: string,
+    group: string,
+    label: string,
+    commandId = id,
+): BlockEditorToolbarItemSpec {
+    const blockValue = blockTypeValueFromCommandId(commandId);
+    return {
+        id,
+        group,
+        label,
+        ...(blockValue === null ? {} : {order: BLOCK_TYPE_MENU_ORDER[blockValue]}),
+        commandId,
+    };
+}
+
+export function withOrder<Item extends {order?: number}>(items: readonly Item[]): readonly Item[] {
+    return items.map((item, order) => ({...item, order: item.order ?? order}));
+}
+
+export const blockTypeMenuItemsFromToolbarSpecs = (
+    specs: readonly BlockEditorToolbarItemSpec[],
+): BlockTypeMenuItem[] =>
+    specs.flatMap((spec) => {
+        const value = blockTypeValueFromCommandId(spec.commandId);
+        return value && spec.label ? [{value, label: spec.label}] : [];
+    });
+
+function blockTypeValueFromCommandId(commandId: string | undefined): BlockTypeMenuValue | null {
+    if (!commandId?.startsWith('block-type:')) return null;
+    const value = commandId.slice('block-type:'.length);
+    return isBlockTypeMenuValue(value) ? value : null;
+}
+
+function isBlockTypeMenuValue(value: string): value is BlockTypeMenuValue {
+    return value in BLOCK_TYPE_MENU_ORDER;
+}

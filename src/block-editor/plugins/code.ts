@@ -2,15 +2,47 @@
 
 import {createElement} from 'react';
 
+import type {CachedState} from '../../block-crdt/types.js';
+import {clearCodeLanguage, removeCodeMark, setBlockMeta, setCodeMark, type CommandResult} from '../blockCommands.js';
 import type {RichBlockMeta} from '../blockMeta.js';
-import {codePreviewRendererForMeta} from '../codePreviewRegistry.js';
-import {CODE_MARK} from '../inlineMarks.js';
+import type {CodeBlockMeta} from './codeMeta.js';
+import {codeMetaWithPreviewForRegistry, codePreviewRendererForMeta} from '../codePreviewRegistry.js';
+import {CODE_MARK, codeLanguageFromMarkValue, isCodeMarkValue, type CodeTargetRange} from '../inlineMarks.js';
 import {PreviewableCodeBlock} from '../mediaBlocks.js';
+import {type EditorSelection} from '../selectionModel.js';
+import type {RetainedSelectionSet} from '../selectionSet.js';
 
-import type {BlockEditorPlugin} from './types.js';
-import {declarationOptionPanel, simpleRichBlockTypeSpec} from './blockPluginUtils.js';
-import {blockSlashCommand, toolbarItem} from './legacyRichTextUi.js';
+import type {BlockEditorCommand, BlockEditorCommandContext, BlockEditorCommandSpec, BlockEditorPlugin} from './types.js';
+import {
+    blockClipboardHooks,
+    simpleRichBlockTypeSpec,
+    simpleBlockClipboardHook,
+} from './blockPluginUtils.js';
+import {codeMarkToggleCommand} from './inlineCommandHandlers.js';
+import {blockSlashCommand, toolbarItem} from './blockTypeMenu.js';
 import {bundledPluginStyle} from './pluginStyles.js';
+import {codeOptionPanel} from './codeOptionPanel.js';
+
+export {
+    CODE_MARK,
+    codeLanguageForSelectionSegments,
+    codeLanguageFromMarkValue,
+    codeRangeAroundOffset,
+    codeRangeAroundOffsetInRuns,
+    isCodeMarkValue,
+    normalizeStoredCodeLanguage,
+} from '../inlineMarks.js';
+export type {CodeTargetRange} from '../inlineMarks.js';
+export {highlightCode, normalizeCodeLanguage} from '../syntaxHighlight.js';
+export type {SyntaxToken} from '../syntaxHighlight.js';
+export {PreviewableCodeBlock} from '../mediaBlocks.js';
+export {
+    CODE_PREVIEW_LANGUAGES,
+    codeMetaWithPreviewForLanguage,
+    codePreviewKindForLanguage,
+    isPreviewableCodeMeta,
+} from './codeMeta.js';
+export type {CodeBlockMeta, CodePreviewKind} from './codeMeta.js';
 
 let mermaidInitialized = false;
 let mermaidLoadPromise: Promise<typeof import('mermaid')> | null = null;
@@ -57,10 +89,139 @@ const codeBlockRenderer = {
     },
 } satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['blockRenderers']>[number];
 
+const codeInlineRenderer = {
+    id: 'render:code',
+    markType: CODE_MARK,
+    order: 30,
+    decorate(chunk) {
+        const value = chunk.run.marks[CODE_MARK];
+        if (!isCodeMarkValue(value)) return;
+        const language = typeof value === 'string' ? codeLanguageFromMarkValue(value) : '';
+        return {
+            classNames: ['markCode', ...(language ? ['markCodeHighlighted'] : [])],
+            dataset: {
+                codeLanguage: language,
+                codeStartOffset: String(chunk.blockStartOffset),
+                codeEndOffset: String(chunk.blockEndOffset),
+            },
+        };
+    },
+} satisfies NonNullable<BlockEditorPlugin<RichBlockMeta>['inlineRenderers']>[number];
+
+type CodeRangesPayload = {
+    ranges: readonly CodeTargetRange[];
+};
+
+type CodeSetLanguagePayload = CodeRangesPayload & {
+    language: string;
+};
+
+type CodeBlockLanguagePayload = {
+    blockId: string;
+    language: string;
+};
+
+type CodeBlockPreviewPayload = {
+    blockId: string;
+    enabled: boolean;
+};
+
+const primitiveCommandContext = (context: BlockEditorCommandContext<RichBlockMeta>) => ({
+    actor: context.clock.actor,
+    nextTs: context.clock.nextTs,
+});
+
+const codeSetLanguageCommand: BlockEditorCommandSpec<
+    RichBlockMeta,
+    BlockEditorCommand<'mark:code-set-language', CodeSetLanguagePayload>
+> = {
+    id: 'mark:code-set-language',
+    handle: (command, context) => {
+        const result = runCodeRangeCommand(context, command.payload.ranges, (state, range) =>
+            setCodeMark(state, rangeSelectionFromRange(range), command.payload.language, primitiveCommandContext(context)),
+        );
+        return {...result, effects: [{type: 'close-code-popover'}]};
+    },
+};
+
+const codeClearLanguageCommand: BlockEditorCommandSpec<
+    RichBlockMeta,
+    BlockEditorCommand<'mark:code-clear-language', CodeRangesPayload>
+> = {
+    id: 'mark:code-clear-language',
+    handle: (command, context) => {
+        const result = runCodeRangeCommand(context, command.payload.ranges, (state, range) =>
+            clearCodeLanguage(state, rangeSelectionFromRange(range), primitiveCommandContext(context)),
+        );
+        return {...result, effects: [{type: 'close-code-popover'}]};
+    },
+};
+
+const codeRemoveCommand: BlockEditorCommandSpec<
+    RichBlockMeta,
+    BlockEditorCommand<'mark:code-remove', CodeRangesPayload>
+> = {
+    id: 'mark:code-remove',
+    handle: (command, context) => {
+        const result = runCodeRangeCommand(context, command.payload.ranges, (state, range) =>
+            removeCodeMark(state, rangeSelectionFromRange(range), primitiveCommandContext(context)),
+        );
+        return {...result, effects: [{type: 'close-code-popover'}]};
+    },
+};
+
+const codeBlockLanguageCommand: BlockEditorCommandSpec<
+    RichBlockMeta,
+    BlockEditorCommand<'code:set-language', CodeBlockLanguagePayload>
+> = {
+    id: 'code:set-language',
+    handle: (command, context) => {
+        const block = context.state.state.blocks[command.payload.blockId];
+        if (!block || block.meta.type !== 'code') {
+            return {state: context.state, ops: [], selection: context.selection};
+        }
+        const nextMeta = codeMetaWithPreviewForRegistry(
+            context.registry,
+            {
+                type: 'code',
+                language: command.payload.language,
+                ...(block.meta.preview ? {preview: block.meta.preview} : {}),
+                ts: context.clock.nextTs(),
+            },
+            !!block.meta.preview,
+        );
+        const result = setBlockMeta(context.state, command.payload.blockId, {...nextMeta});
+        return {state: result.state, ops: result.ops, selection: context.selection};
+    },
+};
+
+const codeBlockPreviewCommand: BlockEditorCommandSpec<
+    RichBlockMeta,
+    BlockEditorCommand<'code:set-preview', CodeBlockPreviewPayload>
+> = {
+    id: 'code:set-preview',
+    handle: (command, context) => {
+        const block = context.state.state.blocks[command.payload.blockId];
+        if (!block || block.meta.type !== 'code') {
+            return {state: context.state, ops: [], selection: context.selection};
+        }
+        const result = setBlockMeta(
+            context.state,
+            command.payload.blockId,
+            codeMetaWithPreviewForRegistry(
+                context.registry,
+                {...block.meta, ts: context.clock.nextTs()},
+                command.payload.enabled,
+            ),
+        );
+        return {state: result.state, ops: result.ops, selection: context.selection};
+    },
+};
+
 export const codePlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'code',
     blockTypes: [
-        simpleRichBlockTypeSpec<Extract<RichBlockMeta, {type: 'code'}>>(
+        simpleRichBlockTypeSpec<CodeBlockMeta>(
             'code',
             (meta) =>
                 typeof meta.language === 'string' &&
@@ -68,9 +229,22 @@ export const codePlugin: BlockEditorPlugin<RichBlockMeta> = {
         ),
     ],
     marks: [{id: CODE_MARK, label: 'Code'}],
+    commands: [
+        codeMarkToggleCommand(),
+        codeSetLanguageCommand,
+        codeClearLanguageCommand,
+        codeRemoveCommand,
+        codeBlockLanguageCommand,
+        codeBlockPreviewCommand,
+    ],
     blockRenderers: [codeBlockRenderer],
-    inlineRenderers: [{id: 'render:code', markType: CODE_MARK, render: () => null}],
-    optionPanels: [declarationOptionPanel('options:code', 'code')],
+    inlineRenderers: [codeInlineRenderer],
+    optionPanels: [codeOptionPanel],
+    clipboard: [
+        blockClipboardHooks('clipboard:code', [
+            simpleBlockClipboardHook('code', {htmlTag: () => 'pre'}),
+        ]),
+    ],
     toolbarItems: [
         toolbarItem('block-type:code', 'Block type', 'Code'),
         {id: 'mark:code', group: 'Inline marks', label: 'Code', commandId: 'mark:code', order: 6},
@@ -78,6 +252,30 @@ export const codePlugin: BlockEditorPlugin<RichBlockMeta> = {
     slashCommands: [blockSlashCommand('code', 'Code', ['pre'])],
     styles: [bundledPluginStyle('code', 'code.css', 100)],
 };
+
+const runCodeRangeCommand = (
+    context: BlockEditorCommandContext<RichBlockMeta>,
+    ranges: readonly CodeTargetRange[],
+    command: (
+        state: CachedState<RichBlockMeta>,
+        range: CodeTargetRange,
+    ) => Pick<CommandResult, 'state' | 'ops'>,
+): {state: CachedState<RichBlockMeta>; ops: CommandResult['ops']; selection: RetainedSelectionSet} => {
+    let working = context.state;
+    const ops: CommandResult['ops'] = [];
+    for (const range of ranges) {
+        const result = command(working, range);
+        working = result.state;
+        ops.push(...result.ops);
+    }
+    return {state: working, ops, selection: context.selection};
+};
+
+const rangeSelectionFromRange = (range: CodeTargetRange): EditorSelection => ({
+    type: 'range',
+    anchor: {blockId: range.blockId, offset: range.startOffset},
+    focus: {blockId: range.blockId, offset: range.endOffset},
+});
 
 export const codeMermaidPlugin: BlockEditorPlugin<RichBlockMeta> = {
     id: 'code/mermaid',

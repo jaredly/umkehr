@@ -1,0 +1,1 @@
+examples/react-crdt/src/apps/jigsaw: shuffling pieces for a mobius puzzle should randomly 'flip' (show the mirror pair) half of the unplaced pieces. (also on initial placement, about half of the pieces should be flipped)

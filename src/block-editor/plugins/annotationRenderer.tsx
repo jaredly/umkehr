@@ -15,6 +15,7 @@ import type {CachedState} from '../../block-crdt/types.js';
 import type {FormattedBlock} from '../../block-crdt/index.js';
 import {
     annotationVirtualParents,
+    ANNOTATION_MARK,
     clearAnnotationBodyCodeLanguage,
     deleteAnnotationBodyBackward,
     deleteAnnotationBodyForward,
@@ -40,6 +41,7 @@ import {
 import type {RichBlockMeta} from '../blockMeta.js';
 import {
     BLOCK_RICH_TEXT_MIME,
+    clipboardPlanFromRegistry,
     htmlWithClipboardPayload,
     parseBlockRichTextClipboardHtml,
     parseBlockRichTextClipboardPayload,
@@ -55,6 +57,8 @@ import {
 } from '../floatingPopovers.js';
 import {
     CODE_MARK,
+    LINK_MARK,
+    MATH_MARK,
     codeRangeAroundOffsetInRuns,
     isLinkLikeText,
     linkHrefForSelectionSegments,
@@ -63,6 +67,7 @@ import {
     type CodeTargetRange,
     type LinkTargetRange,
 } from '../inlineMarks.js';
+import {INLINE_EMBED_MARK} from '../inlineEmbeds.js';
 import {
     caret,
     focusPoint,
@@ -164,7 +169,7 @@ function AnnotationSidebar({
                         annotations.map((annotation) => (
                             <section key={annotation.id} className="annotationCard">
                                 <div className="annotationCardHeader">
-                                    <strong>Comment on "{annotation.referenceText}"</strong>
+                                    <strong>Comment on “{annotation.referenceText}”</strong>
                                     <button
                                         type="button"
                                         className="annotationResolveButton"
@@ -344,6 +349,9 @@ export function AnnotationBodyBlock({
         [block.id, block.text.length, services],
     );
 
+    const registry = services.registry();
+    const clipboardPlan = useMemo(() => clipboardPlanFromRegistry(registry), [registry]);
+
     const copyBodySelection = useCallback(
         (event: ClipboardEvent<HTMLDivElement>) => {
             const selected = readSelectionFromDom(event.currentTarget) ?? selection;
@@ -351,7 +359,9 @@ export function AnnotationBodyBlock({
                 state,
                 singleRetainedSelectionSet(state, selected),
                 [],
-                services.inlineRenderFeatures(),
+                undefined,
+                undefined,
+                registry,
             );
             if (!payload) return;
             event.preventDefault();
@@ -359,7 +369,7 @@ export function AnnotationBodyBlock({
             event.clipboardData.setData('text/plain', payload.plainText);
             event.clipboardData.setData('text/html', htmlWithClipboardPayload(payload));
         },
-        [selection, services, state],
+        [registry, selection, state],
     );
 
     const focusRequest = services.focusRequest();
@@ -412,7 +422,9 @@ export function AnnotationBodyBlock({
                 state,
                 singleRetainedSelectionSet(state, selected),
                 [],
-                services.inlineRenderFeatures(),
+                undefined,
+                undefined,
+                registry,
             );
             if (!payload) return;
             event.preventDefault();
@@ -423,7 +435,7 @@ export function AnnotationBodyBlock({
                 replaceAnnotationBodySelection(currentState, activeSelection, '', commandContext),
             );
         },
-        [run, selection, services, state],
+        [registry, run, selection, services, state],
     );
 
     const rangeSelection = useCallback(
@@ -585,8 +597,6 @@ export function AnnotationBodyBlock({
         [cancelBodyCodeHoverHide],
     );
 
-    const inlineRenderFeatures = services.inlineRenderFeatures();
-    const registry = services.registry();
     const popoverTextById = services.popoverTextById() as Map<string, string>;
     const footnoteNumberById = services.footnoteNumberById() as Map<string, number>;
 
@@ -608,7 +618,6 @@ export function AnnotationBodyBlock({
                 placeholder: fallbackText || 'Annotation body',
                 popoverTextById,
                 footnoteNumberById,
-                inlineRenderFeatures,
                 onPopoverTriggerEnter: services.showPopover,
                 onPopoverTriggerLeave: services.schedulePopoverHide,
                 onLinkHoverEnter: showBodyLinkHover,
@@ -671,7 +680,7 @@ export function AnnotationBodyBlock({
                                 singleRetainedSelectionSet(state, activeSelection),
                                 rich,
                                 commandContext,
-                                inlineRenderFeatures,
+                                clipboardPlan,
                             );
                             return {
                                 state: result.state,

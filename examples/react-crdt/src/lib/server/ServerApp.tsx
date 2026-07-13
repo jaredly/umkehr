@@ -5,6 +5,7 @@ import {
     createInitialCrdtHistory,
     hydrateCrdtLocalHistoryForApp,
     initialArtifactsForApp,
+    prepareDocumentInitParamsForApp,
     type AppDefinition,
     type CrdtRuntime,
 } from '../crdtApp';
@@ -673,6 +674,7 @@ function ServerReadyApp<TState, EphemeralData>({
                                 app={app}
                                 runtime={runtime}
                                 actor={loaded.identity.actor}
+                                docId={docId}
                                 sync={sync}
                             />
                         </Provider>
@@ -737,11 +739,13 @@ function ServerDocumentWorkspace<TState, EphemeralData>({
     app,
     runtime,
     actor,
+    docId,
     sync,
 }: {
     app: AppDefinition<TState, EphemeralData>;
     runtime: CrdtRuntime<TState, EphemeralData>;
     actor: string;
+    docId: string;
     sync: ServerSync<TState>;
 }) {
     const editor = runtime.useEditorContext();
@@ -755,6 +759,7 @@ function ServerDocumentWorkspace<TState, EphemeralData>({
                 title: `${app.title} server client`,
                 gridSlot: 'full',
                 readOnly,
+                localUiStorageKey: `server:${app.id}:${docId}`,
                 setPresenceSelection: sync.setPresenceSelection,
             })}
             <ServerHistoryView
@@ -1042,7 +1047,8 @@ function createBlankServerReplica<TState>({
 }
 
 async function saveBlankServerReplica<TState>(input: BlankServerReplicaInput<TState>) {
-    await saveServerReplica(createBlankServerReplica(input));
+    const preparedInitParams = await prepareDocumentInitParamsForApp(input.app, input.initParams);
+    await saveServerReplica(createBlankServerReplica({...input, initParams: preparedInitParams}));
 }
 
 function hydrateServerReplica<TState>(

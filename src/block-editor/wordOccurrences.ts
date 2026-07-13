@@ -1,7 +1,7 @@
 import {blockContents} from '../block-crdt/index.js';
 import type {CachedState} from '../block-crdt/types.js';
-import type {RichBlockMeta} from './blockMeta';
-import {editableBlockIds, segmentText, type BlockPoint, type EditorSelection} from './selectionModel';
+import type {RichBlockMeta} from './blockMeta.js';
+import {editableBlockIds, segmentText, type BlockPoint, type EditorSelection} from './selectionModel.js';
 
 type WordRange = {
     text: string;

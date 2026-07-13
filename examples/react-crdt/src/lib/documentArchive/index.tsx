@@ -252,6 +252,7 @@ export function DocumentManagerModal({
     const [message, setMessage] = useState<string | null>(null);
     const [title, setTitle] = useState('');
     const [initParams, setInitParams] = useState<unknown>(() => createOptions?.defaultParams());
+    const [creatingDocument, setCreatingDocument] = useState(false);
     const [creatingSeedDocId, setCreatingSeedDocId] = useState<string | null>(null);
     const activeDocument = useMemo(
         () => documents.find((document) => document.docId === activeDocId),
@@ -262,7 +263,9 @@ export function DocumentManagerModal({
         if (!createOptions) return {success: true as const, data: undefined};
         return createOptions.validate(initParams);
     }, [createOptions, initParams]);
-    const canCreateDocument = Boolean(title.trim() && onCreateDocument && createValidation.success);
+    const canCreateDocument = Boolean(
+        title.trim() && onCreateDocument && createValidation.success && !creatingDocument,
+    );
 
     useEffect(() => {
         if (initialOpen) setOpen(true);
@@ -276,12 +279,14 @@ export function DocumentManagerModal({
         event.preventDefault();
         const trimmed = title.trim();
         if (!trimmed || !onCreateDocument) return;
+        if (creatingDocument) return;
         const validation = createOptions?.validate(initParams);
         if (validation && !validation.success) {
             setMessage(validation.message);
             return;
         }
         setMessage(null);
+        setCreatingDocument(true);
         try {
             await onCreateDocument({
                 docId: crypto.randomUUID(),
@@ -294,6 +299,8 @@ export function DocumentManagerModal({
             setMessage('Document created');
         } catch (error) {
             setMessage(errorMessage(error));
+        } finally {
+            setCreatingDocument(false);
         }
     }
 
@@ -418,7 +425,7 @@ export function DocumentManagerModal({
                                       })
                                     : null}
                                 <button type="submit" disabled={!canCreateDocument}>
-                                    New document
+                                    {creatingDocument ? 'Creating...' : 'New document'}
                                 </button>
                             </form>
                         ) : null}

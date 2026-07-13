@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import type {RichBlockMeta} from '../blockMeta';
+import type {RichBlockMeta} from '../blockMeta.js';
 import {
     ANNOTATION_MARK,
     footnoteNumberByAnnotationId,
@@ -8,15 +8,15 @@ import {
     renderedAnnotationMapById,
     renderedAnnotationsByPresentation,
     type RenderedAnnotation,
-} from '../annotations';
-import {createBlockEditorRegistry} from './registry';
-import {annotationsPlugin} from './annotations';
-import {blockEditorDocumentCompatibilityIssues} from './compatibility';
-import type {CachedState} from '../../block-crdt/types';
+} from '../annotations.js';
+import {createBlockEditorRegistry} from './registry.js';
+import {annotationsPlugin} from './annotations.js';
+import {blockEditorDocumentCompatibilityIssues} from './compatibility.js';
+import type {CachedState} from '../../block-crdt/types.js';
 import type {
     BlockEditorAnnotationRenderServices,
     BlockEditorDestinationRenderContext,
-} from './types';
+} from './types.js';
 
 const emptyState = (): CachedState<RichBlockMeta> => ({
     state: {
@@ -196,14 +196,6 @@ const annotationServices = (
         cancelPopoverHide: () => {},
         setPopoverFocusPinned: () => {},
         closeDeepestPopover: () => {},
-        inlineRenderFeatures: () => ({
-            booleanMarks: new Set(['bold', 'italic', 'strikethrough', 'underline']),
-            code: true,
-            links: true,
-            math: true,
-            annotations: true,
-            inlineEmbeds: new Set(['date']),
-        }),
         registry: () => createBlockEditorRegistry([annotationsPlugin]),
         rainbowLamportIds: () => false,
         renderEditableSurface: () => null as never,

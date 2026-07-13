@@ -1,0 +1,1 @@
+examples/react-crdt: let's being back mouse-wheel panning of the jigsaw sub-canvas (board). What we need is a grid background that moves with the pan though, to make it clear what's happening. Also, maybe disable the pannig (and do outer-canvas pan) if no pieces have been placed on the board.

@@ -1,17 +1,17 @@
 import {describe, expect, it} from 'vitest';
 
-import type {CachedState} from '../../block-crdt/types';
-import type {RichBlockMeta} from '../blockMeta';
-import {blockTypeMetaFromRegistry} from '../blockTypeHelpers';
-import {blockEditorDocumentCompatibilityIssues} from './compatibility';
+import type {CachedState} from '../../block-crdt/types.js';
+import type {RichBlockMeta} from '../blockMeta.js';
+import {blockTypeMetaFromRegistry} from '../blockTypeHelpers.js';
+import {blockEditorDocumentCompatibilityIssues} from './compatibility.js';
 import {
     columnsPlugin,
     createBlockEditorRegistry,
     pollsPlugin,
     slidesPlugin,
     tablePlugin,
-} from './index';
-import {tableSelectionPluginBundle} from '../tableSelectionPlugin';
+} from './index.js';
+import {tableSelectionPluginBundle} from '../tableSelectionPlugin.js';
 
 const emptyState = (meta: RichBlockMeta): CachedState<RichBlockMeta> => ({
     state: {
@@ -69,15 +69,59 @@ describe('structural block plugins', () => {
         expect(registry.optionPanels.get('columns')?.map((panel) => panel.id)).toEqual(['options:columns']);
         expect(registry.optionPanels.get('slide_deck')?.map((panel) => panel.id)).toEqual(['options:slide-deck']);
         expect(registry.optionPanels.get('slide')?.map((panel) => panel.id)).toEqual(['options:slide']);
+        expect(registry.optionPanels.get('poll')?.[0]?.render(
+            emptyState({type: 'poll', kind: 'children', allowChange: true, votes: {}, ts: '1'}).state.blocks.b1,
+            {
+                state: emptyState({type: 'poll', kind: 'children', allowChange: true, votes: {}, ts: '1'}),
+                registry,
+                blockId: 'b1',
+                updateBlockMeta: () => {},
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            },
+        )).not.toBeNull();
+        expect(registry.optionPanels.get('columns')?.[0]?.render(
+            emptyState({type: 'columns', display: 'blocks', ts: '1'}).state.blocks.b1,
+            {
+                state: emptyState({type: 'columns', display: 'blocks', ts: '1'}),
+                registry,
+                blockId: 'b1',
+                updateBlockMeta: () => {},
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            },
+        )).not.toBeNull();
+        expect(registry.optionPanels.get('slide_deck')?.[0]?.render(
+            emptyState({type: 'slide_deck', width: 1600, height: 900, footer: 'none', ts: '1'}).state.blocks.b1,
+            {
+                state: emptyState({type: 'slide_deck', width: 1600, height: 900, footer: 'none', ts: '1'}),
+                registry,
+                blockId: 'b1',
+                updateBlockMeta: () => {},
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            },
+        )).not.toBeNull();
+        expect(registry.optionPanels.get('slide')?.[0]?.render(
+            emptyState({type: 'slide', showTitle: true, transition: 'none', ts: '1'}).state.blocks.b1,
+            {
+                state: emptyState({type: 'slide', showTitle: true, transition: 'none', ts: '1'}),
+                registry,
+                blockId: 'b1',
+                updateBlockMeta: () => {},
+                updateBlockStyle: () => {},
+                dispatch: () => {},
+            },
+        )).not.toBeNull();
         expect([...registry.commands.keys()]).toEqual(
             expect.arrayContaining([
                 'poll:vote',
                 'columns:set-display',
                 'slides:add-slide',
                 'table:keyboard-navigation',
-                'table:clipboard',
             ]),
         );
+        expect([...registry.clipboard.keys()]).toEqual(expect.arrayContaining(['clipboard:table']));
     });
 
     it('gates structural metadata compatibility by registered plugin', () => {

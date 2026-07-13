@@ -10,9 +10,9 @@ import {
     parseBlockRichTextClipboardPayload,
     serializeSelectionToClipboardPayload,
     type RichClipboardPayload,
-} from 'umkehr/block-editor';
+} from './editorInternals';
 import {createDemoState, makeCommandContext} from './blockEditorRuntime';
-import {createAnnotation, setAnnotationBodyText} from 'umkehr/block-editor';
+import {createAnnotation, setAnnotationBodyText} from './editorInternals';
 import {
     convertBlockToTable,
     insertInlineEmbed,
@@ -26,16 +26,16 @@ import {
     toggleMark,
     updateBlockStyle,
     type CommandContext,
-} from 'umkehr/block-editor';
-import {paragraphMeta} from 'umkehr/block-editor';
-import {singleRetainedSelectionSet} from 'umkehr/block-editor';
+} from './editorInternals';
+import {paragraphMeta} from './editorInternals';
+import {singleRetainedSelectionSet} from './editorInternals';
 import {
     caret,
     tableCellsForSelection,
     tableRowsForSelection,
     type EditorSelection,
-} from 'umkehr/block-editor';
-import {INLINE_EMBED_TEXT} from 'umkehr/block-editor';
+} from './editorInternals';
+import {INLINE_EMBED_TEXT} from './editorInternals';
 
 const ctx = (actor = 'left'): CommandContext => {
     let i = 1;

@@ -1,0 +1,1 @@
+Do we already support the case where there's a private board with two people working on it, and then they go offline, work on it more, then go back online, and one gives the other an 'invite link' so they can reconnect? Both of their offline progress should sync with the other.

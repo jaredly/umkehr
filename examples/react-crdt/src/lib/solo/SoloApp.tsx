@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import {
     createInitialHistory,
     initialArtifactsForApp,
+    prepareDocumentInitParamsForApp,
     withDisabledEphemeral,
     type AppDefinition,
     type HistoryEditorContext,
@@ -156,14 +157,15 @@ export function SoloApp<TState, TAnnotations = never, EphemeralData = never>({
     const createBlankDocument = useCallback(
         async ({docId, title, initParams}: {docId: string; title: string; initParams?: unknown}) => {
             const now = new Date().toISOString();
+            const preparedInitParams = await prepareDocumentInitParamsForApp(app, initParams);
             await saveSoloDocument({
                 docId,
                 appId: app.id,
                 title,
                 schemaVersion: app.schemaVersion,
                 schemaFingerprintHash: fingerprintHash,
-                history: createInitialHistory<TState, TAnnotations>(app, initParams) as any,
-                artifacts: initialArtifactsForApp(app, initParams),
+                history: createInitialHistory<TState, TAnnotations>(app, preparedInitParams) as any,
+                artifacts: initialArtifactsForApp(app, preparedInitParams),
                 createdAt: now,
                 updatedAt: now,
             });
@@ -355,6 +357,7 @@ function SoloDocument<TState, TAnnotations, EphemeralData>({
                                 actor: 'solo',
                                 editor: panelEditor,
                                 title: app.title,
+                                localUiStorageKey: `solo:${app.id}:${activeDocId}`,
                             })}
                         </>
                     )}

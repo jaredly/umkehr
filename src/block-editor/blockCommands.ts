@@ -30,18 +30,16 @@ import type {BlockOrderTs, Boundary, CachedState, JsonValue, Lamport} from '../b
 import type {BlockStylePatch} from '../block-crdt/types.js';
 import {lamportToString, parseLamportString} from '../block-crdt/utils.js';
 import {
-    defaultSlideDeckMeta,
-    defaultSlideMeta,
     paragraphMeta,
-    richBlockStyleValue,
     sameTypeWithTs,
-    type ColumnsDisplayMode,
-    type ImagePresentationSize,
-    type PreviewMetadata,
-    type RichBlockStyleAttribute,
     type RichBlockMeta,
-} from './blockMeta';
-import {annotationVirtualParents} from './annotations';
+} from './blockMeta.js';
+import {richBlockStyleValue, type RichBlockStyleAttribute} from './blockStyle.js';
+import type {ColumnsDisplayMode} from './plugins/columnsMeta.js';
+import type {ImagePresentationSize} from './plugins/imagesMeta.js';
+import type {PreviewMetadata} from './plugins/linkPreviewMeta.js';
+import {defaultSlideDeckMeta, defaultSlideMeta} from './plugins/slidesMeta.js';
+import {annotationVirtualParents} from './annotations.js';
 import {
     CODE_MARK,
     MATH_MARK,
@@ -53,12 +51,12 @@ import {
     type BareInlineMark,
     type BooleanInlineMark,
     type MathRenderMode,
-} from './inlineMarks';
+} from './inlineMarks.js';
 import {
     legacyMarkdownShortcutSpecs,
     markdownShortcutPrefixFromSpecs,
     type MarkdownShortcutMatch,
-} from './markdownShortcuts';
+} from './markdownShortcuts.js';
 import type {BlockEditorMarkdownShortcutSpec} from './plugins/index.js';
 import {
     caret,
@@ -74,11 +72,11 @@ import {
     visibleBlockIds,
     type BlockPoint,
     type EditorSelection,
-} from './selectionModel';
-import {isTableCellSelection} from './tableSelectionPlugin';
-import {textSegments} from './charUtils';
-import {applyCharInsertOpsOrApplyMany, localInsertTextOps} from './localTextOps';
-import {INLINE_EMBED_MARK, INLINE_EMBED_TEXT, type InlineEmbedData} from './inlineEmbeds';
+} from './selectionModel.js';
+import {isTableCellSelection} from './tableSelectionPlugin.js';
+import {textSegments} from './charUtils.js';
+import {applyCharInsertOpsOrApplyMany, localInsertTextOps} from './localTextOps.js';
+import {INLINE_EMBED_MARK, INLINE_EMBED_TEXT, type InlineEmbedData} from './inlineEmbeds.js';
 
 export type CommandContext = {
     actor: string;

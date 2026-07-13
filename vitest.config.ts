@@ -7,7 +7,16 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 export default defineConfig({
     plugins: [UnpluginTypia()],
     resolve: {
+        dedupe: ['react', 'react-dom'],
         alias: [
+            {
+                find: '@testing-library/react',
+                replacement: fileURLToPath(new URL('./node_modules/@testing-library/react/dist/index.js', import.meta.url)),
+            },
+            {
+                find: '@testing-library/dom',
+                replacement: fileURLToPath(new URL('./node_modules/@testing-library/dom/dist/index.js', import.meta.url)),
+            },
             {find: /^react\/(.+)$/, replacement: fileURLToPath(new URL('./node_modules/react/$1', import.meta.url))},
             {find: 'react', replacement: fileURLToPath(new URL('./node_modules/react/index.js', import.meta.url))},
             {
@@ -37,6 +46,10 @@ export default defineConfig({
             {
                 find: 'umkehr/block-richtext',
                 replacement: fileURLToPath(new URL('./src/block-richtext/index.ts', import.meta.url)),
+            },
+            {
+                find: 'umkehr/block-editor/plugins',
+                replacement: fileURLToPath(new URL('./src/block-editor/plugins/index.ts', import.meta.url)),
             },
             {
                 find: /^umkehr\/block-editor\/(.+)$/,
@@ -82,6 +95,6 @@ export default defineConfig({
     },
     test: {
         root,
-        exclude: [...configDefaults.exclude, '**.spec.ts'],
+        exclude: [...configDefaults.exclude, '**.spec.ts', '**/*.bun.test.ts'],
     },
 });

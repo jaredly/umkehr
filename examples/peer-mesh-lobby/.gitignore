@@ -1,0 +1,3 @@
+*.sqlite
+*.sqlite*
+wrangler.jsonc

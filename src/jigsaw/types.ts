@@ -4,13 +4,14 @@ export type Coord = {
 };
 
 export type PathSegment =
-    | {type: 'Line'; to: Coord}
-    | {type: 'Cubic'; control1: Coord; control2: Coord; to: Coord}
-    | {type: 'Quadratic'; control: Coord; to: Coord};
+    | {type: 'Line'; to: Coord; edgeId?: string}
+    | {type: 'Cubic'; control1: Coord; control2: Coord; to: Coord; edgeId?: string}
+    | {type: 'Quadratic'; control: Coord; to: Coord; edgeId?: string};
 
-export type JigsawPieceCount = 12 | 30 | 60 | 120 | 600 | 1000;
-export type JigsawGenerationType = 'rectangular' | 'voronoi';
+export type JigsawGenerationType = 'monotile' | 'voronoi';
+export type JigsawVoronoiFundamentalShape = 'square' | 'hex' | 'triangle';
 export type JigsawSurface = 'plane' | 'torus' | 'mobius';
+export type JigsawMobiusOrientation = 'vertical' | 'horizontal';
 
 export type JigsawGrid = {
     cols: number;
@@ -47,18 +48,42 @@ export type JigsawBoard = {
     surfaceSize: {width: number; height: number};
     pieceCount: number;
     grid: JigsawGrid;
+    backgroundColor?: string;
     surface?: JigsawSurface;
+    mobiusOrientation?: JigsawMobiusOrientation;
+    mobiusPairs?: Record<string, number>;
     pieces: JigsawPiece[];
 };
 
-export type JigsawBoardOptions = {
-    type?: JigsawGenerationType;
-    surface?: JigsawSurface;
-    tabs?: boolean;
-    seed?: string | number;
-    imageSize?: {width: number; height: number};
-    grid?: JigsawGrid;
+export type JigsawCommonBoardOptions = {
+    tabs: boolean;
+    seed: string | number;
+    imageSize: {width: number; height: number};
+    margin: {width: number; color: string};
+    shapesAcross: number;
+    dropAreaRatio: number;
+    suppressTabsBelowEdgeLengthRatio: number;
 };
 
-export const DEFAULT_JIGSAW_PIECE_COUNT: JigsawPieceCount = 12;
+export type JigsawMonotileBoardOptions = JigsawCommonBoardOptions & {
+    type: 'monotile';
+    monotileOrigin: Coord;
+    clipToBoard: boolean;
+};
+
+export type JigsawVoronoiCommonBoardOptions = JigsawCommonBoardOptions & {
+    type: 'voronoi';
+    fundamentalShape: JigsawVoronoiFundamentalShape;
+    jitterRatio: number;
+};
+
+export type JigsawVoronoiBoardOptions = JigsawVoronoiCommonBoardOptions &
+    (
+        | {surface: 'plane'; mobiusOrientation: null}
+        | {surface: 'torus'; mobiusOrientation: null}
+        | {surface: 'mobius'; mobiusOrientation: JigsawMobiusOrientation}
+    );
+
+export type JigsawBoardOptions = JigsawMonotileBoardOptions | JigsawVoronoiBoardOptions;
+
 export const JIGSAW_IMAGE_SIZE = {width: 720, height: 540} as const;
