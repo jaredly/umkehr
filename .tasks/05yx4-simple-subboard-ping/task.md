@@ -1,0 +1,1 @@
+examples/react-crdt: when jumping a piece to a subboard (dbl click or cmd-click), let's animate the piece over to the board so it's clear what's happening. Then we can enable jump-to-subboard for collapsed boards too (only if there are no opened subboards).

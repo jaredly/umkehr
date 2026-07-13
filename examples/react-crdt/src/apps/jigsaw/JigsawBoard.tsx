@@ -86,6 +86,7 @@ type DragState = {
     previewTarget: PlacementTarget;
     startClient: Coord;
     startTime: number;
+    originPieceRect: JigsawScreenRect | null;
 };
 
 type PlacementTarget =
@@ -214,6 +215,38 @@ type CompletedPieceTap = {
     time: number;
 };
 
+type JigsawScreenRect = {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+};
+
+type JigsawPieceJumpTargetKind = 'subBoard' | 'pill';
+
+type JigsawPieceJumpFlight = {
+    id: number;
+    piece: number;
+    targetKind: JigsawPieceJumpTargetKind;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    deltaX: number;
+    deltaY: number;
+    startScaleX: number;
+    startScaleY: number;
+    endScale: number;
+    endOpacity: number;
+    renderScale: number;
+};
+
+type JigsawSubBoardJumpTarget = {
+    kind: 'open' | 'collapsed';
+    id: string;
+    rect: JigsawScreenRect;
+};
+
 const minZoom = 0.1;
 const minMaxZoom = 2.5;
 const absoluteMaxZoom = 12;
@@ -221,6 +254,9 @@ const canvasBackingReferenceZoom = 2.5;
 const wheelZoomInFactor = 1.08;
 const wheelZoomOutFactor = 0.92;
 const remoteMoveAnimationMs = 240;
+const jumpPieceAnimationMs = 360;
+const jumpPieceAnimationCleanupMs = 80;
+const jumpPiecePillEndScale = 0.22;
 const maxCanvasBackingScale = 4;
 const maxAtlasCanvasPixels = 32_000_000;
 const maxAtlasCanvasEdge = 8192;
@@ -467,7 +503,9 @@ export function JigsawBoard({
     const threshold = useMemo(() => snapThreshold(board), [board]);
     const viewportRef = useRef<HTMLDivElement | null>(null);
     const subBoardSurfaceRefs = useRef(new Map<string, HTMLElement>());
+    const subBoardPillRefs = useRef(new Map<string, HTMLElement>());
     const pieceRefs = useRef(new Map<number, HTMLElement>());
+    const jumpFlightIdRef = useRef(0);
     const pieceElementRefs = useMemo(
         () =>
             board.pieces.map(
@@ -498,6 +536,7 @@ export function JigsawBoard({
     const [pan, setPan] = useState<PanState | null>(null);
     const [draggingMinimap, setDraggingMinimap] = useState(false);
     const [snapPulse, setSnapPulse] = useState<SnapPulse | null>(null);
+    const [jumpFlights, setJumpFlights] = useState<JigsawPieceJumpFlight[]>([]);
     const [localMoveAnimationNonce, setLocalMoveAnimationNonce] = useState(0);
     const lastPieceTapRef = useRef<CompletedPieceTap | null>(null);
     const localPositions = localLayout.positions;
@@ -631,6 +670,15 @@ export function JigsawBoard({
         const timeout = window.setTimeout(() => setSnapPulse(null), 200);
         return () => window.clearTimeout(timeout);
     }, [snapPulse]);
+
+    useEffect(() => {
+        if (jumpFlights.length === 0) return;
+        const timeout = window.setTimeout(
+            () => setJumpFlights([]),
+            jumpPieceAnimationMs + jumpPieceAnimationCleanupMs,
+        );
+        return () => window.clearTimeout(timeout);
+    }, [jumpFlights]);
 
     const dragRenderTarget = drag ? dragRenderTargetFor(drag.originTarget, drag.previewTarget) : null;
     const dragRenderSpace = dragRenderTarget ? dragSpaceForTarget(dragRenderTarget) : null;
@@ -885,8 +933,9 @@ export function JigsawBoard({
         if (readOnly) return;
         event.preventDefault();
         event.stopPropagation();
+        const originPieceRect = screenRectForElement(jigsawPieceElementForEvent(event));
         if (event.metaKey) {
-            jumpPieceToNearestOpenSubBoard(piece, {x: event.clientX, y: event.clientY});
+            jumpPieceToNearestSubBoard(piece, {x: event.clientX, y: event.clientY}, originPieceRect);
             lastPieceTapRef.current = null;
             return;
         }
@@ -928,6 +977,7 @@ export function JigsawBoard({
             previewTarget: originTarget,
             startClient: {x: event.clientX, y: event.clientY},
             startTime: window.performance.now(),
+            originPieceRect,
         });
     };
     const startDragRef = useRef(startDrag);
@@ -1006,7 +1056,7 @@ export function JigsawBoard({
             isDoubleTap &&
             drag.originTarget.kind !== 'subBoard' &&
             completedTap &&
-            jumpPieceToNearestOpenSubBoard(drag.originPiece, completedTap.point)
+            jumpPieceToNearestSubBoard(drag.originPiece, completedTap.point, drag.originPieceRect)
         ) {
             lastPieceTapRef.current = null;
             setDrag(null);
@@ -1178,10 +1228,14 @@ export function JigsawBoard({
         }
     };
 
-    function jumpPieceToNearestOpenSubBoard(piece: number, sourceClientPoint: Coord) {
+    function jumpPieceToNearestSubBoard(
+        piece: number,
+        sourceClientPoint: Coord,
+        originPieceRect: JigsawScreenRect | null,
+    ) {
         if (readOnly) return false;
-        const targetSubBoardId = nearestOpenSubBoardId(sourceClientPoint);
-        if (!targetSubBoardId) return false;
+        const target = nearestSubBoardJumpTarget(sourceClientPoint);
+        if (!target) return false;
 
         const latest = editor.latest();
         const latestProjection = projectJigsawBoard(board, latest, {
@@ -1216,14 +1270,14 @@ export function JigsawBoard({
         }
 
         const preferredPosition = preferredSubBoardAuthorityPosition(
-            targetSubBoardId,
+            target,
             componentPositions,
             authorityPiece,
         );
         if (!preferredPosition) return false;
 
         const occupiedPositions = projectedPositions(
-            latestProjection.render.subBoards.get(targetSubBoardId) ?? new Map(),
+            latestProjection.render.subBoards.get(target.id) ?? new Map(),
         );
         const placement = findNonOverlappingComponentPlacement({
             board,
@@ -1235,42 +1289,75 @@ export function JigsawBoard({
         });
         if (!placement) return false;
 
+        const targetPositions = new Map<number, Coord>();
+        for (const [componentPiece, offset] of pieceOffsets) {
+            targetPositions.set(componentPiece, add(placement, offset));
+        }
+        queueJumpPieceFlights({
+            component,
+            originPiece: piece,
+            originPieceRect,
+            target,
+            targetPositions,
+        });
         suppressLocalMoveAnimation();
-        editor.dispatch(positionPatch(latest, authorityPiece, subBoardPosition(targetSubBoardId, placement)));
+        editor.dispatch(positionPatch(latest, authorityPiece, subBoardPosition(target.id, placement)));
         updateLocalLayout((current) => removeLocalPositions(current, new Set(componentPositions.keys())));
         return true;
     }
 
-    function nearestOpenSubBoardId(point: Coord): string | null {
-        let nearest: {id: string; distance: number} | null = null;
+    function nearestSubBoardJumpTarget(point: Coord): JigsawSubBoardJumpTarget | null {
+        const openTarget = nearestOpenSubBoardJumpTarget(point);
+        if (openTarget) return openTarget;
+        if (subBoardLocalState.openIds.some((id) => subBoardIds.has(id))) return null;
+        return nearestCollapsedSubBoardJumpTarget(point);
+    }
+
+    function nearestOpenSubBoardJumpTarget(point: Coord): JigsawSubBoardJumpTarget | null {
+        let nearest: (JigsawSubBoardJumpTarget & {distance: number}) | null = null;
         for (const id of subBoardLocalState.openIds) {
             if (!subBoardIds.has(id)) continue;
-            const element = subBoardSurfaceRefs.current.get(id);
-            if (!element) continue;
-            const rect = element.getBoundingClientRect();
-            if (rect.width <= 0 || rect.height <= 0) continue;
+            const rect = screenRectForElement(subBoardSurfaceRefs.current.get(id));
+            if (!rect) continue;
             const distanceToRect = distanceFromPointToRect(point, rect);
             if (!nearest || distanceToRect <= nearest.distance) {
-                nearest = {id, distance: distanceToRect};
+                nearest = {kind: 'open', id, rect, distance: distanceToRect};
             }
         }
-        return nearest?.id ?? null;
+        return nearest ? {kind: nearest.kind, id: nearest.id, rect: nearest.rect} : null;
+    }
+
+    function nearestCollapsedSubBoardJumpTarget(point: Coord): JigsawSubBoardJumpTarget | null {
+        const openIds = new Set(subBoardLocalState.openIds);
+        let nearest: (JigsawSubBoardJumpTarget & {distance: number}) | null = null;
+        for (const [id] of sortedSubBoards) {
+            if (openIds.has(id) || !subBoardIds.has(id)) continue;
+            const rect = screenRectForElement(subBoardPillRefs.current.get(id));
+            if (!rect) continue;
+            const distanceToRect = distanceFromPointToRect(point, rect);
+            if (!nearest || distanceToRect <= nearest.distance) {
+                nearest = {kind: 'collapsed', id, rect, distance: distanceToRect};
+            }
+        }
+        return nearest ? {kind: nearest.kind, id: nearest.id, rect: nearest.rect} : null;
     }
 
     function preferredSubBoardAuthorityPosition(
-        id: string,
+        target: JigsawSubBoardJumpTarget,
         componentPositions: Map<number, Coord>,
         authorityPiece: number,
     ): Coord | null {
-        const element = subBoardSurfaceRefs.current.get(id);
         const authorityPosition = componentPositions.get(authorityPiece);
-        if (!element || !authorityPosition) return null;
-        const rect = element.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return null;
-        const subViewport = subBoardViewportFor(subBoardLocalState, id);
+        if (!authorityPosition) return null;
+        const visibleSize =
+            target.kind === 'open'
+                ? {width: target.rect.width, height: target.rect.height}
+                : subBoardDimensionsFor(subBoardLocalState, target.id);
+        if (visibleSize.width <= 0 || visibleSize.height <= 0) return null;
+        const subViewport = subBoardViewportFor(subBoardLocalState, target.id);
         const visibleCenter = {
-            x: (rect.width / 2 - subViewport.panX) / subViewport.zoom,
-            y: (rect.height / 2 - subViewport.panY) / subViewport.zoom,
+            x: (visibleSize.width / 2 - subViewport.panX) / subViewport.zoom,
+            y: (visibleSize.height / 2 - subViewport.panY) / subViewport.zoom,
         };
         const bounds = componentBoundsForPositions(componentPositions);
         if (!bounds) return positionPoint(visibleCenter);
@@ -1279,6 +1366,111 @@ export function JigsawBoard({
             y: (bounds.top + bounds.bottom) / 2,
         };
         return subtract(visibleCenter, subtract(componentCenter, authorityPosition));
+    }
+
+    function queueJumpPieceFlights({
+        component,
+        originPiece,
+        originPieceRect,
+        target,
+        targetPositions,
+    }: {
+        component: number[];
+        originPiece: number;
+        originPieceRect: JigsawScreenRect | null;
+        target: JigsawSubBoardJumpTarget;
+        targetPositions: Map<number, Coord>;
+    }) {
+        const viewportRect = screenRectForElement(viewportRef.current);
+        if (!viewportRect) return;
+        const sourceRects = sourceScreenRectsForComponent(component, originPiece, originPieceRect);
+        const flights: JigsawPieceJumpFlight[] = [];
+
+        for (const componentPiece of component) {
+            const sourceRect = sourceRects.get(componentPiece);
+            if (!sourceRect) continue;
+            const destinationRect =
+                target.kind === 'open'
+                    ? openSubBoardPieceScreenRect(target.id, componentPiece, targetPositions.get(componentPiece))
+                    : pillJumpDestinationRect(target.rect, sourceRect);
+            if (!destinationRect) continue;
+
+            const source = rectRelativeTo(sourceRect, viewportRect);
+            const destination = rectRelativeTo(destinationRect, viewportRect);
+            const sourceCenter = rectCenter(source);
+            const destinationCenter = rectCenter(destination);
+            const piece = board.pieces[componentPiece];
+            if (!piece) continue;
+
+            flights.push({
+                id: ++jumpFlightIdRef.current,
+                piece: componentPiece,
+                targetKind: target.kind === 'open' ? 'subBoard' : 'pill',
+                left: destination.left,
+                top: destination.top,
+                width: destination.width,
+                height: destination.height,
+                deltaX: sourceCenter.x - destinationCenter.x,
+                deltaY: sourceCenter.y - destinationCenter.y,
+                startScaleX: safeScale(source.width, destination.width),
+                startScaleY: safeScale(source.height, destination.height),
+                endScale: target.kind === 'open' ? 1 : jumpPiecePillEndScale,
+                endOpacity: 0,
+                renderScale: safeScale(destination.width, piece.bounds.width),
+            });
+        }
+
+        if (flights.length) {
+            setJumpFlights((current) => [...current, ...flights]);
+        }
+    }
+
+    function sourceScreenRectsForComponent(
+        component: number[],
+        originPiece: number,
+        originPieceRect: JigsawScreenRect | null,
+    ) {
+        const rects = new Map<number, JigsawScreenRect>();
+        for (const componentPiece of component) {
+            const rect =
+                componentPiece === originPiece && originPieceRect
+                    ? originPieceRect
+                    : screenRectForElement(pieceRefs.current.get(componentPiece));
+            if (rect) rects.set(componentPiece, rect);
+        }
+        return rects;
+    }
+
+    function openSubBoardPieceScreenRect(
+        id: string,
+        piece: number,
+        position: Coord | undefined,
+    ): JigsawScreenRect | null {
+        if (!position) return null;
+        const surfaceRect = screenRectForElement(subBoardSurfaceRefs.current.get(id));
+        const pieceArtifact = board.pieces[piece];
+        if (!surfaceRect || !pieceArtifact) return null;
+        const subViewport = subBoardViewportFor(subBoardLocalState, id);
+        const pieceRect = rectForPiece(board, piece, position);
+        return {
+            left: surfaceRect.left + subViewport.panX + pieceRect.left * subViewport.zoom,
+            top: surfaceRect.top + subViewport.panY + pieceRect.top * subViewport.zoom,
+            width: pieceArtifact.bounds.width * subViewport.zoom,
+            height: pieceArtifact.bounds.height * subViewport.zoom,
+        };
+    }
+
+    function pillJumpDestinationRect(
+        pillRect: JigsawScreenRect,
+        sourceRect: JigsawScreenRect,
+    ): JigsawScreenRect {
+        const pillCenter = rectCenter(pillRect);
+        return {
+            left: pillCenter.x - sourceRect.width / 2,
+            top: pillCenter.y - sourceRect.height / 2,
+            width: sourceRect.width,
+            height: sourceRect.height,
+        };
     }
 
     function componentBoundsForPositions(positions: Map<number, Coord>) {
@@ -1298,10 +1490,50 @@ export function JigsawBoard({
             : null;
     }
 
-    function distanceFromPointToRect(point: Coord, rect: DOMRect) {
-        const dx = point.x < rect.left ? rect.left - point.x : point.x > rect.right ? point.x - rect.right : 0;
-        const dy = point.y < rect.top ? rect.top - point.y : point.y > rect.bottom ? point.y - rect.bottom : 0;
+    function distanceFromPointToRect(point: Coord, rect: JigsawScreenRect) {
+        const right = rect.left + rect.width;
+        const bottom = rect.top + rect.height;
+        const dx = point.x < rect.left ? rect.left - point.x : point.x > right ? point.x - right : 0;
+        const dy = point.y < rect.top ? rect.top - point.y : point.y > bottom ? point.y - bottom : 0;
         return Math.hypot(dx, dy);
+    }
+
+    function jigsawPieceElementForEvent(event: PointerEvent<Element>): HTMLElement | null {
+        const target = event.target instanceof Element ? event.target : event.currentTarget;
+        const pieceElement = target.closest('.jigsawPiece');
+        return pieceElement instanceof HTMLElement ? pieceElement : null;
+    }
+
+    function screenRectForElement(element: Element | null | undefined): JigsawScreenRect | null {
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return null;
+        return {
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+        };
+    }
+
+    function rectRelativeTo(rect: JigsawScreenRect, origin: JigsawScreenRect): JigsawScreenRect {
+        return {
+            left: rect.left - origin.left,
+            top: rect.top - origin.top,
+            width: rect.width,
+            height: rect.height,
+        };
+    }
+
+    function rectCenter(rect: JigsawScreenRect): Coord {
+        return {
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2,
+        };
+    }
+
+    function safeScale(numerator: number, denominator: number) {
+        return denominator > 0 ? numerator / denominator : 1;
     }
 
     const recenterFromMinimap = (point: Coord) => {
@@ -1523,6 +1755,37 @@ export function JigsawBoard({
         );
     };
 
+    const renderJumpFlight = (flight: JigsawPieceJumpFlight) => {
+        const piece = board.pieces[flight.piece];
+        if (!piece) return null;
+        return (
+            <JigsawPieceView
+                key={`jump-${flight.id}`}
+                piece={flight.piece}
+                copyPrimary={false}
+                left={flight.left}
+                top={flight.top}
+                width={flight.width}
+                height={flight.height}
+                zIndex={9000}
+                placed={true}
+                active={false}
+                snapped={false}
+                readOnly={true}
+                atlas={imageAtlas}
+                backgroundColor={pieceBackgroundColor}
+                pieceCenterX={piece.center.x}
+                pieceCenterY={piece.center.y}
+                bounds={piece.bounds}
+                mask={piece.mask}
+                borderPath={componentBorderPaths?.get(flight.piece)}
+                renderScale={flight.renderScale}
+                jumpFlight={flight}
+                onPointerDown={() => {}}
+            />
+        );
+    };
+
     return (
             <div
                 ref={viewportRef}
@@ -1740,6 +2003,7 @@ export function JigsawBoard({
                         })
                     }
                     setSurfaceElement={setSubBoardSurfaceElement}
+                    setPillElement={setSubBoardPillElement}
                     openSubBoard={openSubBoard}
                     closeSubBoard={closeSubBoard}
                     renameSubBoard={renameSubBoard}
@@ -1749,6 +2013,7 @@ export function JigsawBoard({
                     bringToFront={bringOpenSubBoardToFront}
                     updateViewport={updateSubBoardViewport}
                 />
+                {jumpFlights.map(renderJumpFlight)}
                 <JigsawMinimap
                     board={board}
                     boardSpace={boardGeometry.boardSpace}
@@ -2005,6 +2270,14 @@ export function JigsawBoard({
         subBoardSurfaceRefs.current.delete(id);
     }
 
+    function setSubBoardPillElement(id: string, element: HTMLElement | null) {
+        if (element) {
+            subBoardPillRefs.current.set(id, element);
+            return;
+        }
+        subBoardPillRefs.current.delete(id);
+    }
+
     function pieceZIndex({
         piece,
         component,
@@ -2143,6 +2416,7 @@ function JigsawSubBoardDock({
     readOnly,
     renderPiece,
     setSurfaceElement,
+    setPillElement,
     openSubBoard,
     closeSubBoard,
     renameSubBoard,
@@ -2159,6 +2433,7 @@ function JigsawSubBoardDock({
     readOnly: boolean;
     renderPiece(projected: ProjectedPiece): ReactNode;
     setSurfaceElement(id: string, element: HTMLElement | null): void;
+    setPillElement(id: string, element: HTMLElement | null): void;
     openSubBoard(id: string): void;
     closeSubBoard(id: string): void;
     renameSubBoard(id: string, name: string): void;
@@ -2544,9 +2819,11 @@ function JigsawSubBoardDock({
                 : displayedSubBoardRectFor(localState, id, subBoards, viewportSize, dimensions);
         return (
             <button
+                ref={(element) => setPillElement(id, element)}
                 type="button"
                 key={id}
                 className="jigsawSubBoardPill"
+                data-sub-board-id={id}
                 data-sub-board-snap={rect.snap ?? undefined}
                 title={`${subBoard.name} (${count})`}
                 aria-label={`Open sub-board ${subBoard.name}`}
@@ -3521,6 +3798,7 @@ type JigsawPieceViewProps = {
     mobiusSurface?: MobiusSurfaceSource;
     mobiusCopy?: MobiusPieceCopy;
     renderScale: number;
+    jumpFlight?: JigsawPieceJumpFlight;
     pieceCenterX: number;
     pieceCenterY: number;
     bounds: PieceBounds;
@@ -3550,6 +3828,7 @@ const JigsawPieceView = memo(function JigsawPieceView({
     mobiusSurface,
     mobiusCopy,
     renderScale,
+    jumpFlight,
     pieceCenterX,
     pieceCenterY,
     bounds,
@@ -3563,10 +3842,11 @@ const JigsawPieceView = memo(function JigsawPieceView({
             type="button"
             className={`jigsawPiece ${placed ? 'placed' : 'unplaced'} ${active ? 'dragging' : ''} ${
                 snapped ? 'snapped' : ''
-            }`}
+            } ${jumpFlight ? 'jigsawPieceJump' : ''}`}
             data-piece={piece}
             data-piece-copy={copyKey}
             data-snap-pulse={snapped ? snapPulseId : undefined}
+            data-jump-target={jumpFlight?.targetKind}
             disabled={readOnly}
             tabIndex={copyPrimary ? undefined : -1}
             aria-hidden={copyPrimary ? undefined : true}
@@ -3577,6 +3857,17 @@ const JigsawPieceView = memo(function JigsawPieceView({
                     '--piece-width': `${width}px`,
                     '--piece-height': `${height}px`,
                     '--piece-z': zIndex,
+                    ...(jumpFlight
+                        ? {
+                              '--jigsaw-jump-dx': `${jumpFlight.deltaX}px`,
+                              '--jigsaw-jump-dy': `${jumpFlight.deltaY}px`,
+                              '--jigsaw-jump-start-scale-x': jumpFlight.startScaleX,
+                              '--jigsaw-jump-start-scale-y': jumpFlight.startScaleY,
+                              '--jigsaw-jump-end-scale': jumpFlight.endScale,
+                              '--jigsaw-jump-end-opacity': jumpFlight.endOpacity,
+                              '--jigsaw-jump-duration': `${jumpPieceAnimationMs}ms`,
+                          }
+                        : {}),
                 } as CSSProperties
             }
             aria-label={`Piece ${piece + 1}`}
@@ -3620,6 +3911,7 @@ function areJigsawPieceViewPropsEqual(previous: JigsawPieceViewProps, next: Jigs
         previous.mobiusSurface === next.mobiusSurface &&
         previous.mobiusCopy === next.mobiusCopy &&
         previous.renderScale === next.renderScale &&
+        previous.jumpFlight === next.jumpFlight &&
         previous.pieceCenterX === next.pieceCenterX &&
         previous.pieceCenterY === next.pieceCenterY &&
         previous.bounds === next.bounds &&

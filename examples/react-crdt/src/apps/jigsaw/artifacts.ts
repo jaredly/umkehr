@@ -86,12 +86,12 @@ export function defaultVoronoiJigsawBoardOptions(
         surface: 'plane',
         mobiusOrientation: null,
         imageSize,
-        shapesAcross: 4,
-        jitterRatio: 0,
+        shapesAcross: 10,
+        jitterRatio: 0.7,
         dropAreaRatio: 0,
         tabs: true,
-        suppressTabsBelowEdgeLengthRatio: 0.2,
-        seed: 'jigsaw',
+        suppressTabsBelowEdgeLengthRatio: 0.3,
+        seed: Math.random().toString(36).slice(2),
         margin: {width: 0, color: '#000000'},
     };
 }

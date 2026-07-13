@@ -325,6 +325,7 @@ test('doubletaps and command-clicks main-board pieces into an open sub-board wit
     const firstPiece = await firstHitTestableUnplacedPiece(page);
     expect(firstPiece).toBeTruthy();
     await doubleTapPoint(page, firstPiece!.center);
+    await expect(page.locator('.jigsawPieceJump[data-jump-target="subBoard"]')).toHaveCount(1);
     const firstSubBoardPiece = subBoardSurface.locator(`.jigsawPiece[data-piece="${firstPiece!.piece}"]`);
     await expect(firstSubBoardPiece).toHaveCount(1);
 
@@ -390,6 +391,57 @@ test('doubletap sends a main-board piece to the visually nearest open sub-board'
 
     await expect(expectedSurface.locator(`.jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(1);
     await expect(otherSurface.locator(`.jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(0);
+});
+
+test('doubletap jumps a main-board piece to the closest collapsed sub-board pill when none are open', async ({page}, testInfo) => {
+    const title = `Jigsaw collapsed sub-board jump ${Date.now()}`;
+    await openApp(page, {
+        mode: 'local-first',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'jigsaw-collapsed-sub-board-jump'),
+    });
+    await createDocument(page, title);
+    await openDocument(page, title);
+
+    const viewport = page.getByTestId('jigsaw-viewport');
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+    await page.locator('.jigsawSubBoardPanel').first().getByRole('button', {name: 'Close sub-board'}).click();
+    await page.getByRole('button', {name: 'New sub-board'}).click();
+    await page.locator('.jigsawSubBoardPanel').first().getByRole('button', {name: 'Close sub-board'}).click();
+
+    const board1Pill = page.getByRole('button', {name: 'Open sub-board Board 1'});
+    const board2Pill = page.getByRole('button', {name: 'Open sub-board Board 2'});
+    await expect(board1Pill).toBeVisible();
+    await expect(board2Pill).toBeVisible();
+    await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(0);
+    await dragSubBoardToSnap(page, board1Pill, viewport, 'top-right');
+    await dragSubBoardToSnap(page, board2Pill, viewport, 'bottom-left');
+
+    const piece = await firstHitTestableUnplacedPiece(page);
+    expect(piece).toBeTruthy();
+    const board1Box = await requireBoundingBox(board1Pill);
+    const board2Box = await requireBoundingBox(board2Pill);
+    const expectedPill = distanceToBox(piece!.center, board1Box) <= distanceToBox(piece!.center, board2Box)
+        ? board1Pill
+        : board2Pill;
+    const otherPill = expectedPill === board1Pill ? board2Pill : board1Pill;
+
+    await doubleTapPoint(page, piece!.center);
+
+    await expect(page.locator('.jigsawPieceJump[data-jump-target="pill"]')).toHaveCount(1);
+    await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(0);
+    await expect(page.locator(`.jigsawCanvas > .jigsawPiece.unplaced[data-piece="${piece!.piece}"]`)).toHaveCount(0);
+    await expect(expectedPill.locator('small')).toHaveText('1');
+    await expect(otherPill.locator('small')).toHaveText('0');
+
+    await expectedPill.click();
+    const expectedPanel = page.locator('.jigsawSubBoardPanel').first();
+    await expect(expectedPanel.locator(`.jigsawSubBoardSurface .jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(1);
+    await expectedPanel.getByRole('button', {name: 'Close sub-board'}).click();
+    await otherPill.click();
+    await expect(
+        page.locator(`.jigsawSubBoardPanel .jigsawSubBoardSurface .jigsawPiece[data-piece="${piece!.piece}"]`),
+    ).toHaveCount(0);
 });
 
 test('renders torus pieces through wrapped sub-canvas interactions', async ({page}, testInfo) => {

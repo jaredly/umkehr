@@ -232,6 +232,37 @@
     animation: jigsawSnapPulse 200ms ease-out;
 }
 
+.jigsawPiece.jigsawPieceJump {
+    z-index: 18000;
+    cursor: default;
+    pointer-events: none;
+    transform-origin: center;
+    animation: jigsawPieceJump var(--jigsaw-jump-duration, 360ms) cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes jigsawPieceJump {
+    0% {
+        opacity: 0.96;
+        filter: drop-shadow(0 8px 12px rgb(15 23 42 / 18%));
+        transform:
+            translate(var(--jigsaw-jump-dx), var(--jigsaw-jump-dy))
+            scale(var(--jigsaw-jump-start-scale-x), var(--jigsaw-jump-start-scale-y));
+    }
+
+    76% {
+        opacity: 0.96;
+        filter: drop-shadow(0 10px 16px rgb(15 23 42 / 20%));
+    }
+
+    100% {
+        opacity: var(--jigsaw-jump-end-opacity, 0);
+        filter: drop-shadow(0 0 0 rgb(15 23 42 / 0%));
+        transform:
+            translate(0, 0)
+            scale(var(--jigsaw-jump-end-scale, 1));
+    }
+}
+
 @keyframes jigsawSnapPulse {
     0% {
         filter: drop-shadow(0 0 0 rgb(20 184 166 / 0%));
@@ -332,6 +363,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .jigsawPiece.jigsawPieceJump,
     .jigsawPiece.snapped .jigsawPieceSvg,
     .jigsawCompletionCelebration strong,
     .jigsawCompletionBurst span {

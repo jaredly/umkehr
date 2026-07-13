@@ -15,6 +15,17 @@ afterEach(() => {
 });
 
 describe('JigsawBoardCreator', () => {
+    it('uses the updated Voronoi defaults', () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+
+        const options = defaultVoronoiJigsawBoardOptions();
+
+        expect(options.shapesAcross).toBe(10);
+        expect(options.jitterRatio).toBe(0.7);
+        expect(options.suppressTabsBelowEdgeLengthRatio).toBe(0.3);
+        expect(options.seed).toBe('i');
+    });
+
     it('renders a board SVG preview with piece-count metadata', () => {
         const options = defaultVoronoiJigsawBoardOptions();
         const pieceCount = generateJigsawBoard(options).pieceCount;
