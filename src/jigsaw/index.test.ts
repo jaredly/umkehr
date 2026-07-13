@@ -46,6 +46,10 @@ function hexVoronoiOptions(overrides: Partial<JigsawVoronoiBoardOptions> = {}): 
     return squareVoronoiOptions({fundamentalShape: 'hex', shapesAcross: 6, ...overrides});
 }
 
+function triangleVoronoiOptions(overrides: Partial<JigsawVoronoiBoardOptions> = {}): JigsawVoronoiBoardOptions {
+    return squareVoronoiOptions({fundamentalShape: 'triangle', shapesAcross: 6, ...overrides});
+}
+
 function monotileOptions(overrides: Partial<JigsawMonotileBoardOptions> = {}): JigsawMonotileBoardOptions {
     return {
         type: 'monotile',
@@ -207,6 +211,48 @@ describe('jigsaw board generation', () => {
     it('keeps square Voronoi tab radius constrained by nearby non-collinear edges', () => {
         const board = generateJigsawBoard(squareVoronoiOptions({tabs: true, seed: 'tabs'}));
         expect(maxTabProtrusionBeyondCell(board, 180)).toBeLessThan(50);
+    });
+
+    it('keeps acute triangle Voronoi tabs from self-intersecting', () => {
+        const board = generateJigsawBoard(triangleVoronoiOptions({
+            imageSize: {width: 720, height: 540},
+            shapesAcross: 8,
+            jitterRatio: 0.9,
+            tabs: true,
+            seed: 14,
+        }));
+
+        expect(hasCurvedSegment(board.pieces[12].mask)).toBe(true);
+        expect(sampledPieceSelfIntersection(board.pieces[12], 32), 'piece 12 should not self-intersect').toBeNull();
+    });
+
+    it('keeps sampled tabbed board outlines from self-intersecting', () => {
+        const boards = [
+            generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, tabs: true, seed: 'tabs'})),
+            generateJigsawBoard(hexVoronoiOptions({tabs: true, seed: 'hex-tabs'})),
+            generateJigsawBoard(triangleVoronoiOptions({shapesAcross: 8, jitterRatio: 0.9, tabs: true, seed: 14})),
+            generateJigsawBoard(monotileOptions({tabs: true, seed: 'monotile-tabs'})),
+            generateJigsawBoard(squareVoronoiOptions({surface: 'torus', tabs: true, seed: 'torus-tabs'})),
+            generateJigsawBoard(squareVoronoiOptions({
+                surface: 'mobius',
+                mobiusOrientation: 'vertical',
+                jitterRatio: 0.18,
+                tabs: true,
+                seed: 'mobius-tabs',
+            })),
+        ];
+
+        boards.forEach((board, boardIndex) => {
+            board.pieces.forEach((piece, pieceIndex) => {
+                const intersection = sampledPieceSelfIntersection(piece, 24);
+                expect(
+                    intersection,
+                    `board ${boardIndex} piece ${pieceIndex} sampled self-intersection ${intersectionMessage(
+                        intersection,
+                    )}`,
+                ).toBeNull();
+            });
+        });
     });
 
     it('generates full monotile geometry around the image bounds', () => {
@@ -814,6 +860,161 @@ function drawableSegments(mask: PathSegment[], center: {x: number; y: number} = 
               ? {...segment, from, control: addPoints(segment.control, center), to: addPoints(segment.to, center)}
               : {...segment, from, to: addPoints(segment.to, center)};
     });
+}
+
+type SampledPathEdge = {
+    from: {x: number; y: number};
+    to: {x: number; y: number};
+    maskSegment: number;
+};
+
+type SampledSelfIntersection = {
+    first: number;
+    second: number;
+    firstMaskSegment: number;
+    secondMaskSegment: number;
+    point: {x: number; y: number};
+};
+
+function sampledPieceSelfIntersection(
+    piece: JigsawPiece,
+    samplesPerCurve: number,
+): SampledSelfIntersection | null {
+    const edges = sampledPathEdges(piece.mask, piece.center, samplesPerCurve);
+    for (let first = 0; first < edges.length; first++) {
+        for (let second = first + 1; second < edges.length; second++) {
+            if (sampledEdgesAreAdjacent(first, second, edges.length)) continue;
+            const point = strictSegmentIntersection(edges[first].from, edges[first].to, edges[second].from, edges[second].to);
+            if (!point) continue;
+            return {
+                first,
+                second,
+                firstMaskSegment: edges[first].maskSegment,
+                secondMaskSegment: edges[second].maskSegment,
+                point,
+            };
+        }
+    }
+    return null;
+}
+
+function sampledPathEdges(mask: PathSegment[], center: {x: number; y: number}, samplesPerCurve: number) {
+    const first = mask[0];
+    if (!first) return [];
+    const result: SampledPathEdge[] = [];
+    const start = addPoints(first.to, center);
+    let current = start;
+    for (let index = 1; index < mask.length; index++) {
+        const segment = mask[index];
+        const samples = sampledSegmentPoints(current, segment, center, samplesPerCurve);
+        for (const point of samples) {
+            pushSampledPathEdge(result, current, point, index);
+            current = point;
+        }
+    }
+    if (!pointsClose(current, start)) {
+        pushSampledPathEdge(result, current, start, 0);
+    }
+    return result;
+}
+
+function sampledSegmentPoints(
+    from: {x: number; y: number},
+    segment: PathSegment,
+    center: {x: number; y: number},
+    samplesPerCurve: number,
+) {
+    if (segment.type === 'Line') return [addPoints(segment.to, center)];
+    const samples: Array<{x: number; y: number}> = [];
+    const count = Math.max(1, Math.floor(samplesPerCurve));
+    if (segment.type === 'Quadratic') {
+        const control = addPoints(segment.control, center);
+        const to = addPoints(segment.to, center);
+        for (let sample = 1; sample <= count; sample++) {
+            samples.push(quadraticPoint(from, control, to, sample / count));
+        }
+        return samples;
+    }
+    const control1 = addPoints(segment.control1, center);
+    const control2 = addPoints(segment.control2, center);
+    const to = addPoints(segment.to, center);
+    for (let sample = 1; sample <= count; sample++) {
+        samples.push(cubicPoint(from, control1, control2, to, sample / count));
+    }
+    return samples;
+}
+
+function pushSampledPathEdge(
+    result: SampledPathEdge[],
+    from: {x: number; y: number},
+    to: {x: number; y: number},
+    maskSegment: number,
+) {
+    if (distancePoints(from, to) <= 1e-7) return;
+    result.push({from, to, maskSegment});
+}
+
+function sampledEdgesAreAdjacent(first: number, second: number, count: number) {
+    return second === first + 1 || (first === 0 && second === count - 1);
+}
+
+function strictSegmentIntersection(
+    a: {x: number; y: number},
+    b: {x: number; y: number},
+    c: {x: number; y: number},
+    d: {x: number; y: number},
+) {
+    const denominator = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+    if (Math.abs(denominator) <= 1e-9) return null;
+    const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / denominator;
+    const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / denominator;
+    const epsilon = 1e-5;
+    if (t <= epsilon || t >= 1 - epsilon || u <= epsilon || u >= 1 - epsilon) return null;
+    return {x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t};
+}
+
+function quadraticPoint(
+    from: {x: number; y: number},
+    control: {x: number; y: number},
+    to: {x: number; y: number},
+    t: number,
+) {
+    const u = 1 - t;
+    return {
+        x: u * u * from.x + 2 * u * t * control.x + t * t * to.x,
+        y: u * u * from.y + 2 * u * t * control.y + t * t * to.y,
+    };
+}
+
+function cubicPoint(
+    from: {x: number; y: number},
+    control1: {x: number; y: number},
+    control2: {x: number; y: number},
+    to: {x: number; y: number},
+    t: number,
+) {
+    const u = 1 - t;
+    return {
+        x:
+            u * u * u * from.x +
+            3 * u * u * t * control1.x +
+            3 * u * t * t * control2.x +
+            t * t * t * to.x,
+        y:
+            u * u * u * from.y +
+            3 * u * u * t * control1.y +
+            3 * u * t * t * control2.y +
+            t * t * t * to.y,
+    };
+}
+
+function intersectionMessage(intersection: SampledSelfIntersection | null) {
+    if (!intersection) return '';
+    return [
+        `sample edges ${intersection.first}:${intersection.second}`,
+        `mask segments ${intersection.firstMaskSegment}:${intersection.secondMaskSegment}`,
+        `at ${intersection.point.x.toFixed(3)},${intersection.point.y.toFixed(3)}`,
+    ].join(' ');
 }
 
 function mirroredPath(

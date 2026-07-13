@@ -36,6 +36,10 @@ type TabSpec = {
     center: Coord;
     radius: number;
     outwardPiece: number;
+    startScale: number;
+    endScale: number;
+    profileScale: number;
+    pairedEdgeId?: string;
 };
 
 type BoundaryFragment = {
@@ -1455,13 +1459,22 @@ function piecesFromPolygons({
     const identifiedSharedEdges = sharedEdgesWithIds(sharedEdges);
     const edgeSpansBySide = sharedEdgeSpansByPieceSide(identifiedSharedEdges);
     const tabSpecs = tabs
-        ? tabSpecsForSharedEdges(identifiedSharedEdges, imageSize, grid, random, suppressTabsBelowLength, pairedPieces)
+        ? tabSpecsForSharedEdges(
+              identifiedSharedEdges,
+              polygons,
+              imageSize,
+              grid,
+              random,
+              suppressTabsBelowLength,
+              pairedPieces,
+          )
         : new Map<string, TabSpec>();
+    const masks = tabs
+        ? tabbedMasksForPolygons(polygons, centers, tabSpecs, edgeSpansBySide)
+        : polygons.map((polygon, index) => polygonToMask(polygon, centers[index], index, edgeSpansBySide));
     return polygons.map((polygon, index): JigsawPiece => {
         const center = centers[index];
-        const mask = tabs
-            ? tabbedPolygonToMask(polygon, center, index, tabSpecs, edgeSpansBySide)
-            : polygonToMask(polygon, center, index, edgeSpansBySide);
+        const mask = masks[index];
         const imageBounds = tabs ? boundsForMask(mask) : localBoundsForPolygon(polygon, center);
         return {
             center,
@@ -2167,6 +2180,7 @@ function pointOnSegmentAtAxis(a: Coord, b: Coord, axis: 'x' | 'y', value: number
 
 function tabSpecsForSharedEdges(
     sharedEdges: SharedEdge[],
+    polygons: Coord[][],
     imageSize: {width: number; height: number},
     grid: {cols: number; rows: number},
     random: RandomSource,
@@ -2219,6 +2233,9 @@ function tabSpecsForSharedEdges(
         const pairedIndex = pairedEdgeIndex(edge, pairedPieces, edgeIndexes);
         const pairedEdge = pairedIndex === null ? null : sharedEdges[pairedIndex];
         const pairedKey = pairedEdge ? contactKey(pairedEdge) : null;
+        const scale = pairedEdge
+            ? pairedTabEndpointScale(edge, pairedEdge, polygons)
+            : tabEndpointScale(edge, polygons);
         let radius = radiusForEdge(index);
         if (pairedIndex !== null && pairedIndex !== index) {
             radius = Math.min(radius, radiusForEdge(pairedIndex));
@@ -2234,6 +2251,10 @@ function tabSpecsForSharedEdges(
             center: centers[index],
             radius,
             outwardPiece: rootOutwardPiece,
+            startScale: scale.start,
+            endScale: scale.end,
+            profileScale: 1,
+            ...(pairedEdge?.id ? {pairedEdgeId: pairedEdge.id} : {}),
         });
         visited.add(key);
         if (pairedIndex !== null && pairedEdge && pairedKey && pairedKey !== key) {
@@ -2243,11 +2264,71 @@ function tabSpecsForSharedEdges(
                 center: centers[pairedIndex],
                 radius,
                 outwardPiece: pairedOutward ?? (rootOutwardPiece === edge.a ? pairedEdge.a : pairedEdge.b),
+                startScale: scale.start,
+                endScale: scale.end,
+                profileScale: 1,
+                ...(edge.id ? {pairedEdgeId: edge.id} : {}),
             });
             visited.add(pairedKey);
         }
     }
     return specs;
+}
+
+function pairedTabEndpointScale(edge: SharedEdge, pairedEdge: SharedEdge, polygons: Coord[][]) {
+    const scale = tabEndpointScale(edge, polygons);
+    const pairedScale = tabEndpointScale(pairedEdge, polygons);
+    const pairedMinimum = Math.min(scale.start, scale.end, pairedScale.start, pairedScale.end);
+    return {start: pairedMinimum, end: pairedMinimum};
+}
+
+function tabEndpointScale(edge: SharedEdge, polygons: Coord[][]) {
+    const aScale = tabEndpointScaleForPiece(polygons[edge.a], edge.aSide, edge.start, edge.end);
+    const bEndpoints = edgeEndpointsForPiece(edge, edge.b);
+    const bScale = tabEndpointScaleForPiece(polygons[edge.b], edge.bSide, bEndpoints.start, bEndpoints.end);
+    return {
+        start: Math.min(aScale.start, bScale.start),
+        end: Math.min(aScale.end, bScale.end),
+    };
+}
+
+function tabEndpointScaleForPiece(polygon: Coord[], side: number, start: Coord, end: Coord) {
+    return {
+        start: tabEndpointScaleForPoint(polygon, side, start),
+        end: tabEndpointScaleForPoint(polygon, side, end),
+    };
+}
+
+function tabEndpointScaleForPoint(polygon: Coord[], side: number, point: Coord) {
+    if (pointNear(point, polygon[side])) return tabScaleForPolygonVertex(polygon, side);
+    const nextSide = (side + 1) % polygon.length;
+    if (pointNear(point, polygon[nextSide])) return tabScaleForPolygonVertex(polygon, nextSide);
+    return 1;
+}
+
+function tabScaleForPolygonVertex(polygon: Coord[], vertex: number) {
+    const previous = polygon[(vertex + polygon.length - 1) % polygon.length];
+    const point = polygon[vertex];
+    const next = polygon[(vertex + 1) % polygon.length];
+    const angle = interiorAngleDegrees(previous, point, next);
+    if (!Number.isFinite(angle) || angle >= 58) return 1;
+    const minimum = 0.05;
+    if (angle <= 12) return minimum;
+    const t = (angle - 12) / (58 - 12);
+    return minimum + (1 - minimum) * t * t;
+}
+
+function interiorAngleDegrees(previous: Coord, point: Coord, next: Coord) {
+    const a = subtract(previous, point);
+    const b = subtract(next, point);
+    const length = distance(previous, point) * distance(next, point);
+    if (length <= 1e-8) return 180;
+    const cosine = clamp(dot(a, b) / length, -1, 1);
+    return (Math.acos(cosine) * 180) / Math.PI;
+}
+
+function pointNear(a: Coord, b: Coord) {
+    return distance(a, b) <= 1e-4;
 }
 
 function pairedEdgeIndex(
@@ -2313,6 +2394,191 @@ function hashSeed(seed: string) {
     return hash >>> 0;
 }
 
+const MIN_TAB_PROFILE_SCALE = 0.035;
+const TAB_SAFETY_SHALLOW_FACTOR = 0.45;
+const TAB_SAFETY_MAX_ATTEMPTS = 7;
+
+function tabbedMasksForPolygons(
+    polygons: Coord[][],
+    centers: Coord[],
+    tabSpecs: Map<string, TabSpec>,
+    edgeSpansBySide: Map<string, SharedEdgeSpan[]>,
+) {
+    let masks = polygons.map((polygon, index) =>
+        tabbedPolygonToMask(polygon, centers[index], index, tabSpecs, edgeSpansBySide),
+    );
+    for (let attempt = 0; attempt < TAB_SAFETY_MAX_ATTEMPTS; attempt++) {
+        const unsafeEdgeIds = unsafeTabbedEdgeIds(masks, centers, tabSpecs);
+        if (unsafeEdgeIds.size === 0) break;
+        let changed = false;
+        for (const edgeId of unsafeEdgeIds) {
+            changed = shallowTabSpec(tabSpecs, edgeId) || changed;
+        }
+        if (!changed) break;
+        masks = polygons.map((polygon, index) =>
+            tabbedPolygonToMask(polygon, centers[index], index, tabSpecs, edgeSpansBySide),
+        );
+    }
+    return masks;
+}
+
+function unsafeTabbedEdgeIds(masks: PathSegment[][], centers: Coord[], tabSpecs: Map<string, TabSpec>) {
+    const specsByEdgeId = tabSpecsByEdgeId(tabSpecs);
+    const result = new Set<string>();
+    masks.forEach((mask, piece) => {
+        const intersection = sampledMaskSelfIntersection(mask, centers[piece], 18);
+        if (!intersection) return;
+        const firstEdgeId = mask[intersection.firstMaskSegment]?.edgeId;
+        const secondEdgeId = mask[intersection.secondMaskSegment]?.edgeId;
+        if (firstEdgeId && specsByEdgeId.has(firstEdgeId)) result.add(firstEdgeId);
+        if (secondEdgeId && specsByEdgeId.has(secondEdgeId)) result.add(secondEdgeId);
+        if (firstEdgeId || secondEdgeId) return;
+        for (const edgeId of tabbedEdgeIdsForMask(mask, specsByEdgeId)) result.add(edgeId);
+    });
+    return result;
+}
+
+function tabSpecsByEdgeId(tabSpecs: Map<string, TabSpec>) {
+    const result = new Map<string, TabSpec>();
+    for (const tab of tabSpecs.values()) {
+        if (tab.edge.id) result.set(tab.edge.id, tab);
+    }
+    return result;
+}
+
+function tabbedEdgeIdsForMask(mask: PathSegment[], specsByEdgeId: Map<string, TabSpec>) {
+    const result = new Set<string>();
+    for (const segment of mask) {
+        if (segment.edgeId && specsByEdgeId.has(segment.edgeId)) result.add(segment.edgeId);
+    }
+    return result;
+}
+
+function shallowTabSpec(tabSpecs: Map<string, TabSpec>, edgeId: string, visited = new Set<string>()): boolean {
+    if (visited.has(edgeId)) return false;
+    visited.add(edgeId);
+    const tab = tabSpecForEdgeId(tabSpecs, edgeId);
+    if (!tab) return false;
+    const nextScale = Math.max(MIN_TAB_PROFILE_SCALE, tab.profileScale * TAB_SAFETY_SHALLOW_FACTOR);
+    const changed = nextScale < tab.profileScale - 1e-9;
+    if (changed) tab.profileScale = nextScale;
+    const pairedChanged = tab.pairedEdgeId ? shallowTabSpec(tabSpecs, tab.pairedEdgeId, visited) : false;
+    return changed || pairedChanged;
+}
+
+type SampledMaskEdge = {
+    from: Coord;
+    to: Coord;
+    maskSegment: number;
+};
+
+type SampledMaskIntersection = {
+    firstMaskSegment: number;
+    secondMaskSegment: number;
+};
+
+function sampledMaskSelfIntersection(
+    mask: PathSegment[],
+    center: Coord,
+    samplesPerCurve: number,
+): SampledMaskIntersection | null {
+    const edges = sampledMaskEdges(mask, center, samplesPerCurve);
+    for (let first = 0; first < edges.length; first++) {
+        for (let second = first + 1; second < edges.length; second++) {
+            if (sampledMaskEdgesAreAdjacent(first, second, edges.length)) continue;
+            if (!strictMaskSegmentIntersection(edges[first].from, edges[first].to, edges[second].from, edges[second].to)) {
+                continue;
+            }
+            return {
+                firstMaskSegment: edges[first].maskSegment,
+                secondMaskSegment: edges[second].maskSegment,
+            };
+        }
+    }
+    return null;
+}
+
+function sampledMaskEdges(mask: PathSegment[], center: Coord, samplesPerCurve: number) {
+    const first = mask[0];
+    if (!first) return [];
+    const result: SampledMaskEdge[] = [];
+    const start = add(first.to, center);
+    let current = start;
+    for (let index = 1; index < mask.length; index++) {
+        const segment = mask[index];
+        const samples = sampledMaskSegmentPoints(current, segment, center, samplesPerCurve);
+        for (const point of samples) {
+            pushSampledMaskEdge(result, current, point, index);
+            current = point;
+        }
+    }
+    if (!pointsClose(current, start)) pushSampledMaskEdge(result, current, start, 0);
+    return result;
+}
+
+function sampledMaskSegmentPoints(from: Coord, segment: PathSegment, center: Coord, samplesPerCurve: number) {
+    if (segment.type === 'Line') return [add(segment.to, center)];
+    const result: Coord[] = [];
+    const count = Math.max(1, Math.floor(samplesPerCurve));
+    if (segment.type === 'Quadratic') {
+        const control = add(segment.control, center);
+        const to = add(segment.to, center);
+        for (let sample = 1; sample <= count; sample++) {
+            result.push(quadraticPoint(from, control, to, sample / count));
+        }
+        return result;
+    }
+    const control1 = add(segment.control1, center);
+    const control2 = add(segment.control2, center);
+    const to = add(segment.to, center);
+    for (let sample = 1; sample <= count; sample++) {
+        result.push(cubicPoint(from, control1, control2, to, sample / count));
+    }
+    return result;
+}
+
+function pushSampledMaskEdge(result: SampledMaskEdge[], from: Coord, to: Coord, maskSegment: number) {
+    if (distance(from, to) <= 1e-7) return;
+    result.push({from, to, maskSegment});
+}
+
+function sampledMaskEdgesAreAdjacent(first: number, second: number, count: number) {
+    return second === first + 1 || (first === 0 && second === count - 1);
+}
+
+function strictMaskSegmentIntersection(a: Coord, b: Coord, c: Coord, d: Coord) {
+    const denominator = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+    if (Math.abs(denominator) <= 1e-9) return false;
+    const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / denominator;
+    const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / denominator;
+    const epsilon = 1e-5;
+    return t > epsilon && t < 1 - epsilon && u > epsilon && u < 1 - epsilon;
+}
+
+function quadraticPoint(from: Coord, control: Coord, to: Coord, t: number) {
+    const u = 1 - t;
+    return {
+        x: u * u * from.x + 2 * u * t * control.x + t * t * to.x,
+        y: u * u * from.y + 2 * u * t * control.y + t * t * to.y,
+    };
+}
+
+function cubicPoint(from: Coord, control1: Coord, control2: Coord, to: Coord, t: number) {
+    const u = 1 - t;
+    return {
+        x:
+            u * u * u * from.x +
+            3 * u * u * t * control1.x +
+            3 * u * t * t * control2.x +
+            t * t * t * to.x,
+        y:
+            u * u * u * from.y +
+            3 * u * u * t * control1.y +
+            3 * u * t * t * control2.y +
+            t * t * t * to.y,
+    };
+}
+
 function tabbedPolygonToMask(
     polygon: Coord[],
     center: Coord,
@@ -2369,24 +2635,37 @@ function pushTabSegments(
     const normal = outwardNormal(tangent, clockwise);
     const bulge = tab.outwardPiece === piece ? normal : multiply(normal, -1);
     const tabCenter = midpoint(from, to);
-    const tabStart = add(tabCenter, multiply(tangent, -tab.radius));
-    const tabEnd = add(tabCenter, multiply(tangent, tab.radius));
-    const neckDepth = Math.max(tab.radius * 0.2, distance(from, tabStart) / 3);
-    const shoulderDepth = tab.radius * 0.1;
-    const tabDepth = tab.radius * 0.82;
+    const scales = tabScalesForOrientedSpan(tab, piece, from, to);
+    const centerScale = clamp((scales.left + scales.right) / 2, MIN_TAB_PROFILE_SCALE, 1);
+    const leftTransitionScale = clamp((scales.left + centerScale) / 2, MIN_TAB_PROFILE_SCALE, 1);
+    const rightTransitionScale = clamp((scales.right + centerScale) / 2, MIN_TAB_PROFILE_SCALE, 1);
+    const leftNeckDepth = tab.radius * 0.2 * scales.left;
+    const rightNeckDepth = tab.radius * 0.2 * scales.right;
+    const leftShoulderDepth = tab.radius * 0.1 * leftTransitionScale;
+    const rightShoulderDepth = tab.radius * 0.1 * rightTransitionScale;
+    const tabDepth = tab.radius * 0.82 * centerScale;
     const neckOffset = tab.radius * 0.58;
     const shoulderOffset = tab.radius * 0.34;
-    const tabHandle = tab.radius * 0.22;
-    const bulgeSize = tabHandle * 1.5;
-    const bulgeOffset = tab.radius * 0.4;
+    const leftTabHandle = tab.radius * 0.22 * leftTransitionScale;
+    const rightTabHandle = tab.radius * 0.22 * rightTransitionScale;
+    const leftBulgeSize = leftTabHandle * 1.5;
+    const rightBulgeSize = rightTabHandle * 1.5;
+    const leftBulgeOffset = tab.radius * 0.4 * leftTransitionScale;
+    const rightBulgeOffset = tab.radius * 0.4 * rightTransitionScale;
 
-    const leftNeck = add(tabCenter, add(multiply(tangent, -neckOffset), multiply(bulge, -neckDepth)));
-    const leftShoulder = add(tabCenter, add(multiply(tangent, -shoulderOffset), multiply(bulge, shoulderDepth)));
+    const leftNeck = add(tabCenter, add(multiply(tangent, -neckOffset), multiply(bulge, -leftNeckDepth)));
+    const leftShoulder = add(
+        tabCenter,
+        add(multiply(tangent, -shoulderOffset), multiply(bulge, leftShoulderDepth)),
+    );
     const apex = add(tabCenter, multiply(bulge, tabDepth));
-    const rightShoulder = add(tabCenter, add(multiply(tangent, shoulderOffset), multiply(bulge, shoulderDepth)));
-    const rightNeck = add(tabCenter, add(multiply(tangent, neckOffset), multiply(bulge, -neckDepth)));
-    const leftDipHandle = Math.max(tab.radius * 0.2, distance(from, leftNeck) * 0.38);
-    const rightDipHandle = Math.max(tab.radius * 0.2, distance(rightNeck, to) * 0.38);
+    const rightShoulder = add(
+        tabCenter,
+        add(multiply(tangent, shoulderOffset), multiply(bulge, rightShoulderDepth)),
+    );
+    const rightNeck = add(tabCenter, add(multiply(tangent, neckOffset), multiply(bulge, -rightNeckDepth)));
+    const leftDipHandle = tab.radius * (0.05 + 0.17 * scales.left);
+    const rightDipHandle = tab.radius * (0.05 + 0.17 * scales.right);
 
     mask.push({
         type: 'Cubic',
@@ -2397,29 +2676,41 @@ function pushTabSegments(
     });
     mask.push({
         type: 'Cubic',
-        control1: subtract(add(leftNeck, multiply(tangent, tabHandle)), center),
-        control2: subtract(add(add(leftShoulder, multiply(tangent, bulgeSize)), multiply(bulge, -bulgeOffset)), center),
+        control1: subtract(add(leftNeck, multiply(tangent, leftTabHandle)), center),
+        control2: subtract(
+            add(add(leftShoulder, multiply(tangent, leftBulgeSize)), multiply(bulge, -leftBulgeOffset)),
+            center,
+        ),
         to: subtract(leftShoulder, center),
         ...edgeIdField(edgeId),
     });
     mask.push({
         type: 'Cubic',
-        control1: subtract(add(add(leftShoulder, multiply(tangent, -bulgeSize)), multiply(bulge, bulgeOffset)), center),
-        control2: subtract(add(apex, multiply(tangent, -bulgeSize)), center),
+        control1: subtract(
+            add(add(leftShoulder, multiply(tangent, -leftBulgeSize)), multiply(bulge, leftBulgeOffset)),
+            center,
+        ),
+        control2: subtract(add(apex, multiply(tangent, -leftBulgeSize)), center),
         to: subtract(apex, center),
         ...edgeIdField(edgeId),
     });
     mask.push({
         type: 'Cubic',
-        control1: subtract(add(apex, multiply(tangent, bulgeSize)), center),
-        control2: subtract(add(add(rightShoulder, multiply(tangent, bulgeSize)), multiply(bulge, bulgeOffset)), center),
+        control1: subtract(add(apex, multiply(tangent, rightBulgeSize)), center),
+        control2: subtract(
+            add(add(rightShoulder, multiply(tangent, rightBulgeSize)), multiply(bulge, rightBulgeOffset)),
+            center,
+        ),
         to: subtract(rightShoulder, center),
         ...edgeIdField(edgeId),
     });
     mask.push({
         type: 'Cubic',
-        control1: subtract(add(add(rightShoulder, multiply(tangent, -bulgeSize)), multiply(bulge, -bulgeOffset)), center),
-        control2: subtract(add(rightNeck, multiply(tangent, -tabHandle)), center),
+        control1: subtract(
+            add(add(rightShoulder, multiply(tangent, -rightBulgeSize)), multiply(bulge, -rightBulgeOffset)),
+            center,
+        ),
+        control2: subtract(add(rightNeck, multiply(tangent, -rightTabHandle)), center),
         to: subtract(rightNeck, center),
         ...edgeIdField(edgeId),
     });
@@ -2430,6 +2721,21 @@ function pushTabSegments(
         to: subtract(to, center),
         ...edgeIdField(edgeId),
     });
+}
+
+function tabScalesForOrientedSpan(tab: TabSpec, piece: number, from: Coord, to: Coord) {
+    const endpoints = edgeEndpointsForPiece(tab.edge, piece);
+    const sameDirection = distance(from, endpoints.start) + distance(to, endpoints.end);
+    const reversedDirection = distance(from, endpoints.end) + distance(to, endpoints.start);
+    const startScale = scaledTabProfile(tab.startScale, tab.profileScale);
+    const endScale = scaledTabProfile(tab.endScale, tab.profileScale);
+    return sameDirection <= reversedDirection
+        ? {left: startScale, right: endScale}
+        : {left: endScale, right: startScale};
+}
+
+function scaledTabProfile(endpointScale: number, profileScale: number) {
+    return clamp(endpointScale * profileScale, MIN_TAB_PROFILE_SCALE, 1);
 }
 
 function edgeEndpointsForPiece(edge: SharedEdge, piece: number) {
