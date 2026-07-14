@@ -1,4 +1,9 @@
 
+Journaling app where are you at
+Keep (notes) app pls
+Things to Share yas
+
+
 - [x] adding a subboard should expand it
 - [x] better initial UI / lobby stuff
 - [x] higher res photos

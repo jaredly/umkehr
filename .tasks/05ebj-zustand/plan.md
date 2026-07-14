@@ -1,37 +1,52 @@
 # Plan: Adopt Zustand for Targeted Block Rich Text Rendering
 
-## Decisions
+## Current Audit
 
-- Use Zustand only inside `examples/block-rich-text` for now.
+Last checked: July 14, 2026.
+
+- Zustand has not been added yet. `examples/block-rich-text/package.json` has no `zustand` dependency, and there is no `examples/block-rich-text/src/editorStore.ts`.
+- `examples/block-rich-text/src/EditorApp.tsx` still owns the broad React state: history, replay cache, displayed/transient selections, attachments, key perf samples, history/undo status, reset signal, rainbow ID mode, and user IDs.
+- The editor implementation has moved out of the example. `examples/block-rich-text/src/editorInternals.ts` now re-exports `BlockRichTextEditor` from `packages/block-editor/src/BlockRichTextEditor.tsx`.
+- The expensive render derivations are now package-owned inside `BlockRichTextEditor`: formatted blocks, annotation body filtering, annotations, render tree, char IDs, ordered list numbers, resolved selections, selection decorations, block-level decorations, active marks, and recursive block rendering.
+- `BlockRichTextEditor` still passes a large `RenderBlockContext` through recursive render helpers, and `EditableBlock`/`RichTextEditableSurface` remain file-local package internals.
+- Keypress performance instrumentation already exists through `KeyPerfMonitor`, including tests for text input, paste, DOM selection samples, sample capping, export exclusion, and rainbow IDs.
+- `documentFixtures.ts` already has `many-blocks` with 200 short blocks and `deep-list-nesting` with depth 5. It does not yet have a many-row fixture where every row is 5 levels deep.
+- `App.test.tsx` already contains a skipped many-block selection timing test: "selects a block in the many blocks fixture in less than 50ms". The updated work should revive or replace that test rather than create a completely separate timing scenario.
+
+## Updated Decisions
+
+- Use Zustand for the example store first. Do not add Zustand to `@umkehr/block-editor` unless the package-level rendering split proves that a package-owned store is unavoidable.
+- Treat `@umkehr/block-editor` as the render owner. The example can own history/runtime state, but targeted per-block React updates require package changes or package exports for store-agnostic render primitives.
+- Avoid duplicating `BlockRichTextEditor` internals in the example. If internals need to be reused, extract them from `packages/block-editor/src/BlockRichTextEditor.tsx` into package modules and export narrow subpaths from `@umkehr/block-editor`, not from the top-level `umkehr` compatibility entrypoints.
 - Keep CRDT command logic pure and continue using existing command/result types.
-- Preserve the current history behavior: selection-only updates stay outside history.
+- Preserve current history behavior: selection-only updates stay outside history.
 - Prefer a displayed-selection model inside the store over the current external overlay object. The store can still derive history-persisted selections separately from transient displayed selections.
-- Because `materializeFormattedBlocks` returns fresh formatted block objects, add example-level identity reuse for per-block view snapshots.
-- Perf target: duration from keypress/selection input to finished render should be under 50ms on large fixtures.
-- Add or expand manual fixtures, including the existing `many-blocks` fixture and a many-row, 5-level-deep nested fixture.
-- Subscribe annotation sidebar/footnote/popover bodies by ids where practical.
-- Keep drag/drop local unless moving it into the store is simpler during the row-subscription split.
+- Because `materializeFormattedBlocks` returns fresh formatted block objects, identity reuse for per-block snapshots is part of the migration, not an optional optimization.
+- Perf target: duration from keypress or selection input to finished render should be under 50ms on large fixtures.
+- Keep existing user-facing labels stable. New fixture labels are the only expected visible label additions.
+- Keep drag/drop local until the id-based row split makes a store representation clearly simpler.
 
-## Phase 1: Dependency and Store Foundation
+## Phase 1: Dependency and Example Store Foundation
 
-1. Add `zustand` to `examples/block-rich-text/package.json` and update the workspace lockfile.
+1. Add `zustand` to `examples/block-rich-text/package.json` and update `pnpm-lock.yaml`.
 
 2. Add `examples/block-rich-text/src/editorStore.ts`.
 
-   The initial store should be a vanilla Zustand store with React hooks layered on top. Keep the store example-local and avoid exporting anything through package-level `umkehr` entrypoints.
+   The initial store should use `zustand/vanilla` with React hooks layered on top from `zustand`. Keep this store example-local.
 
 3. Define the core store state:
 
    - `history`
    - replay cache equivalent to the current `replayCacheRef`
-   - `demo`
+   - canonical `demo`
    - displayed/transient selection state per editor
-   - derived replica views per editor
-   - `attachments`
+   - current package-editor replica props per editor
+   - attachments
    - key perf samples
    - history/undo status strings
    - reset signal
-   - rainbow id flag
+   - rainbow ID flag
+   - user IDs
 
 4. Port top-level actions from `EditorApp` into the store:
 
@@ -40,90 +55,114 @@
    - toggle online
    - update history cursor
    - undo/redo
-   - reset/import/export history state helpers where possible
+   - reset/import/export history state helpers where practical
    - create/merge attachments
    - record keystrokes
    - record key perf samples
    - replace document from fixture
+   - update user ID
 
-5. Keep behavior identical in this phase. It is acceptable if this phase still rerenders broadly; the goal is to establish a correct single source of state before optimizing subscriptions.
+5. Keep behavior identical in this phase.
 
-## Phase 2: Derived Replica Views
+   This phase may still rerender broadly because the package editor still receives changing props. The goal is a correct single source of example state before changing render ownership.
 
-1. Add a derived view builder for each editor replica.
+## Phase 2: Package View Extraction
 
-   It should compute the current values now computed near the top of `BlockEditor`:
+1. Extract a store-agnostic derived view builder from `packages/block-editor/src/BlockRichTextEditor.tsx`.
 
+   The extracted code should compute the values currently derived in the top half of `BlockRichTextEditor`:
+
+   - virtual parents
    - formatted blocks with annotation bodies
-   - annotation body id set
+   - annotation body ID set
    - visible editor blocks
-   - render tree/topology
-   - blocks by id
-   - child ids by parent/block id
-   - ordered root ids
-   - char ids by block
+   - render topology
+   - blocks by ID
+   - child IDs by parent/block ID
+   - ordered root IDs
+   - char IDs by block
+   - visible block ID set
    - ordered list numbers
    - resolved selection set
    - primary selection
+   - selected block type
+   - active inline marks
    - decorations by block
    - block-level decorations by block
-   - annotations by id
-   - sidebar/popover/footnote annotation id lists
-   - popover text by id
-   - footnote number by id
+   - annotations by ID
+   - sidebar/popover/footnote annotation ID lists
+   - popover text by ID
+   - footnote number by ID
 
-2. Add identity reuse helpers.
+2. Keep this extraction behavior-neutral.
 
-   Required helpers:
+   `BlockRichTextEditor` should keep using the extracted builder before the example store starts relying on it. Add focused package tests for the pure builder where practical.
+
+3. Keep the package builder independent of Zustand.
+
+   The builder should be a pure function over state, selection, registry, and editor UI inputs. Zustand-specific identity reuse belongs in the example store or in a tiny reusable helper with no React dependency.
+
+4. Recheck package boundaries after extraction.
+
+   If per-block subscriptions require `EditableBlock`, `RichTextEditableSurface`, or render-node helpers outside `BlockRichTextEditor.tsx`, export narrow package primitives from `@umkehr/block-editor` subpaths. Do not expose broad internal context objects unless there is no narrower stable API.
+
+## Phase 3: Derived Views in the Example Store
+
+1. Add derived view state per editor replica to `editorStore.ts`.
+
+   The store view should wrap the package view builder and keep stable references for unchanged slices.
+
+2. Add identity reuse helpers:
 
    - reuse unchanged `Map` entries
-   - compare char id arrays
+   - compare char ID arrays
    - compare formatted block snapshots deeply enough for rendering
+   - compare render topology ID arrays
    - compare selection decoration objects
    - compare block-level decoration objects
    - compare annotation view slices where needed
 
 3. Optimize selection-only updates as a special path.
 
-   When only the displayed selection changes:
+   When only displayed selection changes:
 
-   - reuse formatted blocks, topology, annotations, char ids, ordered list numbers, and block maps;
-   - recompute resolved selections and decoration maps;
-   - preserve decoration map entries for blocks whose decoration did not change.
+   - reuse formatted blocks, topology, annotations, char IDs, ordered list numbers, visible block IDs, and block maps
+   - recompute resolved selections and decoration maps
+   - preserve decoration map entries for blocks whose decoration did not change
+   - update toolbar/active mark state only when the primary selection requires it
 
-4. For text/structural ops, start with a broad recompute plus identity reuse.
+4. For text and structural operations, start with broad recompute plus identity reuse.
 
-   Do not attempt fine-grained CRDT op invalidation in the first implementation. The per-block identity reuse and selector subscriptions should still limit most React fanout.
+   Do not attempt fine-grained CRDT op invalidation in the first implementation. Stable per-block snapshots plus selector subscriptions should provide the first meaningful fanout reduction.
 
-## Phase 3: Thin `EditorApp`
+## Phase 4: Thin `EditorApp` and Compatibility Bridge
 
 1. Change `EditorApp` to create the store once.
 
    Use a provider/context only for the store object, not for changing editor state.
 
-2. Replace top-level `useState`/`useMemo` ownership with store selectors.
+2. Replace top-level `useState` and `useMemo` ownership with store selectors.
 
    Suggested components/selectors:
 
-   - `KeyPerfMonitor` subscribes to key perf samples and rainbow flag.
-   - history controls subscribe to `history.cursor`, `history.actions.length`, status, and fixture/import actions.
-   - editor grid renders `StoreBlockEditor editorId="left"` and `StoreBlockEditor editorId="right"`.
+   - `KeyPerfMonitor` subscribes to key perf samples and rainbow flag
+   - history controls subscribe to cursor, action count, status, and fixture/import/reset/export actions
+   - keystroke log subscribes to the recent keystroke slice
+   - editor grid renders a connected editor for `left` and `right`
 
-3. Keep existing UI output and user-facing labels unchanged.
+3. Add a compatibility connected editor first.
 
-4. Preserve cleanup behavior for attachments.
+   A first `StoreBlockRichTextEditor` can still select the package editor props and render the existing `BlockRichTextEditor`. This gives a safe checkpoint where state moved to Zustand but broad editor rerenders may still happen.
 
-   The current `EditorApp` revokes attachments on unmount and when replacing/importing history. Keep equivalent lifecycle logic in the store shell or store actions.
+4. Preserve attachment cleanup behavior.
 
-## Phase 4: Store-Connected Editor Shell
+   The current app revokes attachments on unmount and when replacing/importing history. Keep equivalent lifecycle cleanup in the store shell or store actions.
 
-1. Split `BlockEditor` into a store-connected wrapper and a mostly presentational editor internals component.
+## Phase 5: Store-Connected Editor Shell
 
-   Initial props should shrink to:
+1. Split the package editor into a store-compatible shell and presentational internals.
 
-   - `editorId`
-   - store action access
-   - stable refs/local UI state that should remain local
+   The existing `BlockRichTextEditor` can remain as the public controlled component. Add narrower internals that a store-connected wrapper can use without passing full replica objects through the whole tree.
 
 2. Subscribe editor-level UI to editor-level selectors:
 
@@ -131,131 +170,149 @@
    - undo state/status
    - selected block type
    - active inline marks
-   - annotation id lists
-   - active popover ids/positions
-   - root render topology ids
+   - annotation ID lists
+   - active popover IDs/positions
+   - root render topology IDs
+   - comment sidebar open/collapsed state
 
 3. Keep local state local where it does not cause global block fanout:
 
    - pending DOM restore refs
    - focus flags
-   - drag gesture refs
+   - text drag gesture refs
    - hover timers
-   - slash/link/code/embed popover edit drafts if moving them is not needed
+   - slash/link/code/embed popover edit drafts
+   - table cell drag state until a store representation is clearly simpler
+   - slide deck local UI state unless it becomes a fanout source
 
-4. Replace direct `replica` prop usage with selectors and `store.getState()` inside command dispatch.
+4. Replace direct `replica` prop usage in command callbacks with store action access.
 
-   Command callbacks should remain stable and read the latest replica from the store at execution time.
+   Command callbacks should be stable and read the latest replica from `store.getState()` at execution time.
 
-## Phase 5: Per-Block Subscriptions
+## Phase 6: Per-Block Subscriptions
 
-1. Introduce a `BlockNode` or `BlockRowContainer` component keyed by `editorId` and `blockId`.
+1. Introduce a `BlockNode` or `BlockRowContainer` keyed by `editorId` and `blockId`.
 
-2. Replace recursive rendering of formatted block objects with recursive rendering of ids/topology.
+2. Replace recursive rendering of formatted block objects with recursive rendering of IDs/topology.
 
-   The tree should pass ids, not large per-render context objects. Each row subscribes to its own data.
+   The document tree should pass IDs and lightweight topology, not fresh formatted block objects or the full render context. Each row subscribes to its own render data.
 
 3. The per-block selector should return a stable object containing only that block's render needs:
 
    - formatted block snapshot
    - block meta
    - block length
-   - char ids by offset
+   - char IDs by offset
    - attachment for image blocks
    - selection decoration for this block
    - block-level decoration for this block
-   - previous/next editable block ids and lengths
+   - previous/next editable block IDs and lengths
    - ordered list number
-   - relevant drag/drop state for this block
-   - relevant annotation/popover/footnote maps or ids
-   - global flags that genuinely affect this block, such as rainbow ids
+   - relevant drag/drop status for this block
+   - relevant annotation/popover/footnote IDs
+   - global flags that genuinely affect this block, such as rainbow IDs
 
 4. Use selector equality.
 
-   Use Zustand's equality support or shallow comparison so rows are not notified when the selected slice is referentially and structurally unchanged.
+   Use Zustand equality support or `zustand/shallow` so rows are not notified when the selected slice is referentially and structurally unchanged.
 
-5. Keep `EditableBlock` and `RichTextEditableSurface` mostly unchanged at first.
+5. Keep `EditableBlock` and `RichTextEditableSurface` behavior mostly unchanged at first.
 
-   Their current imperative DOM rendering and selection restoration are delicate. Make the subscription boundary around them before doing any component-level refactors.
+   Their imperative DOM rendering and selection restoration are delicate. Make the subscription boundary around them before refactoring their internals.
 
 6. Move command dispatch out of `RenderBlockContext`.
 
-   Replace the large context object with stable store actions or narrow action hooks.
+   Replace the large context object with stable store actions or narrow action hooks. Plugin render contexts can keep their public shape, but their implementation should read by ID and avoid rebuilding child React trees when unrelated rows change.
 
-## Phase 6: Annotation, Footnote, Table, and Kanban Refinement
+## Phase 7: Annotation, Table, and Columns Refinement
 
-1. Subscribe annotations by ids.
+1. Subscribe annotations by ID.
 
-   Sidebar, footnotes, and floating popovers should render from annotation id lists and subscribe to each annotation/body view by id. This avoids rebuilding all annotation UI when unrelated blocks update.
+   Sidebar, footnotes, and floating popovers should render from annotation ID lists and subscribe to each annotation/body view by ID. This avoids rebuilding all annotation UI when unrelated blocks update.
 
-2. Keep table and kanban topology id-based.
+2. Keep table topology ID-based.
 
-   - Table blocks subscribe to row ids and column count.
-   - Row components subscribe to cell ids.
-   - Cells render block rows by id.
-   - Kanban boards subscribe to column ids.
-   - Columns subscribe to card ids.
+   - Table blocks subscribe to row IDs and column count.
+   - Row components subscribe to cell IDs.
+   - Cells render block rows by ID.
+   - Table cell selection and cell drag state should update only affected rows/cells where practical.
 
-3. Keep drag/drop local unless the id-based topology makes a store representation simpler.
+3. Keep columns/card topology ID-based.
 
-   If moved to the store, expose per-block derived drag/drop status so only affected rows rerender during drag.
+   The current code models card boards as `columns`, not `kanban`.
 
-## Phase 7: Fixtures and Perf Instrumentation
+   - Column boards subscribe to column IDs.
+   - Columns subscribe to card IDs.
+   - Cards render child block rows by ID.
+   - Drag/drop status should be exposed per affected block/column/card if moved to the store.
 
-1. Expand fixtures in `documentFixtures.ts`.
+4. Keep annotation body editors on the same row subscription path.
 
-   Add at least one fixture beyond `many-blocks`:
+   Annotation body block IDs already have a distinct body set. Reuse that distinction so comment body edits do not cause main document block fanout.
 
-   - many rows with 5-level nesting;
-   - enough total blocks to make fanout obvious;
-   - mixed block types only if it does not make the fixture too noisy.
+## Phase 8: Fixtures and Perf Instrumentation
 
-2. Update `documentFixtures.test.ts`.
+1. Keep existing fixture coverage.
 
-   Assert the new fixture imports and has the expected scale/depth.
+   Already present:
 
-3. Add render fanout instrumentation.
+   - `many-blocks`: 200 short blocks
+   - `deep-list-nesting`: one 5-level nested list chain
 
-   A low-risk approach is a test-only render counter callback or module-level test hook around `EditableBlock` or `RichTextEditableSurface`.
+2. Add the missing scale/depth fixture.
 
-4. Add a React test for selection-only updates.
+   Add a fixture with many visible rows and 5-level nesting per row. Keep it readable enough for manual use, but large enough to make render fanout obvious.
 
-   Test shape:
+3. Update `documentFixtures.test.ts`.
 
-   - load `many-blocks` or the new deep fixture;
-   - reset render counters after initial load;
-   - perform a caret move or block selection;
-   - assert elapsed time is under 50ms;
-   - assert the number of rerendered block surfaces is bounded and clearly less than all visible blocks.
+   Assert the new fixture imports, has the expected total block count, and has depth 5.
 
-5. Keep the existing many-block selection timing test, but make it use the new store path.
+4. Add render fanout instrumentation.
 
-## Phase 8: Verification and Cleanup
+   A low-risk approach is a test-only render counter callback or module-level test hook around `EditableBlock` or `RichTextEditableSurface`. Because these components are now package internals, this may require a narrow package test hook or exported test utility.
+
+5. Revive the skipped many-block selection timing test.
+
+   Use the existing skipped `App.test.tsx` case as the starting point. After the store-connected row path lands, unskip or replace it with a test that:
+
+   - loads `many-blocks` or the new deep scale fixture
+   - resets render counters after initial load
+   - performs a caret move or block selection
+   - asserts elapsed time is under 50ms
+   - asserts rerendered block surfaces are clearly less than all visible blocks
+
+6. Keep the current command-layer perf tests.
+
+   `typingPerf.test.ts` measures command performance and should continue to pass, but it does not prove React render fanout. Do not treat it as a substitute for row render counters.
+
+## Phase 9: Verification and Cleanup
 
 1. Run focused tests frequently during migration:
 
-   - `npm exec vitest -- run examples/block-rich-text/src/documentFixtures.test.ts`
-   - `npm exec vitest -- run examples/block-rich-text/src/typingPerf.test.ts`
-   - `npm exec vitest -- run examples/block-rich-text/src/App.test.tsx`
+   - `pnpm exec vitest -- run examples/block-rich-text/src/documentFixtures.test.ts`
+   - `pnpm exec vitest -- run examples/block-rich-text/src/typingPerf.test.ts`
+   - `pnpm exec vitest -- run examples/block-rich-text/src/App.test.tsx`
+   - `pnpm --filter @umkehr/block-editor test`
 
-2. Run typechecking:
+2. Run typechecking/build checks:
 
-   - `npm run typecheck:examples`
+   - `pnpm --filter @umkehr/block-editor typecheck`
+   - `pnpm --filter @umkehr/example-block-rich-text build`
 
 3. Manual smoke checks:
 
-   - type text in both editors;
-   - move caret with arrows and mouse;
-   - create cross-block range selections;
-   - use multi-selection;
-   - select and edit table cells;
-   - drag blocks;
-   - edit comments/sidebar annotations;
-   - verify footnotes and popovers;
-   - edit code, preview, image, table, and kanban blocks;
-   - undo/redo;
-   - import/export history;
-   - toggle editor online/offline and flush queued ops.
+   - type text in both editors
+   - move caret with arrows and mouse
+   - create cross-block range selections
+   - use multi-selection
+   - select and edit table cells
+   - drag blocks
+   - edit comments/sidebar annotations
+   - verify footnotes and popovers
+   - edit code, preview, image, table, columns, and slide blocks
+   - undo/redo
+   - import/export history
+   - toggle editor online/offline and flush queued ops
 
 4. Clean up old state plumbing after tests pass.
 
@@ -266,4 +323,5 @@
 - Do not optimize command-layer CRDT performance as part of this task unless a test exposes a regression introduced by the store migration.
 - Avoid changing behavior and state architecture in the same edit when possible. Move first, then narrow subscriptions.
 - Zustand will only help if selectors return stable references. Treat identity reuse as part of correctness for this migration.
-- Keep user-visible app behavior and fixture labels stable except for newly added fixtures.
+- The current package/plugin architecture is now part of the plan. Update table, annotation, columns, slides, and destination renderer integration through narrow package APIs instead of copying package code into the example.
+- Keep user-visible app behavior and existing fixture labels stable except for newly added fixtures.
