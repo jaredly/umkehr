@@ -106,6 +106,16 @@ type PanState = {
     panY: number;
 };
 
+type MainBoardTouchGesture = {
+    pointers: Map<number, Coord>;
+    startViewport: JigsawViewport;
+    startTorusViewport: TorusViewport;
+    mode: 'outer' | 'surface';
+    startPoint?: Coord;
+    startDistance?: number;
+    startMidpoint?: Coord;
+};
+
 type TorusViewport = {
     panX: number;
     panY: number;
@@ -280,8 +290,8 @@ const subBoardDesktopPillHeight = 32;
 const subBoardMobilePillHeight = 30;
 const subBoardFrameSnapThreshold = 40;
 const subBoardFrameStagger = 34;
-const jigsawMinimapOverlayWidth = 132;
-const jigsawMinimapOverlayHeight = 92;
+const jigsawMinimapOverlayWidth = 66;
+const jigsawMinimapOverlayHeight = 46;
 const jigsawViewportDesktopControlWidth = 84;
 const jigsawViewportMobileControlWidth = 74;
 const jigsawViewportDesktopControlHeight = 38;
@@ -296,9 +306,13 @@ const jigsawSubBoardUiStorageVersion = 3;
 const legacyJigsawSubBoardUiStorageVersion = 2;
 const drawOnlyConnectedComponentOuterBorders = true;
 const doubleTapMaxDelayMs = 400;
+const touchDoubleTapMaxDelayMs = 500;
 const tapMaxDurationMs = 600;
 const tapMoveTolerancePx = 10;
+const touchTapMoveTolerancePx = 22;
 const doubleTapDistanceTolerancePx = 30;
+const touchDoubleTapDistanceTolerancePx = 52;
+const touchSnapThresholdMultiplier = 2.5;
 
 const jigsawSubBoardSnaps = [
     'bottom-left',
@@ -524,6 +538,10 @@ export function JigsawBoard({
     );
     const [viewport, setViewport] = useState<JigsawViewport>({panX: 0, panY: 0, zoom: 1});
     const [torusViewport, setTorusViewport] = useState<TorusViewport>({panX: 0, panY: 0});
+    const latestViewportRef = useRef(viewport);
+    const latestTorusViewportRef = useRef(torusViewport);
+    latestViewportRef.current = viewport;
+    latestTorusViewportRef.current = torusViewport;
     const imageAtlas = useJigsawImageAtlas({
         board,
         source: sourceImage,
@@ -534,6 +552,7 @@ export function JigsawBoard({
     const unplaced = useMemo(() => unplacedPieces(board, layout), [board, layout]);
     const [drag, setDrag] = useState<DragState | null>(null);
     const [pan, setPan] = useState<PanState | null>(null);
+    const mainBoardTouchGestureRef = useRef<MainBoardTouchGesture | null>(null);
     const [draggingMinimap, setDraggingMinimap] = useState(false);
     const [snapPulse, setSnapPulse] = useState<SnapPulse | null>(null);
     const [jumpFlights, setJumpFlights] = useState<JigsawPieceJumpFlight[]>([]);
@@ -961,7 +980,11 @@ export function JigsawBoard({
         for (const [componentPiece, position] of initialPositions) {
             pieceOffsets.set(componentPiece, subtract(position, anchorPosition));
         }
-        viewportRef.current?.setPointerCapture(event.pointerId);
+        try {
+            viewportRef.current?.setPointerCapture(event.pointerId);
+        } catch {
+            // Synthetic pointer events in tests do not always create capturable active pointers.
+        }
         setDrag({
             pointerId: event.pointerId,
             pointerType: event.pointerType,
@@ -988,7 +1011,12 @@ export function JigsawBoard({
     }, []);
 
     const startPan = (event: PointerEvent<HTMLDivElement>) => {
-        if (event.button !== 0 || !event.isPrimary || drag) return;
+        if (event.button !== 0 || drag) return;
+        if (event.pointerType === 'touch') {
+            startMainBoardTouchGesture(event);
+            return;
+        }
+        if (!event.isPrimary) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         const mode = isSurfaceBoard && eventTargetIsInTorusViewport(event.target) ? 'surface' : 'outer';
@@ -1004,6 +1032,7 @@ export function JigsawBoard({
 
     const updateDrag = (event: PointerEvent<HTMLDivElement>) => {
         emitBoardPointerMove(event, Boolean(drag));
+        if (updateMainBoardTouchGesture(event)) return;
         if (pan && event.pointerId === pan.pointerId) {
             event.preventDefault();
             if (pan.mode === 'surface') {
@@ -1033,6 +1062,7 @@ export function JigsawBoard({
     };
 
     const finishDrag = (event: PointerEvent<HTMLDivElement>) => {
+        if (finishMainBoardTouchGesture(event)) return;
         if (pan && event.pointerId === pan.pointerId) {
             event.preventDefault();
             releasePointerCapture(event);
@@ -1100,13 +1130,14 @@ export function JigsawBoard({
         const latestUnplacedPositions = projectedPositions(latestProjection.render.unplaced);
         const distanceBetween = snapDistanceForBoard(board, snapSpace);
         const snapDiagnostics: SnapDiagnostic[] = [];
+        const effectiveSnapThreshold = snapThresholdForPointer(threshold, drag.pointerType);
         const candidates = snapCandidates({
             board,
             layout: latestLayout,
             draggedPieces,
             draggedPositions,
             allPositions,
-            snapThreshold: threshold,
+            snapThreshold: effectiveSnapThreshold,
             distanceBetween,
             onDiagnostic: (diagnostic) => snapDiagnostics.push(diagnostic),
         });
@@ -1119,7 +1150,7 @@ export function JigsawBoard({
             layout: latestLayout,
             dropTarget,
             snapSpace,
-            threshold,
+            threshold: effectiveSnapThreshold,
             draggedPieces,
             draggedPositions,
             allPositions,
@@ -1174,13 +1205,126 @@ export function JigsawBoard({
         setDrag(null);
     };
 
+    function startMainBoardTouchGesture(event: PointerEvent<HTMLDivElement>) {
+        event.preventDefault();
+        try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+            // Synthetic pointer events in tests do not always create capturable active pointers.
+        }
+        const currentGesture = mainBoardTouchGestureRef.current;
+        const gesture =
+            currentGesture ??
+            ({
+                pointers: new Map<number, Coord>(),
+                startViewport: latestViewportRef.current,
+                startTorusViewport: latestTorusViewportRef.current,
+                mode: isSurfaceBoard && eventTargetIsInTorusViewport(event.target) ? 'surface' : 'outer',
+            } satisfies MainBoardTouchGesture);
+        gesture.pointers.set(event.pointerId, viewportPointerPoint(event));
+        mainBoardTouchGestureRef.current = gesture;
+        resetMainBoardTouchGestureStart(gesture);
+    }
+
+    function updateMainBoardTouchGesture(event: PointerEvent<HTMLDivElement>) {
+        const gesture = mainBoardTouchGestureRef.current;
+        if (!gesture || !gesture.pointers.has(event.pointerId)) return false;
+        event.preventDefault();
+        gesture.pointers.set(event.pointerId, viewportPointerPoint(event));
+        const points = Array.from(gesture.pointers.values());
+        if (points.length >= 2 && gesture.startDistance && gesture.startMidpoint) {
+            const [first, second] = points;
+            const distance = distanceBetween(first, second);
+            if (distance <= 0 || gesture.startDistance <= 0) return true;
+            const midpoint = midpointBetween(first, second);
+            const nextZoom = clamp(
+                gesture.startViewport.zoom * (distance / gesture.startDistance),
+                minZoom,
+                maxViewportZoom,
+            );
+            const logicalMidpoint = {
+                x: (gesture.startMidpoint.x - gesture.startViewport.panX) / gesture.startViewport.zoom,
+                y: (gesture.startMidpoint.y - gesture.startViewport.panY) / gesture.startViewport.zoom,
+            };
+            setViewport({
+                zoom: nextZoom,
+                panX: midpoint.x - logicalMidpoint.x * nextZoom,
+                panY: midpoint.y - logicalMidpoint.y * nextZoom,
+            });
+            return true;
+        }
+
+        const point = points[0];
+        if (!point || !gesture.startPoint) return true;
+        if (gesture.mode === 'surface') {
+            const latestTorusViewport = latestTorusViewportRef.current;
+            panSurfaceBy(
+                gesture.startTorusViewport.panX -
+                    latestTorusViewport.panX +
+                    (point.x - gesture.startPoint.x) / gesture.startViewport.zoom,
+                gesture.startTorusViewport.panY -
+                    latestTorusViewport.panY +
+                    (point.y - gesture.startPoint.y) / gesture.startViewport.zoom,
+            );
+            return true;
+        }
+        setViewport({
+            ...gesture.startViewport,
+            panX: gesture.startViewport.panX + point.x - gesture.startPoint.x,
+            panY: gesture.startViewport.panY + point.y - gesture.startPoint.y,
+        });
+        return true;
+    }
+
+    function finishMainBoardTouchGesture(event: PointerEvent<HTMLDivElement>) {
+        const gesture = mainBoardTouchGestureRef.current;
+        if (!gesture || !gesture.pointers.has(event.pointerId)) return false;
+        event.preventDefault();
+        gesture.pointers.delete(event.pointerId);
+        try {
+            releasePointerCapture(event);
+        } catch {
+            // Ignore release failures for uncaptured synthetic pointers.
+        }
+        if (gesture.pointers.size === 0) {
+            mainBoardTouchGestureRef.current = null;
+            return true;
+        }
+        resetMainBoardTouchGestureStart(gesture);
+        return true;
+    }
+
+    function resetMainBoardTouchGestureStart(gesture: MainBoardTouchGesture) {
+        const points = Array.from(gesture.pointers.values());
+        gesture.startViewport = latestViewportRef.current;
+        gesture.startTorusViewport = latestTorusViewportRef.current;
+        if (points.length >= 2) {
+            const [first, second] = points;
+            gesture.startDistance = distanceBetween(first, second);
+            gesture.startMidpoint = midpointBetween(first, second);
+            gesture.startPoint = undefined;
+            return;
+        }
+        gesture.startPoint = points[0];
+        gesture.startDistance = undefined;
+        gesture.startMidpoint = undefined;
+    }
+
+    function viewportPointerPoint(event: PointerEvent<HTMLDivElement>): Coord {
+        const rect = event.currentTarget.getBoundingClientRect();
+        return {
+            x: event.clientX - rect.left,
+            y: event.clientY - rect.top,
+        };
+    }
+
     function completedPieceTapForDrag(
         dragState: DragState,
         event: PointerEvent<HTMLDivElement>,
     ): CompletedPieceTap | null {
         if (dragState.originTarget.kind === 'subBoard') return null;
         const point = {x: event.clientX, y: event.clientY};
-        if (distanceBetween(dragState.startClient, point) > tapMoveTolerancePx) return null;
+        if (distanceBetween(dragState.startClient, point) > tapMoveToleranceForPointer(dragState.pointerType)) return null;
         const now = window.performance.now();
         if (now - dragState.startTime > tapMaxDurationMs) return null;
         return {
@@ -1195,12 +1339,13 @@ export function JigsawBoard({
         return (
             previous.piece === next.piece &&
             previous.pointerType === next.pointerType &&
-            next.time - previous.time <= doubleTapMaxDelayMs &&
-            distanceBetween(previous.point, next.point) <= doubleTapDistanceTolerancePx
+            next.time - previous.time <= doubleTapMaxDelayForPointer(next.pointerType) &&
+            distanceBetween(previous.point, next.point) <= doubleTapDistanceToleranceForPointer(next.pointerType)
         );
     }
 
     const cancelDrag = (event: PointerEvent<HTMLDivElement>) => {
+        if (finishMainBoardTouchGesture(event)) return;
         releasePointerCapture(event);
         setDrag(null);
         setPan(null);
@@ -4721,6 +4866,22 @@ function hueToRgb(p: number, q: number, t: number) {
     if (t < 1 / 2) return q;
     if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
     return p;
+}
+
+function snapThresholdForPointer(threshold: number, pointerType: string) {
+    return pointerType === 'touch' ? threshold * touchSnapThresholdMultiplier : threshold;
+}
+
+function tapMoveToleranceForPointer(pointerType: string) {
+    return pointerType === 'touch' ? touchTapMoveTolerancePx : tapMoveTolerancePx;
+}
+
+function doubleTapMaxDelayForPointer(pointerType: string) {
+    return pointerType === 'touch' ? touchDoubleTapMaxDelayMs : doubleTapMaxDelayMs;
+}
+
+function doubleTapDistanceToleranceForPointer(pointerType: string) {
+    return pointerType === 'touch' ? touchDoubleTapDistanceTolerancePx : doubleTapDistanceTolerancePx;
 }
 
 function releasePointerCapture(event: PointerEvent<HTMLElement>) {

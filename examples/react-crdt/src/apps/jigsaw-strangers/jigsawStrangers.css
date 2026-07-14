@@ -595,6 +595,7 @@
 }
 
 .jigsawStrangersHeader {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -603,6 +604,25 @@
     border-bottom: 1px solid #d0d8e4;
     padding: 8px 12px;
     background: #fdfefe;
+}
+
+.jigsawStrangersHeaderTitle {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: min(420px, 36vw);
+    overflow: hidden;
+    color: #18212f;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jigsawStrangersHeaderMenu {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
 }
 
 .jigsawStrangersHeaderInfo {
@@ -614,17 +634,30 @@
     flex-wrap: wrap;
 }
 
-.jigsawStrangersHeaderInfo strong {
-    min-width: 0;
-    max-width: min(420px, 36vw);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .jigsawStrangersHeader span {
     color: #667085;
     font-size: 12px;
+}
+
+.jigsawStrangersMenuButton {
+    display: none;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    width: 38px;
+    height: 34px;
+    border: 1px solid #98a8bb;
+    border-radius: 6px;
+    padding: 0;
+    background: #ffffff;
+}
+
+.jigsawStrangersMenuButton span {
+    display: block;
+    width: 16px;
+    height: 2px;
+    border-radius: 999px;
+    background: #17202a;
 }
 
 .jigsawStrangersHeaderNotices {
@@ -944,16 +977,51 @@
     }
 
     .jigsawStrangersHeader {
-        align-items: stretch;
-        flex-direction: column;
+        align-items: center;
     }
 
-    .jigsawStrangersHeaderInfo strong {
-        max-width: 100%;
+    .jigsawStrangersHeaderTitle {
+        max-width: calc(100vw - 82px);
+    }
+
+    .jigsawStrangersMenuButton {
+        display: grid;
+        flex: 0 0 auto;
+    }
+
+    .jigsawStrangersHeaderMenu {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 8px;
+        left: 8px;
+        z-index: 32;
+        display: none;
+        max-height: min(70dvh, 520px);
+        overflow: auto;
+        border: 1px solid #c8d2df;
+        border-radius: 8px;
+        padding: 10px;
+        background: #ffffff;
+        box-shadow: 0 16px 40px rgb(25 42 62 / 18%);
+    }
+
+    .jigsawStrangersHeaderMenu.open {
+        display: grid;
+        gap: 10px;
+    }
+
+    .jigsawStrangersHeaderInfo {
+        display: grid;
+        gap: 6px;
+    }
+
+    .jigsawStrangersHeaderActions {
+        display: grid;
+        gap: 8px;
     }
 
     .jigsawStrangersHeaderNotices {
-        flex: 1 1 120px;
+        width: 100%;
     }
 
     .jigsawStrangersHeaderNoticeSummary {
@@ -968,11 +1036,11 @@
     }
 
     .jigsawStrangersHeaderActions button {
-        flex: 1 1 120px;
+        width: 100%;
     }
 
     .jigsawStrangersPresence {
-        flex: 1 1 120px;
+        width: 100%;
     }
 
     .jigsawStrangersPresence > button {

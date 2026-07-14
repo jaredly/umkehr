@@ -572,7 +572,10 @@ function SlideBlockView({
                             {positionedChildren.map((entry) => (
                                 <div
                                     key={entry.node.id}
-                                    className="slidePositionedBlock"
+                                    className={[
+                                        'slidePositionedBlock',
+                                        entry.dims.height === undefined ? '' : 'positionedBlockWithHeight',
+                                    ].filter(Boolean).join(' ')}
                                     style={positionedBlockStyle(entry)}
                                     data-positioned-block-id={entry.node.id}
                                 >

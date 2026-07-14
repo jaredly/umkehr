@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject} from 'react';
+import {useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject} from 'react';
 import {
     createInitialJigsawBoardLocalLayout,
     createInitialJigsawSubBoardLocalState,
@@ -551,6 +551,8 @@ export function JigsawStrangersGame({
     const [clueRequestId, setClueRequestId] = useState(0);
     const [boardBackgroundMode, setBoardBackgroundMode] = useState<JigsawBoardBackgroundMode>('light');
     const [peerSelfTest, setPeerSelfTest] = useState<PeerSelfTestStatus | null>(null);
+    const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+    const headerMenuId = useId();
     const inviteUrl = createInviteUrl(
         typeof window === 'undefined' ? 'http://localhost/jigsaw-strangers.html' : window.location.href,
         {gameId: session.gameId, peerId: localPeerId ?? 'peer-pending'},
@@ -627,74 +629,91 @@ export function JigsawStrangersGame({
     return (
         <main className="jigsawStrangersGameShell">
             <header className="jigsawStrangersHeader">
-                <div className="jigsawStrangersHeaderInfo">
-                    <strong>{session.title}</strong>
-                    <span>{sourceLabel(source)}</span>
-                    {stats ? <span>{formatJigsawCompletionPercent(stats.completionRatio)}</span> : null}
-                    {stats?.contribution ? (
-                        <span>
-                            You: {stats.contribution.localCreatedConnections}/
-                            {stats.contribution.totalCreatedConnections} joins
-                        </span>
-                    ) : null}
-                    {stats?.completed ? <span className="jigsawCompletedBadge">Completed</span> : null}
-                    <span>{meshStatusLabel(meshState, openConnections)}</span>
-                </div>
-                <div className="jigsawStrangersHeaderActions">
-                    <JigsawStrangersHeaderNotices statuses={statusNotices} errors={errorNotices} />
-                    <JigsawStrangersPresence
-                        state={social.state}
-                        localActor={localActor}
-                        localProfile={social.localProfile}
-                        updateLocalName={social.updateLocalName}
-                    />
-                    <JigsawStrangersChat
-                        state={social.state}
-                        localActor={localActor}
-                        open={social.chatOpen}
-                        setOpen={social.setChatOpen}
-                        sendChat={social.sendChat}
-                    />
-                    <button
-                        type="button"
-                        className={showPreviewImage ? 'active' : undefined}
-                        aria-pressed={showPreviewImage}
-                        onClick={() => setShowPreviewImage((current) => !current)}
-                    >
-                        {showPreviewImage ? 'Hide preview' : 'Show preview'}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setLocalLayout((current) =>
-                                reshuffleJigsawBoardLocalLayout(current, editor.latest()),
-                            )
-                        }
-                    >
-                        Reshuffle
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setClueRequestId((current) => current + 1)}
-                        disabled={!stats?.hasClue}
-                    >
-                        Clue
-                    </button>
-                    <button
-                        type="button"
-                        className={inviteDisabledByPeerSelfTest ? 'jigsawStrangersInviteBlocked' : undefined}
-                        disabled={inviteDisabled}
-                        title={inviteTitle}
-                        onClick={() => copyInvite(inviteUrl, setInviteCopyStatus)}
-                    >
-                        Copy invite
-                    </button>
-                    <button type="button" onClick={() => {
-                        replaceCurrentUrlWithHome();
-                        setRoute({kind: 'home'});
-                    }}>
-                        Home
-                    </button>
+                <strong className="jigsawStrangersHeaderTitle">{session.title}</strong>
+                <button
+                    type="button"
+                    className="jigsawStrangersMenuButton"
+                    aria-label="Jigsaw menu"
+                    aria-expanded={headerMenuOpen}
+                    aria-controls={headerMenuId}
+                    onClick={() => setHeaderMenuOpen((current) => !current)}
+                >
+                    <span aria-hidden="true" />
+                    <span aria-hidden="true" />
+                    <span aria-hidden="true" />
+                </button>
+                <div
+                    id={headerMenuId}
+                    className={headerMenuOpen ? 'jigsawStrangersHeaderMenu open' : 'jigsawStrangersHeaderMenu'}
+                >
+                    <div className="jigsawStrangersHeaderInfo">
+                        <span>{sourceLabel(source)}</span>
+                        {stats ? <span>{formatJigsawCompletionPercent(stats.completionRatio)}</span> : null}
+                        {stats?.contribution ? (
+                            <span>
+                                You: {stats.contribution.localCreatedConnections}/
+                                {stats.contribution.totalCreatedConnections} joins
+                            </span>
+                        ) : null}
+                        {stats?.completed ? <span className="jigsawCompletedBadge">Completed</span> : null}
+                        <span>{meshStatusLabel(meshState, openConnections)}</span>
+                    </div>
+                    <div className="jigsawStrangersHeaderActions">
+                        <JigsawStrangersHeaderNotices statuses={statusNotices} errors={errorNotices} />
+                        <JigsawStrangersPresence
+                            state={social.state}
+                            localActor={localActor}
+                            localProfile={social.localProfile}
+                            updateLocalName={social.updateLocalName}
+                        />
+                        <JigsawStrangersChat
+                            state={social.state}
+                            localActor={localActor}
+                            open={social.chatOpen}
+                            setOpen={social.setChatOpen}
+                            sendChat={social.sendChat}
+                        />
+                        <button
+                            type="button"
+                            className={showPreviewImage ? 'active' : undefined}
+                            aria-pressed={showPreviewImage}
+                            onClick={() => setShowPreviewImage((current) => !current)}
+                        >
+                            {showPreviewImage ? 'Hide preview' : 'Show preview'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setLocalLayout((current) =>
+                                    reshuffleJigsawBoardLocalLayout(current, editor.latest()),
+                                )
+                            }
+                        >
+                            Reshuffle
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setClueRequestId((current) => current + 1)}
+                            disabled={!stats?.hasClue}
+                        >
+                            Clue
+                        </button>
+                        <button
+                            type="button"
+                            className={inviteDisabledByPeerSelfTest ? 'jigsawStrangersInviteBlocked' : undefined}
+                            disabled={inviteDisabled}
+                            title={inviteTitle}
+                            onClick={() => copyInvite(inviteUrl, setInviteCopyStatus)}
+                        >
+                            Copy invite
+                        </button>
+                        <button type="button" onClick={() => {
+                            replaceCurrentUrlWithHome();
+                            setRoute({kind: 'home'});
+                        }}>
+                            Home
+                        </button>
+                    </div>
                 </div>
             </header>
             <JigsawBoard

@@ -132,6 +132,17 @@ select {
     max-height: 100%;
 }
 
+.positionedBlockWithHeight > .renderTreeBranch,
+.positionedBlockWithHeight > .groupedSubtree {
+    box-sizing: border-box;
+    height: 100%;
+}
+
+.positionedBlockWithHeight > .renderTreeBranch > .blockRow,
+.positionedBlockWithHeight > .groupedSubtree > .blockRow {
+    min-height: 100%;
+}
+
 .blockRow {
     position: relative;
     display: grid;

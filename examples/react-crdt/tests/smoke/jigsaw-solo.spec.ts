@@ -20,8 +20,15 @@ test('contains jigsaw pieces and supports local canvas navigation', async ({page
     await expect(panel).toBeVisible();
     await expect(viewport).toBeVisible();
     await expect(minimap).toBeVisible();
-    await expect(minimap.locator('svg path')).toHaveCount(12);
-    await expect(page.locator('.jigsawPiece svg .jigsawPieceBorder')).toHaveCount(12);
+    const initialMinimapBox = await minimap.boundingBox();
+    expect(initialMinimapBox).toBeTruthy();
+    expect(Math.round(initialMinimapBox!.width)).toBe(66);
+    expect(Math.round(initialMinimapBox!.height)).toBe(46);
+    const pieceBorders = page.locator('.jigsawPiece svg .jigsawPieceBorder');
+    await expect.poll(() => pieceBorders.count()).toBeGreaterThan(0);
+    const pieceCount = await pieceBorders.count();
+    await expect(minimap.locator('svg path')).toHaveCount(pieceCount);
+    await expect(pieceBorders).toHaveCount(pieceCount);
     await expect(page.locator('.jigsawPieceCanvas')).toHaveCount(0);
     const hitSample = await firstPieceMaskHitSample(page);
     expect(hitSample).toBeTruthy();
@@ -32,7 +39,7 @@ test('contains jigsaw pieces and supports local canvas navigation', async ({page
     await expectNoPieceHitOutsideViewport(page);
 
     await panel.getByRole('button', {name: 'Reshuffle'}).click();
-    await expect(minimap.locator('svg path')).toHaveCount(12);
+    await expect(minimap.locator('svg path')).toHaveCount(pieceCount);
     await expect.poll(() => minimapPieceTransforms(minimap)).not.toEqual(initialMinimapTransforms);
     await expectNoPieceHitOutsideViewport(page);
 
@@ -58,6 +65,12 @@ test('contains jigsaw pieces and supports local canvas navigation', async ({page
     await expect
         .poll(() => canvas.evaluate((element) => getComputedStyle(element).transform))
         .not.toBe(pannedTransform);
+
+    const touchPinchedTransform = await canvas.evaluate((element) => getComputedStyle(element).transform);
+    await pinchZoomViewport(viewport);
+    await expect
+        .poll(() => canvas.evaluate((element) => getComputedStyle(element).transform))
+        .not.toBe(touchPinchedTransform);
 
     const zoomedTransform = await canvas.evaluate((element) => getComputedStyle(element).transform);
     const minimapBox = await minimap.boundingBox();
@@ -96,14 +109,16 @@ test('draws connected components without internal piece borders', async ({page},
     await openDocument(page, title);
 
     const panel = page.getByTestId('jigsaw-panel');
-    await expect(page.locator('.jigsawPiece svg .jigsawPieceBorder')).toHaveCount(12);
+    const pieceBorders = page.locator('.jigsawPiece svg .jigsawPieceBorder');
+    await expect.poll(() => pieceBorders.count()).toBeGreaterThan(0);
+    const pieceCount = await pieceBorders.count();
     await expect.poll(() => borderHitMismatchCount(page)).toBe(0);
 
     await expect(panel.getByRole('button', {name: 'Clue'})).toBeEnabled();
     await panel.getByRole('button', {name: 'Clue'}).click();
 
     await expect.poll(() => borderHitMismatchCount(page)).toBeGreaterThan(0);
-    await expect(page.locator('.jigsawPiece svg .jigsawPieceHit')).toHaveCount(12);
+    await expect(page.locator('.jigsawPiece svg .jigsawPieceHit')).toHaveCount(pieceCount);
 });
 
 test('requires creation options before opening a missing jigsaw document', async ({page}, testInfo) => {
@@ -335,6 +350,12 @@ test('doubletaps and command-clicks main-board pieces into an open sub-board wit
     const secondSubBoardPiece = subBoardSurface.locator(`.jigsawPiece[data-piece="${secondPiece!.piece}"]`);
     await expect(secondSubBoardPiece).toHaveCount(1);
 
+    const touchPiece = await firstHitTestableUnplacedPiece(page);
+    expect(touchPiece).toBeTruthy();
+    await doubleTapTouchPoint(page, touchPiece!.center);
+    const touchSubBoardPiece = subBoardSurface.locator(`.jigsawPiece[data-piece="${touchPiece!.piece}"]`);
+    await expect(touchSubBoardPiece).toHaveCount(1);
+
     const thirdPiece = await firstHitTestableUnplacedPiece(page);
     expect(thirdPiece).toBeTruthy();
     await commandClickPoint(page, thirdPiece!.center);
@@ -438,6 +459,20 @@ test('doubletap jumps a main-board piece to the closest collapsed sub-board pill
     const expectedPanel = page.locator('.jigsawSubBoardPanel').first();
     await expect(expectedPanel.locator(`.jigsawSubBoardSurface .jigsawPiece[data-piece="${piece!.piece}"]`)).toHaveCount(1);
     await expectedPanel.getByRole('button', {name: 'Close sub-board'}).click();
+
+    const touchPiece = await firstHitTestableUnplacedPiece(page);
+    expect(touchPiece).toBeTruthy();
+    const touchBoard1Box = await requireBoundingBox(board1Pill);
+    const touchBoard2Box = await requireBoundingBox(board2Pill);
+    const touchExpectedPill = distanceToBox(touchPiece!.center, touchBoard1Box) <= distanceToBox(touchPiece!.center, touchBoard2Box)
+        ? board1Pill
+        : board2Pill;
+    const touchExpectedCount = Number(await touchExpectedPill.locator('small').innerText());
+    await doubleTapTouchPoint(page, touchPiece!.center);
+    await expect(page.locator('.jigsawSubBoardPanel')).toHaveCount(0);
+    await expect(page.locator(`.jigsawCanvas > .jigsawPiece.unplaced[data-piece="${touchPiece!.piece}"]`)).toHaveCount(0);
+    await expect(touchExpectedPill.locator('small')).toHaveText(String(touchExpectedCount + 1));
+
     await otherPill.click();
     await expect(
         page.locator(`.jigsawSubBoardPanel .jigsawSubBoardSurface .jigsawPiece[data-piece="${piece!.piece}"]`),
@@ -612,7 +647,7 @@ test('renders mobius pieces through reflected vertical surface panning', async (
     await createDocument(page, title, {pieceCount: '12', surface: 'mobius'});
     await openDocument(page, title);
 
-    await expect(page.getByText(/12 piece .*mobius hue puzzle/)).toBeVisible();
+    await expect(page.getByText(/12 piece .*mobius .*hue puzzle/)).toBeVisible();
     const mobius = page.getByTestId('jigsaw-mobius-viewport');
     const mobiusCanvas = page.getByTestId('jigsaw-mobius-canvas');
     await expect(mobius).toBeVisible();
@@ -886,6 +921,42 @@ async function inlineTransform(locator: import('@playwright/test').Locator) {
     return locator.evaluate((element) => (element as HTMLElement).style.transform);
 }
 
+async function pinchZoomViewport(locator: import('@playwright/test').Locator) {
+    await locator.evaluate((element) => {
+        const viewport = element as HTMLElement;
+        const rect = viewport.getBoundingClientRect();
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+        const fire = (
+            type: 'pointerdown' | 'pointermove' | 'pointerup',
+            pointerId: number,
+            x: number,
+            y: number,
+            isPrimary: boolean,
+        ) => {
+            viewport.dispatchEvent(
+                new PointerEvent(type, {
+                    bubbles: true,
+                    cancelable: true,
+                    pointerId,
+                    pointerType: 'touch',
+                    isPrimary,
+                    button: 0,
+                    buttons: type === 'pointerup' ? 0 : 1,
+                    clientX: rect.left + x,
+                    clientY: rect.top + y,
+                }),
+            );
+        };
+        fire('pointerdown', 201, centerX - 32, centerY, true);
+        fire('pointerdown', 202, centerX + 32, centerY, false);
+        fire('pointermove', 201, centerX - 72, centerY, true);
+        fire('pointermove', 202, centerX + 72, centerY, false);
+        fire('pointerup', 201, centerX - 72, centerY, true);
+        fire('pointerup', 202, centerX + 72, centerY, false);
+    });
+}
+
 async function pinchZoomSurface(locator: import('@playwright/test').Locator) {
     await locator.evaluate((element) => {
         const surface = element as HTMLElement;
@@ -944,6 +1015,50 @@ async function doubleTapPoint(
     await page.mouse.click(point.x, point.y);
     await page.waitForTimeout(60);
     await page.mouse.click(point.x, point.y);
+}
+
+async function doubleTapTouchPoint(
+    page: import('@playwright/test').Page,
+    point: {x: number; y: number},
+) {
+    await page.evaluate(async ({x, y}) => {
+        const pause = () => new Promise((resolve) => window.setTimeout(resolve, 0));
+        const fireTap = async (pointerId: number) => {
+            const target = document.elementFromPoint(x, y);
+            if (!target) throw new Error(`No element at ${x}, ${y}`);
+            target.dispatchEvent(
+                new PointerEvent('pointerdown', {
+                    bubbles: true,
+                    cancelable: true,
+                    pointerId,
+                    pointerType: 'touch',
+                    isPrimary: true,
+                    button: 0,
+                    buttons: 1,
+                    clientX: x,
+                    clientY: y,
+                }),
+            );
+            await pause();
+            const upTarget = document.elementFromPoint(x, y) ?? target;
+            upTarget.dispatchEvent(
+                new PointerEvent('pointerup', {
+                    bubbles: true,
+                    cancelable: true,
+                    pointerId,
+                    pointerType: 'touch',
+                    isPrimary: true,
+                    button: 0,
+                    buttons: 0,
+                    clientX: x,
+                    clientY: y,
+                }),
+            );
+        };
+        await fireTap(301);
+        await new Promise((resolve) => window.setTimeout(resolve, 80));
+        await fireTap(302);
+    }, point);
 }
 
 async function commandClickPoint(

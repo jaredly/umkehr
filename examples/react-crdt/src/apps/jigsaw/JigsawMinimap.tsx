@@ -13,9 +13,9 @@ export type JigsawViewport = {
     zoom: number;
 };
 
-const minimapWidth = 132;
-const minimapHeight = 92;
-const minimapPadding = 6;
+const minimapWidth = 66;
+const minimapHeight = 46;
+const minimapPadding = 3;
 
 export function JigsawMinimap({
     board,

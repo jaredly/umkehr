@@ -823,6 +823,83 @@ describe('Block rich text example UI', () => {
             clientX: 55,
             clientY: 40,
         });
+
+        await waitFor(() => {
+            const resized = left.querySelector<HTMLElement>('.positionedBlockLayer .positionedBlock');
+            expect(resized?.classList.contains('positionedBlockWithHeight')).toBe(true);
+        });
+    });
+
+    it('starts dragging a clamped positioned root block from its visible position', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const blockList = left.querySelector<HTMLElement>('.blockList');
+        if (!blockList) throw new Error('missing block list');
+        pinElementRect(blockList, {left: 0, top: 0, width: 500, height: 400, right: 500, bottom: 400});
+
+        const menu = openBlockOptions(left, 'Block style options');
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        const row = await waitFor(() => {
+            const positionedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+            if (!positionedRow) throw new Error('missing positioned row');
+            return positionedRow;
+        });
+        const positioned = row.closest<HTMLElement>('.positionedBlock');
+        if (!positioned) throw new Error('missing positioned wrapper');
+
+        const positionedMenu = openBlockOptions(row, 'Block style options');
+        fireEvent.change(within(positionedMenu).getByRole('spinbutton', {name: 'Block left'}), {
+            target: {value: '340'},
+        });
+        fireEvent.change(within(positionedMenu).getByRole('spinbutton', {name: 'Block width'}), {
+            target: {value: '160'},
+        });
+
+        await waitFor(() => expect(positioned.style.width).toBe('160px'));
+        pinElementRect(blockList, {left: 0, top: 0, width: 300, height: 400, right: 300, bottom: 400});
+        pinElementRect(positioned, {left: 140, top: 0, width: 160, height: 40, right: 300, bottom: 40});
+        pinElementRect(row, {left: 140, top: 0, width: 160, height: 40, right: 300, bottom: 40});
+
+        const handle = within(row).getByRole('button', {name: 'Move block'});
+        fireEvent.pointerDown(handle, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 150,
+            clientY: 10,
+        });
+        fireEvent.pointerMove(document, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 150,
+            clientY: 10,
+        });
+
+        expect(positioned.style.transform).toBe('translate(0px, 0px)');
+
+        fireEvent.pointerMove(document, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 130,
+            clientY: 10,
+        });
+
+        expect(positioned.style.transform).toBe('translate(-20px, 0px)');
+
+        fireEvent.pointerUp(document, {
+            button: 0,
+            buttons: 0,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 130,
+            clientY: 10,
+        });
     });
 
     it('portals positioned root block options outside clipped positioned ancestors', async () => {

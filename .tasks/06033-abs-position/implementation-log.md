@@ -61,3 +61,25 @@
 - Verified `packages/block-editor` typecheck and build still pass.
 - Verified the focused `examples/block-rich-text` resize-preview wrapper test passes.
 - Verified the full `examples/block-rich-text/src/App.test.tsx` suite passes with 259 passed and 1 skipped.
+
+## Follow-Up: Clamped Drag And Callout Height
+
+- Fixed the first-drag jump after viewport clamping by measuring the visible positioned wrapper at drag start and using that visible left/top as the preview origin.
+- Added regression coverage for a block whose stored left/width would be clamped after resize; the first pointer move now keeps the wrapper at `translate(0px, 0px)` instead of jumping.
+- Updated positioned callout CSS so the callout background fills an explicit positioned height, including removing positioned-only vertical group margins.
+- Verified the callout CSS rule is present in the package build output.
+- Verified `packages/block-editor` typecheck and build still pass.
+- Verified the focused clamped-drag regression test passes.
+- Verified the full `examples/block-rich-text/src/App.test.tsx` suite passes with 260 passed and 1 skipped.
+- Verified `examples/block-rich-text` build passes.
+
+## Follow-Up: Resize Handle Explicit Height
+
+- Added a `positionedBlockWithHeight` class to root and slide positioned wrappers when layout dims include an explicit height.
+- Stretched direct positioned render branches/groups and their direct block rows to that explicit height so the resize handle sits at the bottom of the floating block, not at the bottom of the text.
+- Narrowed the positioned callout margin override to explicit-height positioned wrappers.
+- Added regression coverage that a resized positioned root block receives the explicit-height class.
+- Verified `packages/block-editor` typecheck and build still pass.
+- Verified the focused resize-preview test still passes.
+- Verified the full `examples/block-rich-text/src/App.test.tsx` suite passes with 260 passed and 1 skipped.
+- Verified `examples/block-rich-text` build passes.

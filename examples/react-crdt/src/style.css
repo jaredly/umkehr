@@ -381,8 +381,8 @@
     right: 14px;
     bottom: 14px;
     z-index: 7000;
-    width: 132px;
-    height: 92px;
+    width: 66px;
+    height: 46px;
     border: 1px solid #9aa8b8;
     border-radius: 6px;
     padding: 0;
@@ -395,8 +395,8 @@
 
 .jigsawMinimap svg {
     display: block;
-    width: 132px;
-    height: 92px;
+    width: 66px;
+    height: 46px;
 }
 
 .jigsawViewportControls {

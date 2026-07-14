@@ -4003,7 +4003,10 @@ const renderPositionedBlock = (
 ): ReactElement => (
     <div
         key={entry.node.id}
-        className={className}
+        className={[
+            className,
+            entry.dims.height === undefined ? '' : 'positionedBlockWithHeight',
+        ].filter(Boolean).join(' ')}
         style={positionedBlockStyle(entry)}
         data-positioned-block-id={entry.node.id}
     >
@@ -4948,8 +4951,9 @@ function EditableBlock({
     const startLayoutDrag = (event: PointerEvent<HTMLElement>) => {
         if (!layoutEligible) return;
         const row = blockRowRef.current;
-        const initialDims = layoutDims ?? initialBlockLayoutDims(row);
-        if (!row || !initialDims) return;
+        const storedDims = layoutDims ?? initialBlockLayoutDims(row);
+        if (!row || !storedDims) return;
+        const initialDims = layoutDims ? visibleBlockLayoutDims(row, layoutDims) : storedDims;
         const geometry = layoutGeometryForRow(row, initialDims);
         if (!geometry) return;
         const previewTarget = positionedPreviewTargetForRow(row);
@@ -6067,17 +6071,31 @@ const blockStyleProps = (style: BlockStyle | undefined): CSSProperties => {
 
 const initialBlockLayoutDims = (row: HTMLElement | null): BlockLayoutDims | null => {
     if (!row) return null;
+    const position = layoutPositionForElement(row, row);
+    return position ? {left: position.left, top: position.top} : null;
+};
+
+const visibleBlockLayoutDims = (row: HTMLElement, dims: BlockLayoutDims): BlockLayoutDims => {
+    const target = positionedPreviewTargetForRow(row);
+    const position = layoutPositionForElement(row, target);
+    return position ? {...dims, left: position.left, top: position.top} : dims;
+};
+
+const layoutPositionForElement = (
+    row: HTMLElement,
+    element: HTMLElement,
+): Pick<BlockLayoutDims, 'left' | 'top'> | null => {
     const slideSurface = row.closest<HTMLElement>('.slideSurface');
     const surface = slideSurface ?? row.closest<HTMLElement>('.blockList');
     if (!surface) return null;
-    const rowRect = row.getBoundingClientRect();
+    const elementRect = element.getBoundingClientRect();
     const surfaceRect = surface.getBoundingClientRect();
     const scale = slideSurface
         ? Number(row.closest<HTMLElement>('[data-slide-scale]')?.dataset.slideScale) || 1
         : 1;
     return {
-        left: roundLayoutNumber(Math.max(0, (rowRect.left - surfaceRect.left) / scale)),
-        top: roundLayoutNumber(Math.max(0, (rowRect.top - surfaceRect.top) / scale)),
+        left: roundLayoutNumber(Math.max(0, (elementRect.left - surfaceRect.left) / scale)),
+        top: roundLayoutNumber(Math.max(0, (elementRect.top - surfaceRect.top) / scale)),
     };
 };
 

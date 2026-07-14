@@ -167,6 +167,33 @@ describe('JigsawStrangersPlaying host flow', () => {
         });
     });
 
+    it('toggles the jigsaw header menu and keeps header actions reachable', () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-header-menu',
+            now: '2026-07-05T12:00:00.000Z',
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
+        const menuButton = view.getByRole('button', {name: 'Jigsaw menu'});
+        const menuId = menuButton.getAttribute('aria-controls');
+        expect(menuId).toBeTruthy();
+        const menu = view.container.ownerDocument.getElementById(menuId!);
+        expect(menu).toBeTruthy();
+        expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+        expect(menu?.classList.contains('open')).toBe(false);
+
+        fireEvent.click(menuButton);
+
+        expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+        expect(menu?.classList.contains('open')).toBe(true);
+        expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', false);
+        fireEvent.click(view.getByRole('button', {name: 'Mock incomplete'}));
+        expect(view.getByText('83% complete')).toBeTruthy();
+        expect(view.getByText('Invite ready')).toBeTruthy();
+    });
+
     it('enables invite copy with the current local peer id and exposes a fallback URL on clipboard failure', async () => {
         const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
             gameId: 'game-copy-host',
@@ -245,7 +272,7 @@ describe('JigsawStrangersPlaying host flow', () => {
             expect(copy).toHaveProperty('disabled', true);
         });
         expect(copy.classList.contains('jigsawStrangersInviteBlocked')).toBe(true);
-        expect(copy.getAttribute('title')).toContain('Default public and private interfaces');
+        expect(copy.getAttribute('title')).toContain('mDNS WebRTC candidates');
         expect(view.getByRole('alert').textContent).toBe('1 error');
         expect(view.getByRole('alert').getAttribute('aria-label')).toContain('Peer-to-peer unavailable');
     });
