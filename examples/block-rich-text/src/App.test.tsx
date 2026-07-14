@@ -4135,6 +4135,71 @@ describe('Block rich text example UI', () => {
         });
     });
 
+    it('previews positioned slide child drags on the positioned wrapper when overview is scaled', async () => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect() {
+            return this instanceof HTMLElement && this.classList.contains('slideViewport')
+                ? mockRect(800, 450)
+                : mockRect(0, 0);
+        });
+
+        const view = render(<App />);
+        const {left} = panels(view);
+
+        fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+            target: {value: 'simple-everything-slide-deck'},
+        });
+        await waitFor(() => expect(view.getByText('Loaded fixture: Simple everything slide deck.')).toBeTruthy());
+
+        const {positionedBlock, calloutGroup, row, slide, surface} = await waitFor(() => {
+            const calloutBlock = Array.from(left.querySelectorAll<HTMLElement>('[role="textbox"]')).find(
+                (block) => blockText(block) === 'Positioned callout in logical slide coordinates.',
+            );
+            const positionedBlock = calloutBlock?.closest<HTMLElement>('.slidePositionedBlock');
+            const calloutGroup = calloutBlock?.closest<HTMLElement>('.calloutGroup');
+            const row = calloutBlock?.closest<HTMLElement>('.blockRow');
+            const slide = positionedBlock?.closest<HTMLElement>('.slideViewport');
+            const surface = slide?.querySelector<HTMLElement>('.slideSurface');
+            if (!calloutBlock || !positionedBlock || !calloutGroup || !row || !slide || !surface) {
+                throw new Error('missing positioned callout');
+            }
+            return {positionedBlock, calloutGroup, row, slide, surface};
+        });
+        expect(positionedBlock.contains(calloutGroup)).toBe(true);
+        expect(slide.dataset.slideScale).toBe('0.5');
+        pinElementRect(surface, {left: 0, top: 0, width: 800, height: 450, right: 800, bottom: 450});
+        pinElementRect(row, {left: 20, top: 30, width: 160, height: 40, right: 180, bottom: 70});
+
+        const handle = within(row).getByRole('button', {name: 'Move block'});
+        fireEvent.pointerDown(handle, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 30,
+            clientY: 40,
+        });
+        fireEvent.pointerMove(document, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 50,
+            clientY: 50,
+        });
+
+        expect(positionedBlock.style.transform).toBe('translate(40px, 20px)');
+        expect(row.style.transform).toBe('');
+
+        fireEvent.pointerUp(document, {
+            button: 0,
+            buttons: 0,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 50,
+            clientY: 50,
+        });
+    });
+
     it('clicks the rendered slide rim to block-select the slide', async () => {
         const view = render(<App />);
         const {left} = panels(view);

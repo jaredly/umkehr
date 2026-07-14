@@ -4950,6 +4950,7 @@ function EditableBlock({
         if (!row || !initialDims) return;
         const geometry = layoutGeometryForRow(row, initialDims);
         if (!geometry) return;
+        const previewTarget = positionedPreviewTargetForRow(row);
         event.preventDefault();
         event.stopPropagation();
         const startX = event.clientX;
@@ -4968,16 +4969,16 @@ function EditableBlock({
                 geometry.maxTop,
             );
             latest = {...initialDims, left, top};
-            row.style.transform = `translate(${(left - initialDims.left) * geometry.scale}px, ${(top - initialDims.top) * geometry.scale}px)`;
+            previewTarget.style.transform = `translate(${left - initialDims.left}px, ${top - initialDims.top}px)`;
         };
         const finish = () => {
             cleanup();
-            row.style.transform = '';
+            previewTarget.style.transform = '';
             onSetBlockLayoutDims(latest);
         };
         const cancel = () => {
             cleanup();
-            row.style.transform = '';
+            previewTarget.style.transform = '';
         };
         const cleanup = () => {
             row.ownerDocument.removeEventListener('pointermove', move);
@@ -5834,6 +5835,9 @@ const initialBlockLayoutDims = (row: HTMLElement | null): BlockLayoutDims | null
         top: roundLayoutNumber(Math.max(0, (rowRect.top - surfaceRect.top) / scale)),
     };
 };
+
+const positionedPreviewTargetForRow = (row: HTMLElement): HTMLElement =>
+    row.closest<HTMLElement>('.slidePositionedBlock, .positionedBlock') ?? row;
 
 const layoutGeometryForRow = (
     row: HTMLElement | null,
