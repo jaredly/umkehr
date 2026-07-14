@@ -10,7 +10,7 @@ import {
     splitBlockOps,
     stateToString,
     visibleBlockChildren,
-} from 'umkehr/block-crdt';
+} from '@umkehr/block-crdt';
 import {
     applyLocalTransaction,
     applyRemoteOps,

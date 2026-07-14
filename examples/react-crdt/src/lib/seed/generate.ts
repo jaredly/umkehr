@@ -18,8 +18,8 @@
  * item/event/element stress fixtures while preserving deterministic ids,
  * actors, branch names, and schema metadata.
  */
-import {schemaFingerprint, schemaFingerprintHash} from 'umkehr/migration';
-import type {DraftPatch, MaybeNested} from 'umkehr';
+import {schemaFingerprint, schemaFingerprintHash} from '@umkehr/migration';
+import type {DraftPatch, MaybeNested} from '@umkehr/core';
 import {
     applyLocalCommand,
     createCrdtDocument,
@@ -28,7 +28,7 @@ import {
     latestCrdtUpdateTimestamp,
     type CrdtLocalHistory,
     type HlcTimestamp,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import type {IJsonSchemaCollection} from 'typia';
 import {
     initialTodoTimestamp,
@@ -53,7 +53,7 @@ import {
     todoFixtureServerUpdateEventsV3,
     type TodoFixtureStateV1,
     type TodoFixtureStateV3,
-} from '../../../../migration-fixtures/todos';
+} from '@umkehr/example-migration-fixtures/todos';
 import type {
     SeedDatabasePayload,
     SeedDocument,

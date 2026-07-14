@@ -12,9 +12,9 @@ import {
     setBlockStyleOps,
     visibleRangesForMark,
     visibleBlockChildren,
-} from 'umkehr/block-crdt';
-import type {CachedState, JsonValue, Lamport, Op, State} from 'umkehr/block-crdt/types';
-import {lamportToString} from 'umkehr/block-crdt/utils';
+} from '@umkehr/block-crdt';
+import type {CachedState, JsonValue, Lamport, Op, State} from '@umkehr/block-crdt/types';
+import {lamportToString} from '@umkehr/block-crdt/utils';
 import {
     ANNOTATION_MARK,
     annotationVirtualParents,

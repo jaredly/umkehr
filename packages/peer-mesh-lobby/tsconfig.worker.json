@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [
+      "@cloudflare/workers-types"
+    ]
+  },
+  "include": [
+    "src/cloudflare.ts",
+    "src/config.ts",
+    "src/handler.ts",
+    "src/index.worker.vitest.ts",
+    "src/protocol.ts",
+    "src/schema.ts",
+    "src/sqlite-store.ts",
+    "src/store.ts",
+    "vitest.worker.config.ts"
+  ]
+}
+

@@ -2,14 +2,14 @@ import type {IJsonSchemaCollection, IValidation} from 'typia';
 import {
     applyCrdtUpdate,
     type CrdtLocalHistory,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import {
     migrateCrdtHistory,
     migrateCrdtUpdates,
     sha256Hex,
     type SchemaMigrationConfig,
     type VersionedSchema,
-} from 'umkehr/migration';
+} from '@umkehr/migration';
 import type {DocumentLineage, PersistedBatch, PersistedReplica, ReplicaIdentity, VersionVector} from './types';
 import type {LocalFirstMigration, LocalFirstSchemaConfig} from './schemaConfig';
 import {batchTimestampRange, compareBatches, vectorForUpdates} from './vector';

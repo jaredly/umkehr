@@ -1,6 +1,6 @@
 import type {AppDefinition, CrdtRuntime, HistoryRuntime} from './crdtApp';
 import type {AppMode} from './useUrlSelection';
-import type {LeafBuilderExtensionAny} from 'umkehr';
+import type {LeafBuilderExtensionAny} from '@umkehr/core';
 import {todoApp, todoCrdtRuntime, todoHistoryRuntime} from '../apps/todos/TodoApp';
 import type {TodoState} from '../apps/todos/model';
 import {
@@ -47,7 +47,7 @@ import {
     todoFixtureV3MigrationConfig,
     type TodoFixtureStateV1,
     type TodoFixtureStateV3,
-} from '../../../migration-fixtures/todos';
+} from '@umkehr/example-migration-fixtures/todos';
 import type {ServerSchemaConfig} from './server/schemaConfig';
 import type {ServerOldPendingChangesPolicy} from './server/types';
 import type {LocalFirstSchemaConfig} from './local-first/schemaConfig';

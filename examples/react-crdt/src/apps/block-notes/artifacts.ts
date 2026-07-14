@@ -4,7 +4,7 @@ import {
     serializeAttachments,
     type AttachmentStore,
     type SerializedImageAttachment,
-} from 'umkehr/block-editor';
+} from '@umkehr/block-editor';
 import {
     artifactFingerprintHash,
     type ArtifactManifestEntry,

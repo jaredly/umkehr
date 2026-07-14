@@ -1,5 +1,5 @@
 import {openDB, type DBSchema, type IDBPDatabase} from 'idb';
-import type {CrdtLocalHistory} from 'umkehr/crdt';
+import type {CrdtLocalHistory} from '@umkehr/crdt';
 import type {LocalDocumentSummary} from '../documentArchive';
 import {cloneSerializableCrdtLocalHistory} from '../crdtApp';
 import type {SerializedArtifact} from '../artifacts';

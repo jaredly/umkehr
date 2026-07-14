@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
-import {blockContents, cachedState, rootBlockIds} from 'umkehr/block-crdt';
-import {initialState} from 'umkehr/block-crdt/initialState';
-import type {CachedState} from 'umkehr/block-crdt/types';
+import {blockContents, cachedState, rootBlockIds} from '@umkehr/block-crdt';
+import {initialState} from '@umkehr/block-crdt/initialState';
+import type {CachedState} from '@umkehr/block-crdt/types';
 import {deleteBackward, insertText, moveBlock, pastePlainText, type CommandContext} from './editorInternals';
 import {
     BlockEditorSelectionPluginError,

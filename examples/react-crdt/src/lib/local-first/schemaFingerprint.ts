@@ -3,7 +3,7 @@ import {
     schemaFingerprint as createSchemaFingerprint,
     schemaFingerprintHash as createSchemaFingerprintHash,
     stableStringify,
-} from 'umkehr/migration';
+} from '@umkehr/migration';
 
 export function schemaFingerprint<TState>(app: Pick<AppDefinition<TState>, 'schema' | 'tagKey'>) {
     return createSchemaFingerprint(app.schema, app.tagKey);

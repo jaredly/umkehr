@@ -1,6 +1,6 @@
-import type {History, Patch} from 'umkehr';
-import {schemaFingerprint, schemaFingerprintHash} from 'umkehr/migration';
-import {createPatchValidator} from 'umkehr/validation';
+import type {History, Patch} from '@umkehr/core';
+import {schemaFingerprint, schemaFingerprintHash} from '@umkehr/migration';
+import {createPatchValidator} from '@umkehr/core';
 import {stateSchema, type State, type Todo} from './model.ts';
 
 const STORAGE_KEY = 'umkehr.remix3-example.history.v1';

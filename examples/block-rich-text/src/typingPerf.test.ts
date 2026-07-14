@@ -1,11 +1,11 @@
 import {describe, expect, it} from 'vitest';
-import {applyMany, blockContents, insertBlockOps, materializeFormattedBlocks, rootBlockIds, type Op} from 'umkehr/block-crdt';
+import {applyMany, blockContents, insertBlockOps, materializeFormattedBlocks, rootBlockIds, type Op} from '@umkehr/block-crdt';
 import {insertText, pastePlainText, splitBlock, toggleMark} from './editorInternals';
 import {deriveActiveInlineMarks} from './editorInternals';
 import {applyLocalChange, createDemoState, makeCommandContext, type DemoState} from './blockEditorRuntime';
 import {annotationVirtualParents} from './editorInternals';
 import {paragraphMeta, type RichBlockMeta} from './editorInternals';
-import {lamportToString} from 'umkehr/block-crdt/utils';
+import {lamportToString} from '@umkehr/block-crdt/utils';
 import {replacePrimarySelection} from './editorInternals';
 import {caret, type EditorSelection} from './editorInternals';
 import {insertTextWithMarkdownShortcutsEverywhere, splitBlockEverywhere} from './editorInternals';

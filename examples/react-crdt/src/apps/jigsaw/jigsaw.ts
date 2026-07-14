@@ -1,4 +1,4 @@
-import type {DraftPatch} from 'umkehr';
+import type {DraftPatch} from '@umkehr/core';
 import type {Coord, JigsawState, JigsawSubBoard} from './schema';
 import type {JigsawBoardArtifact} from './artifacts';
 

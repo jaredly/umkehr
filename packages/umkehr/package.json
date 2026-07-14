@@ -1,0 +1,291 @@
+{
+  "name": "umkehr",
+  "version": "0.2.0",
+  "description": "Typed JSON patch updates with undo/redo history and optional React bindings.",
+  "keywords": [
+    "history",
+    "json",
+    "patch",
+    "react",
+    "redo",
+    "typescript",
+    "undo"
+  ],
+  "homepage": "https://github.com/jaredly/umkehr#readme",
+  "bugs": {
+    "url": "https://github.com/jaredly/umkehr/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "Readme.md"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    },
+    "./block-crdt": {
+      "types": "./dist/src/compat/block-crdt.d.ts",
+      "import": "./dist/src/compat/block-crdt.js"
+    },
+    "./block-crdt/*": {
+      "types": "./dist/src/block-crdt/*.d.ts",
+      "import": "./dist/src/block-crdt/*.js"
+    },
+    "./block-crdt/branches": {
+      "types": "./dist/src/compat/block-crdt/branches.d.ts",
+      "import": "./dist/src/compat/block-crdt/branches.js"
+    },
+    "./block-editor": {
+      "types": "./dist/src/compat/block-editor.d.ts",
+      "import": "./dist/src/compat/block-editor.js"
+    },
+    "./block-editor/defaultBlockEditorPlugins.css": "./dist/src/block-editor/defaultBlockEditorPlugins.css",
+    "./block-editor/plugins": {
+      "types": "./dist/src/compat/block-editor/plugins.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins.js"
+    },
+    "./block-editor/plugins/*.css": "./dist/src/block-editor/plugins/*.css",
+    "./block-editor/plugins/annotations": {
+      "types": "./dist/src/compat/block-editor/plugins/annotations.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/annotations.js"
+    },
+    "./block-editor/plugins/basicMarks": {
+      "types": "./dist/src/compat/block-editor/plugins/basicMarks.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/basicMarks.js"
+    },
+    "./block-editor/plugins/blockTypeMenu": {
+      "types": "./dist/src/compat/block-editor/plugins/blockTypeMenu.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/blockTypeMenu.js"
+    },
+    "./block-editor/plugins/callouts": {
+      "types": "./dist/src/compat/block-editor/plugins/callouts.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/callouts.js"
+    },
+    "./block-editor/plugins/code": {
+      "types": "./dist/src/compat/block-editor/plugins/code.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/code.js"
+    },
+    "./block-editor/plugins/columns": {
+      "types": "./dist/src/compat/block-editor/plugins/columns.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/columns.js"
+    },
+    "./block-editor/plugins/compatibility": {
+      "types": "./dist/src/compat/block-editor/plugins/compatibility.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/compatibility.js"
+    },
+    "./block-editor/plugins/defaultBlockEditorUi": {
+      "types": "./dist/src/compat/block-editor/plugins/defaultBlockEditorUi.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/defaultBlockEditorUi.js"
+    },
+    "./block-editor/plugins/headings": {
+      "types": "./dist/src/compat/block-editor/plugins/headings.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/headings.js"
+    },
+    "./block-editor/plugins/images": {
+      "types": "./dist/src/compat/block-editor/plugins/images.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/images.js"
+    },
+    "./block-editor/plugins/ingredients": {
+      "types": "./dist/src/compat/block-editor/plugins/ingredients.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/ingredients.js"
+    },
+    "./block-editor/plugins/inlineDate": {
+      "types": "./dist/src/compat/block-editor/plugins/inlineDate.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/inlineDate.js"
+    },
+    "./block-editor/plugins/linkPreview": {
+      "types": "./dist/src/compat/block-editor/plugins/linkPreview.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/linkPreview.js"
+    },
+    "./block-editor/plugins/links": {
+      "types": "./dist/src/compat/block-editor/plugins/links.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/links.js"
+    },
+    "./block-editor/plugins/lists": {
+      "types": "./dist/src/compat/block-editor/plugins/lists.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/lists.js"
+    },
+    "./block-editor/plugins/math": {
+      "types": "./dist/src/compat/block-editor/plugins/math.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/math.js"
+    },
+    "./block-editor/plugins/metadata": {
+      "types": "./dist/src/compat/block-editor/plugins/metadata.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/metadata.js"
+    },
+    "./block-editor/plugins/pluginStyles": {
+      "types": "./dist/src/compat/block-editor/plugins/pluginStyles.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/pluginStyles.js"
+    },
+    "./block-editor/plugins/polls": {
+      "types": "./dist/src/compat/block-editor/plugins/polls.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/polls.js"
+    },
+    "./block-editor/plugins/quote": {
+      "types": "./dist/src/compat/block-editor/plugins/quote.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/quote.js"
+    },
+    "./block-editor/plugins/registry": {
+      "types": "./dist/src/compat/block-editor/plugins/registry.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/registry.js"
+    },
+    "./block-editor/plugins/slides": {
+      "types": "./dist/src/compat/block-editor/plugins/slides.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/slides.js"
+    },
+    "./block-editor/plugins/table": {
+      "types": "./dist/src/compat/block-editor/plugins/table.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/table.js"
+    },
+    "./block-editor/plugins/todos": {
+      "types": "./dist/src/compat/block-editor/plugins/todos.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/todos.js"
+    },
+    "./block-editor/plugins/types": {
+      "types": "./dist/src/compat/block-editor/plugins/types.d.ts",
+      "import": "./dist/src/compat/block-editor/plugins/types.js"
+    },
+    "./block-editor/style.css": "./dist/src/block-editor/style.css",
+    "./block-richtext": {
+      "types": "./dist/src/compat/block-richtext.d.ts",
+      "import": "./dist/src/compat/block-richtext.js"
+    },
+    "./block-richtext/*": {
+      "types": "./dist/src/block-richtext/*.d.ts",
+      "import": "./dist/src/block-richtext/*.js"
+    },
+    "./branches": {
+      "types": "./dist/src/compat/branches.d.ts",
+      "import": "./dist/src/compat/branches.js"
+    },
+    "./crdt": {
+      "types": "./dist/src/compat/crdt.d.ts",
+      "import": "./dist/src/compat/crdt.js"
+    },
+    "./crdt/branches": {
+      "types": "./dist/src/compat/crdt/branches.d.ts",
+      "import": "./dist/src/compat/crdt/branches.js"
+    },
+    "./jigsaw": {
+      "types": "./dist/src/compat/jigsaw.d.ts",
+      "import": "./dist/src/compat/jigsaw.js"
+    },
+    "./migration": {
+      "types": "./dist/src/compat/migration.d.ts",
+      "import": "./dist/src/compat/migration.js"
+    },
+    "./package.json": "./package.json",
+    "./react": {
+      "types": "./dist/src/compat/react.d.ts",
+      "import": "./dist/src/compat/react.js"
+    },
+    "./react-crdt": {
+      "types": "./dist/src/compat/react-crdt.d.ts",
+      "import": "./dist/src/compat/react-crdt.js"
+    },
+    "./react-rich-text": {
+      "types": "./dist/src/compat/react-rich-text.d.ts",
+      "import": "./dist/src/compat/react-rich-text.js"
+    },
+    "./remix": {
+      "types": "./dist/src/compat/remix.d.ts",
+      "import": "./dist/src/compat/remix.js"
+    },
+    "./richtext": {
+      "types": "./dist/src/compat/richtext.d.ts",
+      "import": "./dist/src/compat/richtext.js"
+    },
+    "./validation": {
+      "types": "./dist/src/compat/validation.d.ts",
+      "import": "./dist/src/compat/validation.js"
+    }
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "task": "bun scripts/task.ts",
+    "build": "npm run clean && tsc -p tsconfig.json && node scripts/copy-compat-assets.mjs",
+    "test": "npm run build && vitest run src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:examples": "cd ../.. && pnpm run typecheck:examples",
+    "typecheck:tests": "tsc -p tsconfig.type-tests.json",
+    "prepack": "npm run build",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@umkehr/block-crdt": "workspace:*",
+    "@umkehr/block-editor": "workspace:*",
+    "@umkehr/block-richtext": "workspace:*",
+    "@umkehr/branches": "workspace:*",
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/jigsaw": "workspace:*",
+    "@umkehr/migration": "workspace:*",
+    "@umkehr/peritext": "workspace:*",
+    "@umkehr/react": "workspace:*",
+    "@umkehr/react-core": "workspace:*",
+    "@umkehr/react-crdt": "workspace:*",
+    "@umkehr/react-rich-text": "workspace:*",
+    "@umkehr/remix": "workspace:*",
+    "@umkehr/richtext": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.1",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.3",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6"
+  },
+  "peerDependencies": {
+    "mermaid": "^11.15.0",
+    "react": ">=18",
+    "react-dom": ">=18",
+    "typia": "^12.1.1",
+    "vega": "^6.2.0",
+    "vega-lite": "^6.4.3",
+    "yaml": "^2.9.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "typia": {
+      "optional": true
+    },
+    "mermaid": {
+      "optional": true
+    },
+    "vega": {
+      "optional": true
+    },
+    "vega-lite": {
+      "optional": true
+    },
+    "yaml": {
+      "optional": true
+    }
+  }
+}

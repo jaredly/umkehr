@@ -2,23 +2,8 @@
     "extends": "../../tsconfig.json",
     "compilerOptions": {
         "baseUrl": ".",
-        "noEmit": true,
-        "paths": {
-            "umkehr": ["../../src/index.ts"],
-            "umkehr/crdt": ["../../src/crdt/index.ts"],
-            "umkehr/migration": ["../../src/migration/index.ts"],
-            "umkehr/richtext": ["../../src/richtext/index.ts"],
-            "umkehr/block-crdt": ["../../src/block-crdt/index.ts"],
-            "umkehr/block-crdt/*": ["../../src/block-crdt/*"],
-            "umkehr/block-richtext": ["../../src/block-richtext/index.ts"],
-            "umkehr/block-richtext/*": ["../../src/block-richtext/*"],
-            "umkehr/block-editor": ["../../src/block-editor/index.ts"],
-            "umkehr/block-editor/*": ["../../src/block-editor/*"],
-            "umkehr/jigsaw": ["../../src/jigsaw/index.ts"],
-            "umkehr/validation": ["../../src/validation/index.ts"],
-            "umkehr/react": ["../../src/react/react.tsx"],
-            "umkehr/react-crdt": ["../../src/react-crdt/index.ts"]
-        }
+        "noEmit": true
     },
-    "include": ["src/**/*.ts", "src/**/*.tsx"]
+    "include": ["src/**/*.ts", "src/**/*.tsx"],
+    "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

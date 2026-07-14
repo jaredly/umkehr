@@ -1,5 +1,5 @@
-import type {Path} from 'umkehr';
-import {materializeRichTextValue} from 'umkehr/richtext';
+import type {Path} from '@umkehr/core';
+import {materializeRichTextValue} from '@umkehr/richtext';
 import type {RichNote, RichNotesState} from './model';
 
 export type NoteListItem = {

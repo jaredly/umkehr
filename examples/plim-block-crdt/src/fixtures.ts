@@ -5,10 +5,10 @@ import {
     markSelectionOps,
     parseLamportString,
     visibleBlockChildren,
-} from 'umkehr/block-crdt';
-import {initialStateWithMeta} from 'umkehr/block-crdt/initialState';
-import {cachedState, lamportToString} from 'umkehr/block-crdt';
-import type {CachedState, HLC} from 'umkehr/block-crdt';
+} from '@umkehr/block-crdt';
+import {initialStateWithMeta} from '@umkehr/block-crdt/initialState';
+import {cachedState, lamportToString} from '@umkehr/block-crdt';
+import type {CachedState, HLC} from '@umkehr/block-crdt';
 import type {PlimBlockMeta} from './plimBlockCrdtAdapter';
 
 export const makeTs = (init = 1) => {

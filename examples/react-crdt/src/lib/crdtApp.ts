@@ -8,7 +8,7 @@ import {
     type MaybeNested,
     type PatchBuilder,
     type PatchBuilderInternal,
-} from 'umkehr';
+} from '@umkehr/core';
 import {
     createCrdtDocument,
     createCrdtLocalHistory,
@@ -20,15 +20,15 @@ import {
     type CrdtDocument,
     type CrdtPathSegment,
     type HlcTimestamp,
-} from 'umkehr/crdt';
-import type {Context} from 'umkehr/react';
+} from '@umkehr/crdt';
+import type {Context} from '@umkehr/react';
 import type {
     EphemeralMessage,
     EphemeralQuery,
     EphemeralRecord,
     SyncedTransport,
-} from 'umkehr/react-crdt';
-import type {StatusStore} from 'umkehr';
+} from '@umkehr/react-crdt';
+import type {StatusStore} from '@umkehr/core';
 import type {ReactElement} from 'react';
 import {initialArtifactsForStore, type ArtifactStore, type SerializedArtifact} from './artifacts';
 

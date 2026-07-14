@@ -1,4 +1,4 @@
-import {applyRemoteHistoryUpdate, type CrdtLocalHistory, type CrdtUpdate} from 'umkehr/crdt';
+import {applyRemoteHistoryUpdate, type CrdtLocalHistory, type CrdtUpdate} from '@umkehr/crdt';
 import type {AppDefinition} from '../crdtApp';
 import {materializeServerBranch} from './materialize';
 import {sortServerEvents} from './persistence';

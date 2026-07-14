@@ -8,8 +8,8 @@ import {
     latestCrdtUpdateTimestamp,
     type CrdtLocalHistory,
     type CrdtUpdate,
-} from 'umkehr/crdt';
-import {createStatusStore, type EphemeralMessage, type SyncedTransport} from 'umkehr/react-crdt';
+} from '@umkehr/crdt';
+import {createStatusStore, type EphemeralMessage, type SyncedTransport} from '@umkehr/react-crdt';
 import {createExternalStore} from '../store';
 import {createInitialCrdtHistory, type AppDefinition} from '../crdtApp';
 import {loadSerializedArtifacts} from '../artifacts';
@@ -1306,8 +1306,8 @@ function applyMergeEventIncrementally<TState>(
 }
 
 function sameDocumentContents<TState>(
-    left: import('umkehr/crdt').CrdtDocument<TState>,
-    right: import('umkehr/crdt').CrdtDocument<TState>,
+    left: import('@umkehr/crdt').CrdtDocument<TState>,
+    right: import('@umkehr/crdt').CrdtDocument<TState>,
 ) {
     return (
         JSON.stringify(left.state) === JSON.stringify(right.state) &&

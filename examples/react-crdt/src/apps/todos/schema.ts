@@ -1,11 +1,11 @@
-import {hlc} from 'umkehr/crdt';
+import {hlc} from '@umkehr/crdt';
 import {
     todoFixtureInitialV1,
     todoFixtureV2Metadata,
     todoFixtureV2Schema,
     type TodoFixtureStateV2,
     type TodoFixtureV2,
-} from '../../../../migration-fixtures/todos';
+} from '@umkehr/example-migration-fixtures/todos';
 
 export type Todo = TodoFixtureV2;
 export type TodoState = TodoFixtureStateV2;

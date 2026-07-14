@@ -1,0 +1,48 @@
+{
+  "name": "@umkehr/block-richtext",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
+    }
+  },
+  "description": "Typed JSON patch updates with undo/redo history and optional React bindings.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "dependencies": {
+    "@umkehr/block-crdt": "workspace:*",
+    "@umkehr/block-editor": "workspace:*",
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt": "workspace:*"
+  },
+  "devDependencies": {
+    "@typia/unplugin": "^12.1.1",
+    "typescript": "^5.9.3",
+    "typia": "^12.1.1",
+    "vitest": "^4.1.6"
+  }
+}

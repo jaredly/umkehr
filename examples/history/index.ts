@@ -1,4 +1,4 @@
-import {blankHistory, createPatchBuilder, dispatch} from 'umkehr';
+import {blankHistory, createPatchBuilder, dispatch} from '@umkehr/core';
 
 type Document = {
     title: string;

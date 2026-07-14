@@ -28,10 +28,10 @@ import {
     orderedCharIdsForBlock,
     visibleBlockChildren,
     visibleRangesForMark,
-} from 'umkehr/block-crdt';
-import type {FormattedBlock} from 'umkehr/block-crdt';
-import type {BlockStyle, CachedState, Op} from 'umkehr/block-crdt/types';
-import {lamportToString, parseLamportString} from 'umkehr/block-crdt/utils';
+} from '@umkehr/block-crdt';
+import type {FormattedBlock} from '@umkehr/block-crdt';
+import type {BlockStyle, CachedState, Op} from '@umkehr/block-crdt/types';
+import {lamportToString, parseLamportString} from '@umkehr/block-crdt/utils';
 import {
     addTableColumn,
     addTableRow,

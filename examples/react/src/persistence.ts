@@ -1,7 +1,7 @@
 import typia from 'typia';
-import {type History, type Patch} from 'umkehr';
-import {schemaFingerprint, schemaFingerprintHash} from 'umkehr/migration';
-import {createPatchValidator} from 'umkehr/validation';
+import {type History, type Patch} from '@umkehr/core';
+import {schemaFingerprint, schemaFingerprintHash} from '@umkehr/migration';
+import {createPatchValidator} from '@umkehr/core';
 import type {State} from './App';
 
 const STORAGE_KEY = 'umkehr.react-example.history.v1';

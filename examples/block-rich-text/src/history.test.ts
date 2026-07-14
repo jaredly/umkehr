@@ -1,8 +1,8 @@
 import {describe, expect, it} from 'vitest';
-import {materializeFormattedBlocks, rootBlockIds} from 'umkehr/block-crdt';
+import {materializeFormattedBlocks, rootBlockIds} from '@umkehr/block-crdt';
 import {indentBlock, moveBlock, setBlockMeta} from './editorInternals';
 import {makeCommandContext, nextReplicaTs, type EditorId, type Replica} from './blockEditorRuntime';
-import * as hlc from '../../../src/crdt/hlc';
+import * as hlc from '@umkehr/crdt/hlc';
 import {
     appendHistoryAction,
     appendHistoryKeystroke,

@@ -7,7 +7,7 @@ import {
     type JigsawMobiusOrientation,
     type JigsawVoronoiFundamentalShape,
 } from './model';
-import {jigsawBoardToSvg, type JigsawBoard} from '../../../../../src/jigsaw/index';
+import {jigsawBoardToSvg, type JigsawBoard} from '@umkehr/jigsaw';
 
 export function JigsawBoardCreator({
     value,

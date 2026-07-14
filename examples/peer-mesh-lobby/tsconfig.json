@@ -7,6 +7,9 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.vitest.ts", "src/*.cloudflare.ts", "src/index.worker.ts"]
+  "include": [
+    "src/cli.ts",
+    "src/index.ts"
+  ],
+  "exclude": ["src/index.worker.ts"]
 }

@@ -841,8 +841,8 @@ function noticeText(notice: JigsawHeaderNotice) {
 }
 
 function sameCrdtDocumentContents<TState>(
-    left: import('umkehr/crdt').CrdtDocument<TState>,
-    right: import('umkehr/crdt').CrdtDocument<TState>,
+    left: import('@umkehr/crdt').CrdtDocument<TState>,
+    right: import('@umkehr/crdt').CrdtDocument<TState>,
 ) {
     return (
         JSON.stringify(left.state) === JSON.stringify(right.state) &&

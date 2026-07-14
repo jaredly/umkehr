@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {blockContents, materializeFormattedBlocks, rootBlockIds} from 'umkehr/block-crdt';
-import {lamportToString} from 'umkehr/block-crdt/utils';
+import {blockContents, materializeFormattedBlocks, rootBlockIds} from '@umkehr/block-crdt';
+import {lamportToString} from '@umkehr/block-crdt/utils';
 import {
     BLOCK_RICH_TEXT_MIME,
     blockLinkHrefForClipboardPayload,

@@ -1,8 +1,8 @@
-import '../../../../../src/react/test-dom';
+import '@umkehr/integration-tests/test-dom';
 
 import {cleanup, fireEvent, render} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {History} from 'umkehr';
+import type {History} from '@umkehr/core';
 import {HistoryView} from './HistoryView';
 
 afterEach(() => {

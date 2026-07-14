@@ -2,7 +2,7 @@ import {
     hlc,
     type CrdtMeta,
     type HlcTimestamp,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import {parseSessionActor} from '../../lib/server/session';
 import type {ServerPresenceUser} from '../../lib/server/types';
 

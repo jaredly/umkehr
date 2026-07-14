@@ -1,6 +1,6 @@
 # Plim Block CRDT Architecture
 
-This example uses Plim as the editable view layer for `umkehr/block-crdt`.
+This example uses Plim as the editable view layer for `@umkehr/block-crdt`.
 The block CRDT state is the source of truth. Plim owns DOM editing,
 transactions, commands, keyboard handling, and React integration, but every
 meaningful document change is translated into block CRDT operations and then

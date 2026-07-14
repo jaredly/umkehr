@@ -1,6 +1,6 @@
 # Umkehr Remix 3 Example
 
-This is an experimental Remix 3 beta app showing `umkehr/remix` with Remix client components,
+This is an experimental Remix 3 beta app showing `@umkehr/remix` with Remix client components,
 setup-phase `.watch(...)` subscriptions, preview updates, localStorage persistence, undo, and redo.
 
 From the repository root, build the package first:

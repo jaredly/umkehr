@@ -1,4 +1,4 @@
-import '../../../src/react/test-dom';
+import '@umkehr/integration-tests/test-dom';
 
 import {act, cleanup, fireEvent, render, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';

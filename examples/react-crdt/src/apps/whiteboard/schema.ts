@@ -1,6 +1,6 @@
 import type {IValidation} from 'typia';
 import typia from 'typia';
-import {hlc} from 'umkehr/crdt';
+import {hlc} from '@umkehr/crdt';
 
 export type WhiteboardElementType = 'note' | 'stroke' | 'emoji';
 

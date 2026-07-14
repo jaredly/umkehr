@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {useValue} from 'umkehr/react';
-import {RichTextEditor, type RichTextBinding} from 'umkehr/react-crdt';
-import {RICH_TEXT_LEAF_PLUGIN_ID, materializeRichTextValue, richText} from 'umkehr/richtext';
+import {useValue} from '@umkehr/react';
+import {RichTextEditor, type RichTextBinding} from '@umkehr/react-rich-text';
+import {RICH_TEXT_LEAF_PLUGIN_ID, materializeRichTextValue, richText} from '@umkehr/richtext';
 import type {AppEditorContext, GridSlot} from '../../lib/crdtApp';
 import {noteFieldPath, noteListItems, notePath, noteTitle} from './helpers';
 import type {RichNote, RichNotesBuilderExtensions, RichNotesState} from './model';

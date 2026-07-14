@@ -1,4 +1,4 @@
-import {useValue} from 'umkehr/react';
+import {useValue} from '@umkehr/react';
 import type {AppEditorContext, GridSlot} from '../../lib/crdtApp';
 import {TodoAddForm} from './TodoAddForm';
 import {TodoColorPicker} from './TodoColorPicker';

@@ -12,13 +12,13 @@ import {
     type RefObject,
     type PointerEvent,
 } from 'react';
-import type {DraftPatch} from 'umkehr';
-import {useValue} from 'umkehr/react';
+import type {DraftPatch} from '@umkehr/core';
+import {useValue} from '@umkehr/react';
 import type {AppEditorContext} from '../../lib/crdtApp';
-import {hlc, type CrdtMeta} from 'umkehr/crdt';
+import {hlc, type CrdtMeta} from '@umkehr/crdt';
 import {currentJigsawBoard, currentJigsawImage, type JigsawBoardArtifact, type PieceBounds} from './artifacts';
 import type {Coord, JigsawEphemeralData, JigsawState, JigsawSubBoard, PathSegment} from './model';
-import {componentOuterBorderPaths, svgPathForMask} from '../../../../../src/jigsaw/index';
+import {componentOuterBorderPaths, svgPathForMask} from '@umkehr/jigsaw';
 import {
     add,
     arrangeUnplacedPieces,

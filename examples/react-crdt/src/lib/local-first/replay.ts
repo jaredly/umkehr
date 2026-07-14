@@ -1,5 +1,5 @@
-import {applyRemoteHistoryUpdate, createCrdtLocalHistory, type CrdtDocument} from 'umkehr/crdt';
-import type {CrdtLocalHistory} from 'umkehr/crdt';
+import {applyRemoteHistoryUpdate, createCrdtLocalHistory, type CrdtDocument} from '@umkehr/crdt';
+import type {CrdtLocalHistory} from '@umkehr/crdt';
 import {advanceVector, vectorDominates, vectorForUpdates} from './vector';
 import type {PersistedBatch, VersionVector} from './types';
 

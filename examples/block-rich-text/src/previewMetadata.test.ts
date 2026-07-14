@@ -1,4 +1,4 @@
-import '../../../src/react/test-dom';
+import '@umkehr/integration-tests/test-dom';
 
 import {describe, expect, it, vi} from 'vitest';
 import {

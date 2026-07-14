@@ -1,5 +1,5 @@
 import {openDB, type DBSchema, type IDBPDatabase} from 'idb';
-import type {History} from 'umkehr';
+import type {History} from '@umkehr/core';
 import type {LocalDocumentSummary} from '../documentArchive';
 import type {SerializedArtifact} from '../artifacts';
 

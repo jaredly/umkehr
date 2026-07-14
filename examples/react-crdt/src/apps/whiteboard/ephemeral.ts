@@ -1,6 +1,6 @@
 import typia from 'typia';
-import type {EphemeralMessage} from 'umkehr/react-crdt';
-import type {Path} from 'umkehr';
+import type {EphemeralMessage} from '@umkehr/react-crdt';
+import type {Path} from '@umkehr/core';
 import {elementPath} from './helpers';
 
 export type WhiteboardElementPreviewData = {

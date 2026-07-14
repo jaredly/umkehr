@@ -1,5 +1,5 @@
 import {useCallback, useMemo, useState} from 'react';
-import {History} from 'umkehr';
+import {History} from '@umkehr/core';
 
 const addToMap = <T,>(map: Record<string | number, T[]>, k: string | number, t: T) => {
     if (!map[k]) map[k] = [t];

@@ -10,9 +10,9 @@ import {
     type CrdtUpdate,
     type HlcTimestamp,
     type JsonValue,
-} from 'umkehr/crdt';
-import {createJsonCrdtBranchAdapter} from 'umkehr/crdt/branches';
-import {materializeBranch, type BranchEvent, type PersistedBranch as GenericBranch} from 'umkehr/branches';
+} from '@umkehr/crdt';
+import {createJsonCrdtBranchAdapter} from '@umkehr/crdt/branches';
+import {materializeBranch, type BranchEvent, type PersistedBranch as GenericBranch} from '@umkehr/branches';
 import {createInitialCrdtHistory, type AppDefinition} from '../crdtApp';
 import type {PersistedServerBranch, ServerBranchEvent} from './types';
 

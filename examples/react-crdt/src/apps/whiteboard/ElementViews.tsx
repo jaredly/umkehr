@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react';
-import {useValue} from 'umkehr/react';
-import {useStatuses} from 'umkehr/react-crdt';
+import {useValue} from '@umkehr/react';
+import {useStatuses} from '@umkehr/react-crdt';
 import {initialForNickname, whiteboardSelectionStatusKind} from '../../lib/server/presence';
 import {elementClassName, elementStyle} from './elementStyles';
 import {elementFieldPath, strokePath} from './helpers';

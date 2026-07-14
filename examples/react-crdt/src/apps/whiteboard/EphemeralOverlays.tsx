@@ -1,5 +1,5 @@
-import type {EphemeralRecord} from 'umkehr';
-import {useValue} from 'umkehr/react';
+import type {EphemeralRecord} from '@umkehr/core';
+import {useValue} from '@umkehr/react';
 import {previewElementStyle} from './elementStyles';
 import {boundsForElements} from './geometry';
 import {BOARD_HEIGHT, BOARD_WIDTH, strokePath} from './helpers';

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {hlc} from 'umkehr/crdt';
+import {hlc} from '@umkehr/crdt';
 import {
     WORDSEARCH_PUZZLE_ARTIFACT_ID,
     currentWordsearchPuzzle,

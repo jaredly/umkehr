@@ -1,0 +1,54 @@
+{
+  "name": "@umkehr/crdt",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./branches": {
+      "types": "./dist/branches.d.ts",
+      "import": "./dist/branches.js"
+    },
+    "./hlc": {
+      "types": "./dist/hlc.d.ts",
+      "import": "./dist/hlc.js"
+    },
+    "./proofTestHelpers": {
+      "types": "./dist/proofTestHelpers.d.ts",
+      "import": "./dist/proofTestHelpers.js"
+    }
+  },
+  "description": "Typed JSON patch updates with undo/redo history and optional React bindings.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "dependencies": {
+    "@umkehr/branches": "workspace:*",
+    "@umkehr/core": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-check": "^4.8.0",
+    "typescript": "^5.9.3",
+    "typia": "^12.1.1",
+    "vitest": "^4.1.6"
+  }
+}

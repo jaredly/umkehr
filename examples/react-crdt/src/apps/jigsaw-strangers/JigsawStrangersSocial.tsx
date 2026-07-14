@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
 import type {CSSProperties} from 'react';
-import type {EphemeralRecord} from 'umkehr/react-crdt';
+import type {EphemeralRecord} from '@umkehr/react-crdt';
 import type {Coord, JigsawEphemeralData, JigsawState} from '../jigsaw/model';
 import type {CrdtEditorContext} from '../../lib/crdtApp';
 import {

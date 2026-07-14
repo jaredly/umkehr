@@ -1,4 +1,4 @@
-import {useValue} from 'umkehr/react';
+import {useValue} from '@umkehr/react';
 import type {AppEditorContext} from '../../lib/crdtApp';
 import type {TodoState} from './model';
 

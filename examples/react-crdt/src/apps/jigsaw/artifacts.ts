@@ -19,7 +19,7 @@ import {
     type JigsawVoronoiFundamentalShape,
     type PathSegment,
     type PieceBounds,
-} from '../../../../../src/jigsaw/index';
+} from '@umkehr/jigsaw';
 
 export type JigsawImageRef = 'stock:hue' | typeof JIGSAW_ARTIFACT_IMAGE_REF;
 

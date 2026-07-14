@@ -1,13 +1,13 @@
-import {applyMany, cachedState, type Op} from 'umkehr/block-crdt';
-import {initialStateWithMeta} from 'umkehr/block-crdt/initialState';
+import {applyMany, cachedState, type Op} from '@umkehr/block-crdt';
+import {initialStateWithMeta} from '@umkehr/block-crdt/initialState';
 import type {
     BlockOrderTs,
     CachedState,
     CharParentTs,
     HLC,
     State,
-} from 'umkehr/block-crdt/types';
-import * as hlc from '../../../src/crdt/hlc';
+} from '@umkehr/block-crdt/types';
+import * as hlc from '@umkehr/crdt/hlc';
 import {paragraphMeta, type RichBlockMeta} from './editorInternals';
 import {initialRetainedSelectionSet, type RetainedSelectionSet} from './editorInternals';
 import {applyCharInsertOps} from './editorInternals';

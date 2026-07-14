@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {blockContents, cachedState, rootBlockIds} from 'umkehr/block-crdt';
-import {initialState} from 'umkehr/block-crdt/initialState';
+import {blockContents, cachedState, rootBlockIds} from '@umkehr/block-crdt';
+import {initialState} from '@umkehr/block-crdt/initialState';
 import {
     deleteBackward,
     insertText,

@@ -1,5 +1,5 @@
-import {blankHistory} from 'umkehr';
-import {createHistoryContext, type RemixHandle} from 'umkehr/remix';
+import {blankHistory} from '@umkehr/core';
+import {createHistoryContext, type RemixHandle} from '@umkehr/remix';
 import {clientEntry, css, on, type Handle} from 'remix/ui';
 import {routes} from '../routes.ts';
 import {initialState, pastelColors, type State} from './model.ts';

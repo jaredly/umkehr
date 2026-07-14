@@ -4,8 +4,8 @@ import React, {
     type PointerEvent as ReactPointerEvent,
     type ReactNode,
 } from 'react';
-import {useValue, type Updater} from 'umkehr/react';
-import {useStatuses} from 'umkehr/react-crdt';
+import {useValue, type Updater} from '@umkehr/react';
+import {useStatuses} from '@umkehr/react-crdt';
 import type {AppEditorContext, CrdtEditorContext} from '../../lib/crdtApp';
 import {initialForNickname, lastEditStatusKind} from '../../lib/server/presence';
 import type {ServerLastEditStatusData} from '../../lib/server/types';

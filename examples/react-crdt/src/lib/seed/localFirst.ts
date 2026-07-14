@@ -17,7 +17,7 @@ export function createLocalFirstSeedReplica<TState>({
     identity?: ReplicaIdentity;
 }): {identity: ReplicaIdentity; replica: PersistedReplica<TState>; batches: PersistedBatch[]} {
     assertBranchFreeSeedFixture(fixture);
-    const history = structuredClone(mainBranchHistory(fixture)) as import('umkehr/crdt').CrdtLocalHistory<TState>;
+    const history = structuredClone(mainBranchHistory(fixture)) as import('@umkehr/crdt').CrdtLocalHistory<TState>;
     let vector: VersionVector = {};
     const batches: PersistedBatch[] = [];
 

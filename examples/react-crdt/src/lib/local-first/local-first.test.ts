@@ -6,8 +6,8 @@ import {
     createCrdtUpdates,
     hlc,
     type CrdtDocument,
-} from 'umkehr/crdt';
-import {sha256Hex} from 'umkehr/migration';
+} from '@umkehr/crdt';
+import {sha256Hex} from '@umkehr/migration';
 import {createRecentBatchCache, batchKey} from './recentBatchCache';
 import {
     LOCAL_FIRST_PROTOCOL_VERSION,

@@ -6,7 +6,7 @@ import {
     type CrdtUpdate,
     type LeafCrdtPluginAny,
     type PendingUpdate,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import type {IJsonSchemaCollection, IValidation} from 'typia';
 import type {
     LocalFirstMember,

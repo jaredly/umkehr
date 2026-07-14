@@ -8,7 +8,7 @@ import {
 } from './plimBlockCrdtAdapter';
 import {createFixtureState} from './fixtures';
 import {getBlockAt, type Selection} from '@plim/core';
-import {lamportToString, planUndoOps, type CachedState, type HLC, type Lamport, type Op, type RetainedSelection} from 'umkehr/block-crdt';
+import {lamportToString, planUndoOps, type CachedState, type HLC, type Lamport, type Op, type RetainedSelection} from '@umkehr/block-crdt';
 
 export type EditorId = 'left' | 'right';
 

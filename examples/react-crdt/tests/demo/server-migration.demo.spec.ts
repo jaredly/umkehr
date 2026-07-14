@@ -13,7 +13,7 @@ import {
     startServer,
     waitForServerDocument,
 } from '../helpers/server';
-import {todoFixtureV2FingerprintHash} from '../../../migration-fixtures/todos';
+import {todoFixtureV2FingerprintHash} from '@umkehr/example-migration-fixtures/todos';
 
 test('demo: server document migration resumes syncing migrated content', async ({page}, testInfo) => {
     const dbPath = await createTempServerDbPath(testInfo);

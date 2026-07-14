@@ -12,10 +12,10 @@ import {
     rootBlockIds,
     visibleBlockChildren,
     visibleBlockOutline,
-} from 'umkehr/block-crdt';
-import {initialState} from 'umkehr/block-crdt/initialState';
-import type {CachedState} from 'umkehr/block-crdt/types';
-import {lamportToString} from 'umkehr/block-crdt/utils';
+} from '@umkehr/block-crdt';
+import {initialState} from '@umkehr/block-crdt/initialState';
+import type {CachedState} from '@umkehr/block-crdt/types';
+import {lamportToString} from '@umkehr/block-crdt/utils';
 import {
     deleteBackward,
     deleteEmptyTableRowBackward,

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {cachedState, rootBlockIds} from 'umkehr/block-crdt';
-import {initialState} from 'umkehr/block-crdt/initialState';
+import {cachedState, rootBlockIds} from '@umkehr/block-crdt';
+import {initialState} from '@umkehr/block-crdt/initialState';
 import {insertText, pastePlainText, toggleMark, type CommandContext} from './editorInternals';
 import {caret} from './editorInternals';
 import {findWordOccurrences, wordAtPoint} from './editorInternals';

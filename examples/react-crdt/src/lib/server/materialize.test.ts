@@ -7,7 +7,7 @@ import {
     latestCrdtUpdateTimestamp,
     type CrdtPathSegment,
     type CrdtUpdate,
-} from 'umkehr/crdt';
+} from '@umkehr/crdt';
 import {createInitialCrdtHistory, type AppDefinition} from '../crdtApp';
 import {buildMergePathPreview, materializeServerBranch, pathKey} from './materialize';
 import type {PersistedServerBranch, ServerBranchEvent} from './types';

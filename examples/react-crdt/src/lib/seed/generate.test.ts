@@ -30,7 +30,7 @@ import {createServerClientSeedReplica} from './serverClient';
 import {
     todoFixtureV1FingerprintHash,
     todoFixtureV3FingerprintHash,
-} from '../../../../migration-fixtures/todos';
+} from '@umkehr/example-migration-fixtures/todos';
 
 const todoSeedApp: AppDefinition<TodoState> = {
     id: 'todos',
