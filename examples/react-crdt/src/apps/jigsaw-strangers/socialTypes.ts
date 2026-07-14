@@ -33,6 +33,7 @@ export type JigsawSocialCursorMessage = {
     boardY: number;
     viewportX: number;
     viewportY: number;
+    subBoardId?: string;
     dragging: boolean;
 };
 
@@ -55,4 +56,3 @@ export type JigsawSocialProfile = {
     name: string;
     color: string;
 };
-

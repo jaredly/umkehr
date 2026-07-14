@@ -17,7 +17,6 @@ import {
     expectPieceMovedOnPeer,
     firstHitTestablePiece,
     gameIdFromPage,
-    movePointerOverBoard,
     openJigsawInviteInExistingProfile,
     openAdvancedJigsawCreator,
     openPrivateSavedJigsawGame,
@@ -181,7 +180,7 @@ test('replacement jigsaw strangers invite ignores stale guest peers and keeps cu
         await replacementGuestPage.waitForTimeout(12_000);
         await expect(replacementGuestPage.getByRole('alert')).toHaveCount(0);
 
-        await movePointerOverBoard(replacementGuestPage);
+        await dragHitTestablePieceExcept(replacementGuestPage, [], {x: 64, y: 40});
         await expect
             .poll(() => hostPage.locator('.jigsawStrangersCursor').count(), {
                 message: 'replacement guest should still broadcast cursor presence after stale peer timeout',

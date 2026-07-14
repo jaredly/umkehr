@@ -360,11 +360,13 @@ export function JigsawStrangersCursors({
     state,
     localActor,
     boardToViewport,
+    subBoardToViewport,
     viewportSize,
 }: {
     state: JigsawSocialState;
     localActor: string;
     boardToViewport(point: Coord): Coord;
+    subBoardToViewport(subBoardId: string, point: Coord): Coord | null;
     viewportSize: {width: number; height: number};
 }) {
     return (
@@ -372,7 +374,10 @@ export function JigsawStrangersCursors({
             {Object.values(state.cursors)
                 .filter((cursor) => cursor.actor !== localActor)
                 .map((cursor) => {
-                    const point = boardToViewport({x: cursor.boardX, y: cursor.boardY});
+                    const point = cursor.subBoardId
+                        ? subBoardToViewport(cursor.subBoardId, {x: cursor.boardX, y: cursor.boardY})
+                        : boardToViewport({x: cursor.boardX, y: cursor.boardY});
+                    if (!point) return null;
                     const actor = state.actors[cursor.actor];
                     const left = clamp(point.x, 0, Math.max(0, viewportSize.width - 96));
                     const top = clamp(point.y, 0, Math.max(0, viewportSize.height - 28));

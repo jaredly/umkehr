@@ -725,15 +725,16 @@ export function JigsawStrangersGame({
                 onSubBoardLocalStateChange={setSubBoardLocalState}
                 clueRequestId={clueRequestId}
                 onStatsChange={setStats}
-                onBoardPointerMove={social.sendCursor}
+                onPieceMoved={({piece: _piece, ...event}) => social.sendCursor({...event, dragging: false})}
                 boardBackgroundMode={boardBackgroundMode}
                 onBoardBackgroundModeChange={setBoardBackgroundMode}
                 localActor={localActor}
-                overlay={({boardToViewport, viewportSize}) => (
+                overlay={({boardToViewport, subBoardToViewport, viewportSize}) => (
                     <JigsawStrangersCursors
                         state={social.state}
                         localActor={localActor}
                         boardToViewport={boardToViewport}
+                        subBoardToViewport={subBoardToViewport}
                         viewportSize={viewportSize}
                     />
                 )}

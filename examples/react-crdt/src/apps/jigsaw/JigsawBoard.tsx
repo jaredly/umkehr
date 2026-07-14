@@ -192,7 +192,7 @@ export type JigsawBoardProps = {
     clueRequestId?: number;
     onClueApplied?(): void;
     onStatsChange?(stats: JigsawBoardStats): void;
-    onBoardPointerMove?(event: JigsawBoardPointerEvent): void;
+    onPieceMoved?(event: JigsawBoardPieceMovedEvent): void;
     overlay?(context: JigsawBoardOverlayContext): ReactNode;
     boardBackgroundMode?: JigsawBoardBackgroundMode;
     onBoardBackgroundModeChange?(mode: JigsawBoardBackgroundMode): void;
@@ -200,16 +200,18 @@ export type JigsawBoardProps = {
     className?: string;
 };
 
-export type JigsawBoardPointerEvent = {
+export type JigsawBoardPieceMovedEvent = {
+    piece: number;
     boardX: number;
     boardY: number;
     viewportX: number;
     viewportY: number;
-    dragging: boolean;
+    subBoardId?: string;
 };
 
 export type JigsawBoardOverlayContext = {
     boardToViewport(point: Coord): Coord;
+    subBoardToViewport(subBoardId: string, point: Coord): Coord | null;
     viewportSize: {width: number; height: number};
 };
 
@@ -477,7 +479,7 @@ export function JigsawBoard({
     clueRequestId = 0,
     onClueApplied,
     onStatsChange,
-    onBoardPointerMove,
+    onPieceMoved,
     overlay,
     boardBackgroundMode = 'light',
     onBoardBackgroundModeChange,
@@ -1031,7 +1033,6 @@ export function JigsawBoard({
     };
 
     const updateDrag = (event: PointerEvent<HTMLDivElement>) => {
-        emitBoardPointerMove(event, Boolean(drag));
         if (updateMainBoardTouchGesture(event)) return;
         if (pan && event.pointerId === pan.pointerId) {
             event.preventDefault();
@@ -1190,6 +1191,7 @@ export function JigsawBoard({
         ];
         suppressLocalMoveAnimation();
         editor.dispatch(patches);
+        emitPieceMoved(authorityPiece, authorityPosition, dropTarget);
         if (
             (drag.originTarget.kind === 'outer' || drag.originTarget.kind === 'plane') &&
             (dropSpace === 'surface' || dropSpace === 'subBoard')
@@ -1447,6 +1449,7 @@ export function JigsawBoard({
         });
         suppressLocalMoveAnimation();
         editor.dispatch(positionPatch(latest, authorityPiece, subBoardPosition(target.id, placement)));
+        emitPieceMoved(authorityPiece, placement, {kind: 'subBoard', id: target.id});
         updateLocalLayout((current) => removeLocalPositions(current, new Set(componentPositions.keys())));
         return true;
     }
@@ -2191,28 +2194,29 @@ export function JigsawBoard({
                 />
                 {overlay?.({
                     boardToViewport,
+                    subBoardToViewport,
                     viewportSize,
                 })}
                 <JigsawCompletionCelebrationLayer completed={completed} />
             </div>
     );
 
-    function emitBoardPointerMove(event: PointerEvent<Element>, dragging: boolean) {
-        if (!onBoardPointerMove) return;
-        const viewportElement = viewportRef.current;
-        if (!viewportElement) return;
-        const rect = viewportElement.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        const boardPoint = canvasToImage(
-            screenToCanvas(event.clientX, event.clientY, rect, viewport),
-            boardGeometry.imageOffset,
-        );
-        onBoardPointerMove({
-            boardX: boardPoint.x,
-            boardY: boardPoint.y,
-            viewportX: event.clientX - rect.left,
-            viewportY: event.clientY - rect.top,
-            dragging,
+    function emitPieceMoved(piece: number, point: Coord, target: PlacementTarget) {
+        if (!onPieceMoved) return;
+        const viewportPoint =
+            target.kind === 'subBoard'
+                ? subBoardToViewport(target.id, point)
+                : target.kind === 'surface'
+                  ? surfaceToViewport(point)
+                  : boardToViewport(point);
+        if (!viewportPoint) return;
+        onPieceMoved({
+            piece,
+            boardX: point.x,
+            boardY: point.y,
+            viewportX: viewportPoint.x,
+            viewportY: viewportPoint.y,
+            ...(target.kind === 'subBoard' ? {subBoardId: target.id} : {}),
         });
     }
 
@@ -2220,6 +2224,62 @@ export function JigsawBoard({
         return {
             x: (point.x + boardGeometry.imageOffset.x) * viewport.zoom + viewport.panX,
             y: (point.y + boardGeometry.imageOffset.y) * viewport.zoom + viewport.panY,
+        };
+    }
+
+    function surfaceToViewport(point: Coord): Coord {
+        const surfacePoint = isMobiusBoard
+            ? mobiusSurfaceViewportPoint(point)
+            : canonicalTorusPoint(add(point, torusPanCoord(torusViewport)), surfaceSize);
+        return {
+            x: (surfacePoint.x + boardGeometry.imageOffset.x) * viewport.zoom + viewport.panX,
+            y: (surfacePoint.y + boardGeometry.imageOffset.y) * viewport.zoom + viewport.panY,
+        };
+    }
+
+    function mobiusSurfaceViewportPoint(point: Coord): Coord {
+        if (mobiusOrientation === 'horizontal') {
+            const fullWidth = surfaceSize.width * 2;
+            const rawX = point.x + torusViewport.panX;
+            const baseCycle = Math.floor(rawX / fullWidth);
+            return {
+                x: rawX - baseCycle * fullWidth,
+                y: point.y,
+            };
+        }
+        const fullHeight = surfaceSize.height * 2;
+        const rawY = point.y + torusViewport.panY;
+        const baseCycle = Math.floor(rawY / fullHeight);
+        return {
+            x: point.x,
+            y: rawY - baseCycle * fullHeight,
+        };
+    }
+
+    function subBoardToViewport(subBoardId: string, point: Coord): Coord | null {
+        const viewportElement = viewportRef.current;
+        if (!viewportElement) return null;
+        const viewportRect = viewportElement.getBoundingClientRect();
+        if (viewportRect.width <= 0 || viewportRect.height <= 0) return null;
+
+        const surfaceElement = subBoardSurfaceRefs.current.get(subBoardId);
+        if (surfaceElement) {
+            const surfaceRect = surfaceElement.getBoundingClientRect();
+            if (surfaceRect.width <= 0 || surfaceRect.height <= 0) return null;
+            const subViewport = subBoardViewportFor(subBoardLocalState, subBoardId);
+            return {
+                x: surfaceRect.left - viewportRect.left + subViewport.panX + point.x * subViewport.zoom,
+                y: surfaceRect.top - viewportRect.top + subViewport.panY + point.y * subViewport.zoom,
+            };
+        }
+
+        const pillElement = subBoardPillRefs.current.get(subBoardId);
+        if (!pillElement) return null;
+        const pillRect = pillElement.getBoundingClientRect();
+        if (pillRect.width <= 0 || pillRect.height <= 0) return null;
+        return {
+            x: pillRect.left - viewportRect.left + pillRect.width / 2,
+            y: pillRect.top - viewportRect.top + pillRect.height / 2,
         };
     }
 

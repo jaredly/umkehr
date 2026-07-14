@@ -118,6 +118,9 @@ export function parseJigsawSocialMessage(input: unknown): JigsawSocialMessage | 
             boardY: input.boardY,
             viewportX: input.viewportX,
             viewportY: input.viewportY,
+            ...(typeof input.subBoardId === 'string' && input.subBoardId.length > 0
+                ? {subBoardId: input.subBoardId}
+                : {}),
             dragging: input.dragging,
         };
     }

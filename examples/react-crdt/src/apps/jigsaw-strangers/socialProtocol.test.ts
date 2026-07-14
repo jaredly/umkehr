@@ -38,8 +38,9 @@ describe('socialProtocol', () => {
             boardY: 2,
             viewportX: 3,
             viewportY: 4,
+            subBoardId: 'sub-board-1',
             dragging: false,
-        })).toMatchObject({kind: 'cursor', boardX: 1});
+        })).toMatchObject({kind: 'cursor', boardX: 1, subBoardId: 'sub-board-1'});
         expect(parseJigsawSocialMessage({
             kind: 'chat',
             id: 'm4',

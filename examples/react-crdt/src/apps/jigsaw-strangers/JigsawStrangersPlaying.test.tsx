@@ -40,7 +40,19 @@ vi.mock('../jigsaw/JigsawBoard', () => ({
     saveJigsawSubBoardLocalState: () => {},
     reshuffleJigsawBoardLocalLayout: (current: unknown) => current,
     JigsawBoard: (props: {
-        overlay?: (context: {boardToViewport(point: {x: number; y: number}): {x: number; y: number}; viewportSize: {width: number; height: number}}) => JSX.Element;
+        overlay?: (context: {
+            boardToViewport(point: {x: number; y: number}): {x: number; y: number};
+            subBoardToViewport(subBoardId: string, point: {x: number; y: number}): {x: number; y: number} | null;
+            viewportSize: {width: number; height: number};
+        }) => JSX.Element;
+        onPieceMoved?(event: {
+            piece: number;
+            boardX: number;
+            boardY: number;
+            viewportX: number;
+            viewportY: number;
+            subBoardId?: string;
+        }): void;
         onStatsChange?(stats: {
             title: string;
             solvedConnections: number;
@@ -97,8 +109,38 @@ vi.mock('../jigsaw/JigsawBoard', () => ({
             >
                 Mock incomplete
             </button>
+            <button
+                type="button"
+                onClick={() =>
+                    props.onPieceMoved?.({
+                        piece: 2,
+                        boardX: 20,
+                        boardY: 30,
+                        viewportX: 120,
+                        viewportY: 130,
+                    })
+                }
+            >
+                Mock move piece
+            </button>
+            <button
+                type="button"
+                onClick={() =>
+                    props.onPieceMoved?.({
+                        piece: 3,
+                        boardX: 40,
+                        boardY: 50,
+                        viewportX: 180,
+                        viewportY: 190,
+                        subBoardId: 'sub-board-1',
+                    })
+                }
+            >
+                Mock move sub-board piece
+            </button>
             {props.overlay?.({
                 boardToViewport: (point) => point,
+                subBoardToViewport: (_subBoardId, point) => ({x: point.x + 10, y: point.y + 20}),
                 viewportSize: {width: 400, height: 300},
             })}
         </div>
@@ -336,6 +378,63 @@ describe('JigsawStrangersPlaying host flow', () => {
                 data: expect.objectContaining({
                     type: 'jigsaw-strangers:social',
                     message: expect.objectContaining({kind: 'chat', text: 'hello social'}),
+                }),
+            }),
+        ]);
+    });
+
+    it('publishes cursor presence only after completed piece moves', async () => {
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-cursor-move',
+            now: '2026-07-05T12:00:00.000Z',
+        });
+        peerMock.localPeerId = 'peer-current';
+        peerMock.state = {kind: 'ready', peerId: 'peer-current'};
+
+        const view = render(<JigsawStrangersPlaying session={session} source="created" setRoute={() => {}} />);
+
+        await waitFor(() => {
+            expect(peerMock.publishEphemeral).toHaveBeenCalled();
+        });
+        peerMock.publishEphemeral.mockClear();
+
+        fireEvent.pointerMove(view.getByTestId('jigsaw-viewport'));
+
+        expect(peerMock.publishEphemeral).not.toHaveBeenCalled();
+
+        const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+        fireEvent.click(view.getByRole('button', {name: 'Mock move piece'}));
+
+        expect(peerMock.publishEphemeral).toHaveBeenCalledWith([
+            expect.objectContaining({
+                kind: 'jigsaw-strangers:social',
+                data: expect.objectContaining({
+                    message: expect.objectContaining({
+                        kind: 'cursor',
+                        boardX: 20,
+                        boardY: 30,
+                        viewportX: 120,
+                        viewportY: 130,
+                        dragging: false,
+                    }),
+                }),
+            }),
+        ]);
+
+        peerMock.publishEphemeral.mockClear();
+        nowSpy.mockReturnValue(1_000_100);
+        fireEvent.click(view.getByRole('button', {name: 'Mock move sub-board piece'}));
+
+        expect(peerMock.publishEphemeral).toHaveBeenCalledWith([
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    message: expect.objectContaining({
+                        kind: 'cursor',
+                        boardX: 40,
+                        boardY: 50,
+                        subBoardId: 'sub-board-1',
+                        dragging: false,
+                    }),
                 }),
             }),
         ]);
