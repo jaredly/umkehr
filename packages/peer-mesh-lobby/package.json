@@ -16,8 +16,7 @@
     "./cloudflare": {
       "types": "./dist/cloudflare.d.ts",
       "import": "./dist/cloudflare.js"
-    },
-    "./package.json": "./package.json"
+    }
   },
   "bin": {
     "peer-mesh-lobby": "./dist/bin.bun.js"
@@ -57,4 +56,3 @@
     "wrangler": "^4.107.1"
   }
 }
-

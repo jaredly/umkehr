@@ -57,7 +57,7 @@ export function shuffleDeterministically<T>(values: readonly T[], seed: number) 
 
 export function allPermutationsBounded<T>(values: readonly T[], max = 720) {
     const out: T[][] = [];
-    const used = new Array(values.length).fill(false);
+    const used = Array.from({ length: values.length }).fill(false);
     const current: T[] = [];
 
     const visit = () => {

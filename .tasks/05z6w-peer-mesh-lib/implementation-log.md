@@ -65,3 +65,4 @@
 - Final `pnpm --filter @umkehr/peer-mesh-lobby build` and `pnpm --filter @umkehr/peer-mesh-lobby pack:check` passed; the final dry-run tarball included `dist`.
 - Reran `pnpm --filter @umkehr/peer-mesh-lobby test:worker` after restoring `packages/peer-mesh-lobby/wrangler.jsonc`: passed, 7 Worker tests.
 - Replaced the copied example README in `packages/peer-mesh-lobby` with package-focused usage notes and reran `build` plus `pack:check`; the dry-run tarball included the concise README and `dist`.
+- Removed the unnecessary `./package.json` export from `@umkehr/peer-mesh-lobby`; the package does not need to expose metadata as part of its public API.

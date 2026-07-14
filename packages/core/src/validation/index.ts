@@ -457,20 +457,6 @@ function validateObjectValue(
     return null;
 }
 
-function schemaCovers(components: Components, destination: Schema, source: Schema): boolean {
-    const dest = resolveRef({components, seenRefs: new Set()}, destination);
-    const src = resolveRef({components, seenRefs: new Set()}, source);
-    if (!dest.ok || !src.ok) return false;
-    if (isUnknown(dest.schema)) return true;
-    if (isOneOf(src.schema)) return src.schema.oneOf.every((branch) => schemaCovers(components, dest.schema, branch));
-    if (isOneOf(dest.schema)) return dest.schema.oneOf.some((branch) => schemaCovers(components, branch, src.schema));
-    if ('const' in src.schema) return schemaAllowsValue(components, dest.schema, src.schema.const);
-    if ('const' in dest.schema) return 'const' in src.schema && Object.is(dest.schema.const, src.schema.const);
-    if (isUnknown(src.schema)) return false;
-    if (hasType(dest.schema, 'number') && hasType(src.schema, 'integer')) return true;
-    return JSON.stringify(dest.schema) === JSON.stringify(src.schema);
-}
-
 function schemaAllowsValue(components: Components, schema: Schema, value: unknown) {
     return validateValue(components, schema, value, '<schema>') === null;
 }
@@ -510,14 +496,6 @@ function isObjectSchema(schema: Schema): schema is Extract<Schema, {type: 'objec
 
 function isArraySchema(schema: Schema): schema is Extract<Schema, {type: 'array'}> {
     return 'type' in schema && schema.type === 'array';
-}
-
-function hasType<Type extends string>(schema: Schema, type: Type): schema is Schema & {type: Type} {
-    return 'type' in schema && schema.type === type;
-}
-
-function isUnknown(schema: Schema) {
-    return !('type' in schema) && !('const' in schema) && !('oneOf' in schema) && !('$ref' in schema);
 }
 
 function fail<T>(data: unknown, issue: PatchValidationIssue): PatchValidationResult<T> {
