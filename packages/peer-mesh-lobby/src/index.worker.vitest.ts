@@ -3,9 +3,8 @@
 import {env} from 'cloudflare:workers';
 import {createExecutionContext, reset, runInDurableObject, waitOnExecutionContext} from 'cloudflare:test';
 import {afterEach, describe, expect, it} from 'vitest';
+import worker, {DurableObjectPublicLobbyStore, type Env} from './cloudflare';
 import {defaultLobbyConfig} from './config';
-import worker, {type Env} from './index.worker';
-import {DurableObjectPublicLobbyStore} from './store.cloudflare';
 
 type WorkerEnv = Env;
 

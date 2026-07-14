@@ -1,14 +1,18 @@
 import {expect, type TestInfo} from '@playwright/test';
-import {spawn} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {mkdir} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const reactCrdtDir = path.resolve(testDir, '../..');
+const workspaceDir = path.resolve(reactCrdtDir, '../..');
 const lobbyDir = path.resolve(reactCrdtDir, '../peer-mesh-lobby');
+const execFileAsync = promisify(execFile);
+let peerMeshLobbyBuild: Promise<void> | null = null;
 
 export const E2E_PEER_MESH_LOBBY_PORT = Number(
     process.env.UMKEHR_E2E_PEER_MESH_LOBBY_PORT ?? process.env.UMKEHR_E2E_JIGSAW_LOBBY_PORT ?? 18888,
@@ -33,6 +37,7 @@ export async function startPeerMeshLobby({
     dbPath: string;
     port?: number;
 }) {
+    await ensurePeerMeshLobbyBuilt();
     const bunPath = resolveBunPath();
     const child = spawn(bunPath, ['run', 'src/index.ts'], {
         cwd: lobbyDir,
@@ -67,6 +72,14 @@ export async function startPeerMeshLobby({
 }
 
 export const startJigsawLobby = startPeerMeshLobby;
+
+async function ensurePeerMeshLobbyBuilt() {
+    peerMeshLobbyBuild ??= execFileAsync('pnpm', ['--filter', '@umkehr/peer-mesh-lobby', 'build'], {
+        cwd: workspaceDir,
+        env: process.env,
+    }).then(() => undefined);
+    await peerMeshLobbyBuild;
+}
 
 async function waitForHealth(url: string) {
     const deadline = Date.now() + 10_000;

@@ -8,8 +8,8 @@ import {
     type PublicLobbyStore,
     type ReportPublicGameCompletionInput,
     type UpsertPublicPeerInput,
-} from './store';
-import {isValidLobbyId} from './config';
+} from './store.js';
+import {isValidLobbyId} from './config.js';
 
 const MAX_BODY_BYTES = 8192;
 const forbiddenImageKeys = new Set(['image', 'imageUrl', 'imageId', 'imageData', 'dataUrl', 'attribution']);

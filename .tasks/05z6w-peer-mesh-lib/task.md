@@ -1,0 +1,1 @@
+examples/peer-mesh-lobby: can we make peer-mesh-lobby usable as a library as well as an executable? The library shouldn't rely on bun, if possible. (so have a config object w/ an sqlite interactor, for example)

@@ -4,7 +4,7 @@ import {defineConfig} from 'vitest/config';
 export default defineConfig({
     plugins: [
         cloudflareTest({
-            main: './src/index.worker.ts',
+            main: './src/cloudflare.ts',
             wrangler: {configPath: './wrangler.jsonc'},
         }),
     ],
@@ -12,3 +12,4 @@ export default defineConfig({
         include: ['src/**/*.worker.vitest.ts'],
     },
 });
+

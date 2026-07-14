@@ -1,4 +1,4 @@
-import type {LobbyKindSummary} from './config';
+import type {LobbyKindSummary} from './config.js';
 
 export const PUBLIC_CREATE_RATE_LIMIT_MS = 60 * 1000;
 export const PUBLIC_ACTIVE_GAME_LIMIT = 500;

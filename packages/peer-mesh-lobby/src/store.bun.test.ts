@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it} from 'bun:test';
+import {SqlitePublicLobbyStore} from './bun';
 import {defaultLobbyConfig, type LobbyConfig} from './config';
 import {LobbyStoreError, PUBLIC_ACTIVE_GAME_LIMIT} from './store';
-import {SqlitePublicLobbyStore} from './store.bun';
 
 let config: LobbyConfig;
 let store: SqlitePublicLobbyStore;

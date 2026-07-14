@@ -1,0 +1,60 @@
+{
+  "name": "@umkehr/peer-mesh-lobby",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./bun": {
+      "types": "./dist/bun.d.ts",
+      "import": "./dist/bun.js"
+    },
+    "./cloudflare": {
+      "types": "./dist/cloudflare.d.ts",
+      "import": "./dist/cloudflare.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "peer-mesh-lobby": "./dist/bin.bun.js"
+  },
+  "description": "Public discovery and admission lobby for PeerJS mesh applications.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:worker": "tsc -p tsconfig.worker.json --noEmit",
+    "test": "bun test src/config.bun.test.ts src/store.bun.test.ts src/protocol.bun.test.ts",
+    "test:worker": "WRANGLER_LOG_PATH=/tmp/peer-mesh-lobby-wrangler-test.log vitest run --config vitest.worker.config.ts",
+    "test:live": "PEER_MESH_LOBBY_RUN_LIVE_TEST=1 bun test src/protocol.live.bun.test.ts",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.18.2",
+    "@cloudflare/workers-types": "^5.20260708.1",
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6",
+    "wrangler": "^4.107.1"
+  }
+}
+

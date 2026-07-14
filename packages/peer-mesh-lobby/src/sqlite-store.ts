@@ -4,9 +4,8 @@ import {
     lobbyKindSummaries,
     type LobbyConfig,
     type LobbyKindConfig,
-} from './config';
-import {admissionTokenHash, randomAdmissionToken} from './admission.cloudflare';
-import {schemaSql} from './schema';
+} from './config.js';
+import {schemaSql} from './schema.js';
 import {
     LobbyStoreError,
     PUBLIC_ACTIVE_GAME_LIMIT,
@@ -27,10 +26,34 @@ import {
     type ReportPublicGameCompletionResult,
     type ResumePublicGameResult,
     type UpsertPublicPeerInput,
-} from './store';
+} from './store.js';
 
-type ConfigProvider = LobbyConfig | (() => LobbyConfig);
-type SqlValue = string | number | null | ArrayBuffer;
+export type ConfigProvider = LobbyConfig | (() => LobbyConfig);
+export type SqlValue = string | number | null | ArrayBuffer;
+
+export type SqliteRunResult = {
+    changes: number;
+};
+
+export type SyncSqliteInteractor = {
+    exec(sql: string): void;
+    transaction<T>(fn: () => T): T;
+    get<T>(query: string, params?: readonly SqlValue[]): T | null;
+    all<T>(query: string, params?: readonly SqlValue[]): T[];
+    run(query: string, params?: readonly SqlValue[]): SqliteRunResult;
+};
+
+export type AdmissionTokenProvider = {
+    randomToken(): string;
+    hashToken(token: string): string | Promise<string>;
+};
+
+export type SqlitePublicLobbyStoreOptions = {
+    sqlite: SyncSqliteInteractor;
+    config?: ConfigProvider;
+    tokens: AdmissionTokenProvider;
+    initializeSchema?: boolean;
+};
 
 type PublicGameRow = {
     game_id: string;
@@ -58,34 +81,34 @@ type GameAdmissionRow = {
     last_used_at: string;
 };
 
-export function initializeDurableObjectLobbyStorage(storage: DurableObjectStorage) {
-    storage.sql.exec('pragma foreign_keys = ON;');
-    storage.sql.exec(schemaSql);
-    migrateSchemaSync(storage.sql);
+export function initializeSqliteLobbySchema(sqlite: SyncSqliteInteractor) {
+    sqlite.exec(schemaSql);
+    migrateSchemaSync(sqlite);
 }
 
-function migrateSchemaSync(sql: SqlStorage) {
+function migrateSchemaSync(sqlite: SyncSqliteInteractor) {
     const columns = new Set(
-        sql.exec<Record<string, SqlValue>>('pragma table_info(game_completion_reports)')
-            .toArray()
+        sqlite.all<Record<string, SqlValue>>('pragma table_info(game_completion_reports)')
             .map((column) => String(column.name)),
     );
     if (!columns.has('completed')) {
-        sql.exec('alter table game_completion_reports add column completed integer not null default 1');
+        sqlite.run('alter table game_completion_reports add column completed integer not null default 1');
     }
     if (!columns.has('completion_percent')) {
-        sql.exec('alter table game_completion_reports add column completion_percent integer not null default 100');
+        sqlite.run('alter table game_completion_reports add column completion_percent integer not null default 100');
     }
 }
 
-export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
-    private readonly sql: SqlStorage;
+export class SqlitePublicLobbyStore implements PublicLobbyStore {
+    private readonly sqlite: SyncSqliteInteractor;
+    private readonly configProvider: ConfigProvider;
+    private readonly tokens: AdmissionTokenProvider;
 
-    constructor(
-        private readonly storage: DurableObjectStorage,
-        private readonly configProvider: ConfigProvider = defaultLobbyConfig,
-    ) {
-        this.sql = storage.sql;
+    constructor(options: SqlitePublicLobbyStoreOptions) {
+        this.sqlite = options.sqlite;
+        this.configProvider = options.config ?? defaultLobbyConfig;
+        this.tokens = options.tokens;
+        if (options.initializeSchema !== false) initializeSqliteLobbySchema(this.sqlite);
     }
 
     async listKinds() {
@@ -97,9 +120,9 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
         clientIp: string,
         now = new Date(),
     ): Promise<CreatePublicGameResult> {
-        const admissionToken = randomAdmissionToken();
-        const admissionHash = await admissionTokenHash(admissionToken);
-        return this.storage.transactionSync(() => {
+        const admissionToken = this.tokens.randomToken();
+        const admissionHash = await this.tokens.hashToken(admissionToken);
+        return this.sqlite.transaction(() => {
             this.cleanupSync(now);
             const kindConfig = this.requireKindConfig(input.kind);
             const activeCount = this.activeGameCount(now);
@@ -112,7 +135,7 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
                 from public_games
                 where creator_ip = ? and created_at > ?
                 limit 1
-            `, clientIp, iso(createRateLimitCutoff(now)));
+            `, [clientIp, iso(createRateLimitCutoff(now))]);
             if (recentCreate) {
                 throw new LobbyStoreError('rate_limited', 'Create another public game in a minute.');
             }
@@ -123,7 +146,7 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
                 insert into public_games (
                     game_id, kind, metadata_json, created_at, creator_peer_id, creator_ip
                 ) values (?, ?, ?, ?, ?, ?)
-            `, gameId, input.kind, JSON.stringify(input.metadata), createdAt, input.creatorPeerId, clientIp);
+            `, [gameId, input.kind, JSON.stringify(input.metadata), createdAt, input.creatorPeerId, clientIp]);
             this.upsertPeerSync(gameId, {peerId: input.creatorPeerId, actor: input.actor}, now);
             this.insertAdmissionSync(gameId, admissionHash, input.creatorPeerId, now);
             return {
@@ -147,7 +170,7 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
             where archived_at is null
               and (? is null or kind = ?)
             order by created_at desc
-        `, input.kind ?? null, input.kind ?? null);
+        `, [input.kind ?? null, input.kind ?? null]);
         const games: PublicGameLobbyEntry[] = [];
         for (const row of rows) {
             const kindConfig = config.kinds[row.kind];
@@ -161,9 +184,9 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
     }
 
     async joinGame(gameId: string, now = new Date()): Promise<JoinPublicGameResult> {
-        const admissionToken = randomAdmissionToken();
-        const admissionHash = await admissionTokenHash(admissionToken);
-        const result = this.storage.transactionSync(():
+        const admissionToken = this.tokens.randomToken();
+        const admissionHash = await this.tokens.hashToken(admissionToken);
+        const result = this.sqlite.transaction(():
             | {kind: 'joined'; result: JoinPublicGameResult}
             | {kind: 'full'} => {
             this.cleanupSync(now);
@@ -197,8 +220,8 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
         input: UpsertPublicPeerInput,
         now = new Date(),
     ): Promise<ResumePublicGameResult> {
-        const tokenHash = await admissionTokenHash(input.admissionToken);
-        const result = this.storage.transactionSync(():
+        const tokenHash = await this.tokens.hashToken(input.admissionToken);
+        const result = this.sqlite.transaction(():
             | {kind: 'resumed'; result: ResumePublicGameResult}
             | {kind: 'full'} => {
             this.cleanupSync(now);
@@ -238,8 +261,8 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
         input: UpsertPublicPeerInput,
         now = new Date(),
     ): Promise<PublicGamePeer> {
-        const tokenHash = await admissionTokenHash(input.admissionToken);
-        const result = this.storage.transactionSync(():
+        const tokenHash = await this.tokens.hashToken(input.admissionToken);
+        const result = this.sqlite.transaction(():
             | {kind: 'peer'; peer: PublicGamePeer}
             | {kind: 'full'} => {
             this.cleanupSync(now);
@@ -273,8 +296,8 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
         input: ReportPublicGameCompletionInput,
         now = new Date(),
     ): Promise<ReportPublicGameCompletionResult> {
-        const tokenHash = await admissionTokenHash(input.admissionToken);
-        return this.storage.transactionSync(() => {
+        const tokenHash = await this.tokens.hashToken(input.admissionToken);
+        return this.sqlite.transaction(() => {
             this.cleanupSync(now);
             const row = this.requireGame(gameId);
             const kindConfig = this.requireRowKindConfig(row);
@@ -563,18 +586,22 @@ export class DurableObjectPublicLobbyStore implements PublicLobbyStore {
         `, input.peerId, iso(now), tokenHash);
     }
 
-    private get<T>(query: string, ...params: SqlValue[]): T | null {
-        return (this.sql.exec<Record<string, SqlValue>>(query, ...params).toArray() as T[])[0] ?? null;
+    private get<T>(query: string, ...params: Array<SqlValue | readonly SqlValue[]>): T | null {
+        return this.sqlite.get<T>(query, normalizeParams(params));
     }
 
-    private all<T>(query: string, ...params: SqlValue[]): T[] {
-        return this.sql.exec<Record<string, SqlValue>>(query, ...params).toArray() as T[];
+    private all<T>(query: string, ...params: Array<SqlValue | readonly SqlValue[]>): T[] {
+        return this.sqlite.all<T>(query, normalizeParams(params));
     }
 
-    private run(query: string, ...params: SqlValue[]) {
-        const cursor = this.sql.exec<Record<string, SqlValue>>(query, ...params);
-        return {changes: cursor.rowsWritten};
+    private run(query: string, ...params: Array<SqlValue | readonly SqlValue[]>) {
+        return this.sqlite.run(query, normalizeParams(params));
     }
+}
+
+function normalizeParams(params: readonly unknown[]): readonly SqlValue[] {
+    if (params.length === 1 && Array.isArray(params[0])) return params[0] as readonly SqlValue[];
+    return params as readonly SqlValue[];
 }
 
 function assertOpen(row: PublicGameRow, kindConfig: LobbyKindConfig, now: Date) {

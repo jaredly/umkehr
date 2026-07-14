@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it} from 'bun:test';
+import {SqlitePublicLobbyStore} from './bun';
 import {createMemoryLobbyRateLimiter, handleLobbyRequest} from './protocol';
-import {SqlitePublicLobbyStore} from './store.bun';
 
 let store: SqlitePublicLobbyStore;
 
