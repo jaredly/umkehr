@@ -1,0 +1,1 @@
+examples/block-rich-text: when dragging a movable (positioned) block in a slide that's in overview mode, the in-drag position isn't accounting for the slide contents being scaled. The final drop position is correct, however.

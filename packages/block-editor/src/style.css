@@ -121,6 +121,9 @@ select {
     min-width: 0;
     max-width: 100%;
     max-height: 100%;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 8px 22px rgb(31 45 58 / 12%);
     pointer-events: auto;
 }
 
@@ -273,7 +276,7 @@ select {
 
 .blockRow:hover .blockOptionsButton,
 .blockRow:focus-within .blockOptionsButton,
-.blockOptions[open] .blockOptionsButton {
+.blockOptionsOpen .blockOptionsButton {
     opacity: 1;
 }
 
@@ -298,7 +301,21 @@ select {
 .blockLayoutResizeHandle {
     right: 5px;
     bottom: 3px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    padding: 0;
     cursor: nwse-resize;
+}
+
+.blockLayoutResizeHandle svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.6;
 }
 
 .blockRow:hover .blockLayoutHandle,
@@ -316,31 +333,28 @@ select {
 
 .blockOptionsButton:hover,
 .blockOptionsButton:focus-visible,
-.blockOptions[open] .blockOptionsButton {
+.blockOptionsOpen .blockOptionsButton {
     border-color: #9fb0bf;
     color: #23313d;
     background: #fff;
 }
 
 .blockOptionsMenu {
-    position: absolute;
-    top: 30px;
-    right: 0;
+    position: fixed;
+    inset: auto;
+    z-index: 2147483000;
+    display: grid;
     gap: 8px;
     min-width: 154px;
+    max-width: min(260px, calc(100vw - 16px));
+    max-height: min(520px, calc(100vh - 16px));
+    margin: 0;
+    overflow: auto;
     padding: 8px;
     border: 1px solid #cbd5df;
     border-radius: 6px;
     background: #fff;
     box-shadow: 0 8px 22px rgba(31, 45, 58, 0.16);
-}
-
-.blockOptions:not([open]) .blockOptionsMenu {
-    display: none;
-}
-
-.blockOptions[open] .blockOptionsMenu {
-    display: grid;
 }
 
 .blockOptionsField {

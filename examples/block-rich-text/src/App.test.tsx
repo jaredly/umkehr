@@ -205,21 +205,26 @@ const setBlockType = (panel: HTMLElement, value: string) => {
 };
 
 const openCodeBlockOptions = (panel: HTMLElement) => {
-    const button = within(panel).getByLabelText('Code block options');
-    if (!button.closest('details')?.hasAttribute('open')) fireEvent.click(button);
+    return openBlockOptions(panel, 'Code block options');
 };
 
 const openBlockOptions = (panel: HTMLElement, name: string) => {
     const button = within(panel).getAllByLabelText(name)[0];
-    if (!button.closest('details')?.hasAttribute('open')) fireEvent.click(button);
-    const menu = button.closest<HTMLElement>('details')?.querySelector<HTMLElement>('.blockOptionsMenu');
+    if (button.getAttribute('aria-expanded') !== 'true') {
+        act(() => {
+            fireEvent.click(button);
+        });
+    }
+    const menuId = button.getAttribute('aria-controls');
+    const menu = menuId ? button.ownerDocument.getElementById(menuId) : null;
     if (!menu) throw new Error(`missing ${name} menu`);
+    if (!menu.classList.contains('blockOptionsMenu')) throw new Error(`missing ${name} menu`);
     return menu;
 };
 
 const codeLanguageField = (panel: HTMLElement): HTMLInputElement => {
-    openCodeBlockOptions(panel);
-    return within(panel).getByRole('textbox', {name: 'Code language'}) as HTMLInputElement;
+    const menu = openBlockOptions(panel, 'Code block options');
+    return within(menu).getByRole('textbox', {name: 'Code language'}) as HTMLInputElement;
 };
 
 const waitForBlockTexts = async (panel: HTMLElement, expected: string[]) => {
@@ -762,8 +767,89 @@ describe('Block rich text example UI', () => {
             expect(left.querySelector<HTMLElement>('.blockList > .renderTreeBranch')).toBeNull();
             expect(right.querySelector<HTMLElement>('.positionedBlockLayer .positionedBlock')).toBeTruthy();
             expect(within(left).queryByRole('button', {name: 'Position block'})).toBeNull();
-            expect(within(left).getByRole('button', {name: 'Resize block'})).toBeTruthy();
+            const resizeButton = within(left).getByRole('button', {name: 'Resize block'});
+            expect(resizeButton.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+            expect(resizeButton.textContent).not.toContain('Size');
         });
+    });
+
+    it('resizes the positioned root block wrapper during drag preview', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const blockList = left.querySelector<HTMLElement>('.blockList');
+        if (!blockList) throw new Error('missing block list');
+        pinElementRect(blockList, {left: 0, top: 0, width: 500, height: 400, right: 500, bottom: 400});
+
+        const menu = openBlockOptions(left, 'Block style options');
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        const row = await waitFor(() => {
+            const positionedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+            if (!positionedRow) throw new Error('missing positioned row');
+            return positionedRow;
+        });
+        const positioned = row.closest<HTMLElement>('.positionedBlock');
+        if (!positioned) throw new Error('missing positioned wrapper');
+        pinElementRect(row, {left: 0, top: 0, width: 160, height: 40, right: 160, bottom: 40});
+
+        const resizeButton = within(row).getByRole('button', {name: 'Resize block'});
+        fireEvent.pointerDown(resizeButton, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 10,
+            clientY: 10,
+        });
+        fireEvent.pointerMove(document, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 55,
+            clientY: 40,
+        });
+
+        expect(row.style.width).toBe('205px');
+        expect(row.style.height).toBe('70px');
+        expect(positioned.style.width).toBe('205px');
+        expect(positioned.style.height).toBe('70px');
+
+        fireEvent.pointerUp(document, {
+            button: 0,
+            buttons: 0,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 55,
+            clientY: 40,
+        });
+    });
+
+    it('portals positioned root block options outside clipped positioned ancestors', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const menu = openBlockOptions(left, 'Block style options');
+
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        const row = await waitFor(() => {
+            const positionedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+            if (!positionedRow) throw new Error('missing positioned row');
+            return positionedRow;
+        });
+        const positioned = row.closest<HTMLElement>('.positionedBlock');
+        if (!positioned) throw new Error('missing positioned wrapper');
+
+        const positionedMenu = openBlockOptions(row, 'Block style options');
+        const button = within(row).getByLabelText('Block style options');
+        expect(positionedMenu.parentElement).toBe(document.body);
+        expect(positionedMenu.getAttribute('role')).toBe('dialog');
+        expect(positionedMenu.getAttribute('aria-label')).toBe('Block style options');
+        expect(button.getAttribute('aria-controls')).toBe(positionedMenu.id);
+        expect(positioned.contains(positionedMenu)).toBe(false);
+        expect(positionedMenu.closest('.positionedBlockLayer')).toBeNull();
+        expect(positionedMenu.closest('.positionedBlock')).toBeNull();
+        expect(positionedMenu.closest('.blockRow')).toBeNull();
     });
 
     it('moves a positioned root block from the block drag handle', async () => {
@@ -790,13 +876,13 @@ describe('Block rich text example UI', () => {
         await waitFor(() => expect((view.getByLabelText('History position') as HTMLInputElement).max).toBe('2'));
         const movedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
         if (!movedRow) throw new Error('missing moved block row');
-        fireEvent.click(within(movedRow).getByLabelText('Block style options'));
+        const movedMenu = openBlockOptions(movedRow, 'Block style options');
         expect(
-            (within(movedRow).getByRole('spinbutton', {name: 'Block left'}) as HTMLInputElement)
+            (within(movedMenu).getByRole('spinbutton', {name: 'Block left'}) as HTMLInputElement)
                 .value,
         ).toBe('45');
         expect(
-            (within(movedRow).getByRole('spinbutton', {name: 'Block top'}) as HTMLInputElement)
+            (within(movedMenu).getByRole('spinbutton', {name: 'Block top'}) as HTMLInputElement)
                 .value,
         ).toBe('30');
     });
@@ -1551,14 +1637,14 @@ describe('Block rich text example UI', () => {
         const {left, right} = panels(view);
 
         setBlockType(left, 'code');
-        openCodeBlockOptions(left);
-        expect(within(left).queryByRole('checkbox', {name: 'Preview code'})).toBeNull();
+        const menu = openCodeBlockOptions(left);
+        expect(within(menu).queryByRole('checkbox', {name: 'Preview code'})).toBeNull();
 
-        const language = within(left).getByRole('textbox', {name: 'Code language'});
+        const language = within(menu).getByRole('textbox', {name: 'Code language'});
         fireEvent.change(language, {target: {value: 'mermaid'}});
 
         const previewToggle = await waitFor(() =>
-            within(left).getByRole('checkbox', {name: 'Preview code'}),
+            within(menu).getByRole('checkbox', {name: 'Preview code'}),
         );
         expect((previewToggle as HTMLInputElement).checked).toBe(false);
         fireEvent.click(previewToggle);
@@ -3392,9 +3478,9 @@ describe('Block rich text example UI', () => {
         });
         await waitFor(() => expect(view.getByText('Loaded fixture: Long-answer polls.')).toBeTruthy());
 
-        const menu = openBlockOptions(left, 'Poll block options');
-        const firstPollRow = menu.closest<HTMLElement>('.blockRow');
+        const firstPollRow = left.querySelectorAll<HTMLElement>('.blockType-poll')[0];
         if (!firstPollRow) throw new Error('missing long-answer poll row');
+        const menu = openBlockOptions(firstPollRow, 'Poll block options');
         const allowChanges = within(menu).getByRole('checkbox', {name: 'Allow answer changes'});
         expect((allowChanges as HTMLInputElement).checked).toBe(true);
         fireEvent.click(allowChanges);
@@ -4115,10 +4201,7 @@ describe('Block rich text example UI', () => {
         const revenueBlock = blocks(left).find((block) => blockText(block) === 'Revenue grew 18%');
         const row = revenueBlock?.closest<HTMLElement>('.blockRow');
         if (!row) throw new Error('missing revenue block row');
-        const button = within(row).getByLabelText('Block style options');
-        fireEvent.click(button);
-        const menu = row.querySelector<HTMLElement>('.blockOptionsMenu');
-        if (!menu) throw new Error('missing block options menu');
+        const menu = openBlockOptions(row, 'Block style options');
 
         fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
 
@@ -4198,6 +4281,39 @@ describe('Block rich text example UI', () => {
             clientX: 50,
             clientY: 50,
         });
+    });
+
+    it('portals positioned slide child options outside clipped slide ancestors', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+
+        fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+            target: {value: 'simple-everything-slide-deck'},
+        });
+        await waitFor(() => expect(view.getByText('Loaded fixture: Simple everything slide deck.')).toBeTruthy());
+
+        const row = await waitFor(() => {
+            const calloutBlock = Array.from(left.querySelectorAll<HTMLElement>('[role="textbox"]')).find(
+                (block) => blockText(block) === 'Positioned callout in logical slide coordinates.',
+            );
+            const positionedRow = calloutBlock?.closest<HTMLElement>('.blockRow');
+            if (!positionedRow) throw new Error('missing positioned slide row');
+            return positionedRow;
+        });
+        const positioned = row.closest<HTMLElement>('.slidePositionedBlock');
+        if (!positioned) throw new Error('missing slide positioned wrapper');
+
+        const menu = openBlockOptions(row, 'Callout block options');
+        const button = within(row).getByLabelText('Callout block options');
+        expect(menu.parentElement).toBe(document.body);
+        expect(menu.getAttribute('role')).toBe('dialog');
+        expect(menu.getAttribute('aria-label')).toBe('Callout block options');
+        expect(button.getAttribute('aria-controls')).toBe(menu.id);
+        expect(positioned.contains(menu)).toBe(false);
+        expect(menu.closest('.slideViewport')).toBeNull();
+        expect(menu.closest('.slidePositionedLayer')).toBeNull();
+        expect(menu.closest('.slidePositionedBlock')).toBeNull();
+        expect(menu.closest('.blockRow')).toBeNull();
     });
 
     it('clicks the rendered slide rim to block-select the slide', async () => {
@@ -5620,8 +5736,8 @@ describe('Block rich text example UI', () => {
         const normalRow = left.querySelector<HTMLElement>('.blockList > .renderTreeBranch .blockRow');
         if (!normalRow) throw new Error('missing normal split row');
         expect(within(normalRow).queryByRole('button', {name: 'Resize block'})).toBeNull();
-        fireEvent.click(within(normalRow).getByLabelText('Block style options'));
-        expect(within(normalRow).getByRole('button', {name: 'Enable positioning'})).toBeTruthy();
+        const normalMenu = openBlockOptions(normalRow, 'Block style options');
+        expect(within(normalMenu).getByRole('button', {name: 'Enable positioning'})).toBeTruthy();
     });
 
     it('places the caret at the start of the new block after Enter splits a block', async () => {

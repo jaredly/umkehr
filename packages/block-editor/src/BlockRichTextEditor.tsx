@@ -2,6 +2,7 @@ import {
     useCallback,
     Fragment,
     useEffect,
+    useId,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -14,6 +15,7 @@ import {
     type PointerEvent,
     type ReactElement,
 } from 'react';
+import {createPortal} from 'react-dom';
 import {
     applyMany,
     blockContents,
@@ -4994,6 +4996,11 @@ function EditableBlock({
         const row = blockRowRef.current;
         const geometry = layoutGeometryForRow(row, layoutDims);
         if (!row || !geometry) return;
+        const previewTarget = positionedPreviewTargetForRow(row);
+        const initialRowWidth = row.style.width;
+        const initialRowHeight = row.style.height;
+        const initialPreviewWidth = previewTarget.style.width;
+        const initialPreviewHeight = previewTarget.style.height;
         event.preventDefault();
         event.stopPropagation();
         const startX = event.clientX;
@@ -5016,17 +5023,28 @@ function EditableBlock({
             latest = {...layoutDims, width, height};
             row.style.width = `${width}px`;
             row.style.height = `${height}px`;
+            if (previewTarget !== row) {
+                previewTarget.style.width = `${width}px`;
+                previewTarget.style.height = `${height}px`;
+            }
+        };
+        const restorePreview = () => {
+            row.style.width = initialRowWidth;
+            row.style.height = initialRowHeight;
+            if (previewTarget !== row) {
+                previewTarget.style.width = initialPreviewWidth;
+                previewTarget.style.height = initialPreviewHeight;
+            }
         };
         const finish = () => {
             cleanup();
-            row.style.width = '';
-            row.style.height = '';
+            row.style.width = initialRowWidth;
+            row.style.height = initialRowHeight;
             onSetBlockLayoutDims(latest);
         };
         const cancel = () => {
             cleanup();
-            row.style.width = '';
-            row.style.height = '';
+            restorePreview();
         };
         const cleanup = () => {
             row.ownerDocument.removeEventListener('pointermove', move);
@@ -5091,7 +5109,7 @@ function EditableBlock({
                     aria-label="Resize block"
                     onPointerDown={startLayoutResize}
                 >
-                    Size
+                    <BlockResizeIcon />
                 </button>
             ) : null}
             {!hideInlineControls && (
@@ -5112,6 +5130,21 @@ function EditableBlock({
                 />
             )}
         </div>
+    );
+}
+
+function BlockResizeIcon() {
+    return (
+        <svg
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <path d="M9.5 3.5H12.5V6.5" />
+            <path d="M12.5 3.5L8.5 7.5" />
+            <path d="M6.5 12.5H3.5V9.5" />
+            <path d="M3.5 12.5L7.5 8.5" />
+        </svg>
     );
 }
 
@@ -5738,6 +5771,12 @@ function BlockOptions({
     onSetBlockStyle(attribute: RichBlockTextStyleAttribute, value: string | null): void;
     onUpdateBlockMeta(meta: DefaultBlockEditorMeta): void;
 }) {
+    const [open, setOpen] = useState(false);
+    const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
+    const [menuPosition, setMenuPosition] = useState<BlockOptionsMenuPosition | null>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+    const menuId = useId();
     let label = 'Block style options';
     const pluginPanels: ReactElement[] = [];
     for (const panel of registry.optionPanels.get(block.meta.type) ?? []) {
@@ -5773,23 +5812,229 @@ function BlockOptions({
             ) : null}
         </>
     );
+    const popoverAvailable = blockOptionsPopoverAvailable(portalRoot?.ownerDocument ?? null);
+    const closeMenu = useCallback(() => {
+        const popover = blockOptionsPopoverElement(menuRef.current);
+        if (popover && blockOptionsPopoverIsOpen(popover)) {
+            try {
+                popover.hidePopover();
+            } catch {
+                // The menu is already closing or has been detached.
+            }
+        }
+        setOpen(false);
+        setMenuPosition(null);
+    }, []);
+    const openMenu = useCallback(() => {
+        const button = buttonRef.current;
+        if (!button) return;
+        setPortalRoot(button.ownerDocument.body);
+        setMenuPosition(null);
+        setOpen(true);
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!open) return;
+        const button = buttonRef.current;
+        const menu = menuRef.current;
+        if (!button || !menu) return;
+        const popover = blockOptionsPopoverElement(menu);
+        if (popover && !blockOptionsPopoverIsOpen(popover)) {
+            try {
+                popover.showPopover({source: button});
+            } catch {
+                // Fall back to the fixed-position portal behavior.
+            }
+        }
+        const next = blockOptionsMenuPosition(button, menu);
+        setMenuPosition((current) =>
+            current?.top === next.top && current.left === next.left && current.ready === next.ready
+                ? current
+                : next,
+        );
+    }, [controls, open]);
+
+    useEffect(() => {
+        if (!open) return;
+        const button = buttonRef.current;
+        const menu = menuRef.current;
+        const ownerDocument = button?.ownerDocument ?? menu?.ownerDocument;
+        const ownerWindow = ownerDocument?.defaultView;
+        if (!ownerDocument || !ownerWindow) return;
+
+        const handlePointerDown = (event: globalThis.PointerEvent) => {
+            if (
+                blockOptionsEventContains(event, buttonRef.current) ||
+                blockOptionsEventContains(event, menuRef.current)
+            ) {
+                return;
+            }
+            closeMenu();
+        };
+        const handleScroll = (event: Event) => {
+            if (blockOptionsEventTargetInside(event.target, menuRef.current)) return;
+            closeMenu();
+        };
+        const handleResize = () => closeMenu();
+
+        ownerDocument.addEventListener('pointerdown', handlePointerDown, true);
+        ownerWindow.addEventListener('scroll', handleScroll, true);
+        ownerWindow.addEventListener('resize', handleResize);
+        return () => {
+            ownerDocument.removeEventListener('pointerdown', handlePointerDown, true);
+            ownerWindow.removeEventListener('scroll', handleScroll, true);
+            ownerWindow.removeEventListener('resize', handleResize);
+        };
+    }, [closeMenu, open]);
+
+    useEffect(() => {
+        if (!open) return;
+        const menu = menuRef.current;
+        if (!menu || !blockOptionsPopoverElement(menu)) return;
+        const handleToggle = (event: Event) => {
+            const nextState = (event as Event & {newState?: string}).newState;
+            if (nextState === 'closed') {
+                setOpen(false);
+                setMenuPosition(null);
+            }
+        };
+        menu.addEventListener('toggle', handleToggle);
+        return () => menu.removeEventListener('toggle', handleToggle);
+    }, [open]);
+
+    const menu = open && portalRoot
+        ? createPortal(
+              <div
+                  id={menuId}
+                  ref={menuRef}
+                  className="blockOptionsMenu blockOptionsMenuPortal"
+                  role="dialog"
+                  aria-label={label}
+                  contentEditable={false}
+                  popover={popoverAvailable ? 'auto' : undefined}
+                  style={
+                      {
+                          top: menuPosition?.top ?? 0,
+                          left: menuPosition?.left ?? 0,
+                          visibility: menuPosition?.ready ? undefined : 'hidden',
+                      } as CSSProperties
+                  }
+                  onPointerDown={stopEditorControlEvent}
+                  onMouseDown={stopEditorControlEvent}
+                  onMouseUp={stopEditorControlEvent}
+                  onClick={stopEditorControlEvent}
+                  onKeyDown={(event) => {
+                      if (event.key !== 'Escape') return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      closeMenu();
+                  }}
+              >
+                  {controls}
+              </div>,
+              portalRoot,
+          )
+        : null;
 
     return (
-        <details
-            className={['blockOptions', className ?? ''].filter(Boolean).join(' ')}
+        <div
+            className={['blockOptions', open ? 'blockOptionsOpen' : '', className ?? ''].filter(Boolean).join(' ')}
             contentEditable={false}
             onPointerDown={stopEditorControlEvent}
             onMouseDown={stopEditorControlEvent}
             onMouseUp={stopEditorControlEvent}
             onClick={stopEditorControlEvent}
         >
-            <summary className="blockOptionsButton" aria-label={label}>
+            <button
+                ref={buttonRef}
+                type="button"
+                className="blockOptionsButton"
+                aria-label={label}
+                aria-expanded={open}
+                aria-controls={menuId}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    if (open) {
+                        closeMenu();
+                    } else {
+                        openMenu();
+                    }
+                }}
+                onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || !open) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeMenu();
+                }}
+            >
                 <span aria-hidden="true">...</span>
-            </summary>
-            <div className="blockOptionsMenu">{controls}</div>
-        </details>
+            </button>
+            {menu}
+        </div>
     );
 }
+
+type BlockOptionsMenuPosition = {
+    top: number;
+    left: number;
+    ready: boolean;
+};
+
+type BlockOptionsPopoverElement = HTMLElement & {
+    showPopover(options?: {source?: HTMLElement}): void;
+    hidePopover(): void;
+};
+
+const BLOCK_OPTIONS_MENU_MARGIN = 8;
+const BLOCK_OPTIONS_MENU_GAP = 4;
+
+const blockOptionsPopoverAvailable = (ownerDocument: Document | null): boolean => {
+    const prototype = ownerDocument?.defaultView?.HTMLElement?.prototype as Partial<BlockOptionsPopoverElement> | undefined;
+    return typeof prototype?.showPopover === 'function' && typeof prototype.hidePopover === 'function';
+};
+
+const blockOptionsPopoverElement = (element: HTMLElement | null): BlockOptionsPopoverElement | null =>
+    element && blockOptionsPopoverAvailable(element.ownerDocument)
+        ? (element as BlockOptionsPopoverElement)
+        : null;
+
+const blockOptionsPopoverIsOpen = (element: HTMLElement): boolean => {
+    try {
+        return element.matches(':popover-open');
+    } catch {
+        return false;
+    }
+};
+
+const blockOptionsMenuPosition = (
+    button: HTMLElement,
+    menu: HTMLElement,
+): BlockOptionsMenuPosition => {
+    const ownerWindow = button.ownerDocument.defaultView;
+    const viewportWidth = ownerWindow?.innerWidth ?? 0;
+    const viewportHeight = ownerWindow?.innerHeight ?? 0;
+    const buttonRect = button.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const maxLeft = Math.max(BLOCK_OPTIONS_MENU_MARGIN, viewportWidth - menuRect.width - BLOCK_OPTIONS_MENU_MARGIN);
+    const maxTop = Math.max(BLOCK_OPTIONS_MENU_MARGIN, viewportHeight - menuRect.height - BLOCK_OPTIONS_MENU_MARGIN);
+    return {
+        top: clampLayoutValue(buttonRect.bottom + BLOCK_OPTIONS_MENU_GAP, BLOCK_OPTIONS_MENU_MARGIN, maxTop),
+        left: clampLayoutValue(buttonRect.right - menuRect.width, BLOCK_OPTIONS_MENU_MARGIN, maxLeft),
+        ready: true,
+    };
+};
+
+const blockOptionsEventContains = (event: Event, element: HTMLElement | null): boolean => {
+    if (!element) return false;
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+    return path.includes(element) || blockOptionsEventTargetInside(event.target, element);
+};
+
+const blockOptionsEventTargetInside = (target: EventTarget | null, element: HTMLElement | null): boolean => {
+    if (!element || !target) return false;
+    const ownerWindow = element.ownerDocument.defaultView;
+    return Boolean(ownerWindow && target instanceof ownerWindow.Node && element.contains(target));
+};
 
 const BLOCK_STYLE_SIZE_VALUES: Record<RichBlockStyleSize, string> = {
     xsmall: '0.85em',
