@@ -5527,6 +5527,38 @@ describe('Block rich text example UI', () => {
         expect(blocks(right).map((block) => block.textContent)).toEqual(['ab', 'cd']);
     });
 
+    it('does not copy positioning when Enter splits a positioned root block', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const leftBlock = blocks(left)[0];
+
+        selectCaret(leftBlock, 0);
+        typeText(leftBlock, 'abcd');
+        await waitFor(() => expect(blocks(left)[0].textContent).toBe('abcd'));
+
+        const menu = openBlockOptions(left, 'Block style options');
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+        await waitFor(() => expect(left.querySelector('.positionedBlockLayer .blockRow')).toBeTruthy());
+
+        const positionedBlock = left.querySelector<HTMLElement>('.positionedBlockLayer [role="textbox"]');
+        if (!positionedBlock) throw new Error('missing positioned block');
+        selectCaret(positionedBlock, 2);
+        fireEvent.keyDown(positionedBlock, {key: 'Enter'});
+
+        await waitFor(() => {
+            const positionedText = left.querySelector<HTMLElement>('.positionedBlockLayer [role="textbox"]');
+            const normalText = left.querySelector<HTMLElement>('.blockList > .renderTreeBranch [role="textbox"]');
+            expect(positionedText?.textContent).toBe('ab');
+            expect(normalText?.textContent).toBe('cd');
+        });
+
+        const normalRow = left.querySelector<HTMLElement>('.blockList > .renderTreeBranch .blockRow');
+        if (!normalRow) throw new Error('missing normal split row');
+        expect(within(normalRow).queryByRole('button', {name: 'Resize block'})).toBeNull();
+        fireEvent.click(within(normalRow).getByLabelText('Block style options'));
+        expect(within(normalRow).getByRole('button', {name: 'Enable positioning'})).toBeTruthy();
+    });
+
     it('places the caret at the start of the new block after Enter splits a block', async () => {
         const view = render(<App />);
         const {left} = panels(view);

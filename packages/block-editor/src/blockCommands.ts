@@ -134,6 +134,14 @@ const insertedBlockFromOps = (ops: Array<Op<RichBlockMeta>>) => {
     return op.block;
 };
 
+const splitContinuationStyle = (style: BlockStylePatch | undefined): BlockStylePatch => {
+    if (!style) return {};
+    const next = {...style};
+    delete next.dims;
+    delete next.zIndex;
+    return next;
+};
+
 const defaultSlideStyleOps = (
     state: CachedState<RichBlockMeta>,
     blockId: string,
@@ -689,8 +697,11 @@ export const splitBlock = (
         virtualParents: annotationVirtualParents(working),
     });
     const splitBlockOp = splitOps[0];
-    if (splitBlockOp?.type === 'block' && currentMeta) {
-        splitBlockOp.block.meta = splitContinuationMeta(currentMeta, point.offset, splitTs);
+    if (splitBlockOp?.type === 'block') {
+        splitBlockOp.block.style = splitContinuationStyle(splitBlockOp.block.style);
+        if (currentMeta) {
+            splitBlockOp.block.meta = splitContinuationMeta(currentMeta, point.offset, splitTs);
+        }
     }
     const next = applyMany(working, splitOps, annotationVirtualParents(working));
     ops.push(...splitOps);

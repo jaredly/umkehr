@@ -2071,6 +2071,29 @@ describe('block rich text commands', () => {
         expect(lines(result.state)).toEqual(['Ti', 'tle']);
     });
 
+    it('does not copy positioning style to the new block on split', () => {
+        const demo = createDemoState();
+        const blockId = rootBlockIds(demo.left.state)[0];
+        const context = ctx();
+        let result = insertText(demo.left.state, caret(blockId, 0), 'Title', context);
+        result = updateBlockStyle(result.state, blockId, 'color', 'tomato', context);
+        result = setBlockLayoutDims(result.state, blockId, {left: 120, top: 80, width: 320}, context);
+        result = setBlockZIndex(result.state, blockId, 4, context);
+
+        result = splitBlock(result.state, caret(blockId, 2), context);
+
+        const [first, second] = rootBlockIds(result.state);
+        expect(result.state.state.blocks[first].style).toMatchObject({
+            color: {value: 'tomato'},
+            dims: {value: {left: 120, top: 80, width: 320}},
+            zIndex: {value: 4},
+        });
+        expect(result.state.state.blocks[second].style.color).toMatchObject({value: 'tomato'});
+        expect(result.state.state.blocks[second].style.dims).toBeUndefined();
+        expect(result.state.state.blocks[second].style.zIndex).toBeUndefined();
+        expect(lines(result.state)).toEqual(['Ti', 'tle']);
+    });
+
     it('inserts a blank paragraph before the current block when splitting at the start', () => {
         const demo = createDemoState();
         const blockId = rootBlockIds(demo.left.state)[0];
