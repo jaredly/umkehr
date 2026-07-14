@@ -356,6 +356,8 @@ describe('block rich text history', () => {
                     style: {
                         color: {value: 'tomato', ts: styleTs},
                         padding: {value: 'large', ts: styleTs},
+                        dims: {value: {left: 12, top: 24, height: 80}, ts: styleTs},
+                        zIndex: {value: 3, ts: styleTs},
                     },
                 },
             ],
@@ -370,14 +372,18 @@ describe('block rich text history', () => {
         expect(replayed.left.state.state.blocks['0000-doc'].style).toMatchObject({
             color: {value: 'tomato', ts: styleTs},
             padding: {value: 'large', ts: styleTs},
+            dims: {value: {left: 12, top: 24, height: 80}, ts: styleTs},
+            zIndex: {value: 3, ts: styleTs},
         });
         expect(replayed.right.state.state.blocks['0000-doc'].style).toMatchObject({
             color: {value: 'tomato', ts: styleTs},
             padding: {value: 'large', ts: styleTs},
+            dims: {value: {left: 12, top: 24, height: 80}, ts: styleTs},
+            zIndex: {value: 3, ts: styleTs},
         });
         expect(hlc.tryUnpack(nextReplicaTs(replayed.right))).toMatchObject({
             ts: 10,
-            count: 3,
+            count: 5,
             node: 'right',
         });
     });

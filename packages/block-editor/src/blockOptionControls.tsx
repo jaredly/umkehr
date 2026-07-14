@@ -1,7 +1,10 @@
 import type {BlockStyle} from '@umkehr/block-crdt';
 import {
+    blockLayoutDimsValue,
+    blockZIndexValue,
     richBlockStyleValue,
-    type RichBlockStyleAttribute,
+    type BlockLayoutDims,
+    type RichBlockTextStyleAttribute,
 } from './blockStyle.js';
 
 export function BlockStyleControls({
@@ -9,7 +12,7 @@ export function BlockStyleControls({
     onSetBlockStyle,
 }: {
     style?: BlockStyle;
-    onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
+    onSetBlockStyle(attribute: RichBlockTextStyleAttribute, value: string | null): void;
 }) {
     return (
         <>
@@ -66,5 +69,118 @@ export function BlockStyleControls({
                 </select>
             </label>
         </>
+    );
+}
+
+export function BlockLayoutControls({
+    style,
+    onEnableLayout,
+    onSetLayoutDims,
+    onPatchLayoutDims,
+    onSetZIndex,
+}: {
+    style?: BlockStyle;
+    onEnableLayout(): void;
+    onSetLayoutDims(dims: BlockLayoutDims | null): void;
+    onPatchLayoutDims(patch: Partial<BlockLayoutDims>): void;
+    onSetZIndex(zIndex: number | null): void;
+}) {
+    const dims = blockLayoutDimsValue(style);
+    const zIndex = blockZIndexValue(style);
+    if (!dims) {
+        return (
+            <button
+                type="button"
+                className="blockOptionsAction"
+                onClick={onEnableLayout}
+            >
+                Enable positioning
+            </button>
+        );
+    }
+    return (
+        <>
+            <div className="blockOptionsNumberRow">
+                <NumberField
+                    label="Left"
+                    value={dims.left}
+                    onChange={(value) => {
+                        if (value !== null) onPatchLayoutDims({left: value});
+                    }}
+                />
+                <NumberField
+                    label="Top"
+                    value={dims.top}
+                    onChange={(value) => {
+                        if (value !== null) onPatchLayoutDims({top: value});
+                    }}
+                />
+            </div>
+            <div className="blockOptionsNumberRow">
+                <NumberField
+                    label="Width"
+                    value={dims.width ?? null}
+                    optional
+                    onChange={(value) => onPatchLayoutDims({width: value ?? undefined})}
+                />
+                <NumberField
+                    label="Height"
+                    value={dims.height ?? null}
+                    optional
+                    onChange={(value) => onPatchLayoutDims({height: value ?? undefined})}
+                />
+            </div>
+            <NumberField
+                label="Z"
+                value={zIndex}
+                optional
+                step={1}
+                onChange={(value) => onSetZIndex(value)}
+            />
+            <button
+                type="button"
+                className="blockOptionsAction"
+                onClick={() => onSetLayoutDims(null)}
+            >
+                Clear positioning
+            </button>
+        </>
+    );
+}
+
+function NumberField({
+    label,
+    value,
+    optional = false,
+    step,
+    onChange,
+}: {
+    label: string;
+    value: number | null;
+    optional?: boolean;
+    step?: number;
+    onChange(value: number | null): void;
+}) {
+    return (
+        <label className="blockOptionsField">
+            <span>{label}</span>
+            <input
+                className="blockOptionsNumber"
+                type="number"
+                step={step ?? 'any'}
+                value={value ?? ''}
+                placeholder={optional ? 'auto' : undefined}
+                aria-label={`Block ${label.toLowerCase()}`}
+                onChange={(event) => {
+                    const raw = event.currentTarget.value;
+                    if (!raw) {
+                        if (optional) onChange(null);
+                        return;
+                    }
+                    const next = Number(raw);
+                    if (Number.isFinite(next)) onChange(next);
+                }}
+            />
+        </label>
     );
 }

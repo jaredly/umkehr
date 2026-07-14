@@ -136,6 +136,232 @@
     margin: 0;
 }
 
+.jigsawStrangersModalOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: grid;
+    align-items: start;
+    justify-items: center;
+    padding: 44px 16px 24px;
+    overflow: auto;
+    background: rgb(15 23 42 / 42%);
+}
+
+.jigsawStrangersNewGameModal {
+    width: min(620px, 100%);
+    max-height: calc(100vh - 68px);
+    overflow: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fdfefe;
+    box-shadow: 0 24px 60px rgb(15 23 42 / 28%);
+}
+
+.jigsawStrangersModalHeader {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid #d7e0ea;
+    padding: 14px 16px;
+    background: #fdfefe;
+}
+
+.jigsawStrangersModalHeader h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.2;
+}
+
+.jigsawStrangersNewGameForm {
+    display: grid;
+    gap: 16px;
+    padding: 16px;
+}
+
+.jigsawStrangersOptionGroup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.jigsawStrangersOptionGroup legend,
+.jigsawStrangersNewGameField > span {
+    flex: 0 0 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #475467;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.jigsawStrangersOption {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    border: 1px solid #98a8bb;
+    border-radius: 6px;
+    padding: 7px 10px;
+    background: #ffffff;
+    color: #17202a;
+    cursor: pointer;
+}
+
+.jigsawStrangersOption:has(input:checked) {
+    border-color: #0f766e;
+    background: #ccfbf1;
+    font-weight: 700;
+}
+
+.jigsawStrangersOption:has(input:disabled) {
+    cursor: not-allowed;
+    color: #667085;
+    background: #eef2f6;
+}
+
+.jigsawStrangersOption input {
+    margin: 0;
+}
+
+.jigsawStrangersNewGameField {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+
+.jigsawStrangersNewGameField input[type='file'] {
+    min-width: 0;
+    border: 1px solid #b8c2d2;
+    border-radius: 6px;
+    padding: 8px;
+    font: inherit;
+}
+
+.jigsawStrangersNewGameField small {
+    color: #667085;
+}
+
+.jigsawStrangersNewGameField .jigsawStrangersFieldError {
+    color: #b42318;
+}
+
+.jigsawStrangersNewGameField .jigsawPresetPickerButton:has(.jigsawStrangersRandomPresetSummary) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.jigsawStrangersRandomPresetSummary {
+    display: grid;
+    gap: 3px;
+}
+
+.jigsawStrangersRandomPresetOption {
+    grid-template-rows: minmax(72px, auto);
+    align-content: center;
+}
+
+.jigsawStrangersCustomImagePreview {
+    width: 112px;
+    height: 84px;
+    border: 1px solid #d0d8e4;
+    border-radius: 6px;
+    object-fit: cover;
+    background: #eef2f6;
+}
+
+.jigsawStrangersInfoIcon {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border: 1px solid #98a8bb;
+    border-radius: 50%;
+    color: #475467;
+    background: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.jigsawStrangersInfoIcon:hover::after,
+.jigsawStrangersInfoIcon:focus-visible::after {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    z-index: 3;
+    width: max-content;
+    max-width: 220px;
+    transform: translateX(-50%);
+    border: 1px solid #344054;
+    border-radius: 6px;
+    padding: 7px 8px;
+    color: #ffffff;
+    background: #17202a;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    content: attr(aria-label);
+}
+
+.jigsawStrangersTileShapeGroup .jigsawStrangersOption {
+    min-width: 132px;
+}
+
+.jigsawStrangersTileIcon {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    fill: #f8fafc;
+    stroke: #17202a;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.jigsawStrangersOption:has(input:disabled) .jigsawStrangersTileIcon {
+    stroke: #667085;
+}
+
+.jigsawStrangersModalActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 2px;
+}
+
+.jigsawStrangersModalActions button {
+    border: 1px solid #98a8bb;
+    border-radius: 6px;
+    padding: 8px 12px;
+    color: #17202a;
+    background: #ffffff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.jigsawStrangersModalActions button:first-child {
+    border-color: #0f766e;
+    background: #0f766e;
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.jigsawStrangersModalActions button:disabled {
+    cursor: not-allowed;
+    color: #667085;
+    background: #eef2f6;
+}
+
 .jigsawStrangersHomeIntro,
 .jigsawStrangersSectionHeader {
     display: flex;

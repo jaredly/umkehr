@@ -1257,7 +1257,14 @@ const parseFragments = (value: unknown[]): ClipboardFragment[] | null => {
     return result;
 };
 
-const CLIPBOARD_STYLE_ATTRIBUTES = new Set<RichBlockStyleAttribute>(['background-color', 'color', 'font-size', 'padding']);
+const CLIPBOARD_STYLE_ATTRIBUTES = new Set<RichBlockStyleAttribute>([
+    'background-color',
+    'color',
+    'font-size',
+    'padding',
+    'dims',
+    'zIndex',
+]);
 
 const parseDocumentStyle = (value: unknown): RichBlockDocumentStyle | null => {
     if (value === undefined) return {};
@@ -1268,7 +1275,7 @@ const parseDocumentStyle = (value: unknown): RichBlockDocumentStyle | null => {
         const attribute = key as RichBlockStyleAttribute;
         const normalized = normalizeRichBlockStyleValue(attribute, raw);
         if (normalized === undefined) return null;
-        style[attribute] = normalized;
+        (style as Record<string, unknown>)[attribute] = normalized;
     }
     return style;
 };

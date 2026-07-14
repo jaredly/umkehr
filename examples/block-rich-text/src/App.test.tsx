@@ -615,6 +615,37 @@ const dragElementTo = (element: HTMLElement, clientX: number, clientY: number) =
     });
 };
 
+const dragElementByDocument = (
+    element: HTMLElement,
+    start: {clientX: number; clientY: number},
+    delta: {x: number; y: number},
+) => {
+    fireEvent.pointerDown(element, {
+        button: 0,
+        buttons: 1,
+        isPrimary: true,
+        pointerId: 1,
+        clientX: start.clientX,
+        clientY: start.clientY,
+    });
+    fireEvent.pointerMove(document, {
+        button: 0,
+        buttons: 1,
+        isPrimary: true,
+        pointerId: 1,
+        clientX: start.clientX + delta.x,
+        clientY: start.clientY + delta.y,
+    });
+    fireEvent.pointerUp(document, {
+        button: 0,
+        buttons: 0,
+        isPrimary: true,
+        pointerId: 1,
+        clientX: start.clientX + delta.x,
+        clientY: start.clientY + delta.y,
+    });
+};
+
 const withCaretRangeFromPoints = (
     points: Array<{maxY: number; block: HTMLElement; offset: number}>,
     run: () => void,
@@ -714,6 +745,60 @@ describe('Block rich text example UI', () => {
             expect(rightRow.style.color).toBe('tomato');
             expect(rightRow.style.backgroundColor).toBe('gold');
         });
+    });
+
+    it('renders an eligible root block with layout dims in the positioned layer', async () => {
+        const view = render(<App />);
+        const {left, right} = panels(view);
+        const menu = openBlockOptions(left, 'Block style options');
+
+        expect(within(left).queryByRole('button', {name: 'Resize block'})).toBeNull();
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        await waitFor(() => {
+            const positioned = left.querySelector<HTMLElement>('.positionedBlockLayer .positionedBlock');
+            expect(positioned).toBeTruthy();
+            expect(positioned?.querySelector('.blockType-paragraph')).toBeTruthy();
+            expect(left.querySelector<HTMLElement>('.blockList > .renderTreeBranch')).toBeNull();
+            expect(right.querySelector<HTMLElement>('.positionedBlockLayer .positionedBlock')).toBeTruthy();
+            expect(within(left).queryByRole('button', {name: 'Position block'})).toBeNull();
+            expect(within(left).getByRole('button', {name: 'Resize block'})).toBeTruthy();
+        });
+    });
+
+    it('moves a positioned root block from the block drag handle', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const blockList = left.querySelector<HTMLElement>('.blockList');
+        if (!blockList) throw new Error('missing block list');
+        pinElementRect(blockList, {left: 0, top: 0, width: 500, height: 400, right: 500, bottom: 400});
+
+        const menu = openBlockOptions(left, 'Block style options');
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        await waitFor(() => expect(left.querySelector('.positionedBlockLayer .positionedBlock')).toBeTruthy());
+        const row = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+        if (!row) throw new Error('missing positioned block row');
+        pinElementRect(row, {left: 0, top: 0, width: 160, height: 40, right: 160, bottom: 40});
+
+        dragElementByDocument(
+            within(row).getByRole('button', {name: 'Move block'}),
+            {clientX: 10, clientY: 10},
+            {x: 45, y: 30},
+        );
+
+        await waitFor(() => expect((view.getByLabelText('History position') as HTMLInputElement).max).toBe('2'));
+        const movedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+        if (!movedRow) throw new Error('missing moved block row');
+        fireEvent.click(within(movedRow).getByLabelText('Block style options'));
+        expect(
+            (within(movedRow).getByRole('spinbutton', {name: 'Block left'}) as HTMLInputElement)
+                .value,
+        ).toBe('45');
+        expect(
+            (within(movedRow).getByRole('spinbutton', {name: 'Block top'}) as HTMLInputElement)
+                .value,
+        ).toBe('30');
     });
 
     it('replaces the document from a fixture in both editors', async () => {
@@ -4014,6 +4099,40 @@ describe('Block rich text example UI', () => {
         expect(Array.from(right.querySelectorAll<HTMLElement>('.slideViewport')).map((viewport) => viewport.dataset.slideId)).toEqual(
             originalSlideIds,
         );
+    });
+
+    it('renders an eligible slide child with layout dims in the slide positioned layer', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+
+        fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+            target: {value: 'slide-deck'},
+        });
+        await waitFor(() => expect(view.getByText('Loaded fixture: Slide deck.')).toBeTruthy());
+
+        const firstSlide = left.querySelector<HTMLElement>('.slideViewport');
+        if (!firstSlide) throw new Error('missing first slide');
+        const revenueBlock = blocks(left).find((block) => blockText(block) === 'Revenue grew 18%');
+        const row = revenueBlock?.closest<HTMLElement>('.blockRow');
+        if (!row) throw new Error('missing revenue block row');
+        const button = within(row).getByLabelText('Block style options');
+        fireEvent.click(button);
+        const menu = row.querySelector<HTMLElement>('.blockOptionsMenu');
+        if (!menu) throw new Error('missing block options menu');
+
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        await waitFor(() => {
+            expect(firstSlide.querySelector('.slidePositionedLayer .slidePositionedBlock')).toBeTruthy();
+            expect(
+                Array.from(
+                    firstSlide.querySelectorAll<HTMLElement>('.slidePositionedLayer .blockRow [role="textbox"]'),
+                ).map(blockText),
+            ).toContain('Revenue grew 18%');
+            expect(
+                Array.from(firstSlide.querySelectorAll<HTMLElement>('.slideBody .blockRow [role="textbox"]')).map(blockText),
+            ).not.toContain('Revenue grew 18%');
+        });
     });
 
     it('clicks the rendered slide rim to block-select the slide', async () => {

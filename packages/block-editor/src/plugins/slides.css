@@ -185,6 +185,7 @@
 }
 
 .slideSurface {
+    position: relative;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     width: 100%;
@@ -195,6 +196,27 @@
     font-size: 32px;
     line-height: 1.35;
     cursor: auto;
+}
+
+.slidePositionedLayer {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.slidePositionedBlock {
+    position: absolute;
+    min-width: 0;
+    max-width: 100%;
+    max-height: 100%;
+    pointer-events: auto;
+}
+
+.slidePositionedBlock > .renderTreeBranch {
+    max-width: 100%;
+    max-height: 100%;
 }
 
 .slideTitle {

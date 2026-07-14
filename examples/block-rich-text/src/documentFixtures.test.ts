@@ -86,6 +86,19 @@ describe('document fixtures', () => {
         expect(countBlocksOfType([board], 'table')).toBe(1);
     });
 
+    it('includes root positioned and non-positioned blocks', () => {
+        const document = documentFixture('positioned-root-blocks');
+        const positioned = blocksWithDims(document);
+        const rootPositioned = document.filter((block) => block.style?.dims);
+        const normalRoot = document.filter((block) => !block.style?.dims);
+
+        expect(positioned.length).toBeGreaterThanOrEqual(4);
+        expect(rootPositioned.length).toBeGreaterThanOrEqual(3);
+        expect(normalRoot.length).toBeGreaterThanOrEqual(3);
+        expect(positioned.some((block) => block.style?.zIndex !== undefined)).toBe(true);
+        expect(document.some((block) => block.children?.some((child) => child.style?.dims))).toBe(true);
+    });
+
     it('includes a slide deck fixture with slides and an orphan slide', () => {
         const [deck, orphan] = documentFixture('slide-deck');
 
@@ -132,7 +145,10 @@ describe('document fixtures', () => {
 
         expect(deck.type).toBe('slide_deck');
         expect(deck.content).toBe('Everything blocks');
-        expect(deck.children?.filter((child) => child.type === 'slide')).toHaveLength(8);
+        expect(deck.children?.filter((child) => child.type === 'slide')).toHaveLength(9);
+        const positionedSlide = deck.children?.find((child) => child.content === 'Positioned slide layout');
+        expect(positionedSlide?.children?.filter((child) => child.style?.dims)).toHaveLength(2);
+        expect(positionedSlide?.children?.filter((child) => !child.style?.dims)).toHaveLength(2);
         expect(countBlocksOfType([deck], 'slide_deck')).toBeGreaterThan(1);
         for (const type of expectedTypes) expect(types.has(type)).toBe(true);
         expect(codePreviewKinds([deck])).toEqual(expect.arrayContaining(['mermaid', 'vega-lite']));
@@ -207,6 +223,12 @@ const countBlocksOfType = (blocks: DocumentBlock[], type: DocumentBlock['type'])
             countBlocksOfType(block.children ?? [], type),
         0,
     );
+
+const blocksWithDims = (blocks: DocumentBlock[]): DocumentBlock[] =>
+    blocks.flatMap((block) => [
+        ...(block.style?.dims ? [block] : []),
+        ...blocksWithDims(block.children ?? []),
+    ]);
 
 const collectBlockTypes = (blocks: DocumentBlock[]): Set<Exclude<DocumentBlock['type'], undefined>> =>
     blocks.reduce((types, block) => {

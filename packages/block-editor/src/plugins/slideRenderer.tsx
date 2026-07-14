@@ -14,6 +14,7 @@ import type {RichBlockMeta} from '../blockMeta.js';
 import {richBlockStyleValue} from '../blockStyle.js';
 import {BlockStyleControls} from '../blockOptionControls.js';
 import {stopEditorControlEvent} from '../editorUiUtils.js';
+import {partitionPositionedChildren, positionedBlockStyle} from '../positionedBlocks.js';
 import type {
     BlockEditorBlockRenderer,
     BlockEditorElementSize,
@@ -517,6 +518,7 @@ function SlideBlockView({
         contextRef.current.slides.registerSlideViewport(node.id, element);
         setViewportElement(element);
     }, [node.id, setViewportElement]);
+    const {linear: linearChildren, positioned: positionedChildren} = partitionPositionedChildren(node.children);
 
     return (
         <article
@@ -561,10 +563,27 @@ function SlideBlockView({
                         </div>
                     ) : null}
                     <div className="slideBody">
-                        {node.children.map((child) =>
+                        {linearChildren.map((child) =>
                             context.blocks.renderNodeAtRelativeDepth(child, node.block.depth + 1),
                         )}
                     </div>
+                    {positionedChildren.length ? (
+                        <div className="slidePositionedLayer">
+                            {positionedChildren.map((entry) => (
+                                <div
+                                    key={entry.node.id}
+                                    className="slidePositionedBlock"
+                                    style={positionedBlockStyle(entry)}
+                                    data-positioned-block-id={entry.node.id}
+                                >
+                                    {context.blocks.renderNodeAtRelativeDepth(
+                                        entry.node,
+                                        node.block.depth + 1,
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    ) : null}
                     {footer ? <div className="slideFooter">{footer}</div> : null}
                 </div>
             </div>

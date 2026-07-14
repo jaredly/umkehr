@@ -551,6 +551,35 @@ describe('block rich text document format export', () => {
         ]);
     });
 
+    it('round-trips block layout styles without changing the semantic block type', () => {
+        const imported = importDocument(
+            [
+                {
+                    type: 'heading',
+                    meta: {level: 2},
+                    content: 'Positioned heading',
+                    style: {
+                        dims: {left: 120, top: 80, width: 320},
+                        zIndex: 4,
+                    },
+                },
+            ],
+            ctx(),
+        );
+
+        expect(exportDocument(imported.state)).toEqual([
+            {
+                type: 'heading',
+                meta: {level: 2},
+                content: 'Positioned heading',
+                style: {
+                    dims: {left: 120, top: 80, width: 320},
+                    zIndex: 4,
+                },
+            },
+        ]);
+    });
+
     it('rejects invalid slide deck and slide metadata', () => {
         expect(() =>
             importDocument([{type: 'slide_deck', meta: {width: 0}}], ctx()),
@@ -576,6 +605,15 @@ describe('block rich text document format export', () => {
         expect(() =>
             importDocument([{content: 'bad style', style: {'font-size': 'huge'}}], ctx()),
         ).toThrow('$[0].style.font-size: must be a valid block style value');
+        expect(() =>
+            importDocument([{content: 'bad style', style: {dims: {top: 0}}}], ctx()),
+        ).toThrow('$[0].style.dims: must be a valid block style value');
+        expect(() =>
+            importDocument([{content: 'bad style', style: {dims: {left: 0, top: 0, width: 0}}}], ctx()),
+        ).toThrow('$[0].style.dims: must be a valid block style value');
+        expect(() =>
+            importDocument([{content: 'bad style', style: {zIndex: 1.5}}], ctx()),
+        ).toThrow('$[0].style.zIndex: must be a valid block style value');
         expect(() =>
             importDocument([{type: 'slide', meta: {transition: 'zoom' as never}}], ctx()),
         ).toThrow('$[0].meta.transition: must be a supported slide transition');

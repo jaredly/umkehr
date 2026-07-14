@@ -103,8 +103,30 @@ select {
 }
 
 .blockList {
+    position: relative;
     min-height: 420px;
     padding: 14px 12px 18px;
+}
+
+.positionedBlockLayer {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.positionedBlock {
+    position: absolute;
+    min-width: 0;
+    max-width: 100%;
+    max-height: 100%;
+    pointer-events: auto;
+}
+
+.positionedBlock > .renderTreeBranch {
+    max-width: 100%;
+    max-height: 100%;
 }
 
 .blockRow {
@@ -255,6 +277,43 @@ select {
     opacity: 1;
 }
 
+.blockLayoutHandle {
+    position: absolute;
+    z-index: 3;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid #cbd5df;
+    border-radius: 5px;
+    color: #52616f;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 1px 3px rgba(31, 45, 58, 0.12);
+    cursor: grab;
+    font: inherit;
+    font-size: 11px;
+    line-height: 20px;
+    opacity: 0;
+    user-select: none;
+}
+
+.blockLayoutResizeHandle {
+    right: 5px;
+    bottom: 3px;
+    cursor: nwse-resize;
+}
+
+.blockRow:hover .blockLayoutHandle,
+.blockRow:focus-within .blockLayoutHandle,
+.blockLayoutHandle:focus-visible {
+    opacity: 1;
+}
+
+.blockLayoutHandle:hover,
+.blockLayoutHandle:focus-visible {
+    border-color: #9fb0bf;
+    color: #23313d;
+    background: #fff;
+}
+
 .blockOptionsButton:hover,
 .blockOptionsButton:focus-visible,
 .blockOptions[open] .blockOptionsButton {
@@ -343,6 +402,26 @@ select {
     width: 100%;
     min-width: 0;
     padding: 0 4px 0 6px;
+}
+
+.blockOptionsAction {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid #cbd5df;
+    border-radius: 5px;
+    color: #23313d;
+    background: #f7fafc;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+}
+
+.blockOptionsAction:hover,
+.blockOptionsAction:focus-visible {
+    border-color: #9fb0bf;
+    background: #eef4f8;
 }
 
 .editableBlock:focus {

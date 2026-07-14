@@ -16,6 +16,7 @@ import {
     probePrivateGameActivities,
     type PrivateGameActivityStatus,
 } from './privateGameActivityProbe';
+import {JigsawStrangersNewGameModal} from './JigsawStrangersNewGameModal';
 
 type LoadState<T> =
     | {kind: 'loading'; items?: T[]}
@@ -35,6 +36,7 @@ export function JigsawStrangersHome({
     const [privateActivity, setPrivateActivity] = useState<Record<string, PrivateGameActivityStatus>>({});
     const [privateActivityRefresh, setPrivateActivityRefresh] = useState(0);
     const [busyGame, setBusyGame] = useState<BusyGame>(null);
+    const [createOpen, setCreateOpen] = useState(false);
     const activityProbeAbortRef = useRef<AbortController | null>(null);
     const lastPrivateActivityRefreshRef = useRef(0);
 
@@ -216,11 +218,8 @@ export function JigsawStrangersHome({
                         <p>Live peer-to-peer jigsaw games for private invites or public lobby play.</p>
                     </div>
                     <div className="jigsawStrangersActions jigsawStrangersHomeActions">
-                        <button type="button" onClick={() => setRoute({kind: 'create', visibility: 'private'})}>
-                            Create private game
-                        </button>
-                        <button type="button" onClick={() => setRoute({kind: 'create', visibility: 'public'})}>
-                            Create public game
+                        <button type="button" onClick={() => setCreateOpen(true)}>
+                            Create new game
                         </button>
                     </div>
                 </div>
@@ -318,6 +317,12 @@ export function JigsawStrangersHome({
                     ) : null}
                 </section>
             </section>
+            {createOpen ? (
+                <JigsawStrangersNewGameModal
+                    onClose={() => setCreateOpen(false)}
+                    setRoute={setRoute}
+                />
+            ) : null}
         </main>
     );
 }

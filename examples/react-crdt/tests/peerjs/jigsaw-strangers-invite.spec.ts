@@ -8,8 +8,8 @@ import {startPeerServer} from '../helpers/peer';
 import {
     activeTransformAnimations,
     catalogPrivacyPattern,
-    choosePresetImage,
     copyInviteUrl,
+    createPublicJigsawGame,
     dragHitTestablePieceExcept,
     expectJigsawStrangersReady,
     expectPersistedPiecePosition,
@@ -19,6 +19,7 @@ import {
     gameIdFromPage,
     movePointerOverBoard,
     openJigsawInviteInExistingProfile,
+    openAdvancedJigsawCreator,
     openPrivateSavedJigsawGame,
     pieceBoundingBox,
     publicJigsawGameHeading,
@@ -40,7 +41,7 @@ test('joined jigsaw strangers invite moves pieces without local remote-move anim
         const hostPage = await hostContext.newPage();
 
         await hostPage.goto('/jigsaw-strangers.html');
-        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await openAdvancedJigsawCreator(hostPage, 'private');
         await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();
@@ -106,7 +107,7 @@ test('private saved game home probes active peers without joining the mesh', asy
         const hostPage = await hostContext.newPage();
 
         await hostPage.goto('/jigsaw-strangers.html');
-        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await openAdvancedJigsawCreator(hostPage, 'private');
         await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();
@@ -127,7 +128,7 @@ test('private saved game home probes active peers without joining the mesh', asy
         await hostPage.getByRole('button', {name: 'Refresh'}).click();
         const activeList = hostPage.getByRole('list', {name: 'Active games'});
         await expect(activeList).toContainText('Private saved game', {timeout: 15_000});
-        await expect(activeList).toContainText('9 piece Rectangular puzzle');
+        await expect(activeList).toContainText('9 piece Voronoi puzzle');
         await expect(activeList).toContainText('1');
 
         await expect(guestPage.getByText('Invite ready')).toBeVisible();
@@ -153,7 +154,7 @@ test('replacement jigsaw strangers invite ignores stale guest peers and keeps cu
         const hostPage = await hostContext.newPage();
 
         await hostPage.goto('/jigsaw-strangers.html');
-        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await openAdvancedJigsawCreator(hostPage, 'private');
         await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();
@@ -209,7 +210,7 @@ test('private jigsaw saved profiles merge offline edits after reconnecting by fr
         let guestPage = await guestContext.newPage();
 
         await hostPage.goto('/jigsaw-strangers.html');
-        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await openAdvancedJigsawCreator(hostPage, 'private');
         await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expectJigsawStrangersReady(hostPage, {pieceCount: 9});
@@ -292,7 +293,7 @@ test('private jigsaw saved profile reconnects through a still-valid saved peer i
         let guestPage = await guestContext.newPage();
 
         await hostPage.goto('/jigsaw-strangers.html');
-        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await openAdvancedJigsawCreator(hostPage, 'private');
         await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expectJigsawStrangersReady(hostPage, {pieceCount: 9});
@@ -334,14 +335,7 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
         await routeCatalogImages(guestContext);
         const hostPage = await hostContext.newPage();
 
-        await hostPage.goto('/jigsaw-strangers.html');
-        await hostPage.getByRole('button', {name: 'Create public game'}).click();
-        await setJigsawPieceCount(hostPage, '9');
-        await hostPage.getByLabel('Image source').selectOption('catalog');
-        await choosePresetImage(hostPage);
-        await hostPage.getByRole('button', {name: 'Start public game'}).click();
-        await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
-        await expect(hostPage.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
+        await createPublicJigsawGame(hostPage);
 
         const lobbyResponse = await hostPage.request.get(`${E2E_PEER_MESH_LOBBY_URL}/api/games`);
         expect(lobbyResponse.ok()).toBe(true);
@@ -351,12 +345,12 @@ test('public jigsaw strangers create, join, and resume use the live lobby and Pe
 
         const guestPage = await guestContext.newPage();
         await guestPage.goto('/jigsaw-strangers.html');
-        await expect(publicJigsawGameHeading(guestPage, 9)).toBeVisible({timeout: 10_000});
+        await expect(publicJigsawGameHeading(guestPage, 30)).toBeVisible({timeout: 10_000});
         await expect(guestPage.getByText(catalogPrivacyPattern())).toHaveCount(0);
         await guestPage.getByRole('button', {name: 'Join'}).click();
         await expect(guestPage.getByText('Joined public game')).toBeVisible({timeout: 20_000});
         await expect(guestPage.getByText('2 peers')).toBeVisible({timeout: 10_000});
-        await expect(guestPage.locator('.jigsawPiece')).toHaveCount(9);
+        await expect(guestPage.locator('.jigsawPiece')).toHaveCount(30);
 
         await guestContext.close();
         await hostPage.close();
@@ -391,7 +385,7 @@ test('private jigsaw strangers mesh forwards invites after the original host lea
         const hostPage = await hostContext.newPage();
 
         await hostPage.goto('/jigsaw-strangers.html');
-        await hostPage.getByRole('button', {name: 'Create private game'}).click();
+        await openAdvancedJigsawCreator(hostPage, 'private');
         await setJigsawPieceCount(hostPage, '9');
         await hostPage.getByRole('button', {name: 'Start private game'}).click();
         await expect(hostPage.getByTestId('jigsaw-viewport')).toBeVisible();

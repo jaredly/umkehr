@@ -42,7 +42,10 @@ import {
     moveBlock,
     moveBlockToTableCellSlot,
     moveTableSelectionByArrow,
+    patchBlockLayoutDims,
+    setBlockLayoutDims,
     setBlockMeta,
+    setBlockZIndex,
     updateBlockStyle,
     slideChildren,
     slideDeckForSlide,
@@ -72,8 +75,15 @@ import {
 import {paragraphMeta} from './blockMeta.js';
 import type {DefaultBlockEditorMeta} from './defaultBlockEditorMeta.js';
 import {
+    partitionPositionedChildren,
+    positionedBlockStyle,
+    type PositionedBlockEntry,
+} from './positionedBlocks.js';
+import {
+    blockLayoutDimsValue,
     richBlockStyleValue,
-    type RichBlockStyleAttribute,
+    type BlockLayoutDims,
+    type RichBlockTextStyleAttribute,
     type RichBlockStyleSize,
 } from './blockStyle.js';
 import type {PreviewMetadata} from './plugins/linkPreviewMeta.js';
@@ -311,7 +321,7 @@ import {
 import {blockTypeMenuItemsFromToolbarSpecs} from './plugins/blockTypeMenu.js';
 import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
 import {richTextVirtualParentsFromRegistry} from './editorCrdtConfig.js';
-import {BlockStyleControls} from './blockOptionControls.js';
+import {BlockLayoutControls, BlockStyleControls} from './blockOptionControls.js';
 
 import {hlc} from '@umkehr/crdt';
 type RichFormattedBlock = FormattedBlock<DefaultBlockEditorMeta>;
@@ -603,6 +613,7 @@ export function BlockRichTextEditor({
     const popoverTextById = useMemo(() => popoverTextByAnnotationId(annotations), [annotations]);
     const footnoteNumberById = useMemo(() => footnoteNumberByAnnotationId(annotations), [annotations]);
     const renderTree = useMemo(() => buildRenderTree(blocks), [blocks]);
+    const layoutEligibleBlockIds = useMemo(() => positionedLayoutEligibleBlockIds(renderTree), [renderTree]);
     const charIdsByBlock = useMemo(() => {
         const result = new Map<string, string[]>();
         for (const block of blocksWithAnnotationBodies) {
@@ -3368,8 +3379,9 @@ export function BlockRichTextEditor({
                         }}
                         onKeyUp={captureSelection}
                     >
-                        {renderTree.map((node) =>
-                            renderBlockNode(node, {
+                        {renderRootBlockNodes(
+                            renderTree,
+                            {
                                 blocks,
                                 state: replica.state,
                                 attachments,
@@ -3397,6 +3409,7 @@ export function BlockRichTextEditor({
                                 inlineRenderers,
                                 blockRenderFeatures,
                                 registry,
+                                layoutEligibleBlockIds,
                                 annotations: annotationRenderServices,
                                 onPopoverTriggerEnter: showPopover,
                                 onPopoverTriggerLeave: schedulePopoverHideFromPointer,
@@ -3446,7 +3459,7 @@ export function BlockRichTextEditor({
                                 onKeystroke,
                                 onInputMeasured,
                                 onDisplayInputRenderStarted,
-                            }),
+                            },
                         )}
                     </div>
                     {renderDestination('footer')}
@@ -3606,6 +3619,7 @@ type RenderBlockContext = {
     inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     blockRenderFeatures: BlockRenderFeatures;
     registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
+    layoutEligibleBlockIds: Set<string>;
     annotations: BlockEditorAnnotationRenderServices;
     runEditCommand(
         command: (current: Replica, selection: RetainedSelectionSet) => MultiCommandResult,
@@ -3685,6 +3699,23 @@ const buildRenderTree = (blocks: RichFormattedBlock[]): RenderTreeNode[] => {
         stack.push(node);
     }
     return roots;
+};
+
+const positionedLayoutEligibleBlockIds = (roots: RenderTreeNode[]): Set<string> => {
+    const result = new Set<string>();
+    for (const node of roots) {
+        result.add(node.id);
+        if (node.block.block.meta.type !== 'slide') continue;
+        for (const child of node.children) result.add(child.id);
+    }
+    const visit = (node: RenderTreeNode) => {
+        if (node.block.block.meta.type === 'slide') {
+            for (const child of node.children) result.add(child.id);
+        }
+        for (const child of node.children) visit(child);
+    };
+    for (const node of roots) visit(node);
+    return result;
 };
 
 const blockPlainText = (block: RichFormattedBlock): string =>
@@ -3946,6 +3977,38 @@ const pluginBlockRenderContext = (
     annotations: context.annotations,
 });
 
+const renderRootBlockNodes = (
+    nodes: RenderTreeNode[],
+    context: RenderBlockContext,
+): ReactElement => {
+    const {linear, positioned} = partitionPositionedChildren(nodes);
+    return (
+        <>
+            {linear.map((node) => renderBlockNode(node, context))}
+            {positioned.length ? (
+                <div className="positionedBlockLayer">
+                    {positioned.map((entry) => renderPositionedBlock(entry, context, 'positionedBlock'))}
+                </div>
+            ) : null}
+        </>
+    );
+};
+
+const renderPositionedBlock = (
+    entry: PositionedBlockEntry<DefaultBlockEditorMeta>,
+    context: RenderBlockContext,
+    className: string,
+): ReactElement => (
+    <div
+        key={entry.node.id}
+        className={className}
+        style={positionedBlockStyle(entry)}
+        data-positioned-block-id={entry.node.id}
+    >
+        {renderBlockNode(entry.node, context)}
+    </div>
+);
+
 const renderBlockNode = (node: RenderTreeNode, context: RenderBlockContext): ReactElement => {
     const meta = node.block.block.meta;
     const pluginRenderer = context.registry.blockRenderers.get(meta.type);
@@ -4058,12 +4121,12 @@ const renderEditableBlock = (
                       : null
             }
             registerRow={context.registerRow}
-            onStartDrag={context.startDrag}
             onStartBlockDragFromHandle={context.startBlockDragFromHandle}
             popoverTextById={context.popoverTextById}
             footnoteNumberById={context.footnoteNumberById}
             inlineRenderers={context.inlineRenderers}
             blockRenderFeatures={context.blockRenderFeatures}
+            layoutEligible={context.layoutEligibleBlockIds.has(block.id)}
             registry={context.registry}
             onPopoverTriggerEnter={context.onPopoverTriggerEnter}
             onPopoverTriggerLeave={context.onPopoverTriggerLeave}
@@ -4266,6 +4329,54 @@ const renderEditableBlock = (
                     };
                 })
             }
+            onSetBlockLayoutDims={(dims) =>
+                context.runBlockControlCommand((current) => {
+                    const result = setBlockLayoutDims(
+                        current.state,
+                        block.id,
+                        dims,
+                        makeCommandContext(current),
+                    );
+                    return {
+                        state: result.state,
+                        ops: result.ops,
+                        selection: current.selection,
+                        commandLabel: 'Set block layout',
+                    };
+                })
+            }
+            onPatchBlockLayoutDims={(patch) =>
+                context.runBlockControlCommand((current) => {
+                    const result = patchBlockLayoutDims(
+                        current.state,
+                        block.id,
+                        patch,
+                        makeCommandContext(current),
+                    );
+                    return {
+                        state: result.state,
+                        ops: result.ops,
+                        selection: current.selection,
+                        commandLabel: 'Set block layout',
+                    };
+                })
+            }
+            onSetBlockZIndex={(zIndex) =>
+                context.runBlockControlCommand((current) => {
+                    const result = setBlockZIndex(
+                        current.state,
+                        block.id,
+                        zIndex,
+                        makeCommandContext(current),
+                    );
+                    return {
+                        state: result.state,
+                        ops: result.ops,
+                        selection: current.selection,
+                        commandLabel: 'Set block z-index',
+                    };
+                })
+            }
             onUpdateBlockMeta={(nextMeta) =>
                 context.runBlockControlCommand((current) => {
                     const result = setBlockMeta(current.state, block.id, nextMeta);
@@ -4349,12 +4460,12 @@ function EditableBlock({
     blockLevelDecoration,
     dropTarget,
     registerRow,
-    onStartDrag,
     onStartBlockDragFromHandle,
     popoverTextById,
     footnoteNumberById,
     inlineRenderers,
     blockRenderFeatures,
+    layoutEligible,
     registry,
     onPopoverTriggerEnter,
     onPopoverTriggerLeave,
@@ -4380,6 +4491,9 @@ function EditableBlock({
     onToggleTodo,
     onRunOptionCommand,
     onSetBlockStyle,
+    onSetBlockLayoutDims,
+    onPatchBlockLayoutDims,
+    onSetBlockZIndex,
     onUpdateBlockMeta,
     onCopy,
     onCut,
@@ -4429,12 +4543,12 @@ function EditableBlock({
     blockLevelDecoration: BlockLevelSelectionDecorations | null;
     dropTarget: DropTarget | null;
     registerRow(id: string, element: HTMLElement | null): void;
-    onStartDrag: ReturnType<typeof useBlockReorder>['startDrag'];
     onStartBlockDragFromHandle(blockId: string, event: PointerEvent<HTMLElement>): void;
     popoverTextById: Map<string, string>;
     footnoteNumberById: Map<string, number>;
     inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     blockRenderFeatures: BlockRenderFeatures;
+    layoutEligible: boolean;
     registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     onPopoverTriggerEnter(id: string, element: HTMLElement): void;
     onPopoverTriggerLeave(id?: string, transition?: PopoverPointerTransition): void;
@@ -4459,7 +4573,10 @@ function EditableBlock({
     onInlineEmbedOpen(charId: string, element: HTMLElement): void;
     onToggleTodo(): void;
     onRunOptionCommand(command: BlockEditorAnyCommand): void;
-    onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
+    onSetBlockStyle(attribute: RichBlockTextStyleAttribute, value: string | null): void;
+    onSetBlockLayoutDims(dims: BlockLayoutDims | null): void;
+    onPatchBlockLayoutDims(patch: Partial<BlockLayoutDims>): void;
+    onSetBlockZIndex(zIndex: number | null): void;
     onUpdateBlockMeta(meta: DefaultBlockEditorMeta): void;
     onCopy(event: ClipboardEvent<HTMLElement>): void;
     onCut(event: ClipboardEvent<HTMLElement>): void;
@@ -4509,6 +4626,8 @@ function EditableBlock({
     const codeLanguage = isCodeBlock ? meta.language : '';
     const blockText = block.runs.map((run) => run.text).join('');
     const blockStyle = blockStyleProps(block.block.style);
+    const layoutDims = blockLayoutDimsValue(block.block.style);
+    const blockRowRef = useRef<HTMLDivElement | null>(null);
     const syntaxTokens = useMemo(
         () => (isRenderedCodeBlock ? highlightCode(codeText, codeLanguage) : undefined),
         [codeLanguage, codeText, isRenderedCodeBlock],
@@ -4820,10 +4939,108 @@ function EditableBlock({
         />
     );
     const renderedContent = renderContent ? renderContent(editableSurface) : editableSurface;
+    const enableLayout = () => {
+        const dims = initialBlockLayoutDims(blockRowRef.current);
+        if (dims) onSetBlockLayoutDims(dims);
+    };
+    const startLayoutDrag = (event: PointerEvent<HTMLElement>) => {
+        if (!layoutEligible) return;
+        const row = blockRowRef.current;
+        const initialDims = layoutDims ?? initialBlockLayoutDims(row);
+        if (!row || !initialDims) return;
+        const geometry = layoutGeometryForRow(row, initialDims);
+        if (!geometry) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        let latest = initialDims;
+        const move = (moveEvent: globalThis.PointerEvent) => {
+            moveEvent.preventDefault();
+            const left = clampLayoutValue(
+                initialDims.left + (moveEvent.clientX - startX) / geometry.scale,
+                0,
+                geometry.maxLeft,
+            );
+            const top = clampLayoutValue(
+                initialDims.top + (moveEvent.clientY - startY) / geometry.scale,
+                0,
+                geometry.maxTop,
+            );
+            latest = {...initialDims, left, top};
+            row.style.transform = `translate(${(left - initialDims.left) * geometry.scale}px, ${(top - initialDims.top) * geometry.scale}px)`;
+        };
+        const finish = () => {
+            cleanup();
+            row.style.transform = '';
+            onSetBlockLayoutDims(latest);
+        };
+        const cancel = () => {
+            cleanup();
+            row.style.transform = '';
+        };
+        const cleanup = () => {
+            row.ownerDocument.removeEventListener('pointermove', move);
+            row.ownerDocument.removeEventListener('pointerup', finish);
+            row.ownerDocument.removeEventListener('pointercancel', cancel);
+        };
+        row.ownerDocument.addEventListener('pointermove', move);
+        row.ownerDocument.addEventListener('pointerup', finish, {once: true});
+        row.ownerDocument.addEventListener('pointercancel', cancel, {once: true});
+    };
+    const startLayoutResize = (event: PointerEvent<HTMLButtonElement>) => {
+        if (!layoutEligible || !layoutDims) return;
+        const row = blockRowRef.current;
+        const geometry = layoutGeometryForRow(row, layoutDims);
+        if (!row || !geometry) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const startWidth = layoutDims.width ?? geometry.rowWidth;
+        const startHeight = layoutDims.height ?? geometry.rowHeight;
+        let latest = layoutDims;
+        const move = (moveEvent: globalThis.PointerEvent) => {
+            moveEvent.preventDefault();
+            const width = clampLayoutValue(
+                startWidth + (moveEvent.clientX - startX) / geometry.scale,
+                1,
+                geometry.maxWidth,
+            );
+            const height = clampLayoutValue(
+                startHeight + (moveEvent.clientY - startY) / geometry.scale,
+                1,
+                geometry.maxHeight,
+            );
+            latest = {...layoutDims, width, height};
+            row.style.width = `${width}px`;
+            row.style.height = `${height}px`;
+        };
+        const finish = () => {
+            cleanup();
+            row.style.width = '';
+            row.style.height = '';
+            onSetBlockLayoutDims(latest);
+        };
+        const cancel = () => {
+            cleanup();
+            row.style.width = '';
+            row.style.height = '';
+        };
+        const cleanup = () => {
+            row.ownerDocument.removeEventListener('pointermove', move);
+            row.ownerDocument.removeEventListener('pointerup', finish);
+            row.ownerDocument.removeEventListener('pointercancel', cancel);
+        };
+        row.ownerDocument.addEventListener('pointermove', move);
+        row.ownerDocument.addEventListener('pointerup', finish, {once: true});
+        row.ownerDocument.addEventListener('pointercancel', cancel, {once: true});
+    };
 
     return (
         <div
             ref={(element) => {
+                blockRowRef.current = element;
                 if (registerBlockRow) registerRow(block.id, element);
             }}
             className={[
@@ -4858,12 +5075,24 @@ function EditableBlock({
                     meta={meta}
                     listNumber={blockRenderFeatures.has('list_item') ? listNumber : null}
                     blockRenderFeatures={blockRenderFeatures}
-                    onStartDrag={onStartDrag}
+                    onStartPositionDrag={
+                        layoutEligible && layoutDims && !hideInlineControls ? startLayoutDrag : undefined
+                    }
                     onStartBlockDragFromHandle={onStartBlockDragFromHandle}
                     onToggleTodo={onToggleTodo}
                 />
             )}
             {renderedContent}
+            {layoutEligible && layoutDims && !hideInlineControls ? (
+                <button
+                    type="button"
+                    className="blockLayoutHandle blockLayoutResizeHandle"
+                    aria-label="Resize block"
+                    onPointerDown={startLayoutResize}
+                >
+                    Size
+                </button>
+            ) : null}
             {!hideInlineControls && (
                 <BlockOptions
                     blockId={block.id}
@@ -4871,6 +5100,11 @@ function EditableBlock({
                     state={state}
                     registry={registry}
                     style={block.block.style}
+                    layoutEligible={layoutEligible}
+                    onEnableLayout={enableLayout}
+                    onSetBlockLayoutDims={onSetBlockLayoutDims}
+                    onPatchBlockLayoutDims={onPatchBlockLayoutDims}
+                    onSetBlockZIndex={onSetBlockZIndex}
                     onRunCommand={onRunOptionCommand}
                     onSetBlockStyle={onSetBlockStyle}
                     onUpdateBlockMeta={onUpdateBlockMeta}
@@ -5383,7 +5617,7 @@ function BlockAffordance({
     meta,
     listNumber,
     blockRenderFeatures,
-    onStartDrag,
+    onStartPositionDrag,
     onStartBlockDragFromHandle,
     onToggleTodo,
 }: {
@@ -5391,11 +5625,15 @@ function BlockAffordance({
     meta: DefaultBlockEditorMeta;
     listNumber: number | null;
     blockRenderFeatures: BlockRenderFeatures;
-    onStartDrag: ReturnType<typeof useBlockReorder>['startDrag'];
+    onStartPositionDrag?: (event: PointerEvent<HTMLElement>) => void;
     onStartBlockDragFromHandle(blockId: string, event: PointerEvent<HTMLElement>): void;
     onToggleTodo(): void;
 }) {
     const selectAndStartDrag = (event: PointerEvent<HTMLElement>) => {
+        if (onStartPositionDrag) {
+            onStartPositionDrag(event);
+            return;
+        }
         onStartBlockDragFromHandle(blockId, event);
     };
 
@@ -5475,6 +5713,11 @@ function BlockOptions({
     state,
     registry,
     style,
+    layoutEligible,
+    onEnableLayout,
+    onSetBlockLayoutDims,
+    onPatchBlockLayoutDims,
+    onSetBlockZIndex,
     onRunCommand,
     onSetBlockStyle,
     onUpdateBlockMeta,
@@ -5485,8 +5728,13 @@ function BlockOptions({
     state: CachedState<DefaultBlockEditorMeta>;
     registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     style?: BlockStyle;
+    layoutEligible: boolean;
+    onEnableLayout(): void;
+    onSetBlockLayoutDims(dims: BlockLayoutDims | null): void;
+    onPatchBlockLayoutDims(patch: Partial<BlockLayoutDims>): void;
+    onSetBlockZIndex(zIndex: number | null): void;
     onRunCommand(command: BlockEditorAnyCommand): void;
-    onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
+    onSetBlockStyle(attribute: RichBlockTextStyleAttribute, value: string | null): void;
     onUpdateBlockMeta(meta: DefaultBlockEditorMeta): void;
 }) {
     let label = 'Block style options';
@@ -5513,6 +5761,15 @@ function BlockOptions({
         <>
             {pluginPanels}
             <BlockStyleControls style={style} onSetBlockStyle={onSetBlockStyle} />
+            {layoutEligible ? (
+                <BlockLayoutControls
+                    style={style}
+                    onEnableLayout={onEnableLayout}
+                    onSetLayoutDims={onSetBlockLayoutDims}
+                    onPatchLayoutDims={onPatchBlockLayoutDims}
+                    onSetZIndex={onSetBlockZIndex}
+                />
+            ) : null}
         </>
     );
 
@@ -5561,6 +5818,65 @@ const blockStyleProps = (style: BlockStyle | undefined): CSSProperties => {
     if (padding) result.padding = BLOCK_STYLE_PADDING_VALUES[padding];
     return result;
 };
+
+const initialBlockLayoutDims = (row: HTMLElement | null): BlockLayoutDims | null => {
+    if (!row) return null;
+    const slideSurface = row.closest<HTMLElement>('.slideSurface');
+    const surface = slideSurface ?? row.closest<HTMLElement>('.blockList');
+    if (!surface) return null;
+    const rowRect = row.getBoundingClientRect();
+    const surfaceRect = surface.getBoundingClientRect();
+    const scale = slideSurface
+        ? Number(row.closest<HTMLElement>('[data-slide-scale]')?.dataset.slideScale) || 1
+        : 1;
+    return {
+        left: roundLayoutNumber(Math.max(0, (rowRect.left - surfaceRect.left) / scale)),
+        top: roundLayoutNumber(Math.max(0, (rowRect.top - surfaceRect.top) / scale)),
+    };
+};
+
+const layoutGeometryForRow = (
+    row: HTMLElement | null,
+    dims: BlockLayoutDims,
+): {
+    scale: number;
+    rowWidth: number;
+    rowHeight: number;
+    maxLeft: number;
+    maxTop: number;
+    maxWidth: number;
+    maxHeight: number;
+} | null => {
+    if (!row) return null;
+    const slideSurface = row.closest<HTMLElement>('.slideSurface');
+    const surface = slideSurface ?? row.closest<HTMLElement>('.blockList');
+    if (!surface) return null;
+    const scale = slideSurface
+        ? Number(row.closest<HTMLElement>('[data-slide-scale]')?.dataset.slideScale) || 1
+        : 1;
+    const rowRect = row.getBoundingClientRect();
+    const surfaceRect = surface.getBoundingClientRect();
+    const surfaceWidth = surfaceRect.width / scale;
+    const surfaceHeight = surfaceRect.height / scale;
+    const rowWidth = rowRect.width / scale;
+    const rowHeight = rowRect.height / scale;
+    const width = dims.width ?? rowWidth;
+    const height = dims.height ?? rowHeight;
+    return {
+        scale,
+        rowWidth,
+        rowHeight,
+        maxLeft: Math.max(0, surfaceWidth - width),
+        maxTop: Math.max(0, surfaceHeight - height),
+        maxWidth: Math.max(1, surfaceWidth - dims.left),
+        maxHeight: Math.max(1, surfaceHeight - dims.top),
+    };
+};
+
+const clampLayoutValue = (value: number, min: number, max: number): number =>
+    roundLayoutNumber(Math.max(min, Math.min(max, value)));
+
+const roundLayoutNumber = (value: number): number => Math.round(value * 100) / 100;
 
 const popoverTriggerFromEvent = (
     root: HTMLElement,

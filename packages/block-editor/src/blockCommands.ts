@@ -34,7 +34,15 @@ import {
     sameTypeWithTs,
     type RichBlockMeta,
 } from './blockMeta.js';
-import {richBlockStyleValue, type RichBlockStyleAttribute} from './blockStyle.js';
+import {
+    blockLayoutDimsValue,
+    blockZIndexValue,
+    normalizeBlockLayoutDims,
+    normalizeBlockZIndex,
+    richBlockStyleValue,
+    type BlockLayoutDims,
+    type RichBlockTextStyleAttribute,
+} from './blockStyle.js';
 import type {ColumnsDisplayMode} from './plugins/columnsMeta.js';
 import type {ImagePresentationSize} from './plugins/imagesMeta.js';
 import type {PreviewMetadata} from './plugins/linkPreviewMeta.js';
@@ -1568,7 +1576,7 @@ export const setBlockStyle = (
     }
     const changed = Object.entries(style).some(([attribute, next]) => {
         const currentValue = current.style?.[attribute];
-        return !currentValue || currentValue.value !== next.value;
+        return !currentValue || !equal(currentValue.value, next.value);
     });
     if (!changed) {
         return {state, ops: [], selection: caret(blockId, 0)};
@@ -1581,7 +1589,7 @@ export const setBlockStyle = (
 export const updateBlockStyle = (
     state: CachedState<RichBlockMeta>,
     blockId: string,
-    attribute: RichBlockStyleAttribute,
+    attribute: RichBlockTextStyleAttribute,
     value: string | null,
     context: CommandContext,
 ): CommandResult => {
@@ -1591,6 +1599,57 @@ export const updateBlockStyle = (
         return {state, ops: [], selection: caret(blockId, 0)};
     }
     return setBlockStyle(state, blockId, {[attribute]: {value, ts: context.nextTs()}});
+};
+
+export const setBlockLayoutDims = (
+    state: CachedState<RichBlockMeta>,
+    blockId: string,
+    dims: BlockLayoutDims | null,
+    context: CommandContext,
+): CommandResult => {
+    const current = state.state.blocks[blockId];
+    if (!current) return {state, ops: [], selection: caret(blockId, 0)};
+    const normalized = normalizeBlockLayoutDims(dims);
+    if (normalized === undefined) return {state, ops: [], selection: caret(blockId, 0)};
+    if (equal(blockLayoutDimsValue(current.style), normalized)) {
+        return {state, ops: [], selection: caret(blockId, 0)};
+    }
+    return setBlockStyle(state, blockId, {dims: {value: normalized, ts: context.nextTs()}});
+};
+
+export const patchBlockLayoutDims = (
+    state: CachedState<RichBlockMeta>,
+    blockId: string,
+    patch: Partial<BlockLayoutDims>,
+    context: CommandContext,
+): CommandResult => {
+    const current = state.state.blocks[blockId];
+    if (!current) return {state, ops: [], selection: caret(blockId, 0)};
+    const existing = blockLayoutDimsValue(current.style);
+    if (!existing) return {state, ops: [], selection: caret(blockId, 0)};
+    const next: BlockLayoutDims = {
+        ...existing,
+        ...patch,
+    };
+    if (patch.width === undefined && 'width' in patch) delete next.width;
+    if (patch.height === undefined && 'height' in patch) delete next.height;
+    return setBlockLayoutDims(state, blockId, next, context);
+};
+
+export const setBlockZIndex = (
+    state: CachedState<RichBlockMeta>,
+    blockId: string,
+    zIndex: number | null,
+    context: CommandContext,
+): CommandResult => {
+    const current = state.state.blocks[blockId];
+    if (!current) return {state, ops: [], selection: caret(blockId, 0)};
+    const normalized = normalizeBlockZIndex(zIndex);
+    if (normalized === undefined) return {state, ops: [], selection: caret(blockId, 0)};
+    if (blockZIndexValue(current.style) === normalized) {
+        return {state, ops: [], selection: caret(blockId, 0)};
+    }
+    return setBlockStyle(state, blockId, {zIndex: {value: normalized, ts: context.nextTs()}});
 };
 
 export const insertImageBlock = (

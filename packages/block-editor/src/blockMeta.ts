@@ -6,18 +6,25 @@ import {isTableBlock} from './plugins/tableMeta.js';
 export type {CoreBlockMeta} from './coreBlockMeta.js';
 export {CORE_PARAGRAPH_BLOCK_TYPE, coreParagraphMeta} from './coreBlockMeta.js';
 export type {
+    BlockLayoutDims,
     BlockEditorDocumentStyle,
     BlockEditorStyleAttribute,
     BlockEditorStyleSize,
+    BlockEditorTextStyleAttribute,
     RichBlockDocumentStyle,
     RichBlockStyleAttribute,
     RichBlockStyleSize,
+    RichBlockTextStyleAttribute,
 } from './blockStyle.js';
 export {
+    blockLayoutDimsValue,
     blockEditorStyleValue,
+    blockZIndexValue,
     blockStyleHasDocumentValues,
     documentStyleFromBlockStyle,
+    normalizeBlockLayoutDims,
     normalizeBlockEditorStyleValue,
+    normalizeBlockZIndex,
     normalizeRichBlockStyleValue,
     richBlockStyleValue,
 } from './blockStyle.js';

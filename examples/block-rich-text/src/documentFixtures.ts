@@ -46,6 +46,7 @@ export const documentFixtures: DocumentFixture[] = [
     {id: 'sparse-table', label: 'Sparse table', document: sparseTable},
     {id: 'complex-table', label: 'Complex table', document: complexTable},
     {id: 'card-columns', label: 'Card columns', document: cardColumns},
+    {id: 'positioned-root-blocks', label: 'Positioned root blocks', document: positionedRootBlocks},
     {id: 'slide-deck', label: 'Slide deck', document: slideDeck},
     {id: 'block-crdt-slide-deck', label: 'Block CRDT intro deck', document: blockCrdtSlideDeck},
     {
@@ -145,6 +146,58 @@ function simpleMixedBlocks(): ImportDocument {
         },
         {type: 'image', meta: {attachmentId: VALID_IMAGE_ID, size: 'medium'}},
         {type: 'image', meta: {attachmentId: MISSING_FIXTURE_IMAGE_ID, size: 'small'}},
+    ];
+}
+
+function positionedRootBlocks(): ImportDocument {
+    return [
+        {type: 'heading', meta: {level: 1}, content: 'Positioned root blocks'},
+        {
+            content: 'This paragraph remains in normal document flow below the heading.',
+        },
+        {
+            type: 'callout',
+            meta: {kind: 'info'},
+            content: 'Root positioned callout with explicit width.',
+            style: {
+                dims: {left: 420, top: 96, width: 300},
+                zIndex: 2,
+            },
+        },
+        {
+            type: 'paragraph',
+            content: 'Root positioned note with content-sized height.',
+            style: {
+                dims: {left: 90, top: 210, width: 280},
+            },
+        },
+        {
+            type: 'blockquote',
+            content: 'A second normal-flow block confirms positioned siblings do not remove every block from the linear document.',
+        },
+        {
+            type: 'todo',
+            meta: {checked: false},
+            content: 'Root positioned todo with explicit box size.',
+            style: {
+                dims: {left: 520, top: 280, width: 260, height: 96},
+                zIndex: 5,
+            },
+        },
+        {
+            type: 'paragraph',
+            content: 'Nested layout style renders linearly because its parent is not root.',
+            children: [
+                {
+                    type: 'paragraph',
+                    content: 'Ineligible nested child with persisted layout style.',
+                    style: {
+                        dims: {left: 32, top: 32, width: 220},
+                        zIndex: 9,
+                    },
+                },
+            ],
+        },
     ];
 }
 
@@ -588,6 +641,39 @@ function simpleEverythingSlideDeck(): ImportDocument {
                                 '  Import --> Render[Slide renderer]',
                                 '  Import --> Export[Export document]',
                             ].join('\n'),
+                        },
+                    ],
+                },
+                {
+                    type: 'slide',
+                    meta: {showTitle: true, transition: 'fade'},
+                    style: {'background-color': '#f6fbf8'},
+                    content: 'Positioned slide layout',
+                    children: [
+                        {
+                            type: 'paragraph',
+                            content: 'This normal-flow paragraph stays in the slide body.',
+                        },
+                        {
+                            type: 'callout',
+                            meta: {kind: 'info'},
+                            content: 'Positioned callout in logical slide coordinates.',
+                            style: {
+                                dims: {left: 940, top: 170, width: 430},
+                                zIndex: 3,
+                            },
+                        },
+                        {
+                            type: 'paragraph',
+                            content: 'Positioned note with explicit size.',
+                            style: {
+                                dims: {left: 210, top: 420, width: 420, height: 150},
+                                zIndex: 1,
+                            },
+                        },
+                        {
+                            type: 'blockquote',
+                            content: 'Another normal-flow block confirms mixed slide layout.',
                         },
                     ],
                 },

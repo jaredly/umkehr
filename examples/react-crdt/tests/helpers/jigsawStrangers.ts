@@ -1,10 +1,7 @@
 import {expect, type BrowserContext, type Locator, type Page} from '@playwright/test';
 import {puzzleCatalogImages} from '../../src/apps/jigsaw/catalogImages';
 
-const tinyPng = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mP8z8AARLJgwiM3AAB9hQICnZnp5QAAAABJRU5ErkJggg==',
-    'base64',
-);
+const tinyCatalogImage = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#0f766e"/></svg>';
 
 export type JigsawPieceHit = {
     piece: number;
@@ -28,9 +25,9 @@ export async function routeCatalogImages(context: BrowserContext) {
     await context.route('https://upload.wikimedia.org/**', (route) =>
         route.fulfill({
             status: 200,
-            contentType: 'image/png',
+            contentType: 'image/svg+xml',
             headers: {'access-control-allow-origin': '*'},
-            body: tinyPng,
+            body: tinyCatalogImage,
         }),
     );
 }
@@ -59,7 +56,7 @@ export async function copyInviteUrl(page: Page) {
 export async function createPublicJigsawGame(
     page: Page,
     {
-        pieceCount = '9',
+        pieceCount = '30',
         preset = defaultJigsawPresetId,
     }: {
         pieceCount?: string;
@@ -67,19 +64,45 @@ export async function createPublicJigsawGame(
     } = {},
 ): Promise<string> {
     await page.goto('/jigsaw-strangers.html');
-    await page.getByRole('button', {name: 'Create public game'}).click();
-    await setJigsawPieceCount(page, pieceCount);
-    await page.getByLabel('Image source').selectOption('catalog');
-    await choosePresetImage(page, preset);
-    await page.getByRole('button', {name: 'Start public game'}).click();
+    const sizeLabel = newGameSizeLabelForPieceCount(pieceCount);
+    if (sizeLabel) {
+        await page.getByRole('button', {name: 'Create new game'}).click();
+        await page.getByLabel(sizeLabel).click();
+        await choosePresetImageFromNewGameModal(page, preset);
+        await page.getByRole('button', {name: 'Create game'}).click();
+    } else {
+        await openAdvancedJigsawCreator(page, 'public');
+        await setJigsawPieceCount(page, pieceCount);
+        await page.getByLabel('Image source').selectOption('catalog');
+        await choosePresetImage(page, preset);
+        await page.getByRole('button', {name: 'Start public game'}).click();
+    }
     await expect(page.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
     await expect(page.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
     return waitForGameIdFromPage(page);
 }
 
+export async function openAdvancedJigsawCreator(page: Page, visibility: 'private' | 'public' = 'private') {
+    await page.getByRole('button', {name: 'Create new game'}).click();
+    await page.getByLabel(visibility === 'private' ? 'Private' : 'Public').click();
+    await page.getByRole('button', {name: 'Advanced board creation'}).click();
+    await expect(
+        page.getByRole('heading', {name: visibility === 'private' ? 'Create Private Game' : 'Create Public Game'}),
+    ).toBeVisible();
+}
+
 export async function choosePresetImage(page: Page, preset = defaultJigsawPresetId) {
     const image = puzzleCatalogImages.find((option) => option.id === preset) ?? puzzleCatalogImages[0];
     await page.getByRole('button', {name: new RegExp(escapeRegExp(image.title))}).click();
+    const dialog = page.getByRole('dialog', {name: 'Choose preset'});
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', {name: new RegExp(escapeRegExp(image.title))}).click();
+    await expect(dialog).toHaveCount(0);
+}
+
+export async function choosePresetImageFromNewGameModal(page: Page, preset = defaultJigsawPresetId) {
+    const image = puzzleCatalogImages.find((option) => option.id === preset) ?? puzzleCatalogImages[0];
+    await page.getByRole('button', {name: /Random preset/}).click();
     const dialog = page.getByRole('dialog', {name: 'Choose preset'});
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', {name: new RegExp(escapeRegExp(image.title))}).click();
@@ -131,7 +154,7 @@ function shapesAcrossForPieceCount(pieceCount: string) {
 
 export async function joinFirstPublicJigsawGame(
     page: Page,
-    {pieceCount = 9, peers = 2}: {pieceCount?: number; peers?: number} = {},
+    {pieceCount = 30, peers = 2}: {pieceCount?: number; peers?: number} = {},
 ) {
     await page.goto('/jigsaw-strangers.html');
     await expect(publicJigsawGameHeading(page, pieceCount)).toBeVisible({timeout: 10_000});
@@ -195,12 +218,27 @@ export async function resumeCurrentJigsawGameAfterReload(
     page: Page,
     {
         sourceText = 'Resumed public save',
-        pieceCount = 9,
+        pieceCount = 30,
         peers,
     }: {sourceText?: string; pieceCount?: number; peers?: number} = {},
 ) {
     await page.reload();
     await expectJigsawStrangersReady(page, {sourceText, pieceCount, peers});
+}
+
+function newGameSizeLabelForPieceCount(pieceCount: string) {
+    switch (pieceCount) {
+        case '30':
+            return 'Small';
+        case '80':
+            return 'Medium';
+        case '200':
+            return 'Large';
+        case '500':
+            return 'Huge';
+        default:
+            return null;
+    }
 }
 
 export function gameIdFromPage(page: Page) {

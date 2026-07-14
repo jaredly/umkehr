@@ -19,7 +19,7 @@ import type {
 } from '../selectionModel.js';
 import type {BlockLevelSelectionDecorations} from '../selectionSet.js';
 import type {RichBlockMeta} from '../blockMeta.js';
-import type {RichBlockStyleAttribute} from '../blockStyle.js';
+import type {RichBlockTextStyleAttribute} from '../blockStyle.js';
 import type {CodePreviewKind} from './codeMeta.js';
 import type {SlideTransition} from './slidesMeta.js';
 import type {MoveTarget, TableCellSlotTarget} from '../blockCommands.js';
@@ -445,7 +445,7 @@ export type BlockEditorSlideRenderServices = {
     registerSlideViewport(slideId: string, element: HTMLElement | null): void;
     setSlideTitleVisibility(slideId: string, showTitle: boolean): void;
     setSlideTransition(slideId: string, transition: SlideTransition): void;
-    setBlockStyle(blockId: string, attribute: RichBlockStyleAttribute, value: string | null): void;
+    setBlockStyle(blockId: string, attribute: RichBlockTextStyleAttribute, value: string | null): void;
 };
 export type BlockEditorPollRenderServices = {
     modeForBlock(blockId: string): string;
@@ -590,7 +590,7 @@ export type BlockEditorOptionPanelRenderContext<Meta extends TimestampedBlockMet
     BlockEditorRenderContext<Meta> & {
         blockId: string;
         updateBlockMeta(blockId: string, meta: Meta): void;
-        updateBlockStyle(blockId: string, attribute: RichBlockStyleAttribute, value: string | null): void;
+        updateBlockStyle(blockId: string, attribute: RichBlockTextStyleAttribute, value: string | null): void;
         dispatch(command: BlockEditorCommand): void;
     };
 
