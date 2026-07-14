@@ -168,7 +168,12 @@ export function JigsawStrangersNewGameModal({
             >
                 <header className="jigsawStrangersModalHeader">
                     <h2 id={titleId}>Create New Game</h2>
-                    <button type="button" className="jigsawStrangersTextButton" disabled={isSaving} onClick={onClose}>
+                    <button
+                        type="button"
+                        className="jigsawStrangersTextButton"
+                        disabled={isSaving}
+                        onClick={onClose}
+                    >
                         Close
                     </button>
                 </header>
@@ -212,7 +217,12 @@ export function JigsawStrangersNewGameModal({
                     {usesCustomImage ? (
                         <label className="jigsawStrangersNewGameField">
                             <span>Image</span>
-                            <input type="file" accept="image/*" disabled={isSaving} onChange={updateImageFile} />
+                            <input
+                                type="file"
+                                accept="image/*"
+                                disabled={isSaving}
+                                onChange={updateImageFile}
+                            />
                             {imagePreviewUrl ? (
                                 <img
                                     className="jigsawStrangersCustomImagePreview"
@@ -221,7 +231,10 @@ export function JigsawStrangersNewGameModal({
                                 />
                             ) : null}
                             <small className={imageError ? 'jigsawStrangersFieldError' : undefined}>
-                                {imageError ?? (imageFile ? imageFile.name : 'Choose an image for a private game.')}
+                                {imageError ??
+                                    (imageFile
+                                        ? imageFile.name
+                                        : 'Choose an image for a private game.')}
                             </small>
                         </label>
                     ) : null}
@@ -420,7 +433,9 @@ function PresetImageField({
                         />
                         <span>
                             <strong>{selected.title}</strong>
-                            <small>{selected.credit} - {selected.license}</small>
+                            <small>
+                                {selected.credit} - {selected.license}
+                            </small>
                         </span>
                     </>
                 ) : (
@@ -447,7 +462,10 @@ function PresetImageField({
                             </button>
                         </header>
                         <div className="jigsawPresetGroups">
-                            <section className="jigsawPresetGroup" aria-labelledby={`${groupTitlePrefix}-random`}>
+                            <section
+                                className="jigsawPresetGroup"
+                                aria-labelledby={`${groupTitlePrefix}-random`}
+                            >
                                 <h3 id={`${groupTitlePrefix}-random`}>Random</h3>
                                 <div className="jigsawPresetGrid">
                                     <button
@@ -473,7 +491,11 @@ function PresetImageField({
                             {groups.map((group) => {
                                 const headingId = `${groupTitlePrefix}-${group.difficulty}`;
                                 return (
-                                    <section className="jigsawPresetGroup" aria-labelledby={headingId} key={group.difficulty}>
+                                    <section
+                                        className="jigsawPresetGroup"
+                                        aria-labelledby={headingId}
+                                        key={group.difficulty}
+                                    >
                                         <h3 id={headingId}>{group.label}</h3>
                                         <div className="jigsawPresetGrid">
                                             {group.images.map((image) => {
@@ -482,7 +504,9 @@ function PresetImageField({
                                                     <button
                                                         key={image.id}
                                                         type="button"
-                                                        className={isSelected ? 'selected' : undefined}
+                                                        className={
+                                                            isSelected ? 'selected' : undefined
+                                                        }
                                                         aria-pressed={isSelected}
                                                         onClick={() => {
                                                             onChange(image.id);
@@ -498,7 +522,9 @@ function PresetImageField({
                                                         />
                                                         <span>
                                                             <strong>{image.title}</strong>
-                                                            <small>{image.credit} - {image.license}</small>
+                                                            <small>
+                                                                {image.credit} - {image.license}
+                                                            </small>
                                                         </span>
                                                     </button>
                                                 );
@@ -530,7 +556,9 @@ function resolveImageSource(
         if (!imageFile) throw new Error('Choose a custom image before creating the game.');
         return {kind: 'custom', file: imageFile};
     }
-    const image = catalogImageId ? findPuzzleCatalogImage(catalogImageId) : randomPuzzleCatalogImage();
+    const image = catalogImageId
+        ? findPuzzleCatalogImage(catalogImageId)
+        : randomPuzzleCatalogImage();
     if (!image) throw new Error('No preset images are available.');
     return {kind: 'catalog', image};
 }
@@ -570,18 +598,50 @@ function imageSizeFromFile(file: File): Promise<{width: number; height: number}>
 
 function SquareTileIcon() {
     return (
-        <svg className="jigsawStrangersTileIcon" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-            <rect x="8" y="8" width="24" height="24" rx="1" />
-            <path d="M20 8v24M8 20h24" />
+        <svg
+            className="jigsawStrangersTileIcon"
+            viewBox="0 0 40 40"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <g id="layer1" transform="translate(69.837274,-836.98315)">
+                <path
+                    data-piece="83"
+                    d="m -67.726056,839.09438 c 2.063226,0 7.5319,-1.87552 9.594921,-1.87552 2.063229,0 5.345476,-0.93796 2.250739,2.81325 -3.094738,3.75126 0.09377,6.75224 3.188492,6.75224 3.094742,0 6.283234,-3.00098 3.188497,-6.75224 -3.094742,-3.75121 0.187502,-2.81325 2.250735,-2.81325 2.063021,0 7.531695,1.87552 9.594924,1.87552 0,2.0632 -1.875508,7.53188 -1.875508,9.59489 0,2.06325 -0.937965,5.3455 2.813265,2.25075 3.751231,-3.09472 6.752213,0.0937 6.752213,3.18852 0,3.09472 -3.000982,6.2832 -6.752213,3.18849 -3.75123,-3.09476 -2.813265,0.18746 -2.813265,2.25074 0,2.06302 1.875508,7.5317 1.875508,9.5949 -1.777788,0 -8.569259,-1.61616 -10.347046,-1.61616 -1.777792,0 -4.6063,-0.80829 -1.939408,2.42426 2.666683,3.23256 -0.08081,5.81843 -2.747702,5.81843 -2.666891,0 -5.414381,-2.58587 -2.747697,-5.81843 2.666891,-3.23255 -0.161613,-2.42426 -1.939408,-2.42426 -1.777788,0 -8.569259,1.61616 -10.347047,1.61616 0,-2.0632 -1.875515,-7.53188 -1.875515,-9.5949 0,-2.06324 -0.937961,-5.3455 2.813269,-2.25074 3.75123,3.09471 6.752213,-0.0937 6.752213,-3.18849 0,-3.09475 -3.000983,-6.28324 -6.752213,-3.18852 -3.75123,3.09475 -2.813269,-0.18747 -2.813269,-2.25075 0,-2.06301 1.875515,-7.53169 1.875515,-9.59489 z"
+                    fill="none"
+                    stroke="#0f172a"
+                    stroke-width="1"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                    vector-effect="non-scaling-stroke"
+                    id="path304"
+                />
+            </g>
         </svg>
     );
 }
 
 function IrregularTileIcon() {
     return (
-        <svg className="jigsawStrangersTileIcon" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-            <path d="M8 10c5-4 10 2 15-1 5-2 8 3 9 8 1 6-4 7-2 13-6 2-10-3-15 1-5 3-9-1-8-8 1-5-3-8 1-13Z" />
-            <path d="M20 8c-2 8 3 16-1 24M8 21c8-2 16 3 24-1" />
+        <svg
+            className="jigsawStrangersTileIcon"
+            viewBox="0 0 40 40"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <g id="layer1" transform="translate(7.9778269,-833.8157)">
+                <path
+                    data-piece="46"
+                    d="m 27.989754,869.10124 c -1.690908,0.29302 -6.213955,2.65979 -7.904872,2.95281 -1.690916,0.29279 -4.247855,1.52749 -2.244039,-1.98622 2.003592,-3.51394 -1.035624,-5.52072 -3.571995,-5.0812 -2.53637,0.4393 -4.7234979,3.35143 -1.654574,5.98654 3.068925,2.63511 0.245709,2.33249 -1.445207,2.62528 -1.6909168,0.29303 -6.7467439,-0.41438 -8.4376603,-0.12159 -0.410499,-1.82897 -0.4845493,-9.93955 -0.8950482,-11.76852 -0.4105076,-1.82896 -0.2322236,-4.92509 -2.941617,-1.43538 -2.7096267,3.48972 -6.0043735,1.2603 -6.6201176,-1.48314 -0.6157525,-2.74323 1.4102388,-6.16688 5.351129,-4.16992 3.9411236,1.99695 2.45683457,-0.72592 2.0463355,-2.55489 -0.4105076,-1.82897 -3.8099287,-9.19328 -4.2204363,-11.02225 1.0454554,-0.64273 1.2502514,-2.07833 2.2959228,-2.72083 1.0454554,-0.64272 2.41683766,-2.14049 2.0170764,0.72455 -0.39998575,2.86505 2.1507852,3.39257 3.7191886,2.42849 1.5684033,-0.96408 2.2493,-3.47806 -0.487521,-4.41493 -2.7368296,-0.93711 -0.781459,-1.4843 0.2642124,-2.12702 1.0454554,-0.64272 2.4188936,-0.17714 3.4643401,-0.81986 1.2031625,0.24228 3.9886716,-0.33462 5.1918256,-0.0921 1.203162,0.24228 3.227322,0.0811 0.981909,1.90508 -2.245404,1.82394 -0.738715,3.94844 1.066024,4.31208 1.804739,0.36365 4.016781,-1.01162 2.652707,-3.56285 -1.363832,-2.55123 0.439991,-1.61869 1.643145,-1.37618 1.203162,0.24251 3.547772,1.85296 4.750926,2.09547 0.739864,0.98077 0.367763,2.34209 1.107619,3.32286 0.739863,0.981 1.47127,2.87762 2.144617,0.0613 0.673579,-2.81659 3.243779,-2.37707 4.353454,-0.9058 1.109899,1.47127 0.826716,4.06317 -2.066447,3.93724 -2.893163,-0.12594 -1.270128,1.09825 -0.530265,2.07902 0.739856,0.98076 2.15101,0.99699 2.891099,1.97776 -0.191078,1.3876 0.494838,5.74495 0.303993,7.13255 -0.191078,1.38762 0.135989,3.68194 -2.1005,1.25345 -2.236497,-2.42849 -4.549792,-0.56181 -4.83618,1.51949 -0.286396,2.0813 1.436751,4.50362 4.246024,2.76928 2.809282,-1.73435 1.87491,0.3865 1.683833,1.77411 -0.190854,1.38761 -2.027823,5.39776 -2.218901,6.78537 z"
+                    fill="none"
+                    stroke="#0f172a"
+                    stroke-width="1"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                    vector-effect="non-scaling-stroke"
+                    id="path348"
+                />
+            </g>
         </svg>
     );
 }
