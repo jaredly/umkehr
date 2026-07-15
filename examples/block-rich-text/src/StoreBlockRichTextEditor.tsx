@@ -1,11 +1,12 @@
 import {useCallback} from 'react';
 
 import type {EditorId} from './blockEditorRuntime';
-import {BlockRichTextEditor, defaultBlockEditorPlugins} from './editorInternals';
+import {BlockRichTextEditor} from './editorInternals';
 import {useEditorStore, useEditorStoreApi, type EditorStoreState} from './editorStore';
 
 export function StoreBlockRichTextEditor({editorId}: {editorId: EditorId}) {
     const store = useEditorStoreApi();
+    const registry = useEditorStore((state) => state.registry);
     const replica = useEditorStore((state) => state.displayDemo[editorId]);
     const attachments = useEditorStore((state) => state.attachments);
     const resetSignal = useEditorStore((state) => state.historyResetSignal);
@@ -61,7 +62,7 @@ export function StoreBlockRichTextEditor({editorId}: {editorId: EditorId}) {
         <BlockRichTextEditor
             replica={replica}
             attachments={attachments}
-            plugins={defaultBlockEditorPlugins}
+            registry={registry}
             resetSignal={resetSignal}
             undoState={undoState}
             undoStatus={undoStatus}

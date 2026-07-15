@@ -47,21 +47,15 @@ import type {BlockEditorRegistry, BlockEditorRenderedBlockNode} from './plugins/
 export type RichFormattedBlock = FormattedBlock<DefaultBlockEditorMeta>;
 export type RenderTreeNode = BlockEditorRenderedBlockNode<DefaultBlockEditorMeta>;
 
-export type BlockEditorViewInput = {
+export type BlockDocumentViewInput = {
     state: CachedState<DefaultBlockEditorMeta>;
-    selection: RetainedSelectionSet;
     registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
-    previousView?: BlockEditorView | null;
-    dragSelection: EditorSelection | null;
-    activeAnnotationBodySelection: EditorSelection | null;
-    floatingDestinationEnabled: boolean;
-    pendingInlineMarks: PendingInlineMarks;
-    activeInlineMarkTypes: readonly BareInlineMark[];
-    hasFocus: boolean;
-    isExtendingSelection: boolean;
+    previousView?: BlockDocumentView | null;
 };
 
-export type BlockEditorView = {
+export type BlockDocumentView = {
+    readonly state: CachedState<DefaultBlockEditorMeta>;
+    readonly registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     virtualParents: ReturnType<typeof richTextVirtualParentsFromRegistry>;
     blocksWithAnnotationBodies: RichFormattedBlock[];
     annotationBodyIds: Set<string>;
@@ -80,6 +74,23 @@ export type BlockEditorView = {
     charIdsByBlock: Map<string, string[]>;
     visibleBlockIdSet: Set<string>;
     orderedListNumbers: Map<string, number>;
+};
+
+export type EditorOverlayViewInput = {
+    documentView: BlockDocumentView;
+    selection: RetainedSelectionSet;
+    previousView?: EditorOverlayView | null;
+    dragSelection: EditorSelection | null;
+    activeAnnotationBodySelection: EditorSelection | null;
+    floatingDestinationEnabled: boolean;
+    pendingInlineMarks: PendingInlineMarks;
+    activeInlineMarkTypes: readonly BareInlineMark[];
+    hasFocus: boolean;
+    isExtendingSelection: boolean;
+};
+
+export type EditorOverlayView = {
+    readonly documentView: BlockDocumentView;
     retainedResolvedSelectionSet: EditorSelectionSet;
     resolvedSelectionSet: EditorSelectionSet;
     primaryResolvedSelection: EditorSelection;
@@ -92,17 +103,24 @@ export type BlockEditorView = {
     blockLevelDecorationsByBlock: Map<string, BlockLevelSelectionDecorations>;
 };
 
-type BlockEditorViewSource = {
-    state: CachedState<DefaultBlockEditorMeta>;
-    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
+export const buildBlockDocumentView = ({
+    state,
+    registry,
+    previousView,
+}: BlockDocumentViewInput): BlockDocumentView => {
+    if (previousView?.state === state && previousView.registry === registry) {
+        return previousView;
+    }
+    return {
+        state,
+        registry,
+        ...buildStateDerivedView(state, registry, previousView),
+    };
 };
 
-const viewSources = new WeakMap<BlockEditorView, BlockEditorViewSource>();
-
-export const buildBlockEditorView = ({
-    state,
+export const buildEditorOverlayView = ({
+    documentView,
     selection,
-    registry,
     previousView,
     dragSelection,
     activeAnnotationBodySelection,
@@ -111,54 +129,8 @@ export const buildBlockEditorView = ({
     activeInlineMarkTypes,
     hasFocus,
     isExtendingSelection,
-}: BlockEditorViewInput): BlockEditorView => {
-    const previousSource = previousView ? viewSources.get(previousView) : null;
-    const canReuseStateDerived =
-        Boolean(previousView) && previousSource?.state === state && previousSource.registry === registry;
-
-    const stateDerived = canReuseStateDerived && previousView
-        ? {
-              virtualParents: previousView.virtualParents,
-              blocksWithAnnotationBodies: previousView.blocksWithAnnotationBodies,
-              annotationBodyIds: previousView.annotationBodyIds,
-              blocks: previousView.blocks,
-              annotations: previousView.annotations,
-              sidebarAnnotations: previousView.sidebarAnnotations,
-              sidebarAnnotationKey: previousView.sidebarAnnotationKey,
-              annotationsById: previousView.annotationsById,
-              popoverAnnotationsById: previousView.popoverAnnotationsById,
-              popoverTextById: previousView.popoverTextById,
-              footnoteNumberById: previousView.footnoteNumberById,
-              blocksById: previousView.blocksById,
-              childIdsByBlockId: previousView.childIdsByBlockId,
-              orderedRootIds: previousView.orderedRootIds,
-              renderTree: previousView.renderTree,
-              charIdsByBlock: previousView.charIdsByBlock,
-              visibleBlockIdSet: previousView.visibleBlockIdSet,
-              orderedListNumbers: previousView.orderedListNumbers,
-          }
-        : buildStateDerivedView(state, registry, previousView);
-
-    const {
-        virtualParents,
-        blocksWithAnnotationBodies,
-        annotationBodyIds,
-        blocks,
-        annotations,
-        sidebarAnnotations,
-        sidebarAnnotationKey,
-        annotationsById,
-        popoverAnnotationsById,
-        popoverTextById,
-        footnoteNumberById,
-        blocksById,
-        childIdsByBlockId,
-        orderedRootIds,
-        renderTree,
-        charIdsByBlock,
-        visibleBlockIdSet,
-        orderedListNumbers,
-    } = stateDerived;
+}: EditorOverlayViewInput): EditorOverlayView => {
+    const {state, registry, blocksWithAnnotationBodies, blocks, popoverTextById} = documentView;
 
     const retainedResolvedSelectionSet = reuseEditorSelectionSet(
         resolveSelectionSetFromRegistry(registry, state, selection),
@@ -226,25 +198,8 @@ export const buildBlockEditorView = ({
         blockLevelSelectionDecorationsEqual,
     );
 
-    const view: BlockEditorView = {
-        virtualParents,
-        blocksWithAnnotationBodies,
-        annotationBodyIds,
-        blocks,
-        annotations,
-        sidebarAnnotations,
-        sidebarAnnotationKey,
-        annotationsById,
-        popoverAnnotationsById,
-        popoverTextById,
-        footnoteNumberById,
-        blocksById,
-        childIdsByBlockId,
-        orderedRootIds,
-        renderTree,
-        charIdsByBlock,
-        visibleBlockIdSet,
-        orderedListNumbers,
+    const view: EditorOverlayView = {
+        documentView,
         retainedResolvedSelectionSet,
         resolvedSelectionSet,
         primaryResolvedSelection,
@@ -256,35 +211,30 @@ export const buildBlockEditorView = ({
         decorationsByBlock,
         blockLevelDecorationsByBlock,
     };
-    viewSources.set(view, {state, registry});
-    return view;
+    return previousView && editorOverlayViewsEqual(view, previousView) ? previousView : view;
 };
+
+const editorOverlayViewsEqual = (
+    next: EditorOverlayView,
+    previous: EditorOverlayView,
+): boolean =>
+    next.documentView === previous.documentView &&
+    next.retainedResolvedSelectionSet === previous.retainedResolvedSelectionSet &&
+    next.resolvedSelectionSet === previous.resolvedSelectionSet &&
+    next.primaryResolvedSelection === previous.primaryResolvedSelection &&
+    next.selectedPopoverSelection === previous.selectedPopoverSelection &&
+    next.selectedPopoverIds === previous.selectedPopoverIds &&
+    next.selectedPopoverIdsKey === previous.selectedPopoverIdsKey &&
+    next.selectedBlockType === previous.selectedBlockType &&
+    next.activeInlineMarks === previous.activeInlineMarks &&
+    next.decorationsByBlock === previous.decorationsByBlock &&
+    next.blockLevelDecorationsByBlock === previous.blockLevelDecorationsByBlock;
 
 const buildStateDerivedView = (
     state: CachedState<DefaultBlockEditorMeta>,
     registry: BlockEditorRegistry<DefaultBlockEditorMeta>,
-    previousView?: BlockEditorView | null,
-): Pick<
-    BlockEditorView,
-    | 'virtualParents'
-    | 'blocksWithAnnotationBodies'
-    | 'annotationBodyIds'
-    | 'blocks'
-    | 'annotations'
-    | 'sidebarAnnotations'
-    | 'sidebarAnnotationKey'
-    | 'annotationsById'
-    | 'popoverAnnotationsById'
-    | 'popoverTextById'
-    | 'footnoteNumberById'
-    | 'blocksById'
-    | 'childIdsByBlockId'
-    | 'orderedRootIds'
-    | 'renderTree'
-    | 'charIdsByBlock'
-    | 'visibleBlockIdSet'
-    | 'orderedListNumbers'
-> => {
+    previousView?: BlockDocumentView | null,
+): Omit<BlockDocumentView, 'state' | 'registry'> => {
     const virtualParents = richTextVirtualParentsFromRegistry(state, registry);
     const blocksWithAnnotationBodies = reuseArrayEntries(
         materializeFormattedBlocks(state, virtualParents),
@@ -402,8 +352,8 @@ export const buildRenderTree = (blocks: RichFormattedBlock[]): RenderTreeNode[] 
 
 const indexedTopologyFromRenderTree = (
     renderTree: readonly RenderTreeNode[],
-    previousView?: BlockEditorView | null,
-): Pick<BlockEditorView, 'childIdsByBlockId' | 'orderedRootIds'> => {
+    previousView?: Pick<BlockDocumentView, 'childIdsByBlockId' | 'orderedRootIds'> | null,
+): Pick<BlockDocumentView, 'childIdsByBlockId' | 'orderedRootIds'> => {
     const childIdsByBlockId = new Map<string, string[]>();
     const visit = (node: RenderTreeNode) => {
         childIdsByBlockId.set(

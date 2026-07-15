@@ -1,0 +1,47 @@
+{
+  "name": "@umkehr/react-crdt-app",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "sideEffects": ["**/*.css"],
+  "description": "React editor, runtime, and registration contracts for Umkehr CRDT apps.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json && cp src/styles.css dist/styles.css",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "dependencies": {
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/crdt-app": "workspace:*",
+    "@umkehr/react": "workspace:*",
+    "@umkehr/react-crdt": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  }
+}

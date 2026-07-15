@@ -1,4 +1,9 @@
 
+- [ ] lilyponddd music yay
+
+- jigsaw open on laptop and phone ... managed to lose connection. rejoining from the public lobby didn't fix it.
+    - haven't been able to reproduce
+
 Journaling app where are you at
 Keep (notes) app pls
 Things to Share yas

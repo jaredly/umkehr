@@ -1,6 +1,12 @@
 import {createContext, useContext, type KeyboardEvent} from 'react';
 import {createStore, type StoreApi} from 'zustand/vanilla';
-import {useStore} from 'zustand';
+import {useStoreWithEqualityFn} from 'zustand/traditional';
+import {
+    buildBlockDocumentView,
+    buildEditorOverlayView,
+    type BlockDocumentView,
+    type EditorOverlayView,
+} from '@umkehr/block-editor/editorView';
 
 import {
     applyLocalChange,
@@ -10,16 +16,23 @@ import {
     type Replica,
 } from './blockEditorRuntime';
 import {
+    activeInlineMarkTypesFromRegistry,
+    createBlockEditorRegistry,
     createAttachmentFromFile,
+    defaultBlockEditorPlugins,
     deserializeAttachments,
     normalizeUserId,
     revokeAttachments,
     serializeAttachments,
     type AttachmentStore,
+    type BlockEditorPlugin,
+    type BlockEditorRegistry,
     type ImageAttachment,
     type SerializedImageAttachment,
     type MultiCommandResult,
+    type PendingInlineMarks,
     type RetainedSelectionSet,
+    type RichBlockMeta,
 } from './editorInternals';
 import {documentFixtures, fixtureById} from './documentFixtures';
 import {
@@ -48,6 +61,10 @@ import {
 } from './editorAppUtils';
 
 type UndoStates = Record<EditorId, ReturnType<typeof deriveToolbarUndoState>>;
+type EditorDocumentViews = Record<EditorId, BlockDocumentView>;
+type EditorBaselineOverlayViews = Record<EditorId, EditorOverlayView>;
+
+const EMPTY_PENDING_INLINE_MARKS: PendingInlineMarks = {};
 
 type ReplayCache = {
     actions: HistoryAction[];
@@ -56,11 +73,14 @@ type ReplayCache = {
 };
 
 export type EditorStoreState = {
+    registry: BlockEditorRegistry<RichBlockMeta>;
     history: HistoryState;
     demo: DemoState;
     displayDemo: DemoState;
     transientSelections: Partial<Record<EditorId, RetainedSelectionSet>>;
     undoStates: UndoStates;
+    documentViews: EditorDocumentViews;
+    baselineOverlayViews: EditorBaselineOverlayViews;
     attachments: AttachmentStore;
     keyPerfSamples: KeyPerfSample[];
     historyStatus: string;
@@ -91,6 +111,10 @@ export type EditorStoreState = {
 
 export type EditorStore = StoreApi<EditorStoreState>;
 
+export type CreateEditorStoreOptions = {
+    plugins?: readonly BlockEditorPlugin<RichBlockMeta>[];
+};
+
 export const EditorStoreContext = createContext<EditorStore | null>(null);
 
 export const useEditorStoreApi = (): EditorStore => {
@@ -101,12 +125,20 @@ export const useEditorStoreApi = (): EditorStore => {
 
 export const useEditorStore = <Selected,>(
     selector: (state: EditorStoreState) => Selected,
+    equalityFn?: (left: Selected, right: Selected) => boolean,
 ): Selected => {
     const store = useEditorStoreApi();
-    return useStore(store, selector);
+    return useStoreWithEqualityFn(store, selector, equalityFn);
 };
 
-export const createEditorStore = (): EditorStore => {
+export const createEditorStore = ({
+    plugins = defaultBlockEditorPlugins,
+}: CreateEditorStoreOptions = {}): EditorStore => {
+    const registry = createBlockEditorRegistry(plugins);
+    const activeInlineMarkTypes = activeInlineMarkTypesFromRegistry(registry);
+    const floatingDestinationEnabled = Boolean(
+        registry.destinationRenderers.get('floating')?.length,
+    );
     let replayCache: ReplayCache | null = null;
     let nextKeyPerfSampleId = 1;
 
@@ -138,15 +170,60 @@ export const createEditorStore = (): EditorStore => {
     const runtime = (
         history: HistoryState,
         transientSelections: Partial<Record<EditorId, RetainedSelectionSet>>,
-    ): Pick<EditorStoreState, 'demo' | 'displayDemo' | 'undoStates'> => {
+        previous?: Pick<EditorStoreState, 'documentViews' | 'baselineOverlayViews'>,
+    ): Pick<
+        EditorStoreState,
+        'demo' | 'displayDemo' | 'undoStates' | 'documentViews' | 'baselineOverlayViews'
+    > => {
         const demo = replayDemo(history);
+        const displayDemo = overlayTransientSelections(demo, transientSelections);
+        const documentViews: EditorDocumentViews = {
+            left: buildBlockDocumentView({
+                state: displayDemo.left.state,
+                registry,
+                previousView: previous?.documentViews.left,
+            }),
+            right: buildBlockDocumentView({
+                state: displayDemo.right.state,
+                registry,
+                previousView: previous?.documentViews.right,
+            }),
+        };
+        const baselineOverlayViews: EditorBaselineOverlayViews = {
+            left: buildEditorOverlayView({
+                documentView: documentViews.left,
+                selection: displayDemo.left.selection,
+                previousView: previous?.baselineOverlayViews.left,
+                dragSelection: null,
+                activeAnnotationBodySelection: null,
+                floatingDestinationEnabled,
+                pendingInlineMarks: EMPTY_PENDING_INLINE_MARKS,
+                activeInlineMarkTypes,
+                hasFocus: false,
+                isExtendingSelection: false,
+            }),
+            right: buildEditorOverlayView({
+                documentView: documentViews.right,
+                selection: displayDemo.right.selection,
+                previousView: previous?.baselineOverlayViews.right,
+                dragSelection: null,
+                activeAnnotationBodySelection: null,
+                floatingDestinationEnabled,
+                pendingInlineMarks: EMPTY_PENDING_INLINE_MARKS,
+                activeInlineMarkTypes,
+                hasFocus: false,
+                isExtendingSelection: false,
+            }),
+        };
         return {
             demo,
-            displayDemo: overlayTransientSelections(demo, transientSelections),
+            displayDemo,
             undoStates: {
                 left: deriveToolbarUndoState(history, 'left'),
                 right: deriveToolbarUndoState(history, 'right'),
             },
+            documentViews,
+            baselineOverlayViews,
         };
     };
 
@@ -155,6 +232,7 @@ export const createEditorStore = (): EditorStore => {
     const initialRuntime = runtime(initialHistory, initialTransientSelections);
 
     const store = createStore<EditorStoreState>()((set, get) => ({
+        registry,
         history: initialHistory,
         transientSelections: initialTransientSelections,
         ...initialRuntime,
@@ -179,7 +257,7 @@ export const createEditorStore = (): EditorStore => {
                 };
                 set((state) => ({
                     transientSelections,
-                    ...runtime(state.history, transientSelections),
+                    ...runtime(state.history, transientSelections, state),
                 }));
                 return;
             }
@@ -222,7 +300,7 @@ export const createEditorStore = (): EditorStore => {
                 return {
                     history: nextHistory,
                     transientSelections,
-                    ...runtime(nextHistory, transientSelections),
+                    ...runtime(nextHistory, transientSelections, state),
                     historyStatus: '',
                     undoStatus: {...state.undoStatus, [editorId]: ''},
                 };
@@ -235,7 +313,7 @@ export const createEditorStore = (): EditorStore => {
                 return {
                     history,
                     transientSelections,
-                    ...runtime(history, transientSelections),
+                    ...runtime(history, transientSelections, state),
                     historyResetSignal: state.historyResetSignal + 1,
                     historyStatus: '',
                     undoStatus: {},
@@ -247,7 +325,7 @@ export const createEditorStore = (): EditorStore => {
                 const history = appendHistoryAction(state.history, {type: 'toggle-online', editorId});
                 return {
                     history,
-                    ...runtime(history, state.transientSelections),
+                    ...runtime(history, state.transientSelections, state),
                     historyStatus: '',
                     undoStatus: {...state.undoStatus, [editorId]: ''},
                 };
@@ -315,7 +393,7 @@ export const createEditorStore = (): EditorStore => {
                 history: parsed.history,
                 attachments,
                 transientSelections,
-                ...runtime(parsed.history, transientSelections),
+                ...runtime(parsed.history, transientSelections, state),
                 historyResetSignal: state.historyResetSignal + 1,
                 historyStatus: `Imported ${parsed.history.actions.length} actions and ${parsed.attachments.length} attachments.`,
                 undoStatus: {},
@@ -330,7 +408,7 @@ export const createEditorStore = (): EditorStore => {
                 history,
                 attachments: new Map(),
                 transientSelections,
-                ...runtime(history, transientSelections),
+                ...runtime(history, transientSelections, state),
                 historyResetSignal: state.historyResetSignal + 1,
                 historyStatus: '',
                 undoStatus: {},
@@ -364,7 +442,7 @@ export const createEditorStore = (): EditorStore => {
                 history,
                 attachments,
                 transientSelections,
-                ...runtime(history, transientSelections),
+                ...runtime(history, transientSelections, state),
                 historyResetSignal: state.historyResetSignal + 1,
                 historyStatus: `Loaded fixture: ${fixture.label}.`,
                 undoStatus: {},
@@ -388,7 +466,7 @@ export const createEditorStore = (): EditorStore => {
                 return {
                     history,
                     transientSelections,
-                    ...runtime(history, transientSelections),
+                    ...runtime(history, transientSelections, state),
                     undoStatus: {...state.undoStatus, [editorId]: ''},
                     historyStatus: '',
                 };

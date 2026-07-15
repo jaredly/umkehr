@@ -9,15 +9,17 @@ tree reports every app folder as blocked. The common blockers are imports of `li
 
 The recommended target is:
 
-1. A small architecture-neutral package for `AppDefinition`, `RegisteredApp`, runtime contracts,
-   artifact handling, schema fingerprinting, and genuinely generic view models.
-2. Separate packages for each persistence architecture. In particular, ordinary PeerJS and
+1. A framework-independent `@umkehr/crdt-app` package for document definitions, artifact
+   handling, initialization, schema fingerprinting, and other pure data/protocol concerns.
+2. A thin `@umkehr/react-crdt-app` adapter for React rendering, editor hooks, runtime providers,
+   and `RegisteredApp`.
+3. Separate packages for each persistence architecture. In particular, ordinary PeerJS and
    PeerJS mesh should not be one package.
-3. One Vite package per standalone app. Each package has a normal Vite entrypoint and a library
+4. One Vite package per standalone app. Each package has a normal Vite entrypoint and a library
    entrypoint that exports its `RegisteredApp` (or, for the creator, its component).
-4. A much smaller `examples/react-crdt` super-app that imports those library entrypoints and
+5. A much smaller `examples/react-crdt` super-app that imports those library entrypoints and
    binds them to the full set of demo persistence modes.
-5. A shared jigsaw React/domain package used by both jigsaw deployables, rather than making the
+6. A shared jigsaw React/domain package used by both jigsaw deployables, rather than making the
    creator and "with strangers" packages import each other.
 
 The important dependency rule is that app registrations describe an app, but do not import or
@@ -105,7 +107,7 @@ would remain in the source package:
 | server | no | app contract, archive, local-first, seed, store |
 | solo | no | app contract, archive, seed; app-specific tests |
 
-A dry run extracting artifacts to `@umkehr/react-crdt-app` produced the expected new package and
+A dry run extracting artifacts to `@umkehr/crdt-app` produced the expected new package and
 rewrote all consumers to the package import. This confirms `dosido workspace extract` is suitable
 once the intended folders have a curated entrypoint. The dry run touched many consumers, so each
 real extraction should be done and verified separately.
@@ -128,9 +130,55 @@ The private shape is useful to the super-app, but it is the wrong library bounda
 the app-package contract, an app registration can acquire dependencies on server and local-first
 packages even when its standalone build only uses PeerJS mesh.
 
-The neutral package should expose one contract along these lines:
+The current `AppDefinition` is also mixed across the framework boundary. Its schema, validation,
+initial state, artifacts, and initialization logic are framework-independent, but `renderPanel`
+and `documentInit.renderFields` return `ReactElement`. The current editor contexts import
+`@umkehr/react`'s `Context`; `CrdtRuntime` and `HistoryRuntime` are composed from React providers
+and hooks. Those pieces must not move into the framework-independent package.
+
+`@umkehr/crdt-app` should expose a data-only contract along these lines:
 
 ```ts
+export type CrdtDocumentInitializer<TState, TInit extends Record<string, unknown>> = {
+    required?: boolean;
+    defaultParams(): TInit;
+    validate(value: TInit):
+        | {success: true; data: TInit}
+        | {success: false; message: string};
+    prepare?(params: TInit): Promise<TInit> | TInit;
+    initialState(params: TInit): TState;
+    initialArtifacts?(params: TInit): SerializedArtifact[];
+};
+
+export type CrdtAppDefinition<
+    TState,
+    TExtensions extends readonly LeafBuilderExtensionAny[] = [],
+> = {
+    id: string;
+    title: string;
+    schemaVersion: number;
+    tagKey: string;
+    schema: IJsonSchemaCollection<'3.1', [TState]>;
+    validateState(input: unknown): IValidation<TState>;
+    initialState: TState;
+    initialTimestamp?: HlcTimestamp;
+    leafPlugins?: readonly LeafCrdtPluginAny[];
+    builderExtensions?: TExtensions;
+    artifacts?: ArtifactStore;
+    documentInit?: CrdtDocumentInitializer<TState, any>;
+};
+```
+
+`@umkehr/react-crdt-app` should extend that contract with the UI and runtime surface. It can keep
+the public `RegisteredApp` name expected by the task:
+
+```ts
+export type ReactAppDefinition<TState, TEphemeral, TExtensions> =
+    CrdtAppDefinition<TState> & {
+        renderDocumentInitFields?(props: DocumentInitFieldProps): ReactElement;
+        renderPanel(props: AppPanelProps<TState, TEphemeral, TExtensions>): ReactElement;
+    };
+
 export type RegisteredApp<
     TState,
     TAnnotations = never,
@@ -138,15 +186,16 @@ export type RegisteredApp<
     TExtensions extends readonly LeafBuilderExtensionAny[] = [],
 > = {
     routeId?: string;
-    app: AppDefinition<TState, TEphemeral, TExtensions>;
+    app: ReactAppDefinition<TState, TEphemeral, TExtensions>;
     crdt: CrdtRuntime<TState, TEphemeral, TExtensions>;
     history: HistoryRuntime<TState, TAnnotations>;
     supportedModes?: readonly AppModeId[];
 };
 ```
 
-`AppModeId` can be a neutral string union, but mode-specific configuration should not be part of
-this type. The super-app registry should combine a registration with optional adapters:
+The React adapter may define `AppModeId` as a string union for its super-app UI, but mode-specific
+configuration should not be part of `RegisteredApp`. The super-app registry should combine a
+registration with optional adapters:
 
 ```ts
 type SuperAppEntry = {
@@ -163,11 +212,12 @@ app package and each mode adapter can remain fully generic internally.
 ## Proposed package layout
 
 Names below are recommendations, not requirements. `@umkehr/react-crdt` already names the
-published low-level React binding, so none of the new example infrastructure should reuse that
-name.
+published low-level React binding. `@umkehr/crdt-app` sits below it; the distinct
+`@umkehr/react-crdt-app` name is reserved for the app-level React adapter.
 
 ```text
 packages/
+  crdt-app/                          # @umkehr/crdt-app; no React dependency
   react-crdt-app/                    # @umkehr/react-crdt-app
   react-crdt-architecture-solo/      # @umkehr/react-crdt-architecture-solo
   react-crdt-architecture-local/     # @umkehr/react-crdt-architecture-local
@@ -191,26 +241,43 @@ examples/
 ```
 
 This is deliberately more granular than the current `lib`, but the first migration does not need
-to create every architecture package at once. The minimum useful split is app core, PeerJS mesh,
-shared jigsaw, the two jigsaw deployables, and then the remaining app packages.
+to create every architecture package at once. The minimum useful split is framework-independent
+app core, its React adapter, PeerJS mesh, shared jigsaw, the two jigsaw deployables, and then the
+remaining app packages.
 
-### `@umkehr/react-crdt-app`
+### `@umkehr/crdt-app`
 
-This neutral foundation should contain:
+This framework-independent foundation should contain:
 
-- `AppDefinition`, editor/runtime contexts, and `RegisteredApp`.
-- Initial CRDT/history creation and document-init helpers.
+- `CrdtAppDefinition` and data-only document initialization contracts.
+- Initial CRDT/history creation and document-init validation/preparation helpers.
 - Artifact types, validation, canonical hashing, and artifact-store helpers.
 - Schema fingerprinting. It is currently under `local-first`, but jigsaw persistence uses it
   without otherwise using local-first.
-- The tiny external-store abstraction if it remains necessary. A separate package for one small
-  store file is not justified.
+- The non-React half of the tiny external-store abstraction (`ExternalStore` and
+  `createExternalStore`) if it remains necessary.
 - Architecture-neutral presence display helpers and types. `colorForUserId`, initials, and app
   status payloads are not intrinsically server-only even though they currently live in
   `lib/server/presence.ts` and `lib/server/types.ts`.
 
-It should not contain routing, a top bar, IndexedDB databases, PeerJS, WebSocket URLs, login UI,
-or Vite environment handling.
+Its manifest and source should not depend on or import `react`, `react-dom`, `@umkehr/react`, or
+`@umkehr/react-crdt`. It should also not contain JSX, providers, hooks, routing, a top bar,
+IndexedDB databases, PeerJS, WebSocket URLs, login UI, or Vite environment handling.
+
+### `@umkehr/react-crdt-app`
+
+This package adapts the core definition to the existing React application model. It should
+contain:
+
+- `ReactAppDefinition`, `RegisteredApp`, and document-init field rendering.
+- `AppEditorContext`, `CrdtEditorContext`, `HistoryEditorContext`, and `AppPanelProps`.
+- `CrdtRuntime`, `HistoryRuntime`, provider signatures, and the React-specific helper that disables
+  ephemeral APIs.
+- The `useStore` hook, implemented over `ExternalStore` from `@umkehr/crdt-app`.
+
+It should depend on `@umkehr/crdt-app`, `react`, `@umkehr/react`, and
+`@umkehr/react-crdt`. React should be a peer dependency when this package is built as a reusable
+library.
 
 ### Architecture packages
 
@@ -226,9 +293,15 @@ an app package:
 | local-first | protocol, persistence, replay, migration, session, vectors, sync hook |
 | server | protocol, client persistence, migration, state, sync hook, server-specific UI |
 
-PeerJS mesh should depend on the neutral app package and any truly shared PeerJS wire helpers, not
-on the ordinary PeerJS app shell. `usePeerJsMeshSync.ts` is already a large independent subsystem
-and deserves an explicit entrypoint.
+Framework-independent protocol, validation, persistence, and state-machine code in these packages
+should depend on `@umkehr/crdt-app`. React hooks and shells should additionally depend on
+`@umkehr/react-crdt-app`. If keeping both layers in one package makes a nominally core import pull
+in React, expose separate `./core` and `./react` entrypoints or split the package again.
+
+PeerJS mesh should depend on those foundations and any truly shared PeerJS wire helpers, not on
+the ordinary PeerJS app shell. `usePeerJsMeshSync.ts` is already a large independent subsystem and
+deserves an explicit React entrypoint; its protocol and reconciliation helpers can remain in a
+React-free core entrypoint.
 
 `packages/peer-mesh-lobby` remains the lobby server library. The mesh client package can consume
 its shared public types if that package exposes browser-safe types; otherwise the wire DTOs should
@@ -316,15 +389,16 @@ the wrong place.
 Before app extraction, these dependencies should be made explicit or neutralized:
 
 - Todos imports server presence/session types and puts local-first/server migration tests inside
-  the app folder. Keep neutral UI status types with the app/core contract; move cross-architecture
-  migration tests to integration tests.
+  the app folder. Keep pure status payloads and formatting helpers in `@umkehr/crdt-app`; keep
+  React presentation in the app or React adapter; move cross-architecture migration tests to
+  integration tests.
 - Whiteboard imports server-named presence helpers. Move generic selection/status presentation
-  into neutral app support.
+  into the appropriate core or React support layer.
 - Wordsearch combines the neutral registered app and its PeerJS standalone shell in one folder.
   Split `WordsearchPeerJsDemo` into the standalone composition entry. Its panel/chat should accept
   neutral connection/presence view models rather than import both PeerJS and server types.
 - Jigsaw strangers imports schema fingerprinting from local-first solely for persistence identity.
-  Move fingerprinting to app core.
+  Move fingerprinting to `@umkehr/crdt-app`.
 - PeerJS protocol tests import jigsaw definitions. Those are integration tests and should not
   remain in the architecture package's unit-test boundary.
 - Solo tests import todo panels. Move them to cross-package integration tests.
@@ -391,35 +465,39 @@ Keep every step buildable. Do not attempt one large `workspace extract` across t
 
 1. Define the final package names, whether packages are private/source-exported, and the standalone
    architecture for each app.
-2. Consolidate the two `RegisteredApp` definitions into one architecture-neutral contract inside
-   the current tree.
-3. Move schema fingerprinting, generic presence display data, and the external store beside that
-   contract. Use `dosido move`/`extract` and dry-run first.
-4. Create a reviewed barrel, then extract app core/artifacts with `dosido workspace extract`.
-5. Split `lib/peerjs` internally into ordinary PeerJS, PeerJS mesh, and any small wire/common area.
+2. Split the current `crdtApp.ts` concepts in place into data-only definitions/helpers and React
+   definitions/runtimes. Separate `documentInit.renderFields` from data initialization.
+3. Consolidate the two `RegisteredApp` definitions in the React layer without adding mode-specific
+   configuration to the registration.
+4. Move schema fingerprinting, pure presence/status data, artifacts, and `createExternalStore`
+   beside the data-only contract. Keep React presentation and `useStore` in the React layer. Use
+   `dosido move`/`extract` and dry-run first.
+5. Create reviewed barrels, then extract `@umkehr/crdt-app` followed by
+   `@umkehr/react-crdt-app` with `dosido workspace extract`.
+6. Split `lib/peerjs` internally into ordinary PeerJS, PeerJS mesh, and any small wire/common area.
    Rerun `workspace graph`, create reviewed barrels, and extract PeerJS mesh first.
-6. Split current jigsaw code into the shared React/domain package. Move its scripts and tests with
+7. Split current jigsaw code into the shared React/domain package. Move its scripts and tests with
    it. Rerun the graph until the shared package is extractable.
-7. Extract `app-jigsaw-creator` and `app-jigsaw-with-strangers`, add their single default Vite
+8. Extract `app-jigsaw-creator` and `app-jigsaw-with-strangers`, add their single default Vite
    configs, and move their CSS. Verify both standalone builds before changing the super-app.
-8. Split wordsearch's registered app from its PeerJS standalone composition and extract it.
-9. Neutralize server/presence imports in whiteboard and todos; move cross-mode tests out. Extract
+9. Split wordsearch's registered app from its PeerJS standalone composition and extract it.
+10. Neutralize server/presence imports in whiteboard and todos; move cross-mode tests out. Extract
    block notes, rich notes, whiteboard, and todos one at a time.
-10. Extract the remaining architecture packages as their graphs become clean. Keep archive,
+11. Extract the remaining architecture packages as their graphs become clean. Keep archive,
     chrome, routing, registry, and seed code in the super-app until there is a demonstrated second
     consumer.
-11. Replace the super-app registry's relative imports with package imports and attach its server
+12. Replace the super-app registry's relative imports with package imports and attach its server
     and local-first adapter configuration there.
-12. Relocate Playwright suites/configs, add temporary compatibility scripts if desired, then run
+13. Relocate Playwright suites/configs, add temporary compatibility scripts if desired, then run
     full typecheck, unit, build, static, server, PeerJS, local-first, and performance verification.
-13. Run `dosido workspace cleanup-manifest` and `dosido workspace audit` on every new package.
+14. Run `dosido workspace cleanup-manifest` and `dosido workspace audit` on every new package.
 
 Representative commands for an implementation pass:
 
 ```sh
 dosido barrel examples/react-crdt/src/lib/artifacts --dry-run --json
-dosido workspace extract examples/react-crdt/src/lib/artifacts packages/react-crdt-app \
-  --from-package examples/react-crdt --name @umkehr/react-crdt-app --dry-run --json
+dosido workspace extract examples/react-crdt/src/lib/artifacts packages/crdt-app \
+  --from-package examples/react-crdt --name @umkehr/crdt-app --dry-run --json
 
 dosido workspace graph examples/react-crdt --folders 'src/apps/*' --dry-run --json
 dosido workspace extract examples/react-crdt/src/apps/whiteboard examples/app-whiteboard \
@@ -436,6 +514,10 @@ ownership still need deliberate edits around it.
 ## Acceptance criteria
 
 - Every `app-*` package has an independent `dev`, `build`, `typecheck`, and relevant `test` flow.
+- `@umkehr/crdt-app` has no React/JSX source and no dependency or peer dependency on `react`,
+  `react-dom`, `@umkehr/react`, or `@umkehr/react-crdt`.
+- React elements, hooks, providers, editor contexts, and `RegisteredApp` live in
+  `@umkehr/react-crdt-app` or a higher React-facing package.
 - The super-app imports app packages through their public package exports, never their `src` paths.
 - Each registered app can still run in the same supported super-app modes as today.
 - `app-jigsaw-with-strangers` has no package dependency on solo, local, local-first, server, or
@@ -461,8 +543,12 @@ ownership still need deliberate edits around it.
 - Typia's Vite transform is currently installed/configured at the large example package level.
   Every standalone app that evaluates `typia` schema generation needs the plugin in its own Vite
   and test configuration.
-- React and React DOM must remain peer/deduped dependencies across library packages to avoid hook
-  failures. Standalone app packages can own concrete React versions.
+- React and React DOM must remain peer/deduped dependencies across React-facing library packages
+  to avoid hook failures. `@umkehr/crdt-app` must not acquire those peers. Standalone app packages
+  can own concrete React versions.
+- Splitting `documentInit.renderFields` and `useStore` from their data-only counterparts changes
+  internal APIs and should be completed before package extraction, not papered over with a
+  type-only React import in the core package.
 - Moving tests after production extraction can hide accidental cycles. Classify unit versus
   integration tests before using `dosido` suggestions to relocate blockers.
 - Existing scripts, task documentation, CI filters, and deployment jobs refer to old package names,
@@ -474,27 +560,39 @@ ownership still need deliberate edits around it.
 
 1. Are the `app-*` packages private workspace libraries consumed only by Vite in this monorepo, or
    must they produce publishable JS/declaration/CSS artifacts for external consumers?
+    - private for now at least
 2. Should the package directories be the requested short names (`examples/app-wordsearch`) or
    namespaced for the demo (`examples/react-crdt-app-wordsearch`)?
+    - shorter is better
 3. Does "jigsaw-with-strangers exposes a `RegisteredApp`" mean the current normal jigsaw app should
    appear in the super-app, or should the social/lobby experience itself become a new kind of
    registered app? The current `RegisteredApp` contract cannot represent the latter directly.
+    - sorry I meant the normal jigsaw app, which jigsaw-with-strangers also uses
 4. Is a third shared `@umkehr/react-jigsaw-app` package acceptable, or should shared jigsaw code be
    placed in one of the two deployable packages despite the ownership coupling?
+    - yeah a shared lib is great
 5. Which persistence architecture should each newly standalone block-notes, rich-notes, todos, and
    whiteboard app use by default?
+    - server
 6. Must every app preserve all currently supported super-app modes, or can packages explicitly
    narrow their `supportedModes`?
+    - I don't see why they would need to narrow them
 7. Should old commands such as `build:jigsaw-strangers` and old paths such as
    `/jigsaw-strangers.html` remain as compatibility wrappers during migration?
+    - no need
 8. Should the CSS Modules work from task `049-css-modules` be completed before package extraction,
    or should styles be moved and modularized package by package in this task?
+    - if it's convenient to do so, go for it
 9. Should cross-package Playwright suites remain under the super-app for now, or move immediately
    to a dedicated `react-crdt-e2e` workspace package?
+    - the dedicated package sounds like a good idea
 10. Should browser-safe lobby protocol DTOs be exported from the existing
     `@umkehr/peer-mesh-lobby` package, or owned by the new PeerJS-mesh client package?
+    - either is fine
 11. Should todo v1/v3 registrations and migration fixtures ship from `app-todos`, or remain
     super-app/test-only demonstrations while the standalone todos app exports only the current
     schema?
-12. Is the app contract/example infrastructure intended to become supported public `@umkehr`
-    packages, or should all new shared packages remain explicitly private?
+    - either is fine
+12. Are `@umkehr/crdt-app` and the React adapter intended to become supported public packages, or
+    should one or both remain explicitly private example infrastructure?
+    - yes they'll become public eventually

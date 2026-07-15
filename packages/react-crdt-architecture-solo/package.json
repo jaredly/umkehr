@@ -1,0 +1,42 @@
+{
+  "name": "@umkehr/react-crdt-architecture-solo",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "description": "Solo history persistence and React shell for CRDT apps.",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/jaredly/umkehr.git"},
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.2",
+    "@types/react": "^19.2.0",
+    "@umkehr/integration-tests": "workspace:*",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6"
+  },
+  "dependencies": {
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt-app": "workspace:*",
+    "@umkehr/react-crdt-app": "workspace:*",
+    "@umkehr/react-crdt-document": "workspace:*",
+    "idb": "^8.0.3"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  }
+}

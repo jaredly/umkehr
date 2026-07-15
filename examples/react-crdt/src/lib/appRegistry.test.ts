@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {apps, registeredAppForId, routeIdForRegisteredApp} from './appRegistry';
+import {apps, registeredAppForId} from './appRegistry';
+import {routeIdForRegisteredApp} from '@umkehr/react-crdt-app';
 import {createPatchBuilder} from '@umkehr/core';
 import {applyCrdtUpdate, createCrdtUpdates, hlc} from '@umkehr/crdt';
 import {
@@ -8,12 +9,17 @@ import {
     blockRichTextRootBlockId,
     blockRichTextToString,
 } from '@umkehr/block-richtext';
-import {cloneSerializableCrdtLocalHistory, createInitialCrdtHistory} from './crdtApp';
-import {validateCrdtUpdatesForApp} from './documentArchive';
-import {schemaFingerprint} from './local-first/schemaFingerprint';
-import {blockNotesApp} from '../apps/block-notes/BlockNotesApp';
-import type {BlockNotesState} from '../apps/block-notes/model';
-import {richNotesApp} from '../apps/rich-notes/RichNotesApp';
+import {cloneSerializableCrdtLocalHistory, createInitialCrdtHistory} from '@umkehr/crdt-app';
+import {validateCrdtUpdatesForApp} from '@umkehr/react-crdt-document';
+import {schemaFingerprint, schemaFingerprintHash} from '@umkehr/crdt-app';
+import {blockNotesApp} from '@umkehr/app-block-notes';
+import type {BlockNotesState} from '@umkehr/app-block-notes';
+import {richNotesApp} from '@umkehr/app-rich-notes';
+import {
+    todoFixtureV1FingerprintHash,
+    todoFixtureV2FingerprintHash,
+    todoFixtureV3FingerprintHash,
+} from '@umkehr/example-migration-fixtures/todos';
 
 describe('app registry', () => {
     it('allows @ versions in URL app ids without changing AppDefinition.id', () => {
@@ -21,6 +27,18 @@ describe('app registry', () => {
         expect(registered.app.id).toBe('todos');
         expect(routeIdForRegisteredApp(registered)).toBe('todos@1');
         expect(apps.map((app) => app.id)).toContain('todos@3');
+    });
+
+    it('keeps registered todo schemas aligned with their migration fingerprints', () => {
+        expect(schemaFingerprintHash(registeredAppForId('todos@1').app)).toBe(
+            todoFixtureV1FingerprintHash,
+        );
+        expect(schemaFingerprintHash(registeredAppForId('todos').app)).toBe(
+            todoFixtureV2FingerprintHash,
+        );
+        expect(schemaFingerprintHash(registeredAppForId('todos@3').app)).toBe(
+            todoFixtureV3FingerprintHash,
+        );
     });
 
     it('registers the block notes fixture with its leaf plugin and validates block updates', () => {

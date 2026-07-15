@@ -6,18 +6,18 @@ import {
     todoSchema,
     validateTodoState,
     type TodoState,
-} from '../../apps/todos/schema';
+} from '@umkehr/app-todos';
 import {
     initialWhiteboardState,
     initialWhiteboardTimestamp,
     validateWhiteboardState,
     whiteboardSchema,
     type WhiteboardState,
-} from '../../apps/whiteboard/schema';
-import type {AppDefinition} from '../crdtApp';
-import {createInitialCrdtHistory} from '../crdtApp';
-import {materializeServerBranch} from '../server/materialize';
-import type {PersistedServerBranch} from '../server/types';
+} from '@umkehr/app-whiteboard';
+import type {AppDefinition} from '@umkehr/react-crdt-app';
+import {createInitialCrdtHistory} from '@umkehr/crdt-app';
+import {materializeServerBranch} from '@umkehr/react-crdt-architecture-server';
+import type {PersistedServerBranch} from '@umkehr/react-crdt-architecture-server';
 import {
     generateMalformedSeedPayloads,
     generateSeedDatabasePayload,

@@ -312,8 +312,10 @@ import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
 import {BlockLayoutControls, BlockStyleControls} from './blockOptionControls.js';
 import {
     blockPlainText,
-    buildBlockEditorView,
-    type BlockEditorView,
+    buildBlockDocumentView,
+    buildEditorOverlayView,
+    type BlockDocumentView,
+    type EditorOverlayView,
     type RichFormattedBlock,
     type RenderTreeNode,
 } from './editorView.js';
@@ -328,6 +330,7 @@ export type BlockRichTextEditorProps = {
     replica: Replica;
     attachments: AttachmentStore;
     plugins?: readonly BlockEditorPlugin<DefaultBlockEditorMeta>[];
+    registry?: BlockEditorRegistry<DefaultBlockEditorMeta>;
     resetSignal: number;
     undoState: BlockEditorUndoState;
     undoStatus: string;
@@ -468,6 +471,7 @@ export function BlockRichTextEditor({
     replica,
     attachments,
     plugins = defaultBlockEditorPlugins,
+    registry: providedRegistry,
     resetSignal,
     undoState,
     undoStatus,
@@ -483,7 +487,8 @@ export function BlockRichTextEditor({
     onKeystroke,
     onKeyPerfSample,
 }: BlockRichTextEditorProps) {
-    const registry = useMemo(() => createBlockEditorRegistry(plugins), [plugins]);
+    const generatedRegistry = useMemo(() => createBlockEditorRegistry(plugins), [plugins]);
+    const registry = providedRegistry ?? generatedRegistry;
     assertBlockEditorDocumentPluginsAvailable(registry, {
         state: replica.state,
         selections: replica.selection.entries,
@@ -589,14 +594,26 @@ export function BlockRichTextEditor({
     const [retainedInlineMarks, setRetainedInlineMarks] = useState<RetainedInlineMarkSessionMap>(
         {},
     );
-    const previousEditorViewRef = useRef<BlockEditorView | null>(null);
-    const editorView = useMemo(
+    const previousDocumentViewRef = useRef<BlockDocumentView | null>(null);
+    const documentView = useMemo(
         () =>
-            buildBlockEditorView({
+            buildBlockDocumentView({
                 state: replica.state,
-                selection: replica.selection,
                 registry,
-                previousView: previousEditorViewRef.current,
+                previousView: previousDocumentViewRef.current,
+            }),
+        [registry, replica.state],
+    );
+    useEffect(() => {
+        previousDocumentViewRef.current = documentView;
+    }, [documentView]);
+    const previousOverlayViewRef = useRef<EditorOverlayView | null>(null);
+    const overlayView = useMemo(
+        () =>
+            buildEditorOverlayView({
+                documentView,
+                selection: replica.selection,
+                previousView: previousOverlayViewRef.current,
                 dragSelection,
                 activeAnnotationBodySelection,
                 floatingDestinationEnabled,
@@ -613,14 +630,13 @@ export function BlockRichTextEditor({
             hasFocus,
             isExtendingSelection,
             pendingInlineMarks,
-            registry,
+            documentView,
             replica.selection,
-            replica.state,
         ],
     );
     useEffect(() => {
-        previousEditorViewRef.current = editorView;
-    }, [editorView]);
+        previousOverlayViewRef.current = overlayView;
+    }, [overlayView]);
     const {
         blocksWithAnnotationBodies,
         annotationBodyIds,
@@ -636,6 +652,8 @@ export function BlockRichTextEditor({
         charIdsByBlock,
         visibleBlockIdSet,
         orderedListNumbers,
+    } = documentView;
+    const {
         resolvedSelectionSet,
         primaryResolvedSelection,
         selectedPopoverSelection,
@@ -645,7 +663,7 @@ export function BlockRichTextEditor({
         activeInlineMarks,
         decorationsByBlock,
         blockLevelDecorationsByBlock,
-    } = editorView;
+    } = overlayView;
     const selectedPopoverSelectionKey = editorSelectionKey(selectedPopoverSelection);
     const layoutEligibleBlockIds = useMemo(() => positionedLayoutEligibleBlockIds(renderTree), [renderTree]);
     const [cellDragBlockDropTarget, setCellDragBlockDropTarget] = useState<DropTarget | null>(null);

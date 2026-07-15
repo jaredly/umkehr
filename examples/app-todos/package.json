@@ -1,0 +1,41 @@
+{
+  "name": "@umkehr/app-todos",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src"
+  },
+  "devDependencies": {
+    "@typia/unplugin": "^12.1.1",
+    "@testing-library/react": "16.3.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.3",
+    "@umkehr/integration-tests": "workspace:*",
+    "@umkehr/react-crdt-architecture-local-first": "workspace:*",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.7",
+    "vitest": "^4.1.6"
+  },
+  "dependencies": {
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/crdt-app": "workspace:*",
+    "@umkehr/example-migration-fixtures": "workspace:*",
+    "@umkehr/migration": "workspace:*",
+    "@umkehr/react": "workspace:*",
+    "@umkehr/react-crdt": "workspace:*",
+    "@umkehr/react-crdt-app": "workspace:*",
+    "@umkehr/react-crdt-architecture-server": "workspace:*",
+    "@umkehr/react-crdt-presence": "workspace:*",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "typia": "^12.1.1"
+  }
+}
