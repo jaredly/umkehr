@@ -171,6 +171,8 @@ const annotationServices = (
     return {
         all: () => annotations,
         byPresentation: (presentation) => renderedAnnotationsByPresentation(annotations, presentation),
+        idsByPresentation: (presentation) =>
+            renderedAnnotationsByPresentation(annotations, presentation).map((annotation) => annotation.id),
         byId: (id) => byId.get(id) ?? null,
         popoverTextById: () => popoverTextByAnnotationId(annotations),
         footnoteNumberById: () => footnoteNumberByAnnotationId(annotations),

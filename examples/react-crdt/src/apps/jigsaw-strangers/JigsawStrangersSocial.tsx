@@ -13,6 +13,7 @@ import {
 } from './socialState';
 import {
     createSocialEphemeralMessage,
+    createSocialCursorId,
     createSocialEventId,
     defaultSocialProfile,
     parseSocialEphemeralMessage,
@@ -57,7 +58,6 @@ export function useJigsawStrangersSocialLayer({
     const [state, setState] = useState<JigsawSocialState>(() =>
         createJigsawSocialState(localProfile),
     );
-    const lastCursorSentAtRef = useRef(0);
     const records = editor.useEphemeral({kinds: [jigsawStrangersSocialKind]});
     const meshPeers = useMemo(
         () => [
@@ -169,9 +169,7 @@ export function useJigsawStrangersSocialLayer({
 
     useEffect(() => {
         if (!enabled) return;
-        setState((current) =>
-            applyMeshConnectionPresence(current, meshPeers, {localActor}),
-        );
+        setState((current) => applyMeshConnectionPresence(current, meshPeers, {localActor}));
     }, [enabled, localActor, meshPeers]);
 
     const setChatOpen = useCallback((open: boolean) => {
@@ -207,17 +205,16 @@ export function useJigsawStrangersSocialLayer({
         (event: Omit<JigsawSocialCursorMessage, 'kind' | 'id' | 'actor' | 'sentAt'>) => {
             if (!enabled) return;
             const now = Date.now();
-            if (now - lastCursorSentAtRef.current < 50) return;
-            lastCursorSentAtRef.current = now;
-            publish({
+            const message: JigsawSocialCursorMessage = {
                 kind: 'cursor',
-                id: createSocialEventId(localActor, now),
+                id: createSocialCursorId(localActor),
                 actor: localActor,
                 sentAt: new Date(now).toISOString(),
                 ...event,
-            });
+            };
+            editor.publishEphemeral([createSocialEphemeralMessage(message)]);
         },
-        [enabled, localActor, publish],
+        [editor, enabled, localActor],
     );
 
     return {
@@ -244,7 +241,10 @@ export function JigsawStrangersPresence({
 }) {
     const [open, setOpen] = useState(false);
     const actors = useMemo(
-        () => Object.values(state.actors).sort((left, right) => left.profile.name.localeCompare(right.profile.name)),
+        () =>
+            Object.values(state.actors).sort((left, right) =>
+                left.profile.name.localeCompare(right.profile.name),
+            ),
         [state.actors],
     );
     const activeCount = actors.filter((actor) => actor.status !== 'offline').length;
@@ -274,7 +274,10 @@ export function JigsawStrangersPresence({
                                     className="jigsawStrangersSwatch"
                                     style={{background: actor.profile.color}}
                                 />
-                                <span>{actor.profile.name}{actor.actor === localActor ? ' (you)' : ''}</span>
+                                <span>
+                                    {actor.profile.name}
+                                    {actor.actor === localActor ? ' (you)' : ''}
+                                </span>
                                 <small>{actor.status}</small>
                             </li>
                         ))}
@@ -317,29 +320,35 @@ export function JigsawStrangersChat({
                 <aside className="jigsawStrangersChat" aria-label="Chat">
                     <div className="jigsawStrangersChatHeader">
                         <strong>Chat</strong>
-                        <button type="button" onClick={() => setOpen(false)}>Close</button>
+                        <button type="button" onClick={() => setOpen(false)}>
+                            Close
+                        </button>
                     </div>
                     <ol className="jigsawStrangersChatMessages">
                         {state.chats.length === 0 ? (
                             <li className="jigsawStrangersChatEmpty">No messages yet.</li>
-                        ) : state.chats.map((message) => {
-                            const actor = state.actors[message.actor];
-                            return (
-                                <li
-                                    key={message.id}
-                                    className={message.actor === localActor ? 'local' : undefined}
-                                >
-                                    <span
-                                        className="jigsawStrangersSwatch"
-                                        style={{background: actor?.profile.color ?? '#475569'}}
-                                    />
-                                    <div>
-                                        <strong>{actor?.profile.name ?? 'Player'}</strong>
-                                        <p>{message.text}</p>
-                                    </div>
-                                </li>
-                            );
-                        })}
+                        ) : (
+                            state.chats.map((message) => {
+                                const actor = state.actors[message.actor];
+                                return (
+                                    <li
+                                        key={message.id}
+                                        className={
+                                            message.actor === localActor ? 'local' : undefined
+                                        }
+                                    >
+                                        <span
+                                            className="jigsawStrangersSwatch"
+                                            style={{background: actor?.profile.color ?? '#475569'}}
+                                        />
+                                        <div>
+                                            <strong>{actor?.profile.name ?? 'Player'}</strong>
+                                            <p>{message.text}</p>
+                                        </div>
+                                    </li>
+                                );
+                            })
+                        )}
                     </ol>
                     <form className="jigsawStrangersChatForm" onSubmit={submit}>
                         <input
@@ -375,7 +384,10 @@ export function JigsawStrangersCursors({
                 .filter((cursor) => cursor.actor !== localActor)
                 .map((cursor) => {
                     const point = cursor.subBoardId
-                        ? subBoardToViewport(cursor.subBoardId, {x: cursor.boardX, y: cursor.boardY})
+                        ? subBoardToViewport(cursor.subBoardId, {
+                              x: cursor.boardX,
+                              y: cursor.boardY,
+                          })
                         : boardToViewport({x: cursor.boardX, y: cursor.boardY});
                     if (!point) return null;
                     const actor = state.actors[cursor.actor];
@@ -385,11 +397,14 @@ export function JigsawStrangersCursors({
                         <div
                             key={cursor.actor}
                             className="jigsawStrangersCursor"
-                            style={{
-                                left,
-                                top,
-                                '--jigsaw-strangers-cursor-color': actor?.profile.color ?? '#475569',
-                            } as CSSProperties}
+                            style={
+                                {
+                                    left,
+                                    top,
+                                    '--jigsaw-strangers-cursor-color':
+                                        actor?.profile.color ?? '#475569',
+                                } as CSSProperties
+                            }
                         >
                             <span />
                             <strong>{actor?.profile.name ?? 'Player'}</strong>

@@ -1,7 +1,9 @@
 import {describe, expect, it} from 'vitest';
 import {
     bootstrapMeshPeerIds,
+    ephemeralMeshBatchId,
     markUnseenMeshBatch,
+    markUnseenRecentMeshBatch,
     nextKnownMeshPeers,
     reconcileSnapshotArtifactManifest,
     retainedUpdateCoverageCovers,
@@ -14,21 +16,27 @@ describe('usePeerJsMeshSync helpers', () => {
     it('merges members while ignoring self and deduping unchanged peers', () => {
         const current = [{peerId: 'peer-b', actor: 'actor-b'}];
 
-        expect(nextKnownMeshPeers(current, {peerId: 'peer-a', actor: 'actor-a'}, 'peer-a')).toEqual({
-            peers: current,
-            changed: false,
-        });
-        expect(nextKnownMeshPeers(current, {peerId: 'peer-b', actor: 'actor-b'}, 'peer-a')).toEqual({
-            peers: current,
-            changed: false,
-        });
-        expect(nextKnownMeshPeers(current, {peerId: 'peer-c', actor: 'actor-c'}, 'peer-a')).toEqual({
-            peers: [
-                {peerId: 'peer-b', actor: 'actor-b'},
-                {peerId: 'peer-c', actor: 'actor-c'},
-            ],
-            changed: true,
-        });
+        expect(nextKnownMeshPeers(current, {peerId: 'peer-a', actor: 'actor-a'}, 'peer-a')).toEqual(
+            {
+                peers: current,
+                changed: false,
+            },
+        );
+        expect(nextKnownMeshPeers(current, {peerId: 'peer-b', actor: 'actor-b'}, 'peer-a')).toEqual(
+            {
+                peers: current,
+                changed: false,
+            },
+        );
+        expect(nextKnownMeshPeers(current, {peerId: 'peer-c', actor: 'actor-c'}, 'peer-a')).toEqual(
+            {
+                peers: [
+                    {peerId: 'peer-b', actor: 'actor-b'},
+                    {peerId: 'peer-c', actor: 'actor-c'},
+                ],
+                changed: true,
+            },
+        );
     });
 
     it('updates a known peer when the peer id has a new actor', () => {
@@ -95,13 +103,34 @@ describe('usePeerJsMeshSync helpers', () => {
         expect([...seen]).toEqual(['batch-1', 'batch-2']);
     });
 
+    it('bounds ephemeral batch replay dedupe while allowing stable ids to carry new values', () => {
+        const seen = new Map<string, number>();
+        const first = ephemeralMeshBatchId([
+            {kind: 'cursor', id: 'cursor:a', actor: 'a', data: {x: 1}},
+        ]);
+        const replacement = ephemeralMeshBatchId([
+            {kind: 'cursor', id: 'cursor:a', actor: 'a', data: {x: 2}},
+        ]);
+
+        expect(markUnseenRecentMeshBatch(seen, first, 0, {limit: 3, ttlMs: 100})).toBe(true);
+        expect(markUnseenRecentMeshBatch(seen, first, 50, {limit: 3, ttlMs: 100})).toBe(false);
+        expect(markUnseenRecentMeshBatch(seen, replacement, 50, {limit: 3, ttlMs: 100})).toBe(true);
+        expect(markUnseenRecentMeshBatch(seen, 'third', 60, {limit: 3, ttlMs: 100})).toBe(true);
+        expect(markUnseenRecentMeshBatch(seen, 'fourth', 70, {limit: 3, ttlMs: 100})).toBe(true);
+        expect(seen.size).toBe(3);
+        expect(seen.has(first)).toBe(false);
+        expect(markUnseenRecentMeshBatch(seen, replacement, 151, {limit: 3, ttlMs: 100})).toBe(
+            true,
+        );
+    });
+
     it('selects retained updates after a version vector', () => {
         const updates = [
             {op: 'set', path: [], value: {title: 'A'}, ts: '000000000000010:00000:left'},
             {op: 'set', path: [], value: {title: 'B'}, ts: '000000000000020:00000:right'},
         ] as any;
 
-        expect(updatesAfterVector(updates, {'left': '000000000000010:00000:left'})).toEqual([
+        expect(updatesAfterVector(updates, {left: '000000000000010:00000:left'})).toEqual([
             updates[1],
         ]);
         expect(
@@ -141,7 +170,9 @@ describe('usePeerJsMeshSync helpers', () => {
             missingIds: ['image'],
             requestedManifest: [manifest[1]],
         });
-        expect(reconcileSnapshotArtifactManifest(manifest, [{...board, fingerprintHash: 'other'}])).toEqual({
+        expect(
+            reconcileSnapshotArtifactManifest(manifest, [{...board, fingerprintHash: 'other'}]),
+        ).toEqual({
             kind: 'conflict',
             artifactId: 'board',
         });
@@ -157,11 +188,10 @@ describe('usePeerJsMeshSync helpers', () => {
         expect(retainedUpdateCoverageCovers({from, through}, from, through)).toBe(true);
         expect(retainedUpdateCoverageCovers({from, through}, {}, through)).toBe(false);
         expect(
-            retainedUpdateCoverageCovers(
-                {from, through},
-                from,
-                {...through, right: '000000000000030:00000:right'},
-            ),
+            retainedUpdateCoverageCovers({from, through}, from, {
+                ...through,
+                right: '000000000000030:00000:right',
+            }),
         ).toBe(false);
     });
 

@@ -1,4 +1,4 @@
-import type {CSSProperties, PointerEvent} from 'react';
+import {memo, useMemo, type CSSProperties, type PointerEvent} from 'react';
 import type {JigsawBoardArtifact} from './artifacts';
 import type {Coord, PathSegment} from './model';
 
@@ -23,7 +23,9 @@ export function JigsawMinimap({
     imageOffset,
     imageSize,
     renderedPositions,
+    activePositions = emptyPositions,
     placedPieces,
+    activePlacedPieces = placedPieces,
     viewport,
     viewportSize,
     torus,
@@ -37,7 +39,9 @@ export function JigsawMinimap({
     imageOffset: Coord;
     imageSize: {width: number; height: number};
     renderedPositions: Map<number, Coord>;
+    activePositions?: Map<number, Coord>;
     placedPieces: Set<number>;
+    activePlacedPieces?: Set<number>;
     viewport: JigsawViewport;
     viewportSize: {width: number; height: number};
     torus?: {
@@ -52,9 +56,17 @@ export function JigsawMinimap({
     recenter(point: Coord): void;
     style?: CSSProperties;
 }) {
+    const pieceVisuals = useMemo(() => minimapPieceVisualsForBoard(board), [board]);
+    const activePieceKey = [...activePositions.keys()].sort((a, b) => a - b).join(',');
     const innerWidth = minimapWidth - minimapPadding * 2;
     const innerHeight = minimapHeight - minimapPadding * 2;
-    const contentBounds = minimapContentBounds(board, imageOffset, imageSize, boardSpace, renderedPositions);
+    const contentBounds = minimapContentBounds(
+        board,
+        imageOffset,
+        imageSize,
+        boardSpace,
+        renderedPositions,
+    );
     const scale = Math.min(innerWidth / contentBounds.width, innerHeight / contentBounds.height);
     const contentWidth = contentBounds.width * scale;
     const contentHeight = contentBounds.height * scale;
@@ -77,7 +89,14 @@ export function JigsawMinimap({
 
     const recenterFromPointer = (event: PointerEvent<HTMLButtonElement>) => {
         const rect = event.currentTarget.getBoundingClientRect();
-        const point = minimapToBoard(event.clientX, event.clientY, rect, offset, contentBounds, scale);
+        const point = minimapToBoard(
+            event.clientX,
+            event.clientY,
+            rect,
+            offset,
+            contentBounds,
+            scale,
+        );
         recenter({
             x: clamp(point.x, 0, boardSpace.width),
             y: clamp(point.y, 0, boardSpace.height),
@@ -116,7 +135,11 @@ export function JigsawMinimap({
             }}
             onClick={(event) => event.preventDefault()}
         >
-            <svg width={minimapWidth} height={minimapHeight} viewBox={`0 0 ${minimapWidth} ${minimapHeight}`}>
+            <svg
+                width={minimapWidth}
+                height={minimapHeight}
+                viewBox={`0 0 ${minimapWidth} ${minimapHeight}`}
+            >
                 <rect width={minimapWidth} height={minimapHeight} rx={6} fill="#ffffff" />
                 <g
                     transform={`translate(${offset.x} ${offset.y}) scale(${scale}) translate(${-contentBounds.left} ${-contentBounds.top})`}
@@ -163,20 +186,31 @@ export function JigsawMinimap({
                             )}
                         </g>
                     ) : null}
-                    {Array.from(renderedPositions.entries()).map(([piece, position]) => {
-                        const pieceData = board.pieces[piece];
-                        if (!pieceData) return null;
-                        const placed = placedPieces.has(piece);
-                        return (
-                            <path
-                                key={piece}
-                                d={svgPathForMask(pieceData.mask)}
-                                transform={`translate(${position.x + imageOffset.x} ${position.y + imageOffset.y})`}
-                                fill={pieceFill(board, piece)}
-                                fillOpacity={placed ? 0.86 : 0.56}
-                            />
-                        );
-                    })}
+                    <MinimapStablePieceLayer
+                        visuals={pieceVisuals}
+                        positions={renderedPositions}
+                        placedPieces={placedPieces}
+                        hiddenPieceKey={activePieceKey}
+                        imageOffsetX={imageOffset.x}
+                        imageOffsetY={imageOffset.y}
+                    />
+                    <g data-minimap-layer="active">
+                        {Array.from(activePositions.entries()).map(([piece, position]) => {
+                            const visual = pieceVisuals[piece];
+                            if (!visual) return null;
+                            return (
+                                <MinimapPiece
+                                    key={piece}
+                                    piece={piece}
+                                    path={visual.path}
+                                    fill={visual.fill}
+                                    x={position.x + imageOffset.x}
+                                    y={position.y + imageOffset.y}
+                                    placed={activePlacedPieces.has(piece)}
+                                />
+                            );
+                        })}
+                    </g>
                     <rect
                         x={viewRect.x}
                         y={viewRect.y}
@@ -191,6 +225,82 @@ export function JigsawMinimap({
         </button>
     );
 }
+
+const emptyPositions = new Map<number, Coord>();
+
+type MinimapPieceVisual = {path: string; fill: string};
+
+export function minimapPieceVisualsForBoard(board: JigsawBoardArtifact): MinimapPieceVisual[] {
+    return board.pieces.map((piece, index) => ({
+        path: svgPathForMask(piece.mask),
+        fill: pieceFill(board, index),
+    }));
+}
+
+const MinimapStablePieceLayer = memo(function MinimapStablePieceLayer({
+    visuals,
+    positions,
+    placedPieces,
+    hiddenPieceKey,
+    imageOffsetX,
+    imageOffsetY,
+}: {
+    visuals: MinimapPieceVisual[];
+    positions: Map<number, Coord>;
+    placedPieces: Set<number>;
+    hiddenPieceKey: string;
+    imageOffsetX: number;
+    imageOffsetY: number;
+}) {
+    const hiddenPieces = new Set(
+        hiddenPieceKey.length ? hiddenPieceKey.split(',').map((piece) => Number(piece)) : [],
+    );
+    return (
+        <g data-minimap-layer="stable">
+            {Array.from(positions.entries()).map(([piece, position]) => {
+                const visual = visuals[piece];
+                if (!visual || hiddenPieces.has(piece)) return null;
+                return (
+                    <MinimapPiece
+                        key={piece}
+                        piece={piece}
+                        path={visual.path}
+                        fill={visual.fill}
+                        x={position.x + imageOffsetX}
+                        y={position.y + imageOffsetY}
+                        placed={placedPieces.has(piece)}
+                    />
+                );
+            })}
+        </g>
+    );
+});
+
+const MinimapPiece = memo(function MinimapPiece({
+    piece,
+    path,
+    fill,
+    x,
+    y,
+    placed,
+}: {
+    piece: number;
+    path: string;
+    fill: string;
+    x: number;
+    y: number;
+    placed: boolean;
+}) {
+    return (
+        <path
+            data-minimap-piece={piece}
+            d={path}
+            transform={`translate(${x} ${y})`}
+            fill={fill}
+            fillOpacity={placed ? 0.86 : 0.56}
+        />
+    );
+});
 
 function minimapToBoard(
     clientX: number,
@@ -255,7 +365,9 @@ function svgPathForMask(mask: PathSegment[]) {
     const commands = [`M ${first.to.x} ${first.to.y}`];
     for (const segment of rest) {
         if (segment.type === 'Quadratic') {
-            commands.push(`Q ${segment.control.x} ${segment.control.y} ${segment.to.x} ${segment.to.y}`);
+            commands.push(
+                `Q ${segment.control.x} ${segment.control.y} ${segment.to.x} ${segment.to.y}`,
+            );
         } else if (segment.type === 'Cubic') {
             commands.push(
                 `C ${segment.control1.x} ${segment.control1.y} ${segment.control2.x} ${segment.control2.y} ${segment.to.x} ${segment.to.y}`,

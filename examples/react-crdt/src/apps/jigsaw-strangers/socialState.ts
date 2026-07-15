@@ -24,13 +24,18 @@ export type JigsawSocialState = {
     cursors: Record<string, SocialCursor>;
     unreadCount: number;
     seenIds: Record<string, true>;
+    seenOrder: string[];
 };
 
 export const socialIdleAfterMs = 60_000;
 export const socialOfflineAfterMs = 5 * 60_000;
 export const socialCursorStaleAfterMs = 15_000;
+export const socialSeenIdLimit = 512;
 
-export function createJigsawSocialState(localProfile: JigsawSocialProfile, now = new Date()): JigsawSocialState {
+export function createJigsawSocialState(
+    localProfile: JigsawSocialProfile,
+    now = new Date(),
+): JigsawSocialState {
     return {
         actors: {
             [localProfile.actor]: {
@@ -44,6 +49,7 @@ export function createJigsawSocialState(localProfile: JigsawSocialProfile, now =
         cursors: {},
         unreadCount: 0,
         seenIds: {},
+        seenOrder: [],
     };
 }
 
@@ -52,14 +58,14 @@ export function applySocialMessage(
     message: JigsawSocialMessage,
     options: {localActor: string; chatOpen: boolean; now?: Date},
 ): JigsawSocialState {
-    if (state.seenIds[message.id]) return state;
-    const seenIds = {...state.seenIds, [message.id]: true as const};
+    if (message.kind !== 'cursor' && state.seenIds[message.id]) return state;
+    const seen = message.kind === 'cursor' ? null : addSeenId(state, message.id);
     const actors = {...state.actors};
     const previous = actors[message.actor];
     const profile =
         message.kind === 'profile'
             ? {actor: message.actor, name: message.name, color: message.color}
-            : previous?.profile ?? fallbackProfile(message.actor);
+            : (previous?.profile ?? fallbackProfile(message.actor));
     actors[message.actor] = {
         actor: message.actor,
         profile,
@@ -76,20 +82,32 @@ export function applySocialMessage(
                 options.chatOpen || message.actor === options.localActor
                     ? state.unreadCount
                     : state.unreadCount + 1,
-            seenIds,
+            seenIds: seen!.ids,
+            seenOrder: seen!.order,
         };
     }
 
     if (message.kind === 'cursor') {
+        const current = state.cursors[message.actor];
+        if (current && current.sentAt > message.sentAt) return state;
+        if (current === message) return state;
         return {
             ...state,
             actors,
             cursors: {...state.cursors, [message.actor]: message},
-            seenIds,
         };
     }
 
-    return {...state, actors, seenIds};
+    return {...state, actors, seenIds: seen!.ids, seenOrder: seen!.order};
+}
+
+function addSeenId(state: JigsawSocialState, id: string) {
+    const order = [...state.seenOrder, id];
+    const ids = {...state.seenIds, [id]: true as const};
+    while (order.length > socialSeenIdLimit) {
+        delete ids[order.shift()!];
+    }
+    return {ids, order};
 }
 
 export function clearSocialUnread(state: JigsawSocialState): JigsawSocialState {
@@ -119,12 +137,12 @@ export function applyMeshConnectionPresence(
         const status: SocialActorStatus = open
             ? current?.status === 'offline'
                 ? 'active'
-                : current?.status ?? 'active'
+                : (current?.status ?? 'active')
             : 'offline';
         const next: SocialActorState = {
             actor,
             profile: current?.profile ?? fallbackProfile(actor),
-            lastSeenAt: open ? current?.lastSeenAt ?? nowIso : nowIso,
+            lastSeenAt: open ? (current?.lastSeenAt ?? nowIso) : nowIso,
             status,
         };
         if (
@@ -153,7 +171,11 @@ export function ageSocialState(state: JigsawSocialState, now = new Date()): Jigs
         Object.entries(state.actors).map(([actor, entry]) => {
             const age = nowMs - Date.parse(entry.lastSeenAt);
             const status =
-                age > socialOfflineAfterMs ? 'offline' : age > socialIdleAfterMs ? 'idle' : entry.status;
+                age > socialOfflineAfterMs
+                    ? 'offline'
+                    : age > socialIdleAfterMs
+                      ? 'idle'
+                      : entry.status;
             return [actor, {...entry, status}];
         }),
     );

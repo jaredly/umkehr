@@ -17,8 +17,13 @@ import {
     JIGSAW_BOARD_VERSION,
     normalizeJigsawBoardArtifact,
 } from '../jigsaw/artifacts';
-import {isJigsawPuzzleComplete, jigsawCompletionStats, jigsawLobbyCompletionPercent} from '../jigsaw/jigsaw';
+import {
+    isJigsawPuzzleComplete,
+    jigsawCompletionStats,
+    jigsawLobbyCompletionPercent,
+} from '../jigsaw/jigsaw';
 import type {JigsawGameSession, JigsawGameVisibility, PrivateJigsawGameSession} from './types';
+import {jigsawPerformanceNames, measureJigsawPerformance} from '../jigsaw/performance';
 
 const DB_NAME = 'umkehr:jigsaw-strangers';
 const DB_VERSION = 1;
@@ -74,14 +79,19 @@ export type PersistedGameArtifactRecord = {
 
 export type PersistedPrivateGameArtifactRecord = PersistedGameArtifactRecord;
 
-type PrivateGamePersistenceDriver = {
+export type PrivateGamePersistenceDriver = {
     save(
         game: PersistedGameRecord,
         artifacts: PersistedGameArtifactRecord[],
-    ): Promise<void>;
+    ): Promise<PersistenceSaveResult>;
     listGames(): Promise<unknown[]>;
     loadGame(gameId: string): Promise<{game: unknown | null; artifacts: unknown[]}>;
     deleteGame(gameId: string): Promise<void>;
+};
+
+type PersistenceSaveResult = {
+    artifactWrites: number;
+    artifactDeletes: number;
 };
 
 interface JigsawStrangersDb extends DBSchema {
@@ -99,8 +109,9 @@ interface JigsawStrangersDb extends DBSchema {
 }
 
 export async function saveJigsawGameSession(session: JigsawGameSession): Promise<void> {
+    const startedAt = performance.now();
     const history = cloneSerializableCrdtLocalHistory(session.history);
-    const artifacts = structuredClone(session.artifacts);
+    const artifacts = session.artifacts;
     const game: PersistedGameRecord = {
         kind: GAME_KIND,
         version: GAME_RECORD_VERSION,
@@ -117,18 +128,28 @@ export async function saveJigsawGameSession(session: JigsawGameSession): Promise
         history,
         artifactManifest: artifacts.map(manifestEntryForArtifact),
     };
-    await driver().save(
-        structuredClone(game),
-        artifacts.map((artifact) => ({
-            key: artifactRecordKey(session.gameId, artifact.id),
-            gameId: session.gameId,
-            artifactId: artifact.id,
-            artifact,
-        })),
+    const result = await enqueueGameSave(session.gameId, () =>
+        driver().save(
+            game,
+            artifacts.map((artifact) => ({
+                key: artifactRecordKey(session.gameId, artifact.id),
+                gameId: session.gameId,
+                artifactId: artifact.id,
+                artifact,
+            })),
+        ),
     );
+    measureJigsawPerformance(jigsawPerformanceNames.persistenceSave, startedAt, {
+        gameId: session.gameId,
+        artifactCount: artifacts.length,
+        artifactWrites: result.artifactWrites,
+        artifactDeletes: result.artifactDeletes,
+    });
 }
 
-export async function savePrivateJigsawGameSession(session: PrivateJigsawGameSession): Promise<void> {
+export async function savePrivateJigsawGameSession(
+    session: PrivateJigsawGameSession,
+): Promise<void> {
     await saveJigsawGameSession({...session, visibility: 'private'});
 }
 
@@ -141,12 +162,20 @@ export async function listSavedJigsawGames(): Promise<SavedJigsawGameSummary[]> 
 }
 
 export async function listSavedPrivateJigsawGames(): Promise<SavedPrivateJigsawGameSummary[]> {
-    return (await listSavedJigsawGames()).filter(
-        (summary) => summary.visibility === 'private',
-    ).map(({visibility: _visibility, publicCreatedAt: _publicCreatedAt, publicExpiresAt: _publicExpiresAt, ...summary}) => summary);
+    return (await listSavedJigsawGames())
+        .filter((summary) => summary.visibility === 'private')
+        .map(
+            ({
+                visibility: _visibility,
+                publicCreatedAt: _publicCreatedAt,
+                publicExpiresAt: _publicExpiresAt,
+                ...summary
+            }) => summary,
+        );
 }
 
 export async function loadJigsawGameSession(gameId: string): Promise<JigsawGameSession | null> {
+    const startedAt = performance.now();
     const {game, artifacts} = await driver().loadGame(gameId);
     const record = validatePersistedGameRecord(game);
     if (!record) return null;
@@ -165,6 +194,10 @@ export async function loadJigsawGameSession(gameId: string): Promise<JigsawGameS
         artifacts: serializedArtifacts,
     };
     loadSerializedArtifacts(jigsawArtifactStore, session.artifacts);
+    measureJigsawPerformance(jigsawPerformanceNames.persistenceLoad, startedAt, {
+        gameId,
+        artifactCount: serializedArtifacts.length,
+    });
     return session;
 }
 
@@ -189,26 +222,48 @@ export function createMemoryPrivateGamePersistenceDriver(
 ): PrivateGamePersistenceDriver & {
     games: Map<string, unknown>;
     artifacts: Map<string, unknown>;
+    stats: {gameWrites: number; artifactWrites: number; artifactDeletes: number};
 } {
     const games = new Map<string, unknown>();
     const artifacts = new Map<string, unknown>();
     for (const game of initialGames) {
-        if (isRecord(game) && typeof game.gameId === 'string') games.set(game.gameId, structuredClone(game));
+        if (isRecord(game) && typeof game.gameId === 'string')
+            games.set(game.gameId, structuredClone(game));
     }
     for (const artifact of initialArtifacts) {
         if (isRecord(artifact) && typeof artifact.key === 'string') {
             artifacts.set(artifact.key, structuredClone(artifact));
         }
     }
+    const stats = {gameWrites: 0, artifactWrites: 0, artifactDeletes: 0};
     return {
         games,
         artifacts,
+        stats,
         async save(game, nextArtifacts) {
+            const existing = games.get(game.gameId);
+            const rewriteArtifacts =
+                !isRecord(existing) ||
+                !sameArtifactManifest(existing.artifactManifest, game.artifactManifest);
             games.set(game.gameId, structuredClone(game));
-            for (const [key, artifact] of artifacts) {
-                if (isRecord(artifact) && artifact.gameId === game.gameId) artifacts.delete(key);
+            stats.gameWrites += 1;
+            let artifactDeletes = 0;
+            let artifactWrites = 0;
+            if (rewriteArtifacts) {
+                for (const [key, artifact] of artifacts) {
+                    if (isRecord(artifact) && artifact.gameId === game.gameId) {
+                        artifacts.delete(key);
+                        artifactDeletes += 1;
+                    }
+                }
+                for (const artifact of nextArtifacts) {
+                    artifacts.set(artifact.key, structuredClone(artifact));
+                    artifactWrites += 1;
+                }
             }
-            for (const artifact of nextArtifacts) artifacts.set(artifact.key, structuredClone(artifact));
+            stats.artifactDeletes += artifactDeletes;
+            stats.artifactWrites += artifactWrites;
+            return {artifactDeletes, artifactWrites};
         },
         async listGames() {
             return Array.from(games.values()).map((game) => structuredClone(game));
@@ -241,6 +296,7 @@ export async function resetPrivateGamePersistenceForTests() {
     const db = await dbPromise?.catch(() => null);
     db?.close();
     dbPromise = null;
+    saveQueues.clear();
     await deleteDB(DB_NAME);
 }
 
@@ -294,7 +350,8 @@ function persistedGameProgress(record: PersistedGameRecord, artifacts: Serialize
 function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null {
     if (!isRecord(input)) return null;
     if (input.kind !== GAME_KIND && input.kind !== PRIVATE_GAME_KIND) return null;
-    if (input.version !== GAME_RECORD_VERSION && input.version !== PRIVATE_GAME_RECORD_VERSION) return null;
+    if (input.version !== GAME_RECORD_VERSION && input.version !== PRIVATE_GAME_RECORD_VERSION)
+        return null;
     if (typeof input.gameId !== 'string' || input.gameId.length === 0) return null;
     if (typeof input.title !== 'string' || input.title.length === 0) return null;
     const visibility = visibilityForPersistedRecord(input);
@@ -302,7 +359,10 @@ function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null
     if (!isIsoishString(input.createdAt) || !isIsoishString(input.updatedAt)) return null;
     if (input.publicCreatedAt !== undefined && !isIsoishString(input.publicCreatedAt)) return null;
     if (input.publicExpiresAt !== undefined && !isIsoishString(input.publicExpiresAt)) return null;
-    const publicLobby = input.publicLobby === undefined ? undefined : validatePublicLobbyMetadata(input.publicLobby);
+    const publicLobby =
+        input.publicLobby === undefined
+            ? undefined
+            : validatePublicLobbyMetadata(input.publicLobby);
     if (input.publicLobby !== undefined && !publicLobby) return null;
     if (input.schemaVersion !== jigsawApp.schemaVersion) return null;
     if (input.schemaFingerprintHash !== currentSchemaFingerprintHash) return null;
@@ -335,7 +395,8 @@ function validatePublicLobbyMetadata(input: unknown): JigsawGameSession['publicL
     const entries = Object.entries(input.metadata);
     if (entries.length > 10) return null;
     for (const [key, value] of entries) {
-        if (typeof value !== 'string' || key.length === 0 || key.length > 40 || value.length > 160) return null;
+        if (typeof value !== 'string' || key.length === 0 || key.length > 40 || value.length > 160)
+            return null;
         metadata[key] = value;
     }
     return {
@@ -429,6 +490,18 @@ function artifactRecordKey(gameId: string, artifactId: string) {
 
 let activeDriver: PrivateGamePersistenceDriver | null = null;
 let dbPromise: Promise<IDBPDatabase<JigsawStrangersDb>> | null = null;
+const saveQueues = new Map<string, Promise<unknown>>();
+
+async function enqueueGameSave<T>(gameId: string, save: () => Promise<T>): Promise<T> {
+    const previous = saveQueues.get(gameId) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(save);
+    saveQueues.set(gameId, next);
+    try {
+        return await next;
+    } finally {
+        if (saveQueues.get(gameId) === next) saveQueues.delete(gameId);
+    }
+}
 
 function driver() {
     activeDriver ??= indexedDbPrivateGamePersistenceDriver();
@@ -440,14 +513,28 @@ function indexedDbPrivateGamePersistenceDriver(): PrivateGamePersistenceDriver {
         async save(game, artifacts) {
             const db = await openJigsawStrangersDb();
             const tx = db.transaction(['games', 'artifacts'], 'readwrite');
-            await tx.objectStore('games').put(game);
+            const gameStore = tx.objectStore('games');
+            const existing = await gameStore.get(game.gameId);
+            const rewriteArtifacts =
+                !existing ||
+                !sameArtifactManifest(existing.artifactManifest, game.artifactManifest);
+            await gameStore.put(game);
             const artifactStore = tx.objectStore('artifacts');
             const artifactIndex = artifactStore.index('gameId');
-            for (const existing of await artifactIndex.getAllKeys(game.gameId)) {
-                await artifactStore.delete(existing);
+            let artifactDeletes = 0;
+            let artifactWrites = 0;
+            if (rewriteArtifacts) {
+                for (const existingKey of await artifactIndex.getAllKeys(game.gameId)) {
+                    await artifactStore.delete(existingKey);
+                    artifactDeletes += 1;
+                }
+                for (const artifact of artifacts) {
+                    await artifactStore.put(artifact);
+                    artifactWrites += 1;
+                }
             }
-            for (const artifact of artifacts) await artifactStore.put(artifact);
             await tx.done;
+            return {artifactDeletes, artifactWrites};
         },
         async listGames() {
             const db = await openJigsawStrangersDb();
@@ -469,10 +556,28 @@ function indexedDbPrivateGamePersistenceDriver(): PrivateGamePersistenceDriver {
             await tx.objectStore('games').delete(gameId);
             const artifactStore = tx.objectStore('artifacts');
             const artifactIndex = artifactStore.index('gameId');
-            for (const key of await artifactIndex.getAllKeys(gameId)) await artifactStore.delete(key);
+            for (const key of await artifactIndex.getAllKeys(gameId))
+                await artifactStore.delete(key);
             await tx.done;
         },
     };
+}
+
+function sameArtifactManifest(left: unknown, right: readonly ArtifactManifestEntry[]) {
+    const parsed = validateArtifactManifest(left);
+    return (
+        parsed !== null &&
+        parsed.length === right.length &&
+        parsed.every((entry, index) => {
+            const other = right[index];
+            return (
+                entry.id === other?.id &&
+                entry.kind === other.kind &&
+                entry.version === other.version &&
+                entry.fingerprintHash === other.fingerprintHash
+            );
+        })
+    );
 }
 
 function openJigsawStrangersDb() {

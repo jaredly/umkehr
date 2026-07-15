@@ -21,7 +21,11 @@ describe('document fixtures', () => {
         expect(() => importDocument(fixture.document(), ctx('fixturetest'))).not.toThrow();
     });
 
-    it.each(documentFixtures.filter((fixture) => !['marked-long-block', 'many-blocks'].includes(fixture.id)))(
+    it.each(
+        documentFixtures.filter(
+            (fixture) => !['marked-long-block', 'many-blocks', 'many-nested-rows'].includes(fixture.id),
+        ),
+    )(
         'exports $id after import',
         (fixture) => {
             const imported = importDocument(fixture.document(), ctx('fixturetest'));
@@ -172,6 +176,15 @@ describe('document fixtures', () => {
         expect(maxDepth(document)).toBe(5);
     });
 
+    it('generates many depth-five nested rows', () => {
+        const document = documentFixture('many-nested-rows');
+
+        expect(document).toHaveLength(60);
+        expect(totalBlockCount(document)).toBe(300);
+        expect(maxDepth(document)).toBe(5);
+        expect(document.every((block) => maxDepth([block]) === 5)).toBe(true);
+    });
+
     it('generates two hundred short blocks', () => {
         const document = documentFixture('many-blocks');
 
@@ -277,3 +290,6 @@ const maxDepth = (blocks: DocumentBlock[]): number => {
     if (!blocks.length) return 0;
     return Math.max(...blocks.map((block) => 1 + maxDepth(block.children ?? [])));
 };
+
+const totalBlockCount = (blocks: DocumentBlock[]): number =>
+    blocks.reduce((count, block) => count + 1 + totalBlockCount(block.children ?? []), 0);

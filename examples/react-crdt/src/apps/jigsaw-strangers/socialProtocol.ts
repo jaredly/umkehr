@@ -27,6 +27,10 @@ export function createSocialEventId(actor: string, now = Date.now()) {
     return `${actor}:${now.toString(36)}:${suffix}`;
 }
 
+export function createSocialCursorId(actor: string) {
+    return `jigsaw-cursor:${actor}`;
+}
+
 export function defaultSocialProfile(actor: string): JigsawSocialProfile {
     const suffix = actor.replace(/[^a-zA-Z0-9]/g, '').slice(-4) || '0000';
     return {
@@ -181,7 +185,7 @@ function colorForActor(actor: string) {
     return socialColorPalette[hash % socialColorPalette.length];
 }
 
-function isSocialColor(input: unknown): input is typeof socialColorPalette[number] {
+function isSocialColor(input: unknown): input is (typeof socialColorPalette)[number] {
     return typeof input === 'string' && (socialColorPalette as readonly string[]).includes(input);
 }
 

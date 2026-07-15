@@ -502,6 +502,7 @@ export type BlockEditorAnnotationEditableSurfaceProps = {
 export type BlockEditorAnnotationRenderServices = {
     all(): readonly RenderedAnnotation[];
     byPresentation(presentation: AnnotationPresentation): readonly RenderedAnnotation[];
+    idsByPresentation(presentation: AnnotationPresentation): readonly string[];
     byId(id: string): RenderedAnnotation | null;
     popoverTextById(): ReadonlyMap<string, string>;
     footnoteNumberById(): ReadonlyMap<string, number>;

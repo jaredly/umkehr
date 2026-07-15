@@ -41,7 +41,11 @@ import {PEER_PROTOCOL_VERSION} from './protocol';
 const JOIN_SNAPSHOT_TIMEOUT_MS = 20_000;
 const ARTIFACT_RESPONSE_TIMEOUT_MS = 20_000;
 
-export type MeshJoinStage = 'connecting' | 'waiting-for-snapshot' | 'requesting-artifacts' | 'ready';
+export type MeshJoinStage =
+    | 'connecting'
+    | 'waiting-for-snapshot'
+    | 'requesting-artifacts'
+    | 'ready';
 
 export type PeerMeshState =
     | {kind: 'initializing'}
@@ -134,7 +138,9 @@ export function usePeerJsMeshSync<TState>({
     const invitePeerIdRef = useRef(invitePeerId);
     const clockRef = useRef(hlc.init(actor, Date.now()));
     const snapshotRef = useRef<CrdtDocument<TState> | undefined>(initialDocument);
-    const snapshotVectorRef = useRef<VersionVector>(initialDocument ? documentVersionVector(initialDocument) : {});
+    const snapshotVectorRef = useRef<VersionVector>(
+        initialDocument ? documentVersionVector(initialDocument) : {},
+    );
     const initializedRef = useRef(Boolean(initialDocument));
     const lastInitialDocumentRef = useRef(initialDocument);
     const lastInitialArtifactsRef = useRef(initialArtifacts);
@@ -144,7 +150,7 @@ export function usePeerJsMeshSync<TState>({
     const connectionsRef = useRef(new Map<string, ConnectionRecord<TState>>());
     const knownPeersRef = useRef(new Map<string, MeshPeerInfo>());
     const seenUpdateBatchesRef = useRef(new Set<string>());
-    const seenEphemeralBatchesRef = useRef(new Set<string>());
+    const seenEphemeralBatchesRef = useRef(new Map<string, number>());
     const listenersRef = useRef(new Set<(update: CrdtUpdate) => void>());
     const ephemeralListenersRef = useRef(new Set<(message: EphemeralMessage<unknown>) => void>());
     const pendingArtifactRequestsRef = useRef(new Map<string, PendingArtifactRequest<TState>>());
@@ -155,7 +161,10 @@ export function usePeerJsMeshSync<TState>({
     const bootstrapPeersRef = useRef(bootstrapPeers);
     const bootstrapPeersKey = meshPeerInfosKey(bootstrapPeers);
 
-    const stateStore = useMemo(() => createExternalStore<PeerMeshState>({kind: 'initializing'}), []);
+    const stateStore = useMemo(
+        () => createExternalStore<PeerMeshState>({kind: 'initializing'}),
+        [],
+    );
     const connectionsStore = useMemo(() => createExternalStore<PeerMeshConnectionInfo[]>([]), []);
     const snapshotStore = useMemo(() => createExternalStore<CrdtDocument<TState> | null>(null), []);
     const localPeerIdStore = useMemo(() => createExternalStore<string | null>(null), []);
@@ -194,7 +203,9 @@ export function usePeerJsMeshSync<TState>({
 
     const publishKnownPeers = useCallback(() => {
         const localPeerId = localPeerIdStore.getSnapshot();
-        const peers = [...knownPeersRef.current.values()].filter((peer) => peer.peerId !== localPeerId);
+        const peers = [...knownPeersRef.current.values()].filter(
+            (peer) => peer.peerId !== localPeerId,
+        );
         if (meshPeerInfosEqual(knownPeersStore.getSnapshot(), peers)) return;
         knownPeersStore.setSnapshot(peers);
         onKnownPeersChangeRef.current?.(peers);
@@ -218,7 +229,8 @@ export function usePeerJsMeshSync<TState>({
             const next = nextKnownMeshPeers([...knownPeersRef.current.values()], peer, localPeerId);
             if (!next.changed) return false;
             knownPeersRef.current.clear();
-            for (const knownPeer of next.peers) knownPeersRef.current.set(knownPeer.peerId, knownPeer);
+            for (const knownPeer of next.peers)
+                knownPeersRef.current.set(knownPeer.peerId, knownPeer);
             publishKnownPeers();
             return true;
         },
@@ -239,7 +251,10 @@ export function usePeerJsMeshSync<TState>({
                 try {
                     record.conn.send(message);
                 } catch (error) {
-                    setError(`Failed to send ${message.kind} to ${record.conn.peer}: ${errorMessage(error)}`, record.conn.peer);
+                    setError(
+                        `Failed to send ${message.kind} to ${record.conn.peer}: ${errorMessage(error)}`,
+                        record.conn.peer,
+                    );
                 }
                 return;
             }
@@ -306,12 +321,14 @@ export function usePeerJsMeshSync<TState>({
                         ...(record.actor ? {actor: record.actor} : {}),
                     }));
                 try {
-                    conn.send(createPrivatePresenceProbeResponse({
-                        docId: metadata.docId,
-                        peerId: localPeerId,
-                        actor: actorRef.current,
-                        openPeers,
-                    }));
+                    conn.send(
+                        createPrivatePresenceProbeResponse({
+                            docId: metadata.docId,
+                            peerId: localPeerId,
+                            actor: actorRef.current,
+                            openPeers,
+                        }),
+                    );
                 } catch {
                     conn.close();
                     return;
@@ -411,7 +428,12 @@ export function usePeerJsMeshSync<TState>({
             const peer = peerRef.current;
             const localPeerId = localPeerIdStore.getSnapshot();
             const trimmed = peerId.trim();
-            if (!peer || !trimmed || trimmed === localPeerId || connectionsRef.current.has(trimmed)) {
+            if (
+                !peer ||
+                !trimmed ||
+                trimmed === localPeerId ||
+                connectionsRef.current.has(trimmed)
+            ) {
                 return;
             }
             const conn = peer.connect(trimmed, {serialization: 'binary'});
@@ -421,9 +443,15 @@ export function usePeerJsMeshSync<TState>({
     );
 
     const handleSnapshot = useCallback(
-        (record: ConnectionRecord<TState>, message: Extract<MeshPeerMessage<TState>, {kind: 'snapshot'}>) => {
+        (
+            record: ConnectionRecord<TState>,
+            message: Extract<MeshPeerMessage<TState>, {kind: 'snapshot'}>,
+        ) => {
             record.gotSnapshot = true;
-            const artifacts = reconcileSnapshotArtifactManifest(message.artifacts, artifactsRef.current);
+            const artifacts = reconcileSnapshotArtifactManifest(
+                message.artifacts,
+                artifactsRef.current,
+            );
             if (artifacts.kind === 'conflict') {
                 setError(
                     `Artifact ${artifacts.artifactId} from ${record.conn.peer} does not match local game artifacts.`,
@@ -443,7 +471,10 @@ export function usePeerJsMeshSync<TState>({
                     mode: initializedRef.current ? 'merge-initialized-snapshot' : 'initialize',
                     timeout: setTimeout(() => {
                         pendingArtifactRequestsRef.current.delete(requestId);
-                        setError('Missing artifacts could not be fetched from the invite peer.', record.conn.peer);
+                        setError(
+                            'Missing artifacts could not be fetched from the invite peer.',
+                            record.conn.peer,
+                        );
                     }, ARTIFACT_RESPONSE_TIMEOUT_MS),
                 });
                 if (!initializedRef.current) {
@@ -467,7 +498,8 @@ export function usePeerJsMeshSync<TState>({
                 const local = snapshotRef.current;
                 if (!local) {
                     snapshotRef.current = message.document;
-                    snapshotVectorRef.current = message.vector ?? documentVersionVector(message.document);
+                    snapshotVectorRef.current =
+                        message.vector ?? documentVersionVector(message.document);
                     artifactsRef.current = artifacts.artifacts;
                     retainedUpdatesRef.current = [];
                     retainedUpdateFromRef.current = null;
@@ -502,7 +534,16 @@ export function usePeerJsMeshSync<TState>({
             stateStore.setSnapshot({kind: 'ready', peerId: localPeerIdStore.getSnapshot() ?? ''});
             publishConnections();
         },
-        [createBaseMessage, localPeerIdStore, publishConnections, sendOrQueue, sendSyncState, setError, snapshotStore, stateStore],
+        [
+            createBaseMessage,
+            localPeerIdStore,
+            publishConnections,
+            sendOrQueue,
+            sendSyncState,
+            setError,
+            snapshotStore,
+            stateStore,
+        ],
     );
 
     const handleArtifactResponse = useCallback(
@@ -516,7 +557,10 @@ export function usePeerJsMeshSync<TState>({
             }
             clearTimeout(pending.timeout);
             pendingArtifactRequestsRef.current.delete(message.requestId);
-            const received = validateArtifactsForManifest(pending.requestedManifest, message.artifacts);
+            const received = validateArtifactsForManifest(
+                pending.requestedManifest,
+                message.artifacts,
+            );
             if (!received) {
                 setError('Artifact response failed validation.', record.conn.peer);
                 return;
@@ -532,24 +576,30 @@ export function usePeerJsMeshSync<TState>({
             if (pending.mode === 'initialize') {
                 initializedRef.current = true;
                 snapshotRef.current = pending.document;
-                snapshotVectorRef.current = pending.vector ?? documentVersionVector(pending.document);
+                snapshotVectorRef.current =
+                    pending.vector ?? documentVersionVector(pending.document);
                 retainedUpdatesRef.current = [];
                 retainedUpdateFromRef.current = null;
                 onSnapshotReadyRef.current?.(pending.document, complete);
-                stateStore.setSnapshot({kind: 'ready', peerId: localPeerIdStore.getSnapshot() ?? ''});
+                stateStore.setSnapshot({
+                    kind: 'ready',
+                    peerId: localPeerIdStore.getSnapshot() ?? '',
+                });
                 return;
             }
 
             const local = snapshotRef.current;
             if (!local) {
                 snapshotRef.current = pending.document;
-                snapshotVectorRef.current = pending.vector ?? documentVersionVector(pending.document);
+                snapshotVectorRef.current =
+                    pending.vector ?? documentVersionVector(pending.document);
                 retainedUpdatesRef.current = [];
                 retainedUpdateFromRef.current = null;
                 snapshotStore.setSnapshot(pending.document);
                 return;
             }
-            if (pending.vector && vectorDominates(snapshotVectorRef.current, pending.vector)) return;
+            if (pending.vector && vectorDominates(snapshotVectorRef.current, pending.vector))
+                return;
 
             const merged = mergeCrdtDocuments(local, pending.document);
             snapshotRef.current = merged;
@@ -587,17 +637,30 @@ export function usePeerJsMeshSync<TState>({
         [createBaseMessage, sendOrQueue],
     );
 
-    const canCoverWithRetainedUpdates = useCallback((coverage: RetainedUpdateCoverage | undefined, have: VersionVector, target: VersionVector) => {
-        return retainedUpdateCoverageCovers(coverage, have, target);
-    }, []);
+    const canCoverWithRetainedUpdates = useCallback(
+        (
+            coverage: RetainedUpdateCoverage | undefined,
+            have: VersionVector,
+            target: VersionVector,
+        ) => {
+            return retainedUpdateCoverageCovers(coverage, have, target);
+        },
+        [],
+    );
 
     const handleSyncState = useCallback(
-        (record: ConnectionRecord<TState>, message: Extract<MeshPeerMessage<TState>, {kind: 'sync-state'}>) => {
+        (
+            record: ConnectionRecord<TState>,
+            message: Extract<MeshPeerMessage<TState>, {kind: 'sync-state'}>,
+        ) => {
             if (!initializedRef.current) {
                 requestSnapshot(record, {});
                 return;
             }
-            const artifacts = reconcileSnapshotArtifactManifest(message.artifacts, artifactsRef.current);
+            const artifacts = reconcileSnapshotArtifactManifest(
+                message.artifacts,
+                artifactsRef.current,
+            );
             if (artifacts.kind === 'conflict') {
                 setError(
                     `Artifact ${artifacts.artifactId} from ${record.conn.peer} does not match local game artifacts.`,
@@ -612,7 +675,13 @@ export function usePeerJsMeshSync<TState>({
             if (vectorDominates(snapshotVectorRef.current, message.vector)) {
                 return;
             }
-            if (canCoverWithRetainedUpdates(message.retainedUpdates, snapshotVectorRef.current, message.vector)) {
+            if (
+                canCoverWithRetainedUpdates(
+                    message.retainedUpdates,
+                    snapshotVectorRef.current,
+                    message.vector,
+                )
+            ) {
                 requestUpdates(record, message.vector);
                 return;
             }
@@ -622,25 +691,32 @@ export function usePeerJsMeshSync<TState>({
     );
 
     const handleUpdateRequest = useCallback(
-        (record: ConnectionRecord<TState>, message: Extract<MeshPeerMessage<TState>, {kind: 'update-request'}>) => {
+        (
+            record: ConnectionRecord<TState>,
+            message: Extract<MeshPeerMessage<TState>, {kind: 'update-request'}>,
+        ) => {
             const updates = updatesAfterVector(retainedUpdatesRef.current, message.have);
             sendOrQueue(record, {
                 ...createBaseMessage('update-response'),
                 requestId: message.requestId,
                 updates,
                 vector: snapshotVectorRef.current,
-                complete: canCoverWithRetainedUpdates(
-                    retainedUpdateCoverage(),
-                    message.have,
-                    snapshotVectorRef.current,
-                ) || vectorDominates(message.have, snapshotVectorRef.current),
+                complete:
+                    canCoverWithRetainedUpdates(
+                        retainedUpdateCoverage(),
+                        message.have,
+                        snapshotVectorRef.current,
+                    ) || vectorDominates(message.have, snapshotVectorRef.current),
             } as MeshPeerMessage<TState>);
         },
         [canCoverWithRetainedUpdates, createBaseMessage, retainedUpdateCoverage, sendOrQueue],
     );
 
     const handleUpdateResponse = useCallback(
-        (record: ConnectionRecord<TState>, message: Extract<MeshPeerMessage<TState>, {kind: 'update-response'}>) => {
+        (
+            record: ConnectionRecord<TState>,
+            message: Extract<MeshPeerMessage<TState>, {kind: 'update-response'}>,
+        ) => {
             const pending = pendingUpdateRequestsRef.current.get(message.requestId);
             if (!pending || pending.peerId !== record.conn.peer) return;
             pendingUpdateRequestsRef.current.delete(message.requestId);
@@ -709,7 +785,10 @@ export function usePeerJsMeshSync<TState>({
                         sendOrQueue(record, response);
                     }
                 } catch (error) {
-                    setError(`Failed to send requested artifacts to ${conn.peer}: ${errorMessage(error)}`, conn.peer);
+                    setError(
+                        `Failed to send requested artifacts to ${conn.peer}: ${errorMessage(error)}`,
+                        conn.peer,
+                    );
                 }
                 return;
             }
@@ -722,7 +801,10 @@ export function usePeerJsMeshSync<TState>({
             if (message.kind === 'artifact-response-chunk') {
                 const result = acceptMeshArtifactResponseChunk(record, message);
                 if (result === 'invalid') {
-                    setError(`Rejected invalid artifact response chunk from ${conn.peer}.`, conn.peer);
+                    setError(
+                        `Rejected invalid artifact response chunk from ${conn.peer}.`,
+                        conn.peer,
+                    );
                     return;
                 }
                 if (result) {
@@ -730,7 +812,8 @@ export function usePeerJsMeshSync<TState>({
                         ...createBaseMessage('artifact-response'),
                         requestId: result.requestId,
                         artifacts: result.artifacts,
-                    } as MeshPeerMessage<TState> & Extract<MeshPeerMessage<TState>, {kind: 'artifact-response'}>);
+                    } as MeshPeerMessage<TState> &
+                        Extract<MeshPeerMessage<TState>, {kind: 'artifact-response'}>);
                 }
                 return;
             }
@@ -755,10 +838,9 @@ export function usePeerJsMeshSync<TState>({
             }
 
             if (message.kind === 'ephemeral') {
+                const dedupeId = ephemeralMeshBatchId(message.messages);
+                if (!markUnseenRecentMeshBatch(seenEphemeralBatchesRef.current, dedupeId)) return;
                 deliverEphemeral(message.messages);
-                const dedupeId = message.messages.map((item) => item.id).join('\0');
-                if (!dedupeId || seenEphemeralBatchesRef.current.has(dedupeId)) return;
-                seenEphemeralBatchesRef.current.add(dedupeId);
                 for (const [peerId, peerRecord] of connectionsRef.current) {
                     if (peerId !== conn.peer) sendOrQueue(peerRecord, message);
                 }
@@ -856,13 +938,17 @@ export function usePeerJsMeshSync<TState>({
                     if (pending.supplierPeerId !== conn.peer) continue;
                     clearTimeout(pending.timeout);
                     pendingArtifactRequestsRef.current.delete(requestId);
-                    setError('The invite peer disconnected before sending required artifacts.', conn.peer);
+                    setError(
+                        'The invite peer disconnected before sending required artifacts.',
+                        conn.peer,
+                    );
                 }
                 publishConnections();
             });
             conn.on('iceStateChanged', (state) => {
                 if (connectionsRef.current.get(conn.peer) !== record) return;
-                if (state === 'disconnected' || state === 'failed' || state === 'closed') record.open = false;
+                if (state === 'disconnected' || state === 'failed' || state === 'closed')
+                    record.open = false;
                 if (state === 'connected' || state === 'completed') record.open = conn.open;
                 if ((state === 'connected' || state === 'completed') && conn.open) {
                     activateConnection(record);
@@ -872,7 +958,10 @@ export function usePeerJsMeshSync<TState>({
             });
             conn.on('error', (error) => {
                 if (connectionsRef.current.get(conn.peer) !== record) return;
-                setError(`Peer connection error with ${conn.peer}: ${errorMessage(error)}`, conn.peer);
+                setError(
+                    `Peer connection error with ${conn.peer}: ${errorMessage(error)}`,
+                    conn.peer,
+                );
             });
             if (conn.open) activateConnection(record);
             publishConnections();
@@ -884,7 +973,8 @@ export function usePeerJsMeshSync<TState>({
     const deliverUpdates = useCallback((updates: readonly CrdtUpdate[]) => {
         const ts = latestCrdtUpdateBatchTimestamp(updates);
         if (ts) clockRef.current = hlc.recv(clockRef.current, hlc.unpack(ts), Date.now());
-        if (retainedUpdatesRef.current.length === 0) retainedUpdateFromRef.current = snapshotVectorRef.current;
+        if (retainedUpdatesRef.current.length === 0)
+            retainedUpdateFromRef.current = snapshotVectorRef.current;
         retainedUpdatesRef.current.push(...updates);
         for (const update of updates) {
             for (const listener of listenersRef.current) listener(update);
@@ -906,7 +996,8 @@ export function usePeerJsMeshSync<TState>({
             },
             publish(updates) {
                 if (!updates.length) return;
-                if (retainedUpdatesRef.current.length === 0) retainedUpdateFromRef.current = snapshotVectorRef.current;
+                if (retainedUpdatesRef.current.length === 0)
+                    retainedUpdateFromRef.current = snapshotVectorRef.current;
                 retainedUpdatesRef.current.push(...updates);
                 const message: MeshPeerMessage<TState> = {
                     ...createBaseMessage('updates'),
@@ -929,6 +1020,10 @@ export function usePeerJsMeshSync<TState>({
                     else byActor.set(message.actor, [message]);
                 }
                 for (const [messageActor, group] of byActor) {
+                    markUnseenRecentMeshBatch(
+                        seenEphemeralBatchesRef.current,
+                        ephemeralMeshBatchId(group),
+                    );
                     const message: MeshPeerMessage<TState> = {
                         kind: 'ephemeral',
                         version: PEER_PROTOCOL_VERSION,
@@ -936,7 +1031,8 @@ export function usePeerJsMeshSync<TState>({
                         docId,
                         messages: group,
                     };
-                    for (const record of connectionsRef.current.values()) sendOrQueue(record, message);
+                    for (const record of connectionsRef.current.values())
+                        sendOrQueue(record, message);
                 }
             },
             subscribeEphemeral<Data>(receive: (message: EphemeralMessage<Data>) => void) {
@@ -949,7 +1045,8 @@ export function usePeerJsMeshSync<TState>({
     );
 
     const destroy = useCallback(() => {
-        for (const pending of pendingArtifactRequestsRef.current.values()) clearTimeout(pending.timeout);
+        for (const pending of pendingArtifactRequestsRef.current.values())
+            clearTimeout(pending.timeout);
         pendingArtifactRequestsRef.current.clear();
         for (const record of connectionsRef.current.values()) record.conn.close();
         connectionsRef.current.clear();
@@ -958,12 +1055,15 @@ export function usePeerJsMeshSync<TState>({
         publishConnections();
     }, [publishConnections]);
 
-    const setSnapshotDocument = useCallback((document: CrdtDocument<TState>) => {
-        snapshotRef.current = document;
-        snapshotVectorRef.current = documentVersionVector(document);
-        initializedRef.current = true;
-        for (const record of connectionsRef.current.values()) sendSyncState(record);
-    }, [sendSyncState]);
+    const setSnapshotDocument = useCallback(
+        (document: CrdtDocument<TState>) => {
+            snapshotRef.current = document;
+            snapshotVectorRef.current = documentVersionVector(document);
+            initializedRef.current = true;
+            for (const record of connectionsRef.current.values()) sendSyncState(record);
+        },
+        [sendSyncState],
+    );
 
     const consumeSnapshotDocument = useCallback(() => {
         snapshotStore.setSnapshot(null);
@@ -1002,7 +1102,12 @@ export function usePeerJsMeshSync<TState>({
                 stateStore.setSnapshot({kind: 'ready', peerId});
                 if (invitePeerId) connect(invitePeerId);
             } else {
-                stateStore.setSnapshot({kind: 'joining', peerId, invitePeerId, stage: 'connecting'});
+                stateStore.setSnapshot({
+                    kind: 'joining',
+                    peerId,
+                    invitePeerId,
+                    stage: 'connecting',
+                });
                 connect(invitePeerId);
             }
             const bootstrap = bootstrapMeshPeerIds(bootstrapPeersRef.current, peerId);
@@ -1042,7 +1147,8 @@ export function usePeerJsMeshSync<TState>({
             if (snapshotTimeout) clearTimeout(snapshotTimeout);
             peer.destroy();
             if (peerRef.current === peer) peerRef.current = null;
-            for (const pending of pendingArtifactRequestsRef.current.values()) clearTimeout(pending.timeout);
+            for (const pending of pendingArtifactRequestsRef.current.values())
+                clearTimeout(pending.timeout);
             pendingArtifactRequestsRef.current.clear();
             connectionsRef.current.clear();
             publishConnections();
@@ -1179,13 +1285,49 @@ export function markUnseenMeshBatch(seen: Set<string>, batchId: string): boolean
     return true;
 }
 
+export const recentEphemeralMeshBatchLimit = 2_048;
+export const recentEphemeralMeshBatchTtlMs = 60_000;
+
+export function markUnseenRecentMeshBatch(
+    seen: Map<string, number>,
+    batchId: string,
+    now = Date.now(),
+    options: {limit?: number; ttlMs?: number} = {},
+): boolean {
+    if (!batchId) return false;
+    const limit = options.limit ?? recentEphemeralMeshBatchLimit;
+    const ttlMs = options.ttlMs ?? recentEphemeralMeshBatchTtlMs;
+    const previous = seen.get(batchId);
+    if (previous !== undefined && now - previous <= ttlMs) return false;
+    if (previous !== undefined) seen.delete(batchId);
+    seen.set(batchId, now);
+    for (const [id, addedAt] of seen) {
+        if (seen.size <= limit && now - addedAt <= ttlMs) break;
+        seen.delete(id);
+    }
+    return true;
+}
+
+export function ephemeralMeshBatchId(messages: readonly EphemeralMessage<unknown>[]) {
+    try {
+        return JSON.stringify(messages);
+    } catch {
+        return '';
+    }
+}
+
 function meshPeerInfosKey(peers: readonly MeshPeerInfo[]): string {
-    return peers.map((peer) => `${peer.peerId}\0${peer.actor}`).sort().join('\0\0');
+    return peers
+        .map((peer) => `${peer.peerId}\0${peer.actor}`)
+        .sort()
+        .join('\0\0');
 }
 
 function meshPeerInfosEqual(a: readonly MeshPeerInfo[], b: readonly MeshPeerInfo[]): boolean {
     if (a.length !== b.length) return false;
-    return a.every((peer, index) => peer.peerId === b[index]?.peerId && peer.actor === b[index]?.actor);
+    return a.every(
+        (peer, index) => peer.peerId === b[index]?.peerId && peer.actor === b[index]?.actor,
+    );
 }
 
 function connectionInfosEqual(
@@ -1253,8 +1395,8 @@ export function retainedUpdateCoverageCovers(
 ) {
     return Boolean(
         coverage &&
-            vectorDominates(coverage.through, target) &&
-            (!coverage.from || vectorDominates(have, coverage.from)),
+        vectorDominates(coverage.through, target) &&
+        (!coverage.from || vectorDominates(have, coverage.from)),
     );
 }
 
@@ -1271,7 +1413,10 @@ export function shouldReplaceDuplicateMeshConnection({
 }) {
     if (!localPeerId || existingInitiatedLocally === nextInitiatedLocally) return false;
     const preferLocalInitiated = localPeerId < remotePeerId;
-    return nextInitiatedLocally === preferLocalInitiated && existingInitiatedLocally !== preferLocalInitiated;
+    return (
+        nextInitiatedLocally === preferLocalInitiated &&
+        existingInitiatedLocally !== preferLocalInitiated
+    );
 }
 
 function mergeArtifacts(
@@ -1291,7 +1436,10 @@ function createMessageId(actor: string) {
     return `${actor}:${random}`;
 }
 
-export function updatesAfterVector(updates: readonly CrdtUpdate[], have: VersionVector): CrdtUpdate[] {
+export function updatesAfterVector(
+    updates: readonly CrdtUpdate[],
+    have: VersionVector,
+): CrdtUpdate[] {
     return updates.filter((update) =>
         timestampsForUpdate(update).some((timestamp) => {
             const actor = actorForTimestamp(timestamp);

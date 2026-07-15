@@ -1,7 +1,8 @@
 import {expect, type BrowserContext, type Locator, type Page} from '@playwright/test';
 import {puzzleCatalogImages} from '../../src/apps/jigsaw/catalogImages';
 
-const tinyCatalogImage = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#0f766e"/></svg>';
+const tinyCatalogImage =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#0f766e"/></svg>';
 
 export type JigsawPieceHit = {
     piece: number;
@@ -58,9 +59,13 @@ export async function createPublicJigsawGame(
     {
         pieceCount = '30',
         preset = defaultJigsawPresetId,
+        readyTimeout = 10_000,
+        waitForLobbyStatus = true,
     }: {
         pieceCount?: string;
         preset?: string;
+        readyTimeout?: number;
+        waitForLobbyStatus?: boolean;
     } = {},
 ): Promise<string> {
     await page.goto('/jigsaw-strangers.html');
@@ -78,21 +83,31 @@ export async function createPublicJigsawGame(
         await page.getByRole('button', {name: 'Start public game'}).click();
     }
     await expect(page.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
-    await expect(page.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({timeout: 10_000});
+    if (waitForLobbyStatus) {
+        await expect(page.getByRole('status', {name: 'Listed in public lobby'})).toBeVisible({
+            timeout: readyTimeout,
+        });
+    }
     return waitForGameIdFromPage(page);
 }
 
-export async function openAdvancedJigsawCreator(page: Page, visibility: 'private' | 'public' = 'private') {
+export async function openAdvancedJigsawCreator(
+    page: Page,
+    visibility: 'private' | 'public' = 'private',
+) {
     await page.getByRole('button', {name: 'Create new game'}).click();
     await page.getByLabel(visibility === 'private' ? 'Private' : 'Public').click();
     await page.getByRole('button', {name: 'Advanced board creation'}).click();
     await expect(
-        page.getByRole('heading', {name: visibility === 'private' ? 'Create Private Game' : 'Create Public Game'}),
+        page.getByRole('heading', {
+            name: visibility === 'private' ? 'Create Private Game' : 'Create Public Game',
+        }),
     ).toBeVisible();
 }
 
 export async function choosePresetImage(page: Page, preset = defaultJigsawPresetId) {
-    const image = puzzleCatalogImages.find((option) => option.id === preset) ?? puzzleCatalogImages[0];
+    const image =
+        puzzleCatalogImages.find((option) => option.id === preset) ?? puzzleCatalogImages[0];
     await page.getByRole('button', {name: new RegExp(escapeRegExp(image.title))}).click();
     const dialog = page.getByRole('dialog', {name: 'Choose preset'});
     await expect(dialog).toBeVisible();
@@ -100,8 +115,12 @@ export async function choosePresetImage(page: Page, preset = defaultJigsawPreset
     await expect(dialog).toHaveCount(0);
 }
 
-export async function choosePresetImageFromNewGameModal(page: Page, preset = defaultJigsawPresetId) {
-    const image = puzzleCatalogImages.find((option) => option.id === preset) ?? puzzleCatalogImages[0];
+export async function choosePresetImageFromNewGameModal(
+    page: Page,
+    preset = defaultJigsawPresetId,
+) {
+    const image =
+        puzzleCatalogImages.find((option) => option.id === preset) ?? puzzleCatalogImages[0];
     await page.getByRole('button', {name: /Random preset/}).click();
     const dialog = page.getByRole('dialog', {name: 'Choose preset'});
     await expect(dialog).toBeVisible();
@@ -154,13 +173,22 @@ function shapesAcrossForPieceCount(pieceCount: string) {
 
 export async function joinFirstPublicJigsawGame(
     page: Page,
-    {pieceCount = 30, peers = 2}: {pieceCount?: number; peers?: number} = {},
+    {
+        pieceCount = 30,
+        peers = 2,
+        statusVisibility = 'visible',
+    }: {pieceCount?: number; peers?: number; statusVisibility?: 'visible' | 'attached'} = {},
 ) {
     await page.goto('/jigsaw-strangers.html');
     await expect(publicJigsawGameHeading(page, pieceCount)).toBeVisible({timeout: 10_000});
     await expect(page.getByText(catalogPrivacyPattern())).toHaveCount(0);
     await page.getByRole('button', {name: 'Join'}).click();
-    await expectJigsawStrangersReady(page, {sourceText: 'Joined public game', peers, pieceCount});
+    await expectJigsawStrangersReady(page, {
+        sourceText: 'Joined public game',
+        peers,
+        pieceCount,
+        statusVisibility,
+    });
     return waitForGameIdFromPage(page);
 }
 
@@ -169,9 +197,9 @@ function escapeRegExp(input: string) {
 }
 
 export function publicJigsawGameHeading(page: Page, pieceCount: number | string) {
-    return page
-        .getByRole('list', {name: 'Active games'})
-        .getByRole('heading', {name: new RegExp(`^${Number(pieceCount).toLocaleString()} piece\\b`)});
+    return page.getByRole('list', {name: 'Active games'}).getByRole('heading', {
+        name: new RegExp(`^${Number(pieceCount).toLocaleString()} piece\\b`),
+    });
 }
 
 export async function expectJigsawStrangersReady(
@@ -180,15 +208,25 @@ export async function expectJigsawStrangersReady(
         sourceText,
         peers,
         pieceCount = 9,
+        statusVisibility = 'visible',
     }: {
         sourceText?: string;
         peers?: number;
         pieceCount?: number;
+        statusVisibility?: 'visible' | 'attached';
     } = {},
 ) {
     await expect(page.getByTestId('jigsaw-viewport')).toBeVisible({timeout: 20_000});
-    if (sourceText) await expect(page.getByText(sourceText)).toBeVisible({timeout: 20_000});
-    if (peers !== undefined) await expect(page.getByText(`${peers} peers`)).toBeVisible({timeout: 15_000});
+    if (sourceText) {
+        const source = page.getByText(sourceText, {exact: true});
+        if (statusVisibility === 'visible') await expect(source).toBeVisible({timeout: 20_000});
+        else await expect(source).toHaveCount(1, {timeout: 20_000});
+    }
+    if (peers !== undefined) {
+        const peerStatus = page.getByText(`${peers} peers`, {exact: true});
+        if (statusVisibility === 'visible') await expect(peerStatus).toBeVisible({timeout: 15_000});
+        else await expect(peerStatus).toHaveCount(1, {timeout: 15_000});
+    }
     await expect(page.locator('.jigsawPiece')).toHaveCount(pieceCount);
 }
 
@@ -281,7 +319,9 @@ export async function hitTestablePieceExcept(
         const viewport = document.querySelector('[data-testid="jigsaw-viewport"]');
         if (!viewport) return null;
         const viewportRect = viewport.getBoundingClientRect();
-        for (const piece of document.querySelectorAll<HTMLElement>('.jigsawPiece:not([aria-hidden="true"])')) {
+        for (const piece of document.querySelectorAll<HTMLElement>(
+            '.jigsawPiece:not([aria-hidden="true"])',
+        )) {
             const pieceId = Number(piece.dataset.piece);
             if (!Number.isInteger(pieceId) || excludedSet.has(pieceId)) continue;
             const rect = piece.getBoundingClientRect();
@@ -311,7 +351,10 @@ export async function hitTestablePieceExcept(
 }
 
 export async function pieceBoundingBox(page: Page, piece: number) {
-    return page.locator(`.jigsawPiece[data-piece="${piece}"]:not([aria-hidden="true"])`).first().boundingBox();
+    return page
+        .locator(`.jigsawPiece[data-piece="${piece}"]:not([aria-hidden="true"])`)
+        .first()
+        .boundingBox();
 }
 
 export async function dragPieceBy(
@@ -359,14 +402,17 @@ export async function expectPieceMovedOnPeer(
     minDistance = 20,
 ) {
     await expect
-        .poll(async () => {
-            const after = await pieceBoundingBox(page, piece);
-            if (!after) return 0;
-            return Math.hypot(after.x - before.x, after.y - before.y);
-        }, {
-            message: `piece ${piece} should move on peer`,
-            timeout: 10_000,
-        })
+        .poll(
+            async () => {
+                const after = await pieceBoundingBox(page, piece);
+                if (!after) return 0;
+                return Math.hypot(after.x - before.x, after.y - before.y);
+            },
+            {
+                message: `piece ${piece} should move on peer`,
+                timeout: 10_000,
+            },
+        )
         .toBeGreaterThan(minDistance);
 }
 
@@ -414,16 +460,19 @@ export async function expectPersistedPiecePosition(
     tolerance = 0.001,
 ) {
     await expect
-        .poll(async () => {
-            const snapshot = await readPersistedJigsawGameSnapshot(page, gameId);
-            const actual = snapshot.positions[String(piece)];
-            if (!actual) return null;
-            if (!expected) return actual;
-            return positionsNear(actual, expected, tolerance) ? actual : null;
-        }, {
-            message: `piece ${piece} should be persisted for game ${gameId}`,
-            timeout: 10_000,
-        })
+        .poll(
+            async () => {
+                const snapshot = await readPersistedJigsawGameSnapshot(page, gameId);
+                const actual = snapshot.positions[String(piece)];
+                if (!actual) return null;
+                if (!expected) return actual;
+                return positionsNear(actual, expected, tolerance) ? actual : null;
+            },
+            {
+                message: `piece ${piece} should be persisted for game ${gameId}`,
+                timeout: 10_000,
+            },
+        )
         .not.toBeNull();
 }
 
@@ -461,14 +510,19 @@ export async function activeTransformAnimations(page: Page, piece: number) {
     return page
         .locator(`.jigsawPiece[data-piece="${piece}"]:not([aria-hidden="true"])`)
         .first()
-        .evaluate((element) =>
-            element
-                .getAnimations()
-                .filter((animation) => animation.playState !== 'finished')
-                .filter((animation) =>
-                    animation.effect
-                        ?.getKeyframes()
-                        .some((keyframe) => typeof keyframe.transform === 'string' && keyframe.transform.length > 0),
-                ).length,
+        .evaluate(
+            (element) =>
+                element
+                    .getAnimations()
+                    .filter((animation) => animation.playState !== 'finished')
+                    .filter((animation) =>
+                        animation.effect
+                            ?.getKeyframes()
+                            .some(
+                                (keyframe) =>
+                                    typeof keyframe.transform === 'string' &&
+                                    keyframe.transform.length > 0,
+                            ),
+                    ).length,
         );
 }

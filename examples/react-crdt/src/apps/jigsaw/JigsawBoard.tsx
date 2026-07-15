@@ -16,7 +16,12 @@ import type {DraftPatch} from '@umkehr/core';
 import {useValue} from '@umkehr/react';
 import type {AppEditorContext} from '../../lib/crdtApp';
 import {hlc, type CrdtMeta} from '@umkehr/crdt';
-import {currentJigsawBoard, currentJigsawImage, type JigsawBoardArtifact, type PieceBounds} from './artifacts';
+import {
+    currentJigsawBoard,
+    currentJigsawImage,
+    type JigsawBoardArtifact,
+    type PieceBounds,
+} from './artifacts';
 import type {Coord, JigsawEphemeralData, JigsawState, JigsawSubBoard, PathSegment} from './model';
 import {componentOuterBorderPaths, svgPathForMask} from '@umkehr/jigsaw';
 import {
@@ -70,6 +75,7 @@ import {
     type SnapDiagnostic,
 } from './jigsaw';
 import {JigsawMinimap, type JigsawBoardSpace, type JigsawViewport} from './JigsawMinimap';
+import {jigsawPerformanceNames, measureJigsawPerformance} from './performance';
 
 type DragState = {
     board: JigsawBoardArtifact;
@@ -153,10 +159,7 @@ export type JigsawSubBoardViewport = {
 
 export type JigsawSubBoardSnap = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
 
-type LegacyJigsawSubBoardPlacement =
-    | JigsawSubBoardSnap
-    | 'bottom-center'
-    | 'top-center';
+type LegacyJigsawSubBoardPlacement = JigsawSubBoardSnap | 'bottom-center' | 'top-center';
 
 export type JigsawSubBoardFrame = {
     x: number;
@@ -270,7 +273,8 @@ const jumpPieceAnimationMs = 360;
 const jumpPieceAnimationCleanupMs = 80;
 const jumpPiecePillEndScale = 0.22;
 const maxCanvasBackingScale = 4;
-const maxAtlasCanvasPixels = 32_000_000;
+const maxDesktopAtlasCanvasPixels = 32_000_000;
+const maxMobileAtlasCanvasPixels = 16_000_000;
 const maxAtlasCanvasEdge = 8192;
 const atlasWrapMarginPadding = 2;
 const initialLocalLayoutSeed = 1;
@@ -369,7 +373,10 @@ function useJigsawConnectionCreators(
 function hasCrdtMeta(
     editor: AppEditorContext<JigsawState, 'type', JigsawEphemeralData>,
 ): editor is EditorWithCrdtMeta {
-    return 'useCrdtMeta' in editor && typeof (editor as {useCrdtMeta?: unknown}).useCrdtMeta === 'function';
+    return (
+        'useCrdtMeta' in editor &&
+        typeof (editor as {useCrdtMeta?: unknown}).useCrdtMeta === 'function'
+    );
 }
 
 function positionVersionsFromMeta(meta: CrdtMeta | undefined) {
@@ -403,9 +410,15 @@ function latestMetaTimestamp(meta: CrdtMeta | undefined): string | undefined {
         case 'primitive':
             return meta.ts;
         case 'object':
-            return maxTimestamp([meta.created, ...Object.values(meta.fields).map(latestMetaTimestamp)]);
+            return maxTimestamp([
+                meta.created,
+                ...Object.values(meta.fields).map(latestMetaTimestamp),
+            ]);
         case 'record':
-            return maxTimestamp([meta.created, ...Object.values(meta.entries).map(latestMetaTimestamp)]);
+            return maxTimestamp([
+                meta.created,
+                ...Object.values(meta.entries).map(latestMetaTimestamp),
+            ]);
         case 'array':
             return maxTimestamp([
                 meta.created,
@@ -429,7 +442,10 @@ function latestMetaTimestamp(meta: CrdtMeta | undefined): string | undefined {
 }
 
 function maxTimestamp(values: Array<string | undefined>) {
-    return values.filter((value): value is string => value !== undefined).sort().at(-1);
+    return values
+        .filter((value): value is string => value !== undefined)
+        .sort()
+        .at(-1);
 }
 
 function jigsawContributionStats(
@@ -461,7 +477,12 @@ function backgroundColorForPieces(board: JigsawBoardArtifact) {
         piece.mask.some((segment) => {
             const x = segment.to.x + piece.center.x;
             const y = segment.to.y + piece.center.y;
-            return x < -1e-6 || y < -1e-6 || x > board.imageSize.width + 1e-6 || y > board.imageSize.height + 1e-6;
+            return (
+                x < -1e-6 ||
+                y < -1e-6 ||
+                x > board.imageSize.width + 1e-6 ||
+                y > board.imageSize.height + 1e-6
+            );
         }),
     )
         ? '#000000'
@@ -494,7 +515,8 @@ export function JigsawBoard({
     const pieceBackgroundColor = useMemo(() => backgroundColorForPieces(board), [board]);
     const isTorusBoard = board.surface === 'torus';
     const isMobiusBoard = board.surface === 'mobius';
-    const mobiusOrientation = isMobiusBoard && board.mobiusOrientation === 'horizontal' ? 'horizontal' : 'vertical';
+    const mobiusOrientation =
+        isMobiusBoard && board.mobiusOrientation === 'horizontal' ? 'horizontal' : 'vertical';
     const isHorizontalMobius = isMobiusBoard && mobiusOrientation === 'horizontal';
     const isSurfaceBoard = isTorusBoard || isMobiusBoard;
     const surfaceSize = useMemo(() => surfaceSizeForBoard(board), [board]);
@@ -503,7 +525,10 @@ export function JigsawBoard({
         [connections, positions, subBoards],
     );
     const sortedSubBoards = useMemo(() => sortedSubBoardEntries(state), [state]);
-    const subBoardIds = useMemo(() => new Set(sortedSubBoards.map(([id]) => id)), [sortedSubBoards]);
+    const subBoardIds = useMemo(
+        () => new Set(sortedSubBoards.map(([id]) => id)),
+        [sortedSubBoards],
+    );
     const positionVersions = useJigsawPositionVersions(editor);
     const connectionCreators = useJigsawConnectionCreators(editor);
     const layout = useMemo(
@@ -511,11 +536,17 @@ export function JigsawBoard({
         [board, positionVersions, state],
     );
     const componentBorderPaths = useMemo(
-        () => (drawOnlyConnectedComponentOuterBorders ? componentOuterBorderPaths(board, layout.components) : null),
+        () =>
+            drawOnlyConnectedComponentOuterBorders
+                ? componentOuterBorderPaths(board, layout.components)
+                : null,
         [board, layout.components],
     );
     const pieceSize = useMemo(() => estimatedPieceSize(board), [board]);
-    const boardGeometry = useMemo(() => boardSpaceFor(surfaceSize, pieceSize), [pieceSize, surfaceSize]);
+    const boardGeometry = useMemo(
+        () => boardSpaceFor(surfaceSize, pieceSize),
+        [pieceSize, surfaceSize],
+    );
     const threshold = useMemo(() => snapThreshold(board), [board]);
     const viewportRef = useRef<HTMLDivElement | null>(null);
     const subBoardSurfaceRefs = useRef(new Map<string, HTMLElement>());
@@ -547,12 +578,24 @@ export function JigsawBoard({
     const imageAtlas = useJigsawImageAtlas({
         board,
         source: sourceImage,
+        planeSourceUrl:
+            board.surface !== 'torus' &&
+            board.surface !== 'mobius' &&
+            board.image === 'artifact:image'
+                ? currentJigsawImage()?.dataUrl
+                : undefined,
         surfaceSize,
         mobiusOrientation,
     });
     const [viewportInitialized, setViewportInitialized] = useState(false);
     const unplaced = useMemo(() => unplacedPieces(board, layout), [board, layout]);
     const [drag, setDrag] = useState<DragState | null>(null);
+    const latestDragRef = useRef<DragState | null>(drag);
+    latestDragRef.current = drag;
+    const pendingDragEventRef = useRef<PointerEvent<HTMLDivElement> | null>(null);
+    const pendingDragFrameRef = useRef<number | null>(null);
+    const pendingMainGestureWorkRef = useRef<(() => void) | null>(null);
+    const pendingMainGestureFrameRef = useRef<number | null>(null);
     const [pan, setPan] = useState<PanState | null>(null);
     const mainBoardTouchGestureRef = useRef<MainBoardTouchGesture | null>(null);
     const [draggingMinimap, setDraggingMinimap] = useState(false);
@@ -573,13 +616,31 @@ export function JigsawBoard({
             viewports !== subBoardLocalState.viewports ||
             dimensions !== subBoardLocalState.dimensions
         ) {
-            onSubBoardLocalStateChange({...subBoardLocalState, openIds, frames, viewports, dimensions});
+            onSubBoardLocalStateChange({
+                ...subBoardLocalState,
+                openIds,
+                frames,
+                viewports,
+                dimensions,
+            });
         }
     }, [onSubBoardLocalStateChange, subBoardIds, subBoardLocalState]);
 
     useEffect(() => {
         setTorusViewport({panX: 0, panY: 0});
     }, [isSurfaceBoard, surfaceSize.height, surfaceSize.width]);
+
+    useEffect(
+        () => () => {
+            if (pendingDragFrameRef.current !== null) {
+                cancelAnimationFrame(pendingDragFrameRef.current);
+            }
+            if (pendingMainGestureFrameRef.current !== null) {
+                cancelAnimationFrame(pendingMainGestureFrameRef.current);
+            }
+        },
+        [],
+    );
 
     useEffect(() => {
         const element = viewportRef.current;
@@ -618,7 +679,12 @@ export function JigsawBoard({
             panY: (viewportSize.height - boardGeometry.boardSpace.height * fitZoom) / 2,
         });
         setViewportInitialized(true);
-    }, [boardGeometry.boardSpace.height, boardGeometry.boardSpace.width, viewportInitialized, viewportSize]);
+    }, [
+        boardGeometry.boardSpace.height,
+        boardGeometry.boardSpace.width,
+        viewportInitialized,
+        viewportSize,
+    ]);
 
     useEffect(() => {
         const next = cleanedLocalLayout(localLayout, board, unplaced, surfaceSize);
@@ -631,7 +697,9 @@ export function JigsawBoard({
         onClueApplied?.();
     }, [clueRequestId]);
 
-    function updateLocalLayout(updater: (current: JigsawBoardLocalLayout) => JigsawBoardLocalLayout) {
+    function updateLocalLayout(
+        updater: (current: JigsawBoardLocalLayout) => JigsawBoardLocalLayout,
+    ) {
         onLocalLayoutChange(updater(localLayout));
     }
 
@@ -641,49 +709,56 @@ export function JigsawBoard({
         nextUnplaced: number[],
         nextSurfaceSize: {width: number; height: number},
     ): JigsawBoardLocalLayout {
-            if (current.board !== nextBoard) {
-                return {
-                    board: nextBoard,
-                    seed: current.seed,
-                    positions: arrangeLocalUnplacedPieces(nextBoard, nextUnplaced, nextSurfaceSize, current.seed),
-                };
-            }
-
-            const nextPositions = new Map<number, Coord>();
-            let changed = false;
-
-            for (const piece of nextUnplaced) {
-                const stagedPiece = stagedUnplacedPiece(nextBoard, current.positions, piece);
-                if (stagedPiece !== null) {
-                    const existing = current.positions.get(stagedPiece);
-                    if (existing) nextPositions.set(stagedPiece, existing);
-                }
-            }
-            if (nextPositions.size !== current.positions.size) changed = true;
-
-            const missing = nextUnplaced.filter((piece) => stagedUnplacedPiece(nextBoard, nextPositions, piece) === null);
-            if (missing.length) {
-                const generated = arrangeLocalUnplacedPieces(
+        if (current.board !== nextBoard) {
+            return {
+                board: nextBoard,
+                seed: current.seed,
+                positions: arrangeLocalUnplacedPieces(
                     nextBoard,
                     nextUnplaced,
                     nextSurfaceSize,
                     current.seed,
-                );
-                for (const piece of missing) {
-                    const stagedPiece = stagedUnplacedPiece(nextBoard, generated, piece);
-                    if (stagedPiece !== null) {
-                        const position = generated.get(stagedPiece);
-                        if (position) nextPositions.set(stagedPiece, position);
-                    }
+                ),
+            };
+        }
+
+        const nextPositions = new Map<number, Coord>();
+        let changed = false;
+
+        for (const piece of nextUnplaced) {
+            const stagedPiece = stagedUnplacedPiece(nextBoard, current.positions, piece);
+            if (stagedPiece !== null) {
+                const existing = current.positions.get(stagedPiece);
+                if (existing) nextPositions.set(stagedPiece, existing);
+            }
+        }
+        if (nextPositions.size !== current.positions.size) changed = true;
+
+        const missing = nextUnplaced.filter(
+            (piece) => stagedUnplacedPiece(nextBoard, nextPositions, piece) === null,
+        );
+        if (missing.length) {
+            const generated = arrangeLocalUnplacedPieces(
+                nextBoard,
+                nextUnplaced,
+                nextSurfaceSize,
+                current.seed,
+            );
+            for (const piece of missing) {
+                const stagedPiece = stagedUnplacedPiece(nextBoard, generated, piece);
+                if (stagedPiece !== null) {
+                    const position = generated.get(stagedPiece);
+                    if (position) nextPositions.set(stagedPiece, position);
                 }
-                changed = true;
             }
+            changed = true;
+        }
 
-            for (const piece of current.positions.keys()) {
-                if (!nextPositions.has(piece)) changed = true;
-            }
+        for (const piece of current.positions.keys()) {
+            if (!nextPositions.has(piece)) changed = true;
+        }
 
-            return changed ? {...current, board: nextBoard, positions: nextPositions} : current;
+        return changed ? {...current, board: nextBoard, positions: nextPositions} : current;
     }
 
     useEffect(() => {
@@ -701,7 +776,9 @@ export function JigsawBoard({
         return () => window.clearTimeout(timeout);
     }, [jumpFlights]);
 
-    const dragRenderTarget = drag ? dragRenderTargetFor(drag.originTarget, drag.previewTarget) : null;
+    const dragRenderTarget = drag
+        ? dragRenderTargetFor(drag.originTarget, drag.previewTarget)
+        : null;
     const dragRenderSpace = dragRenderTarget ? dragSpaceForTarget(dragRenderTarget) : null;
     const dragPositions = useMemo(
         () =>
@@ -715,7 +792,8 @@ export function JigsawBoard({
                       pointerOffset: drag.pointerOffset,
                       pieceOffsets: drag.pieceOffsets,
                       space: dragRenderSpace ?? 'outer',
-                      subBoardId: dragRenderTarget?.kind === 'subBoard' ? dragRenderTarget.id : undefined,
+                      subBoardId:
+                          dragRenderTarget?.kind === 'subBoard' ? dragRenderTarget.id : undefined,
                   }).positions
                 : null,
         [drag, dragRenderSpace, dragRenderTarget],
@@ -728,63 +806,126 @@ export function JigsawBoard({
             dragRenderSpace === 'outer' &&
             dragPositions
         ) {
-            for (const piece of draggedMobiusPairsOutsideSurface(board, active, dragPositions, surfaceSize)) {
+            for (const piece of draggedMobiusPairsOutsideSurface(
+                board,
+                active,
+                dragPositions,
+                surfaceSize,
+            )) {
                 active.add(piece);
             }
         }
         return active;
     }, [board, drag, dragPositions, dragRenderSpace, surfaceSize]);
-    const projection = useMemo(
+    const activePieceKey = Array.from(activeComponent)
+        .sort((a, b) => a - b)
+        .join(',');
+    const renderedActiveComponent = useMemo(() => new Set(activeComponent), [activePieceKey]);
+    const baseProjection = useMemo(
         () =>
             projectJigsawBoard(board, state, {
+                layout,
                 positionVersions,
                 localPositions,
-                activePieces: activeComponent,
-                activePositions: dragPositions ?? undefined,
-                activeRenderSpace: projectionRenderSpaceForDrag(dragRenderTarget),
-                activeSubBoardId: dragRenderTarget?.kind === 'subBoard' ? dragRenderTarget.id : undefined,
             }),
-        [activeComponent, board, dragPositions, dragRenderTarget, localPositions, positionVersions, state],
+        [board, layout, localPositions, positionVersions, state],
     );
-    const renderedSurfacePlacedPositions = useMemo(
-        () => projectedPositions(projection.render.surface),
-        [projection.render.surface],
+    const activeProjection = useMemo(
+        () =>
+            dragPositions
+                ? projectJigsawBoard(board, state, {
+                      layout,
+                      activeOnly: true,
+                      activePieces: activeComponent,
+                      activePositions: dragPositions,
+                      activeRenderSpace: projectionRenderSpaceForDrag(dragRenderTarget),
+                      activeSubBoardId:
+                          dragRenderTarget?.kind === 'subBoard' ? dragRenderTarget.id : undefined,
+                  })
+                : null,
+        [activeComponent, board, dragPositions, dragRenderTarget, layout, state],
     );
-    const renderedOuterPlacedPositions = useMemo(
-        () => projectedPositions(projection.render.outerPlaced),
-        [projection.render.outerPlaced],
+    const baseSurfacePlacedPositions = useMemo(
+        () => projectedPositions(baseProjection.render.surface),
+        [baseProjection.render.surface],
     );
-    const renderedUnplacedPositions = useMemo(
-        () => projectedPositions(projection.render.unplaced),
-        [projection.render.unplaced],
+    const activeSurfacePlacedPositions = useMemo(
+        () => projectedPositions(activeProjection?.render.surface ?? new Map()),
+        [activeProjection],
     );
-    const renderedSubBoardPositions = projection.render.subBoards;
+    const baseOuterPlacedPositions = useMemo(
+        () => projectedPositions(baseProjection.render.outerPlaced),
+        [baseProjection.render.outerPlaced],
+    );
+    const activeOuterPlacedPositions = useMemo(
+        () => projectedPositions(activeProjection?.render.outerPlaced ?? new Map()),
+        [activeProjection],
+    );
+    const baseUnplacedPositions = useMemo(
+        () => projectedPositions(baseProjection.render.unplaced),
+        [baseProjection.render.unplaced],
+    );
+    const activeUnplacedPositions = useMemo(
+        () => projectedPositions(activeProjection?.render.unplaced ?? new Map()),
+        [activeProjection],
+    );
+    const renderedSubBoardPositions = useMemo(
+        () =>
+            overlaySubBoardProjection(
+                baseProjection.render.subBoards,
+                activeProjection?.render.subBoards,
+                renderedActiveComponent,
+            ),
+        [activeProjection, baseProjection.render.subBoards, renderedActiveComponent],
+    );
     const renderedAllPositions = useMemo(
-        () => projectedPositions(projection.render.all),
-        [projection.render.all],
+        () => projectedPositions(baseProjection.render.all),
+        [baseProjection.render.all],
     );
     const renderedMainBoardPositions = useMemo(
-        () => projectedPositions(projectedMainBoardPieces(projection.render.all)),
-        [projection.render.all],
+        () => projectedPositions(projectedMainBoardPieces(baseProjection.render.all)),
+        [baseProjection.render.all],
     );
-    const minimapPositions = projection.minimap;
+    const renderedActiveMainBoardPositions = useMemo(
+        () =>
+            projectedPositions(
+                projectedMainBoardPieces(activeProjection?.render.all ?? new Map()),
+            ),
+        [activeProjection],
+    );
+    const minimapPositions = baseProjection.minimap;
+    const activeMinimapPositions = activeProjection?.minimap;
     usePieceMoveAnimation(renderedMainBoardPositions, pieceRefs, {
         disabled: Boolean(drag) || isSurfaceBoard,
         durationMs: remoteMoveAnimationMs,
         localMoveAnimationNonce,
     });
-    const placedPieces = useMemo(
+    const activePlacedPieces = useMemo(
         () =>
             new Set(
-                Array.from(projection.render.all.values())
+                Array.from(activeProjection?.render.all.values() ?? [])
                     .filter((piece) => piece.space !== 'unplaced' && piece.space !== 'subBoard')
                     .map((piece) => piece.piece),
             ),
-        [projection.render.all],
+        [activeProjection],
     );
-    const canWheelPanSurface = renderedSurfacePlacedPositions.size > 0;
-    const totalConnections = board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
-    const explicitConnections = useMemo(() => validConnections(board, connections), [board, connections]);
+    const basePlacedPieces = useMemo(
+        () =>
+            new Set(
+                Array.from(baseProjection.render.all.values())
+                    .filter((piece) => piece.space !== 'unplaced' && piece.space !== 'subBoard')
+                    .map((piece) => piece.piece),
+            ),
+        [baseProjection.render.all],
+    );
+    const canWheelPanSurface =
+        baseSurfacePlacedPositions.size > 0 || activeSurfacePlacedPositions.size > 0;
+    const totalConnections =
+        board.pieces.reduce((sum, piece) => sum + piece.neighbors.length, 0) / 2;
+    const explicitConnections = useMemo(
+        () => validConnections(board, connections),
+        [board, connections],
+    );
     const solvedConnections = explicitConnections.length;
     const {tileCount, componentCount, completionRatio} = useMemo(
         () => jigsawCompletionStatsForComponents(board.pieces.length, layout.components.length),
@@ -878,26 +1019,28 @@ export function JigsawBoard({
 
     const panSurfaceBy = useCallback(
         (deltaX: number, deltaY: number) => {
-            setTorusViewport((current) => {
-                if (!isMobiusBoard) {
-                    return {
-                        panX: positiveModulo(current.panX + deltaX, surfaceSize.width),
-                        panY: positiveModulo(current.panY + deltaY, surfaceSize.height),
-                    };
-                }
-                return isHorizontalMobius
-                    ? {
-                          panX: positiveModulo(current.panX + deltaX, surfaceSize.width * 2),
-                          panY: 0,
-                      }
-                    : {
-                          panX: 0,
-                          panY: positiveModulo(current.panY + deltaY, surfaceSize.height * 2),
-                      };
-            });
+            setTorusViewport((current) => pannedSurfaceViewport(current, deltaX, deltaY));
         },
         [isHorizontalMobius, isMobiusBoard, surfaceSize.height, surfaceSize.width],
     );
+
+    function pannedSurfaceViewport(current: TorusViewport, deltaX: number, deltaY: number) {
+        if (!isMobiusBoard) {
+            return {
+                panX: positiveModulo(current.panX + deltaX, surfaceSize.width),
+                panY: positiveModulo(current.panY + deltaY, surfaceSize.height),
+            };
+        }
+        return isHorizontalMobius
+            ? {
+                  panX: positiveModulo(current.panX + deltaX, surfaceSize.width * 2),
+                  panY: 0,
+              }
+            : {
+                  panX: 0,
+                  panY: positiveModulo(current.panY + deltaY, surfaceSize.height * 2),
+              };
+    }
 
     useEffect(() => {
         const element = viewportRef.current;
@@ -956,15 +1099,21 @@ export function JigsawBoard({
         event.stopPropagation();
         const originPieceRect = screenRectForElement(jigsawPieceElementForEvent(event));
         if (event.metaKey) {
-            jumpPieceToNearestSubBoard(piece, {x: event.clientX, y: event.clientY}, originPieceRect);
+            jumpPieceToNearestSubBoard(
+                piece,
+                {x: event.clientX, y: event.clientY},
+                originPieceRect,
+            );
             lastPieceTapRef.current = null;
             return;
         }
         const placed = layout.positions.has(piece);
         const originTarget = targetForPiece(piece, placed);
         const componentIndex = layout.pieceToComponent.get(piece);
-        const component = componentIndex === undefined ? [piece] : layout.components[componentIndex] ?? [piece];
-        const anchor = componentIndex === undefined ? piece : layout.anchors.get(componentIndex) ?? piece;
+        const component =
+            componentIndex === undefined ? [piece] : (layout.components[componentIndex] ?? [piece]);
+        const anchor =
+            componentIndex === undefined ? piece : (layout.anchors.get(componentIndex) ?? piece);
         const initialPositions = new Map<number, Coord>();
         for (const componentPiece of component) {
             const position = renderedAllPositions.get(componentPiece);
@@ -987,7 +1136,7 @@ export function JigsawBoard({
         } catch {
             // Synthetic pointer events in tests do not always create capturable active pointers.
         }
-        setDrag({
+        const nextDrag = {
             pointerId: event.pointerId,
             pointerType: event.pointerType,
             originPiece: piece,
@@ -1003,7 +1152,9 @@ export function JigsawBoard({
             startClient: {x: event.clientX, y: event.clientY},
             startTime: window.performance.now(),
             originPieceRect,
-        });
+        } satisfies DragState;
+        latestDragRef.current = nextDrag;
+        setDrag(nextDrag);
     };
     const startDragRef = useRef(startDrag);
     startDragRef.current = startDrag;
@@ -1013,7 +1164,7 @@ export function JigsawBoard({
     }, []);
 
     const startPan = (event: PointerEvent<HTMLDivElement>) => {
-        if (event.button !== 0 || drag) return;
+        if (event.button !== 0 || latestDragRef.current) return;
         if (event.pointerType === 'touch') {
             startMainBoardTouchGesture(event);
             return;
@@ -1021,7 +1172,8 @@ export function JigsawBoard({
         if (!event.isPrimary) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        const mode = isSurfaceBoard && eventTargetIsInTorusViewport(event.target) ? 'surface' : 'outer';
+        const mode =
+            isSurfaceBoard && eventTargetIsInTorusViewport(event.target) ? 'surface' : 'outer';
         setPan({
             pointerId: event.pointerId,
             mode,
@@ -1037,28 +1189,47 @@ export function JigsawBoard({
         if (pan && event.pointerId === pan.pointerId) {
             event.preventDefault();
             if (pan.mode === 'surface') {
-                panSurfaceBy(
-                    pan.panX - torusViewport.panX + (event.clientX - pan.startX) / viewport.zoom,
-                    pan.panY - torusViewport.panY + (event.clientY - pan.startY) / viewport.zoom,
+                scheduleMainGestureWork(() =>
+                    panSurfaceBy(
+                        pan.panX -
+                            torusViewport.panX +
+                            (event.clientX - pan.startX) / viewport.zoom,
+                        pan.panY -
+                            torusViewport.panY +
+                            (event.clientY - pan.startY) / viewport.zoom,
+                    ),
                 );
                 return;
             }
-            panOuterBy(
-                pan.panX - viewport.panX + event.clientX - pan.startX,
-                pan.panY - viewport.panY + event.clientY - pan.startY,
+            scheduleMainGestureWork(() =>
+                panOuterBy(
+                    pan.panX - viewport.panX + event.clientX - pan.startX,
+                    pan.panY - viewport.panY + event.clientY - pan.startY,
+                ),
             );
             return;
         }
-        if (!drag || event.pointerId !== drag.pointerId) return;
+        const activeDrag = latestDragRef.current;
+        if (!activeDrag || event.pointerId !== activeDrag.pointerId) return;
         event.preventDefault();
-        const previewTarget = targetForPointer(event);
-        const renderTarget = dragRenderTargetFor(drag.originTarget, previewTarget);
-        const pointer = pointerForTarget(event, renderTarget, drag.currentPointer);
-        if (!pointer) return;
-        setDrag({
-            ...drag,
-            currentPointer: pointer,
-            previewTarget,
+        pendingDragEventRef.current = event;
+        if (pendingDragFrameRef.current !== null) return;
+        pendingDragFrameRef.current = requestAnimationFrame(() => {
+            pendingDragFrameRef.current = null;
+            const pending = pendingDragEventRef.current;
+            pendingDragEventRef.current = null;
+            if (!pending) return;
+            setDrag((current) => {
+                if (!current || pending.pointerId !== current.pointerId) return current;
+                const previewTarget = targetForPointer(pending);
+                const renderTarget = dragRenderTargetFor(current.originTarget, previewTarget);
+                const pointer = pointerForTarget(pending, renderTarget, current.currentPointer);
+                const next = pointer
+                    ? {...current, currentPointer: pointer, previewTarget}
+                    : current;
+                latestDragRef.current = next;
+                return next;
+            });
         });
     };
 
@@ -1066,12 +1237,15 @@ export function JigsawBoard({
         if (finishMainBoardTouchGesture(event)) return;
         if (pan && event.pointerId === pan.pointerId) {
             event.preventDefault();
+            flushMainGestureWork();
             releasePointerCapture(event);
             setPan(null);
             return;
         }
+        const drag = latestDragRef.current;
         if (!drag || event.pointerId !== drag.pointerId) return;
         event.preventDefault();
+        flushPendingDragFrame();
         releasePointerCapture(event);
         const completedTap = completedPieceTapForDrag(drag, event);
         const isDoubleTap =
@@ -1090,7 +1264,7 @@ export function JigsawBoard({
             jumpPieceToNearestSubBoard(drag.originPiece, completedTap.point, drag.originPieceRect)
         ) {
             lastPieceTapRef.current = null;
-            setDrag(null);
+            clearDrag();
             return;
         }
         const dropTarget = targetForPointer(event);
@@ -1110,7 +1284,7 @@ export function JigsawBoard({
         const draggedPositions = dragProjection.positions;
         const draggedPieces = dragProjection.draggedPieces;
         if (!draggedPositions.has(drag.anchor)) {
-            setDrag(null);
+            clearDrag();
             return;
         }
 
@@ -1169,19 +1343,23 @@ export function JigsawBoard({
         });
         const authorityPosition = draggedPositions.get(authorityPiece);
         if (!authorityPosition) {
-            setDrag(null);
+            clearDrag();
             return;
         }
         const storedAnchorPosition = isSurfaceBoard
             ? dropTarget.kind === 'subBoard'
                 ? subBoardPosition(dropTarget.id, authorityPosition)
                 : dropSpace === 'surface'
-                ? surfacePosition(
-                      isMobiusBoard
-                          ? canonicalMobiusPoint(authorityPosition, surfaceSize, mobiusOrientation)
-                          : canonicalTorusPoint(authorityPosition, surfaceSize),
-                  )
-                : outerPosition(authorityPosition)
+                  ? surfacePosition(
+                        isMobiusBoard
+                            ? canonicalMobiusPoint(
+                                  authorityPosition,
+                                  surfaceSize,
+                                  mobiusOrientation,
+                              )
+                            : canonicalTorusPoint(authorityPosition, surfaceSize),
+                    )
+                  : outerPosition(authorityPosition)
             : dropTarget.kind === 'subBoard'
               ? subBoardPosition(dropTarget.id, authorityPosition)
               : authorityPosition;
@@ -1201,10 +1379,12 @@ export function JigsawBoard({
         if (newConnections.length) {
             setSnapPulse({
                 id: window.performance.now(),
-                pieces: new Set(newConnections.flatMap((connection) => [connection.from, connection.to])),
+                pieces: new Set(
+                    newConnections.flatMap((connection) => [connection.from, connection.to]),
+                ),
             });
         }
-        setDrag(null);
+        clearDrag();
     };
 
     function startMainBoardTouchGesture(event: PointerEvent<HTMLDivElement>) {
@@ -1221,7 +1401,10 @@ export function JigsawBoard({
                 pointers: new Map<number, Coord>(),
                 startViewport: latestViewportRef.current,
                 startTorusViewport: latestTorusViewportRef.current,
-                mode: isSurfaceBoard && eventTargetIsInTorusViewport(event.target) ? 'surface' : 'outer',
+                mode:
+                    isSurfaceBoard && eventTargetIsInTorusViewport(event.target)
+                        ? 'surface'
+                        : 'outer',
             } satisfies MainBoardTouchGesture);
         gesture.pointers.set(event.pointerId, viewportPointerPoint(event));
         mainBoardTouchGestureRef.current = gesture;
@@ -1245,14 +1428,20 @@ export function JigsawBoard({
                 maxViewportZoom,
             );
             const logicalMidpoint = {
-                x: (gesture.startMidpoint.x - gesture.startViewport.panX) / gesture.startViewport.zoom,
-                y: (gesture.startMidpoint.y - gesture.startViewport.panY) / gesture.startViewport.zoom,
+                x:
+                    (gesture.startMidpoint.x - gesture.startViewport.panX) /
+                    gesture.startViewport.zoom,
+                y:
+                    (gesture.startMidpoint.y - gesture.startViewport.panY) /
+                    gesture.startViewport.zoom,
             };
-            setViewport({
+            const nextViewport = {
                 zoom: nextZoom,
                 panX: midpoint.x - logicalMidpoint.x * nextZoom,
                 panY: midpoint.y - logicalMidpoint.y * nextZoom,
-            });
+            };
+            latestViewportRef.current = nextViewport;
+            scheduleMainGestureWork(() => setViewport(nextViewport));
             return true;
         }
 
@@ -1260,7 +1449,8 @@ export function JigsawBoard({
         if (!point || !gesture.startPoint) return true;
         if (gesture.mode === 'surface') {
             const latestTorusViewport = latestTorusViewportRef.current;
-            panSurfaceBy(
+            const nextTorusViewport = pannedSurfaceViewport(
+                latestTorusViewport,
                 gesture.startTorusViewport.panX -
                     latestTorusViewport.panX +
                     (point.x - gesture.startPoint.x) / gesture.startViewport.zoom,
@@ -1268,13 +1458,17 @@ export function JigsawBoard({
                     latestTorusViewport.panY +
                     (point.y - gesture.startPoint.y) / gesture.startViewport.zoom,
             );
+            latestTorusViewportRef.current = nextTorusViewport;
+            scheduleMainGestureWork(() => setTorusViewport(nextTorusViewport));
             return true;
         }
-        setViewport({
+        const nextViewport = {
             ...gesture.startViewport,
             panX: gesture.startViewport.panX + point.x - gesture.startPoint.x,
             panY: gesture.startViewport.panY + point.y - gesture.startPoint.y,
-        });
+        };
+        latestViewportRef.current = nextViewport;
+        scheduleMainGestureWork(() => setViewport(nextViewport));
         return true;
     }
 
@@ -1282,6 +1476,7 @@ export function JigsawBoard({
         const gesture = mainBoardTouchGestureRef.current;
         if (!gesture || !gesture.pointers.has(event.pointerId)) return false;
         event.preventDefault();
+        flushMainGestureWork();
         gesture.pointers.delete(event.pointerId);
         try {
             releasePointerCapture(event);
@@ -1326,7 +1521,11 @@ export function JigsawBoard({
     ): CompletedPieceTap | null {
         if (dragState.originTarget.kind === 'subBoard') return null;
         const point = {x: event.clientX, y: event.clientY};
-        if (distanceBetween(dragState.startClient, point) > tapMoveToleranceForPointer(dragState.pointerType)) return null;
+        if (
+            distanceBetween(dragState.startClient, point) >
+            tapMoveToleranceForPointer(dragState.pointerType)
+        )
+            return null;
         const now = window.performance.now();
         if (now - dragState.startTime > tapMaxDurationMs) return null;
         return {
@@ -1342,17 +1541,52 @@ export function JigsawBoard({
             previous.piece === next.piece &&
             previous.pointerType === next.pointerType &&
             next.time - previous.time <= doubleTapMaxDelayForPointer(next.pointerType) &&
-            distanceBetween(previous.point, next.point) <= doubleTapDistanceToleranceForPointer(next.pointerType)
+            distanceBetween(previous.point, next.point) <=
+                doubleTapDistanceToleranceForPointer(next.pointerType)
         );
     }
 
     const cancelDrag = (event: PointerEvent<HTMLDivElement>) => {
         if (finishMainBoardTouchGesture(event)) return;
+        flushPendingDragFrame();
         releasePointerCapture(event);
-        setDrag(null);
+        clearDrag();
         setPan(null);
         lastPieceTapRef.current = null;
     };
+
+    function flushPendingDragFrame() {
+        pendingDragEventRef.current = null;
+        if (pendingDragFrameRef.current === null) return;
+        cancelAnimationFrame(pendingDragFrameRef.current);
+        pendingDragFrameRef.current = null;
+    }
+
+    function clearDrag() {
+        latestDragRef.current = null;
+        setDrag(null);
+    }
+
+    function scheduleMainGestureWork(work: () => void) {
+        pendingMainGestureWorkRef.current = work;
+        if (pendingMainGestureFrameRef.current !== null) return;
+        pendingMainGestureFrameRef.current = requestAnimationFrame(() => {
+            pendingMainGestureFrameRef.current = null;
+            const pending = pendingMainGestureWorkRef.current;
+            pendingMainGestureWorkRef.current = null;
+            pending?.();
+        });
+    }
+
+    function flushMainGestureWork() {
+        if (pendingMainGestureFrameRef.current !== null) {
+            cancelAnimationFrame(pendingMainGestureFrameRef.current);
+            pendingMainGestureFrameRef.current = null;
+        }
+        const pending = pendingMainGestureWorkRef.current;
+        pendingMainGestureWorkRef.current = null;
+        pending?.();
+    }
 
     const applyClue = () => {
         if (readOnly) return;
@@ -1394,8 +1628,14 @@ export function JigsawBoard({
 
         const latestLayout = latestProjection.layout;
         const componentIndex = latestLayout.pieceToComponent.get(piece);
-        const component = componentIndex === undefined ? [piece] : latestLayout.components[componentIndex] ?? [piece];
-        let authorityPiece = componentIndex === undefined ? piece : latestLayout.anchors.get(componentIndex) ?? piece;
+        const component =
+            componentIndex === undefined
+                ? [piece]
+                : (latestLayout.components[componentIndex] ?? [piece]);
+        let authorityPiece =
+            componentIndex === undefined
+                ? piece
+                : (latestLayout.anchors.get(componentIndex) ?? piece);
         let authorityPosition = latestProjection.render.all.get(authorityPiece)?.position;
         if (!authorityPosition) {
             authorityPiece = piece;
@@ -1448,9 +1688,13 @@ export function JigsawBoard({
             targetPositions,
         });
         suppressLocalMoveAnimation();
-        editor.dispatch(positionPatch(latest, authorityPiece, subBoardPosition(target.id, placement)));
+        editor.dispatch(
+            positionPatch(latest, authorityPiece, subBoardPosition(target.id, placement)),
+        );
         emitPieceMoved(authorityPiece, placement, {kind: 'subBoard', id: target.id});
-        updateLocalLayout((current) => removeLocalPositions(current, new Set(componentPositions.keys())));
+        updateLocalLayout((current) =>
+            removeLocalPositions(current, new Set(componentPositions.keys())),
+        );
         return true;
     }
 
@@ -1539,7 +1783,11 @@ export function JigsawBoard({
             if (!sourceRect) continue;
             const destinationRect =
                 target.kind === 'open'
-                    ? openSubBoardPieceScreenRect(target.id, componentPiece, targetPositions.get(componentPiece))
+                    ? openSubBoardPieceScreenRect(
+                          target.id,
+                          componentPiece,
+                          targetPositions.get(componentPiece),
+                      )
                     : pillJumpDestinationRect(target.rect, sourceRect);
             if (!destinationRect) continue;
 
@@ -1633,7 +1881,10 @@ export function JigsawBoard({
             right = Math.max(right, rect.right);
             bottom = Math.max(bottom, rect.bottom);
         }
-        return Number.isFinite(left) && Number.isFinite(top) && Number.isFinite(right) && Number.isFinite(bottom)
+        return Number.isFinite(left) &&
+            Number.isFinite(top) &&
+            Number.isFinite(right) &&
+            Number.isFinite(bottom)
             ? {left, top, right, bottom}
             : null;
     }
@@ -1641,8 +1892,10 @@ export function JigsawBoard({
     function distanceFromPointToRect(point: Coord, rect: JigsawScreenRect) {
         const right = rect.left + rect.width;
         const bottom = rect.top + rect.height;
-        const dx = point.x < rect.left ? rect.left - point.x : point.x > right ? point.x - right : 0;
-        const dy = point.y < rect.top ? rect.top - point.y : point.y > bottom ? point.y - bottom : 0;
+        const dx =
+            point.x < rect.left ? rect.left - point.x : point.x > right ? point.x - right : 0;
+        const dy =
+            point.y < rect.top ? rect.top - point.y : point.y > bottom ? point.y - bottom : 0;
         return Math.hypot(dx, dy);
     }
 
@@ -1720,7 +1973,13 @@ export function JigsawBoard({
                     ...frames,
                     [id]:
                         frames[id] ??
-                        defaultSubBoardFrame(current, id, sortedSubBoards, viewportSize, nextDimensions),
+                        defaultSubBoardFrame(
+                            current,
+                            id,
+                            sortedSubBoards,
+                            viewportSize,
+                            nextDimensions,
+                        ),
                 },
             };
         });
@@ -1802,10 +2061,12 @@ export function JigsawBoard({
         const latest = editor.latest();
         const existing = sortedSubBoardEntries(latest);
         const id = `sub-${randomId()}`;
-        editor.dispatch(addSubBoardPatch(latest, id, {
-            name: `Board ${existing.length + 1}`,
-            createdAt: new Date().toISOString(),
-        }));
+        editor.dispatch(
+            addSubBoardPatch(latest, id, {
+                name: `Board ${existing.length + 1}`,
+                createdAt: new Date().toISOString(),
+            }),
+        );
         openSubBoard(id);
     }
 
@@ -1836,7 +2097,7 @@ export function JigsawBoard({
         sourceBand,
         mobiusSurface,
         mobiusCopy,
-        renderScale = viewport.zoom,
+        renderScale = 1,
     }: {
         index: number;
         position: Coord;
@@ -1853,15 +2114,16 @@ export function JigsawBoard({
     }) => {
         const piece = board.pieces[index];
         if (!piece) return null;
-        const canvasPosition = layer === 'outer' ? imageToCanvas(position, boardGeometry.imageOffset) : positionPoint(position);
+        const canvasPosition =
+            layer === 'outer'
+                ? imageToCanvas(position, boardGeometry.imageOffset)
+                : positionPoint(position);
         const componentIndex = layout.pieceToComponent.get(index);
         const component =
-            componentIndex === undefined
-                ? [index]
-                : layout.components[componentIndex] ?? [index];
+            componentIndex === undefined ? [index] : (layout.components[componentIndex] ?? [index]);
         const anchor =
             componentIndex === undefined ? undefined : layout.anchors.get(componentIndex);
-        const active = activeComponent.has(index);
+        const active = renderedActiveComponent.has(index);
         const snapped = snapPulse?.pieces.has(index) ?? false;
         const renderRect = rectForPiece(board, index, canvasPosition);
         return (
@@ -1935,270 +2197,312 @@ export function JigsawBoard({
     };
 
     return (
+        <div
+            ref={viewportRef}
+            className={viewportClassName}
+            data-testid="jigsaw-viewport"
+            data-atlas-ready={imageAtlas ? 'true' : 'false'}
+            data-piece-count={board.pieceCount}
+            style={
+                {
+                    '--jigsaw-outer-grid-x': `${viewport.panX}px`,
+                    '--jigsaw-outer-grid-y': `${viewport.panY}px`,
+                } as CSSProperties
+            }
+            onPointerDown={startPan}
+            onPointerMove={updateDrag}
+            onPointerUp={finishDrag}
+            onPointerCancel={cancelDrag}
+        >
             <div
-                ref={viewportRef}
-                className={viewportClassName}
-                data-testid="jigsaw-viewport"
-                style={
-                    {
-                        '--jigsaw-outer-grid-x': `${viewport.panX}px`,
-                        '--jigsaw-outer-grid-y': `${viewport.panY}px`,
-                    } as CSSProperties
-                }
-                onPointerDown={startPan}
-                onPointerMove={updateDrag}
-                onPointerUp={finishDrag}
-                onPointerCancel={cancelDrag}
+                className="jigsawViewportControls"
+                aria-label="Jigsaw view controls"
+                style={{
+                    left: `${viewportControlsRect.x}px`,
+                    top: `${viewportControlsRect.y}px`,
+                    right: 'auto',
+                }}
             >
-                <div
-                    className="jigsawViewportControls"
-                    aria-label="Jigsaw view controls"
-                    style={{
-                        left: `${viewportControlsRect.x}px`,
-                        top: `${viewportControlsRect.y}px`,
-                        right: 'auto',
+                <button
+                    type="button"
+                    className="jigsawViewportIconButton jigsawSubBoardFloatingCreate"
+                    disabled={readOnly}
+                    aria-label="New sub-board"
+                    onPointerDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        createSubBoard();
                     }}
                 >
-                    <button
-                        type="button"
-                        className="jigsawViewportIconButton jigsawSubBoardFloatingCreate"
-                        disabled={readOnly}
-                        aria-label="New sub-board"
-                        onPointerDown={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                        }}
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            createSubBoard();
-                        }}
-                    >
-                        <JigsawPlusIcon />
-                    </button>
-                    <button
-                        type="button"
-                        className="jigsawViewportIconButton jigsawBackgroundToggle"
-                        aria-label={boardBackgroundToggleLabel}
-                        aria-pressed={boardBackgroundMode === 'dark'}
-                        onPointerDown={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                        }}
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            onBoardBackgroundModeChange?.(nextBoardBackgroundMode);
-                        }}
-                    >
-                        <JigsawBoardBackgroundIcon mode={boardBackgroundMode} />
-                    </button>
-                </div>
-                <div
-                    className="jigsawCanvas"
-                    data-testid="jigsaw-canvas"
-                    style={{
-                        width: boardGeometry.boardSpace.width,
-                        height: boardGeometry.boardSpace.height,
-                        transform: `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})`,
+                    <JigsawPlusIcon />
+                </button>
+                <button
+                    type="button"
+                    className="jigsawViewportIconButton jigsawBackgroundToggle"
+                    aria-label={boardBackgroundToggleLabel}
+                    aria-pressed={boardBackgroundMode === 'dark'}
+                    onPointerDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onBoardBackgroundModeChange?.(nextBoardBackgroundMode);
                     }}
                 >
-                    {isSurfaceBoard ? (
-                        <>
-                            <div
-                                className={`jigsawTorusViewport ${isMobiusBoard ? 'jigsawMobiusViewport' : ''}`}
-                                data-testid={isMobiusBoard ? 'jigsaw-mobius-viewport' : 'jigsaw-torus-viewport'}
-                                style={{
+                    <JigsawBoardBackgroundIcon mode={boardBackgroundMode} />
+                </button>
+            </div>
+            <div
+                className="jigsawCanvas"
+                data-testid="jigsaw-canvas"
+                style={{
+                    width: boardGeometry.boardSpace.width,
+                    height: boardGeometry.boardSpace.height,
+                    transform: `translate(${viewport.panX}px, ${viewport.panY}px) scale(${viewport.zoom})`,
+                }}
+            >
+                {isSurfaceBoard ? (
+                    <>
+                        <div
+                            className={`jigsawTorusViewport ${isMobiusBoard ? 'jigsawMobiusViewport' : ''}`}
+                            data-testid={
+                                isMobiusBoard ? 'jigsaw-mobius-viewport' : 'jigsaw-torus-viewport'
+                            }
+                            style={
+                                {
                                     left: boardGeometry.imageOffset.x,
                                     top: boardGeometry.imageOffset.y,
                                     width: surfaceSize.width,
                                     height: surfaceSize.height,
                                     '--jigsaw-surface-grid-x': `${torusViewport.panX}px`,
                                     '--jigsaw-surface-grid-y': `${torusViewport.panY}px`,
-                                } as CSSProperties}
+                                } as CSSProperties
+                            }
+                        >
+                            <div
+                                className={`jigsawTorusCanvas ${isMobiusBoard ? 'jigsawMobiusCanvas' : ''}`}
+                                data-testid={
+                                    isMobiusBoard ? 'jigsaw-mobius-canvas' : 'jigsaw-torus-canvas'
+                                }
+                                style={{
+                                    width: surfaceSize.width,
+                                    height: surfaceSize.height,
+                                }}
                             >
-                                <div
-                                    className={`jigsawTorusCanvas ${isMobiusBoard ? 'jigsawMobiusCanvas' : ''}`}
-                                    data-testid={isMobiusBoard ? 'jigsaw-mobius-canvas' : 'jigsaw-torus-canvas'}
-                                    style={{
-                                        width: surfaceSize.width,
-                                        height: surfaceSize.height,
-                                    }}
-                                >
-                                    {showPreviewImage && isTorusBoard
-                                        ? torusImageTiles(torusViewport, surfaceSize).map((offset) => (
-                                            <SolvedImageCanvas
-                                                key={`${offset.x}:${offset.y}`}
-                                                source={sourceImage}
-                                                offset={offset}
-                                            />
-                                        ))
-                                        : null}
-                                    {showPreviewImage && isMobiusBoard
-                                        ? mobiusImageTiles(torusViewport, surfaceSize, mobiusOrientation).map((tile) => (
-                                            <SolvedImageCanvas
-                                                key={tile.key}
-                                                source={sourceImage}
-                                                offset={tile.position}
-                                                size={surfaceSize}
-                                                mobiusSurface={{surfaceSize, period: tile.period, orientation: mobiusOrientation}}
-                                                mirrorX={!isHorizontalMobius && tile.back}
-                                                mirrorY={isHorizontalMobius && tile.back}
-                                            />
-                                        ))
-                                        : null}
-                                    {board.pieces.flatMap((_piece, index) => {
-                                        const position = renderedSurfacePlacedPositions.get(index);
-                                        if (!position) return [];
-                                        if (isMobiusBoard) {
-                                            const copies = mobiusPieceCopiesForRender({
-                                                board,
-                                                piece: index,
-                                                position,
-                                                pan: torusPanCoord(torusViewport),
-                                                surfaceSize,
-                                            });
-                                            return copies.map((copy) =>
-                                                renderPiece({
-                                                    index,
-                                                    position: copy.position,
-                                                    placed: layout.positions.has(index),
-                                                    layer: 'torus',
-                                                    keyPrefix: 'mobius',
-                                                    copyKey: copy.key,
-                                                    copyPrimary: copy.primary,
-                                                    elementRef: copy.primary ? pieceElementRefs[index] : undefined,
-                                                    mobiusCopy: copy,
-                                                }),
-                                            );
-                                        }
-                                        return torusPieceCopies({
+                                {showPreviewImage && sourceImage && isTorusBoard
+                                    ? torusImageTiles(torusViewport, surfaceSize).map((offset) => (
+                                          <SolvedImageCanvas
+                                              key={`${offset.x}:${offset.y}`}
+                                              source={sourceImage}
+                                              offset={offset}
+                                          />
+                                      ))
+                                    : null}
+                                {showPreviewImage && sourceImage && isMobiusBoard
+                                    ? mobiusImageTiles(
+                                          torusViewport,
+                                          surfaceSize,
+                                          mobiusOrientation,
+                                      ).map((tile) => (
+                                          <SolvedImageCanvas
+                                              key={tile.key}
+                                              source={sourceImage}
+                                              offset={tile.position}
+                                              size={surfaceSize}
+                                              mobiusSurface={{
+                                                  surfaceSize,
+                                                  period: tile.period,
+                                                  orientation: mobiusOrientation,
+                                              }}
+                                              mirrorX={!isHorizontalMobius && tile.back}
+                                              mirrorY={isHorizontalMobius && tile.back}
+                                          />
+                                      ))
+                                    : null}
+                                {board.pieces.flatMap((_piece, index) => {
+                                    const position = projectedLayerPosition(
+                                        index,
+                                        baseSurfacePlacedPositions,
+                                        activeSurfacePlacedPositions,
+                                        renderedActiveComponent,
+                                    );
+                                    if (!position) return [];
+                                    if (isMobiusBoard) {
+                                        const copies = mobiusPieceCopiesForRender({
                                             board,
                                             piece: index,
                                             position,
                                             pan: torusPanCoord(torusViewport),
-                                        }).map((copy) =>
+                                            surfaceSize,
+                                        });
+                                        return copies.map((copy) =>
                                             renderPiece({
                                                 index,
                                                 position: copy.position,
                                                 placed: layout.positions.has(index),
                                                 layer: 'torus',
-                                                keyPrefix: 'torus',
+                                                keyPrefix: 'mobius',
                                                 copyKey: copy.key,
                                                 copyPrimary: copy.primary,
-                                                elementRef: copy.primary ? pieceElementRefs[index] : undefined,
+                                                elementRef: copy.primary
+                                                    ? pieceElementRefs[index]
+                                                    : undefined,
+                                                mobiusCopy: copy,
                                             }),
                                         );
-                                    })}
-                                </div>
+                                    }
+                                    return torusPieceCopies({
+                                        board,
+                                        piece: index,
+                                        position,
+                                        pan: torusPanCoord(torusViewport),
+                                    }).map((copy) =>
+                                        renderPiece({
+                                            index,
+                                            position: copy.position,
+                                            placed: layout.positions.has(index),
+                                            layer: 'torus',
+                                            keyPrefix: 'torus',
+                                            copyKey: copy.key,
+                                            copyPrimary: copy.primary,
+                                            elementRef: copy.primary
+                                                ? pieceElementRefs[index]
+                                                : undefined,
+                                        }),
+                                    );
+                                })}
                             </div>
-                            {board.pieces.map((_piece, index) => {
-                                const position = renderedOuterPlacedPositions.get(index);
-                                if (!position) return null;
-                                return renderPiece({
-                                    index,
-                                    position,
-                                    placed: true,
-                                    layer: 'outer',
-                                    keyPrefix: 'outer-placed',
-                                });
-                            })}
-                            {board.pieces.map((_piece, index) => {
-                                const position = renderedUnplacedPositions.get(index);
-                                if (!position) return null;
-                                return renderPiece({
-                                    index,
-                                    position,
-                                    placed: false,
-                                    layer: 'outer',
-                                    keyPrefix: 'outer',
-                                });
-                            })}
-                        </>
-                    ) : (
-                        <>
-                            {showPreviewImage ? (
-                                <SolvedImageCanvas source={sourceImage} offset={boardGeometry.imageOffset} />
-                            ) : null}
-                            {board.pieces.map((_piece, index) => {
-                                const position = renderedMainBoardPositions.get(index);
-                                if (!position) return null;
-                                return renderPiece({
-                                    index,
-                                    position,
-                                    placed: layout.positions.has(index),
-                                    layer: 'outer',
-                                    keyPrefix: 'plane',
-                                });
-                            })}
-                        </>
-                    )}
-                </div>
-                <JigsawSubBoardDock
-                    subBoards={sortedSubBoards}
-                    renderedSubBoards={renderedSubBoardPositions}
-                    localState={subBoardLocalState}
-                    viewportSize={viewportSize}
-                    readOnly={readOnly}
-                    renderPiece={(projected) =>
-                        renderPiece({
-                            index: projected.piece,
-                            position: projected.position,
-                            placed: projected.space !== 'unplaced',
-                            layer: 'panel',
-                            keyPrefix: `sub-board-${projected.subBoardId ?? 'unknown'}`,
-                            renderScale: projected.subBoardId
-                                ? subBoardViewportFor(subBoardLocalState, projected.subBoardId).zoom
-                                : 1,
-                        })
-                    }
-                    setSurfaceElement={setSubBoardSurfaceElement}
-                    setPillElement={setSubBoardPillElement}
-                    openSubBoard={openSubBoard}
-                    closeSubBoard={closeSubBoard}
-                    renameSubBoard={renameSubBoard}
-                    deleteSubBoard={deleteSubBoard}
-                    setDimensionsAndFrame={setSubBoardDimensionsAndFrame}
-                    setFrame={setSubBoardFrame}
-                    bringToFront={bringOpenSubBoardToFront}
-                    updateViewport={updateSubBoardViewport}
-                />
-                {jumpFlights.map(renderJumpFlight)}
-                <JigsawMinimap
-                    board={board}
-                    boardSpace={boardGeometry.boardSpace}
-                    imageOffset={boardGeometry.imageOffset}
-                    imageSize={surfaceSize}
-                    renderedPositions={minimapPositions}
-                    placedPieces={placedPieces}
-                    viewport={viewport}
-                    viewportSize={viewportSize}
-                    torus={
-                        isSurfaceBoard
-                            ? {
-                                  panX: torusViewport.panX,
-                                  panY: torusViewport.panY,
-                                  imageSize: surfaceSize,
-                                  mobius: isMobiusBoard,
-                                  mobiusOrientation,
-                              }
-                            : undefined
-                    }
-                    dragging={draggingMinimap}
-                    setDragging={setDraggingMinimap}
-                    recenter={recenterFromMinimap}
-                    style={{
-                        left: `${minimapRect.x}px`,
-                        top: `${minimapRect.y}px`,
-                        right: 'auto',
-                        bottom: 'auto',
-                    }}
-                />
-                {overlay?.({
-                    boardToViewport,
-                    subBoardToViewport,
-                    viewportSize,
-                })}
-                <JigsawCompletionCelebrationLayer completed={completed} />
+                        </div>
+                        {board.pieces.map((_piece, index) => {
+                            const position = projectedLayerPosition(
+                                index,
+                                baseOuterPlacedPositions,
+                                activeOuterPlacedPositions,
+                                renderedActiveComponent,
+                            );
+                            if (!position) return null;
+                            return renderPiece({
+                                index,
+                                position,
+                                placed: true,
+                                layer: 'outer',
+                                keyPrefix: 'outer-placed',
+                            });
+                        })}
+                        {board.pieces.map((_piece, index) => {
+                            const position = projectedLayerPosition(
+                                index,
+                                baseUnplacedPositions,
+                                activeUnplacedPositions,
+                                renderedActiveComponent,
+                            );
+                            if (!position) return null;
+                            return renderPiece({
+                                index,
+                                position,
+                                placed: false,
+                                layer: 'outer',
+                                keyPrefix: 'outer',
+                            });
+                        })}
+                    </>
+                ) : (
+                    <>
+                        {showPreviewImage && sourceImage ? (
+                            <SolvedImageCanvas
+                                source={sourceImage}
+                                offset={boardGeometry.imageOffset}
+                            />
+                        ) : null}
+                        {board.pieces.map((_piece, index) => {
+                            const position = projectedLayerPosition(
+                                index,
+                                renderedMainBoardPositions,
+                                renderedActiveMainBoardPositions,
+                                renderedActiveComponent,
+                            );
+                            if (!position) return null;
+                            return renderPiece({
+                                index,
+                                position,
+                                placed: layout.positions.has(index),
+                                layer: 'outer',
+                                keyPrefix: 'plane',
+                            });
+                        })}
+                    </>
+                )}
             </div>
+            <JigsawSubBoardDock
+                subBoards={sortedSubBoards}
+                renderedSubBoards={renderedSubBoardPositions}
+                localState={subBoardLocalState}
+                viewportSize={viewportSize}
+                readOnly={readOnly}
+                renderPiece={(projected) =>
+                    renderPiece({
+                        index: projected.piece,
+                        position: projected.position,
+                        placed: projected.space !== 'unplaced',
+                        layer: 'panel',
+                        keyPrefix: `sub-board-${projected.subBoardId ?? 'unknown'}`,
+                    })
+                }
+                setSurfaceElement={setSubBoardSurfaceElement}
+                setPillElement={setSubBoardPillElement}
+                openSubBoard={openSubBoard}
+                closeSubBoard={closeSubBoard}
+                renameSubBoard={renameSubBoard}
+                deleteSubBoard={deleteSubBoard}
+                setDimensionsAndFrame={setSubBoardDimensionsAndFrame}
+                setFrame={setSubBoardFrame}
+                bringToFront={bringOpenSubBoardToFront}
+                updateViewport={updateSubBoardViewport}
+            />
+            {jumpFlights.map(renderJumpFlight)}
+            <JigsawMinimap
+                board={board}
+                boardSpace={boardGeometry.boardSpace}
+                imageOffset={boardGeometry.imageOffset}
+                imageSize={surfaceSize}
+                renderedPositions={minimapPositions}
+                activePositions={activeMinimapPositions}
+                placedPieces={basePlacedPieces}
+                activePlacedPieces={activePlacedPieces}
+                viewport={viewport}
+                viewportSize={viewportSize}
+                torus={
+                    isSurfaceBoard
+                        ? {
+                              panX: torusViewport.panX,
+                              panY: torusViewport.panY,
+                              imageSize: surfaceSize,
+                              mobius: isMobiusBoard,
+                              mobiusOrientation,
+                          }
+                        : undefined
+                }
+                dragging={draggingMinimap}
+                setDragging={setDraggingMinimap}
+                recenter={recenterFromMinimap}
+                style={{
+                    left: `${minimapRect.x}px`,
+                    top: `${minimapRect.y}px`,
+                    right: 'auto',
+                    bottom: 'auto',
+                }}
+            />
+            {overlay?.({
+                boardToViewport,
+                subBoardToViewport,
+                viewportSize,
+            })}
+            <JigsawCompletionCelebrationLayer completed={completed} />
+        </div>
     );
 
     function emitPieceMoved(piece: number, point: Coord, target: PlacementTarget) {
@@ -2268,8 +2572,16 @@ export function JigsawBoard({
             if (surfaceRect.width <= 0 || surfaceRect.height <= 0) return null;
             const subViewport = subBoardViewportFor(subBoardLocalState, subBoardId);
             return {
-                x: surfaceRect.left - viewportRect.left + subViewport.panX + point.x * subViewport.zoom,
-                y: surfaceRect.top - viewportRect.top + subViewport.panY + point.y * subViewport.zoom,
+                x:
+                    surfaceRect.left -
+                    viewportRect.left +
+                    subViewport.panX +
+                    point.x * subViewport.zoom,
+                y:
+                    surfaceRect.top -
+                    viewportRect.top +
+                    subViewport.panY +
+                    point.y * subViewport.zoom,
             };
         }
 
@@ -2305,10 +2617,7 @@ export function JigsawBoard({
         );
     }
 
-    function pointerToTorusImage(
-        event: PointerEvent<Element>,
-        reference?: Coord,
-    ): Coord | null {
+    function pointerToTorusImage(event: PointerEvent<Element>, reference?: Coord): Coord | null {
         const local = pointerToTorusLocal(event);
         if (!local) return null;
         if (isMobiusBoard) {
@@ -2319,7 +2628,12 @@ export function JigsawBoard({
                 mobiusOrientation,
             );
             return reference
-                ? nearestEquivalentPairedMobiusPoint(canonical, reference, surfaceSize, mobiusOrientation)
+                ? nearestEquivalentPairedMobiusPoint(
+                      canonical,
+                      reference,
+                      surfaceSize,
+                      mobiusOrientation,
+                  )
                 : canonical;
         }
         const raw = subtract(local, torusPanCoord(torusViewport));
@@ -2435,7 +2749,10 @@ export function JigsawBoard({
         return 'outer';
     }
 
-    function dragRenderTargetFor(origin: PlacementTarget, preview: PlacementTarget): PlacementTarget {
+    function dragRenderTargetFor(
+        origin: PlacementTarget,
+        preview: PlacementTarget,
+    ): PlacementTarget {
         const originSpace = dragSpaceForTarget(origin);
         const previewSpace = dragSpaceForTarget(preview);
         const renderSpace = jigsawDragRenderSpace(originSpace, previewSpace);
@@ -2445,10 +2762,16 @@ export function JigsawBoard({
     }
 
     function projectionRenderSpaceForTarget(target: PlacementTarget): ProjectionRenderSpace {
-        return target.kind === 'surface' ? 'surface' : target.kind === 'subBoard' ? 'subBoard' : 'outer';
+        return target.kind === 'surface'
+            ? 'surface'
+            : target.kind === 'subBoard'
+              ? 'subBoard'
+              : 'outer';
     }
 
-    function projectionRenderSpaceForDrag(target: PlacementTarget | null): ProjectionRenderSpace | null {
+    function projectionRenderSpaceForDrag(
+        target: PlacementTarget | null,
+    ): ProjectionRenderSpace | null {
         return target ? projectionRenderSpaceForTarget(target) : null;
     }
 
@@ -2659,10 +2982,44 @@ function JigsawSubBoardDock({
     const latestLocalStateRef = useRef(localState);
     const gestureRef = useRef<SubBoardGesture | null>(null);
     const pillClickSuppressionRef = useRef(new Set<string>());
-    const [dragPreview, setDragPreview] = useState<{id: string; frame: JigsawSubBoardFrame} | null>(null);
+    const scheduledGestureWorkRef = useRef<(() => void) | null>(null);
+    const scheduledGestureFrameRef = useRef<number | null>(null);
+    const [dragPreview, setDragPreview] = useState<{id: string; frame: JigsawSubBoardFrame} | null>(
+        null,
+    );
     const [activeOverlayId, setActiveOverlayId] = useState<string | null>(null);
     const openIds = new Set(localState.openIds);
     latestLocalStateRef.current = localState;
+
+    useEffect(
+        () => () => {
+            if (scheduledGestureFrameRef.current !== null) {
+                cancelAnimationFrame(scheduledGestureFrameRef.current);
+            }
+        },
+        [],
+    );
+
+    const scheduleGestureWork = (work: () => void) => {
+        scheduledGestureWorkRef.current = work;
+        if (scheduledGestureFrameRef.current !== null) return;
+        scheduledGestureFrameRef.current = requestAnimationFrame(() => {
+            scheduledGestureFrameRef.current = null;
+            const pending = scheduledGestureWorkRef.current;
+            scheduledGestureWorkRef.current = null;
+            pending?.();
+        });
+    };
+
+    const flushGestureWork = () => {
+        if (scheduledGestureFrameRef.current !== null) {
+            cancelAnimationFrame(scheduledGestureFrameRef.current);
+            scheduledGestureFrameRef.current = null;
+        }
+        const pending = scheduledGestureWorkRef.current;
+        scheduledGestureWorkRef.current = null;
+        pending?.();
+    };
 
     const startSubBoardResize = (
         id: string,
@@ -2674,7 +3031,11 @@ function JigsawSubBoardDock({
         event.currentTarget.setPointerCapture(event.pointerId);
         const startX = event.clientX;
         const startY = event.clientY;
-        const startDimensions = displayedSubBoardDimensionsFor(latestLocalStateRef.current, id, viewportSize);
+        const startDimensions = displayedSubBoardDimensionsFor(
+            latestLocalStateRef.current,
+            id,
+            viewportSize,
+        );
         const startRect = displayedSubBoardRectFor(
             latestLocalStateRef.current,
             id,
@@ -2689,26 +3050,25 @@ function JigsawSubBoardDock({
             const widthDelta = corner.endsWith('left')
                 ? startX - moveEvent.clientX
                 : moveEvent.clientX - startX;
-            const heightDelta =
-                corner.startsWith('top') ? startY - moveEvent.clientY : moveEvent.clientY - startY;
+            const heightDelta = corner.startsWith('top')
+                ? startY - moveEvent.clientY
+                : moveEvent.clientY - startY;
             const nextDimensions = clampSubBoardDimensions({
                 width: startDimensions.width + widthDelta,
                 height: startDimensions.height + heightDelta,
             });
-            setDimensionsAndFrame(
-                id,
-                nextDimensions,
-                startRect.snap
-                    ? cornerSnapFrame(startRect.snap, nextDimensions, viewportSize)
-                    : clampSubBoardFrame(
-                          {x: startRect.x, y: startRect.y, snap: null},
-                          nextDimensions,
-                          viewportSize,
-                      ),
-            );
+            const nextFrame = startRect.snap
+                ? cornerSnapFrame(startRect.snap, nextDimensions, viewportSize)
+                : clampSubBoardFrame(
+                      {x: startRect.x, y: startRect.y, snap: null},
+                      nextDimensions,
+                      viewportSize,
+                  );
+            scheduleGestureWork(() => setDimensionsAndFrame(id, nextDimensions, nextFrame));
         };
         const onEnd = (endEvent: globalThis.PointerEvent) => {
             if (endEvent.pointerId !== pointerId) return;
+            flushGestureWork();
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onEnd);
             window.removeEventListener('pointercancel', onEnd);
@@ -2760,16 +3120,22 @@ function JigsawSubBoardDock({
                 dimensions,
                 viewportSize,
             );
-            setDragPreview({id, frame: lastFrame});
+            scheduleGestureWork(() => setDragPreview({id, frame: lastFrame}));
         };
         const onEnd = (endEvent: globalThis.PointerEvent) => {
             if (endEvent.pointerId !== pointerId) return;
             endEvent.preventDefault();
+            flushGestureWork();
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onEnd);
             window.removeEventListener('pointercancel', onEnd);
             setDragPreview(null);
-            setFrame(id, moved ? snappedOrFreeSubBoardFrame(lastFrame, dimensions, viewportSize) : startFrame);
+            setFrame(
+                id,
+                moved
+                    ? snappedOrFreeSubBoardFrame(lastFrame, dimensions, viewportSize)
+                    : startFrame,
+            );
             if (kind === 'pill' && moved) {
                 pillClickSuppressionRef.current.add(id);
                 window.setTimeout(() => pillClickSuppressionRef.current.delete(id), 0);
@@ -2819,23 +3185,37 @@ function JigsawSubBoardDock({
                 gesture.startViewport.zoom * (distance / gesture.startDistance),
             );
             const logicalMidpoint = {
-                x: (gesture.startMidpoint.x - gesture.startViewport.panX) / gesture.startViewport.zoom,
-                y: (gesture.startMidpoint.y - gesture.startViewport.panY) / gesture.startViewport.zoom,
+                x:
+                    (gesture.startMidpoint.x - gesture.startViewport.panX) /
+                    gesture.startViewport.zoom,
+                y:
+                    (gesture.startMidpoint.y - gesture.startViewport.panY) /
+                    gesture.startViewport.zoom,
             };
-            updateViewport(id, () => ({
+            const nextViewport = {
                 zoom: nextZoom,
                 panX: midpoint.x - logicalMidpoint.x * nextZoom,
                 panY: midpoint.y - logicalMidpoint.y * nextZoom,
-            }));
+            };
+            latestLocalStateRef.current = {
+                ...latestLocalStateRef.current,
+                viewports: {...latestLocalStateRef.current.viewports, [id]: nextViewport},
+            };
+            scheduleGestureWork(() => updateViewport(id, () => nextViewport));
             return;
         }
         const point = points[0];
         if (!point || !gesture.startPoint) return;
-        updateViewport(id, () => ({
+        const nextViewport = {
             ...gesture.startViewport,
             panX: gesture.startViewport.panX + point.x - gesture.startPoint!.x,
             panY: gesture.startViewport.panY + point.y - gesture.startPoint!.y,
-        }));
+        };
+        latestLocalStateRef.current = {
+            ...latestLocalStateRef.current,
+            viewports: {...latestLocalStateRef.current.viewports, [id]: nextViewport},
+        };
+        scheduleGestureWork(() => updateViewport(id, () => nextViewport));
     };
 
     const finishSubBoardGesture = (id: string, event: PointerEvent<HTMLDivElement>) => {
@@ -2843,6 +3223,7 @@ function JigsawSubBoardDock({
         if (!gesture || gesture.id !== id || !gesture.pointers.has(event.pointerId)) return;
         event.preventDefault();
         event.stopPropagation();
+        flushGestureWork();
         gesture.pointers.delete(event.pointerId);
         try {
             event.currentTarget.releasePointerCapture(event.pointerId);
@@ -2907,10 +3288,7 @@ function JigsawSubBoardDock({
         );
     }
 
-    function renderPanel(
-        id: string,
-        subBoard: JigsawSubBoard,
-    ) {
+    function renderPanel(id: string, subBoard: JigsawSubBoard) {
         const pieces = sortedProjectedPieces(renderedSubBoards.get(id));
         const subViewport = subBoardViewportFor(localState, id);
         const dimensions = displayedSubBoardDimensionsFor(localState, id, viewportSize);
@@ -2946,7 +3324,9 @@ function JigsawSubBoardDock({
                         className="jigsawSubBoardDragGrip"
                         aria-label={`Move sub-board ${subBoard.name}`}
                         title="Move"
-                        onPointerDown={(event) => startSubBoardOverlayDrag(id, 'panel', dimensions, event)}
+                        onPointerDown={(event) =>
+                            startSubBoardOverlayDrag(id, 'panel', dimensions, event)
+                        }
                     >
                         <span aria-hidden="true">::</span>
                     </button>
@@ -2958,7 +3338,10 @@ function JigsawSubBoardDock({
                         onChange={(event) => renameSubBoard(id, event.currentTarget.value)}
                     />
                     <span>{pieces.length}</span>
-                    <div className="jigsawSubBoardViewControls" aria-label="Sub-board view controls">
+                    <div
+                        className="jigsawSubBoardViewControls"
+                        aria-label="Sub-board view controls"
+                    >
                         <button
                             type="button"
                             aria-label="Reset sub-board view"
@@ -2969,7 +3352,11 @@ function JigsawSubBoardDock({
                             0
                         </button>
                     </div>
-                    <button type="button" onClick={() => closeSubBoard(id)} aria-label="Close sub-board">
+                    <button
+                        type="button"
+                        onClick={() => closeSubBoard(id)}
+                        aria-label="Close sub-board"
+                    >
                         Close
                     </button>
                     <button
@@ -3057,7 +3444,9 @@ function JigsawSubBoardDock({
     function subBoardZIndex(id: string) {
         const openIndex = localState.openIds.indexOf(id);
         const entryIndex = subBoards.findIndex(([entryId]) => entryId === id);
-        return (id === activeOverlayId ? 1000 : 0) + (openIndex >= 0 ? 100 + openIndex : entryIndex);
+        return (
+            (id === activeOverlayId ? 1000 : 0) + (openIndex >= 0 ? 100 + openIndex : entryIndex)
+        );
     }
 
     return (
@@ -3075,6 +3464,36 @@ function JigsawSubBoardDock({
 
 function sortedProjectedPieces(pieces: Map<number, ProjectedPiece> | undefined) {
     return Array.from(pieces?.values() ?? []).sort((left, right) => left.piece - right.piece);
+}
+
+function projectedLayerPosition(
+    piece: number,
+    base: Map<number, Coord>,
+    active: Map<number, Coord>,
+    activePieces: Set<number>,
+) {
+    return activePieces.has(piece) ? active.get(piece) : base.get(piece);
+}
+
+function overlaySubBoardProjection(
+    base: Map<string, Map<number, ProjectedPiece>>,
+    active: Map<string, Map<number, ProjectedPiece>> | undefined,
+    activePieces: Set<number>,
+) {
+    if (!activePieces.size) return base;
+    const affected = new Set(active?.keys());
+    for (const [id, pieces] of base) {
+        if (Array.from(activePieces).some((piece) => pieces.has(piece))) affected.add(id);
+    }
+    const result = new Map(base);
+    for (const id of affected) {
+        const pieces = new Map(base.get(id));
+        for (const piece of activePieces) pieces.delete(piece);
+        for (const [piece, projected] of active?.get(id) ?? []) pieces.set(piece, projected);
+        if (pieces.size) result.set(id, pieces);
+        else result.delete(id);
+    }
+    return result;
 }
 
 function displayedSubBoardFrameFor(
@@ -3214,10 +3633,14 @@ function defaultSubBoardFrame(
         const frame = localState.frames?.[entryId];
         if (frame?.snap && isJigsawSubBoardSnap(frame.snap)) occupied.add(frame.snap);
     }
-    const preferred = jigsawSubBoardSnaps.find((snap) => !occupied.has(snap)) ?? defaultSubBoardSnap;
+    const preferred =
+        jigsawSubBoardSnaps.find((snap) => !occupied.has(snap)) ?? defaultSubBoardSnap;
     const snapped = cornerSnapFrame(preferred, dimensions, viewportSize);
     if (!occupied.has(preferred)) return snapped;
-    const index = Math.max(0, subBoards.findIndex(([entryId]) => entryId === id));
+    const index = Math.max(
+        0,
+        subBoards.findIndex(([entryId]) => entryId === id),
+    );
     return clampSubBoardFrame(
         {
             x: snapped.x + subBoardFrameStagger * (index + 1),
@@ -3310,13 +3733,15 @@ function chooseFloatingOverlayRect({
     viewportSize: {width: number; height: number};
     occupiedRects: JigsawSubBoardRect[];
 }): JigsawSubBoardRect {
-    const inset = subBoardResponsiveMetrics(viewportSize.width).edgeInset + jigsawViewportFloatingGap;
+    const inset =
+        subBoardResponsiveMetrics(viewportSize.width).edgeInset + jigsawViewportFloatingGap;
     const preferredRect = floatingOverlayRectFor(preferred, size, viewportSize, inset);
-    const candidates = [
-        preferred,
-        ...jigsawSubBoardSnaps.filter((snap) => snap !== preferred),
-    ].map((snap) => floatingOverlayRectFor(snap, size, viewportSize, inset));
-    return candidates.find((candidate) => !rectOverlapsAny(candidate, occupiedRects)) ?? preferredRect;
+    const candidates = [preferred, ...jigsawSubBoardSnaps.filter((snap) => snap !== preferred)].map(
+        (snap) => floatingOverlayRectFor(snap, size, viewportSize, inset),
+    );
+    return (
+        candidates.find((candidate) => !rectOverlapsAny(candidate, occupiedRects)) ?? preferredRect
+    );
 }
 
 function floatingOverlayRectFor(
@@ -3342,7 +3767,9 @@ function rectsOverlap(left: JigsawSubBoardRect, right: JigsawSubBoardRect, gap =
     );
 }
 
-function projectedMainBoardPieces(pieces: Map<number, ProjectedPiece>): Map<number, ProjectedPiece> {
+function projectedMainBoardPieces(
+    pieces: Map<number, ProjectedPiece>,
+): Map<number, ProjectedPiece> {
     const result = new Map<number, ProjectedPiece>();
     for (const [piece, projected] of pieces) {
         if (projected.space !== 'subBoard') result.set(piece, projected);
@@ -3363,7 +3790,9 @@ function filterRecordByKeys<T>(record: Record<string, T>, keys: Set<string>): Re
     return changed ? result : record;
 }
 
-export function createInitialJigsawSubBoardLocalState(storageScope?: string): JigsawSubBoardLocalState {
+export function createInitialJigsawSubBoardLocalState(
+    storageScope?: string,
+): JigsawSubBoardLocalState {
     const initial: JigsawSubBoardLocalState = {
         openIds: [],
         dimensions: {},
@@ -3401,11 +3830,15 @@ export function saveJigsawSubBoardLocalState(
     }
 }
 
-function loadJigsawSubBoardLocalState(storageScope: string | undefined): PersistedJigsawSubBoardUi | null {
+function loadJigsawSubBoardLocalState(
+    storageScope: string | undefined,
+): PersistedJigsawSubBoardUi | null {
     if (!storageScope || typeof window === 'undefined') return null;
     try {
         const current = parsePersistedJigsawSubBoardUi(
-            JSON.parse(window.localStorage.getItem(jigsawSubBoardUiStorageKey(storageScope)) ?? 'null'),
+            JSON.parse(
+                window.localStorage.getItem(jigsawSubBoardUiStorageKey(storageScope)) ?? 'null',
+            ),
         );
         if (current) return current;
         const legacy = parseLegacyPersistedJigsawSubBoardUi(
@@ -3443,8 +3876,11 @@ function parsePersistedJigsawSubBoardUi(input: unknown): PersistedJigsawSubBoard
     return {storageVersion: jigsawSubBoardUiStorageVersion, openIds, frames, dimensions};
 }
 
-function parseLegacyPersistedJigsawSubBoardUi(input: unknown): LegacyPersistedJigsawSubBoardUi | null {
-    if (!isRecord(input) || input.storageVersion !== legacyJigsawSubBoardUiStorageVersion) return null;
+function parseLegacyPersistedJigsawSubBoardUi(
+    input: unknown,
+): LegacyPersistedJigsawSubBoardUi | null {
+    if (!isRecord(input) || input.storageVersion !== legacyJigsawSubBoardUiStorageVersion)
+        return null;
     const openIds = Array.isArray(input.openIds)
         ? input.openIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
         : [];
@@ -3464,7 +3900,9 @@ function parseLegacyPersistedJigsawSubBoardUi(input: unknown): LegacyPersistedJi
     return {storageVersion: legacyJigsawSubBoardUiStorageVersion, openIds, placements, dimensions};
 }
 
-function migrateLegacySubBoardUi(input: LegacyPersistedJigsawSubBoardUi): PersistedJigsawSubBoardUi {
+function migrateLegacySubBoardUi(
+    input: LegacyPersistedJigsawSubBoardUi,
+): PersistedJigsawSubBoardUi {
     const frames: Record<string, JigsawSubBoardFrame> = {};
     for (const [id, placement] of Object.entries(input.placements)) {
         frames[id] = {x: 0, y: 0, snap: legacySubBoardPlacementSnap(placement)};
@@ -3492,7 +3930,10 @@ function legacySubBoardPlacementSnap(placement: LegacyJigsawSubBoardPlacement): 
     }
 }
 
-function jigsawSubBoardUiStorageKey(storageScope: string, version = jigsawSubBoardUiStorageVersion) {
+function jigsawSubBoardUiStorageKey(
+    storageScope: string,
+    version = jigsawSubBoardUiStorageVersion,
+) {
     return `umkehr:react-crdt:jigsaw-sub-board-ui:v${version}:${storageScope}`;
 }
 
@@ -3602,7 +4043,10 @@ function midpointBetween(left: Coord, right: Coord): Coord {
 }
 
 function randomId() {
-    return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    return (
+        globalThis.crypto?.randomUUID?.() ??
+        `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    );
 }
 
 function addSubBoardPatch(
@@ -3666,8 +4110,10 @@ function usePieceMoveAnimation(
     const previousLocalMoveAnimationNonce = useRef(localMoveAnimationNonce);
 
     useLayoutEffect(() => {
-        const skipLocalMoveAnimation = previousLocalMoveAnimationNonce.current !== localMoveAnimationNonce;
-        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+        const skipLocalMoveAnimation =
+            previousLocalMoveAnimationNonce.current !== localMoveAnimationNonce;
+        const reduceMotion =
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
         if (!disabled && !skipLocalMoveAnimation && !reduceMotion) {
             for (const [piece, next] of positions) {
@@ -3741,7 +4187,10 @@ function logJigsawSnapDiagnostics({
         .slice(0, 24);
     const skipped = diagnostics
         .filter((diagnostic) => diagnostic.distance === undefined)
-        .sort((a, b) => a.reason.localeCompare(b.reason) || a.from - b.from || (a.to ?? -1) - (b.to ?? -1))
+        .sort(
+            (a, b) =>
+                a.reason.localeCompare(b.reason) || a.from - b.from || (a.to ?? -1) - (b.to ?? -1),
+        )
         .slice(0, 48);
     const label = newConnections.length
         ? `new snap ${newConnections.map((connection) => connection.key).join(', ')}`
@@ -3768,7 +4217,9 @@ function logJigsawSnapDiagnostics({
         newConnections,
         reasonCounts,
         snapPositionPieces: Array.from(allPositions.keys()).sort((a, b) => a - b),
-        renderedSurfacePieces: Array.from(renderedSurfacePlacedPositions.keys()).sort((a, b) => a - b),
+        renderedSurfacePieces: Array.from(renderedSurfacePlacedPositions.keys()).sort(
+            (a, b) => a - b,
+        ),
         renderedOuterPieces: Array.from(renderedOuterPlacedPositions.keys()).sort((a, b) => a - b),
         renderedUnplacedPieces: Array.from(renderedUnplacedPositions.keys()).sort((a, b) => a - b),
         layoutComponents: layout.components.map((component, index) => ({
@@ -3795,9 +4246,20 @@ function logJigsawSnapDiagnostics({
             dragged: draggedPieces.has(piece),
         })).sort((a, b) => a.piece - b.piece),
     );
-    console.table(renderedPositionRows('rendered-surface', renderedSurfacePlacedPositions, layout, draggedPieces));
-    console.table(renderedPositionRows('rendered-outer', renderedOuterPlacedPositions, layout, draggedPieces));
-    console.table(renderedPositionRows('rendered-unplaced', renderedUnplacedPositions, layout, draggedPieces));
+    console.table(
+        renderedPositionRows(
+            'rendered-surface',
+            renderedSurfacePlacedPositions,
+            layout,
+            draggedPieces,
+        ),
+    );
+    console.table(
+        renderedPositionRows('rendered-outer', renderedOuterPlacedPositions, layout, draggedPieces),
+    );
+    console.table(
+        renderedPositionRows('rendered-unplaced', renderedUnplacedPositions, layout, draggedPieces),
+    );
     if (closest.length) {
         console.table(
             closest.map((diagnostic) => ({
@@ -3809,7 +4271,9 @@ function logJigsawSnapDiagnostics({
                 primaryDistance: formatNumber(diagnostic.primaryDistance),
                 threshold: formatNumber(diagnostic.threshold),
                 delta: formatNumber(
-                    diagnostic.distance === undefined ? undefined : diagnostic.distance - diagnostic.threshold,
+                    diagnostic.distance === undefined
+                        ? undefined
+                        : diagnostic.distance - diagnostic.threshold,
                 ),
                 fromVariant: diagnostic.fromVariant,
                 neighborVariant: diagnostic.neighborVariant,
@@ -3827,7 +4291,9 @@ function logJigsawSnapDiagnostics({
             })),
         );
     } else {
-        console.log('No distance-bearing snap diagnostics. Check reasonCounts for missing positions or skipped neighbors.');
+        console.log(
+            'No distance-bearing snap diagnostics. Check reasonCounts for missing positions or skipped neighbors.',
+        );
     }
     if (skipped.length) {
         console.table(
@@ -3862,7 +4328,9 @@ export function downloadJigsawStateSnapshot(
 ) {
     const image = currentJigsawImage();
     const serializedPositionVersions = positionVersions
-        ? Object.fromEntries(Array.from(positionVersions, ([piece, version]) => [String(piece), version]))
+        ? Object.fromEntries(
+              Array.from(positionVersions, ([piece, version]) => [String(piece), version]),
+          )
         : undefined;
     const snapshot = {
         kind: 'umkehr.react-crdt.jigsaw.state-snapshot',
@@ -3939,7 +4407,10 @@ function setPieceElement(
     refs.delete(piece);
 }
 
-function removeLocalPositions(current: JigsawBoardLocalLayout, pieces: Set<number>): JigsawBoardLocalLayout {
+function removeLocalPositions(
+    current: JigsawBoardLocalLayout,
+    pieces: Set<number>,
+): JigsawBoardLocalLayout {
     let changed = false;
     const positions = new Map(current.positions);
     for (const piece of pieces) {
@@ -4182,12 +4653,31 @@ function SolvedImageCanvas({
             context.scale(1, -1);
         }
         if (mobiusSurface) {
-            drawMobiusWrappedImageRegion(context, source, 0, 0, size.width, size.height, mobiusSurface);
+            drawMobiusWrappedImageRegion(
+                context,
+                source,
+                0,
+                0,
+                size.width,
+                size.height,
+                mobiusSurface,
+            );
         } else {
             drawWrappedImageRegion(context, source, 0, 0, size.width, size.height, sourceBand);
         }
         context.restore();
-    }, [backingHeight, backingScale, backingWidth, mirrorX, mirrorY, mobiusSurface, size.height, size.width, source, sourceBand]);
+    }, [
+        backingHeight,
+        backingScale,
+        backingWidth,
+        mirrorX,
+        mirrorY,
+        mobiusSurface,
+        size.height,
+        size.width,
+        source,
+        sourceBand,
+    ]);
     return (
         <canvas
             ref={canvasRef}
@@ -4339,31 +4829,79 @@ function atlasImagePlacement(
 function useJigsawImageAtlas({
     board,
     source,
+    planeSourceUrl,
     surfaceSize,
     mobiusOrientation,
 }: {
     board: JigsawBoardArtifact;
-    source: HTMLCanvasElement;
+    source: HTMLCanvasElement | null;
+    planeSourceUrl?: string;
     surfaceSize: {width: number; height: number};
     mobiusOrientation: 'vertical' | 'horizontal';
 }) {
     const atlasDescriptor = useMemo(
-        () => atlasDescriptorForBoard(board, surfaceSize, mobiusOrientation),
-        [board, mobiusOrientation, surfaceSize],
+        () =>
+            source
+                ? limitAtlasBackingScaleToSource(
+                      atlasDescriptorForBoard(board, surfaceSize, mobiusOrientation),
+                      source,
+                  )
+                : atlasDescriptorForBoard(board, surfaceSize, mobiusOrientation),
+        [board, mobiusOrientation, source, surfaceSize],
     );
     const [atlas, setAtlas] = useState<JigsawImageAtlas | null>(null);
 
     useEffect(() => {
+        if (!source) {
+            setAtlas(null);
+            return;
+        }
         let cancelled = false;
         void (async () => {
+            const startedAt = performance.now();
             try {
+                if (atlasDescriptor.kind === 'plane' && planeSourceUrl) {
+                    measureJigsawPerformance(jigsawPerformanceNames.atlas, startedAt, {
+                        kind: atlasDescriptor.kind,
+                        width: atlasDescriptor.width,
+                        height: atlasDescriptor.height,
+                        backingScale: 1,
+                        reusedSource: true,
+                    });
+                    if (cancelled) return;
+                    setAtlas({...atlasDescriptor, backingScale: 1, url: planeSourceUrl});
+                    requestAnimationFrame(() =>
+                        measureJigsawPerformance(jigsawPerformanceNames.atlasFirstPaint, startedAt, {
+                            kind: atlasDescriptor.kind,
+                            reusedSource: true,
+                        }),
+                    );
+                    return;
+                }
+                const drawStartedAt = performance.now();
                 const canvas = createAtlasCanvas(source, atlasDescriptor);
+                measureJigsawPerformance(jigsawPerformanceNames.atlasDraw, drawStartedAt, {
+                    kind: atlasDescriptor.kind,
+                    width: canvas.width,
+                    height: canvas.height,
+                });
                 const url = await canvasToObjectUrl(canvas);
+                measureJigsawPerformance(jigsawPerformanceNames.atlas, startedAt, {
+                    kind: atlasDescriptor.kind,
+                    width: canvas.width,
+                    height: canvas.height,
+                    backingScale: atlasDescriptor.backingScale,
+                });
                 if (cancelled) {
                     URL.revokeObjectURL(url);
                     return;
                 }
                 setAtlas({...atlasDescriptor, url});
+                requestAnimationFrame(() =>
+                    measureJigsawPerformance(jigsawPerformanceNames.atlasFirstPaint, startedAt, {
+                        kind: atlasDescriptor.kind,
+                    }),
+                );
             } catch {
                 if (!cancelled) setAtlas(null);
             }
@@ -4371,11 +4909,11 @@ function useJigsawImageAtlas({
         return () => {
             cancelled = true;
         };
-    }, [atlasDescriptor, source]);
+    }, [atlasDescriptor, planeSourceUrl, source]);
 
     useEffect(() => {
         return () => {
-            if (atlas) URL.revokeObjectURL(atlas.url);
+            if (atlas?.url.startsWith('blob:')) URL.revokeObjectURL(atlas.url);
         };
     }, [atlas]);
 
@@ -4386,6 +4924,32 @@ type JigsawImageAtlasDescriptor =
     | Omit<Extract<JigsawImageAtlas, {kind: 'plane'}>, 'url'>
     | Omit<Extract<JigsawImageAtlas, {kind: 'torus'}>, 'url'>
     | Omit<Extract<JigsawImageAtlas, {kind: 'mobius'}>, 'url'>;
+
+function limitAtlasBackingScaleToSource(
+    descriptor: JigsawImageAtlasDescriptor,
+    source: HTMLCanvasElement,
+): JigsawImageAtlasDescriptor {
+    const usefulWidth =
+        descriptor.kind === 'plane'
+            ? descriptor.width
+            : descriptor.kind === 'torus'
+              ? descriptor.tileWidth
+              : descriptor.surfaceWidth;
+    const usefulHeight =
+        descriptor.kind === 'plane'
+            ? descriptor.height
+            : descriptor.kind === 'torus'
+              ? descriptor.tileHeight
+              : descriptor.surfaceHeight;
+    const usefulScale = Math.min(
+        source.width / Math.max(1, usefulWidth),
+        source.height / Math.max(1, usefulHeight),
+    );
+    return {
+        ...descriptor,
+        backingScale: Math.max(1, Math.min(descriptor.backingScale, usefulScale)),
+    };
+}
 
 function atlasDescriptorForBoard(
     board: JigsawBoardArtifact,
@@ -4483,8 +5047,11 @@ function withAtlasBackingScale<T extends Omit<JigsawImageAtlasDescriptor, 'backi
 
 function atlasBackingScaleForSize(width: number, height: number) {
     const targetScale = canvasBackingScale();
-    const edgeScale = Math.min(maxAtlasCanvasEdge / Math.max(1, width), maxAtlasCanvasEdge / Math.max(1, height));
-    const areaScale = Math.sqrt(maxAtlasCanvasPixels / Math.max(1, width * height));
+    const edgeScale = Math.min(
+        maxAtlasCanvasEdge / Math.max(1, width),
+        maxAtlasCanvasEdge / Math.max(1, height),
+    );
+    const areaScale = Math.sqrt(maxAtlasCanvasPixelsForDevice() / Math.max(1, width * height));
     return Math.max(1, Math.min(targetScale, edgeScale, areaScale));
 }
 
@@ -4536,12 +5103,23 @@ function createAtlasCanvas(source: HTMLCanvasElement, descriptor: JigsawImageAtl
 
 function canvasToObjectUrl(canvas: HTMLCanvasElement): Promise<string> {
     return new Promise((resolve, reject) => {
+        const encodeStartedAt = performance.now();
         canvas.toBlob((blob) => {
+            measureJigsawPerformance(jigsawPerformanceNames.atlasEncode, encodeStartedAt, {
+                width: canvas.width,
+                height: canvas.height,
+                bytes: blob?.size ?? 0,
+            });
             if (!blob) {
                 reject(new Error('Could not create jigsaw image atlas.'));
                 return;
             }
-            resolve(URL.createObjectURL(blob));
+            const urlStartedAt = performance.now();
+            const url = URL.createObjectURL(blob);
+            measureJigsawPerformance(jigsawPerformanceNames.atlasObjectUrl, urlStartedAt, {
+                bytes: blob.size,
+            });
+            resolve(url);
         }, 'image/png');
     });
 }
@@ -4554,8 +5132,20 @@ function canvasBackingScale() {
     if (typeof window === 'undefined') return 1;
     return Math.max(
         1,
-        Math.min(maxCanvasBackingScale, Math.ceil(window.devicePixelRatio * canvasBackingReferenceZoom)),
+        Math.min(
+            maxCanvasBackingScale,
+            Math.ceil(window.devicePixelRatio * canvasBackingReferenceZoom),
+        ),
     );
+}
+
+function maxAtlasCanvasPixelsForDevice() {
+    if (typeof navigator === 'undefined') return maxDesktopAtlasCanvasPixels;
+    const deviceMemory = (navigator as Navigator & {deviceMemory?: number}).deviceMemory;
+    const mobile = /Android|Mobile|iPhone|iPad/i.test(navigator.userAgent);
+    return mobile || (deviceMemory !== undefined && deviceMemory <= 4)
+        ? maxMobileAtlasCanvasPixels
+        : maxDesktopAtlasCanvasPixels;
 }
 
 function drawWrappedImageRegion(
@@ -4662,9 +5252,8 @@ function drawMobiusWrappedImageRegion(
             const bandBack = mobiusPeriodBack(period);
             const tileX = positiveModulo(logicalX, surfaceSize.width);
             const chunkWidth = Math.min(width - drawnX, surfaceSize.width - tileX);
-            const sourceTileX = period < 0 && bandBack
-                ? surfaceSize.width - tileX - chunkWidth
-                : tileX;
+            const sourceTileX =
+                period < 0 && bandBack ? surfaceSize.width - tileX - chunkWidth : tileX;
 
             context.save();
             if (bandBack !== displayBack) {
@@ -4675,10 +5264,21 @@ function drawMobiusWrappedImageRegion(
                 context.translate(2 * drawnX + chunkWidth, 0);
                 context.scale(-1, 1);
             }
-            drawMobiusWrappedImageRegionY(context, source, sourceTileX, sourceY, drawnX, 0, chunkWidth, height, {
-                x: bandBack ? surfaceSize.width : 0,
-                width: surfaceSize.width,
-            }, bandBack);
+            drawMobiusWrappedImageRegionY(
+                context,
+                source,
+                sourceTileX,
+                sourceY,
+                drawnX,
+                0,
+                chunkWidth,
+                height,
+                {
+                    x: bandBack ? surfaceSize.width : 0,
+                    width: surfaceSize.width,
+                },
+                bandBack,
+            );
             context.restore();
             drawnX += chunkWidth;
         }
@@ -4692,9 +5292,8 @@ function drawMobiusWrappedImageRegion(
         const bandBack = mobiusPeriodBack(period);
         const tileY = positiveModulo(logicalY, surfaceSize.height);
         const chunkHeight = Math.min(height - drawnY, surfaceSize.height - tileY);
-        const sourceTileY = period < 0 && bandBack
-            ? surfaceSize.height - tileY - chunkHeight
-            : tileY;
+        const sourceTileY =
+            period < 0 && bandBack ? surfaceSize.height - tileY - chunkHeight : tileY;
 
         context.save();
         if (bandBack !== displayBack) {
@@ -4705,10 +5304,21 @@ function drawMobiusWrappedImageRegion(
             context.translate(0, 2 * drawnY + chunkHeight);
             context.scale(1, -1);
         }
-        drawMobiusWrappedImageRegionX(context, source, sourceX, sourceTileY, 0, drawnY, width, chunkHeight, {
-            y: bandBack ? surfaceSize.height : 0,
-            height: surfaceSize.height,
-        }, bandBack);
+        drawMobiusWrappedImageRegionX(
+            context,
+            source,
+            sourceX,
+            sourceTileY,
+            0,
+            drawnY,
+            width,
+            chunkHeight,
+            {
+                y: bandBack ? surfaceSize.height : 0,
+                height: surfaceSize.height,
+            },
+            bandBack,
+        );
         context.restore();
         drawnY += chunkHeight;
     }
@@ -4727,7 +5337,17 @@ function drawMobiusWrappedImageRegionY(
     reflectSourceY: boolean,
 ) {
     if (!reflectSourceY) {
-        drawWrappedImageRegionAt(context, source, sourceX, sourceY, destX, destY, width, height, sourceBand);
+        drawWrappedImageRegionAt(
+            context,
+            source,
+            sourceX,
+            sourceY,
+            destX,
+            destY,
+            width,
+            height,
+            sourceBand,
+        );
         return;
     }
 
@@ -4765,7 +5385,17 @@ function drawMobiusWrappedImageRegionX(
     reflectSourceX: boolean,
 ) {
     if (!reflectSourceX) {
-        drawWrappedImageRegionAt(context, source, sourceX, sourceY, destX, destY, width, height, sourceBand);
+        drawWrappedImageRegionAt(
+            context,
+            source,
+            sourceX,
+            sourceY,
+            destX,
+            destY,
+            width,
+            height,
+            sourceBand,
+        );
         return;
     }
 
@@ -4791,7 +5421,10 @@ function drawMobiusWrappedImageRegionX(
 }
 
 function useJigsawSourceCanvas(board: JigsawBoardArtifact) {
-    const stockSource = useMemo(() => createStockHueCanvas(board.imageSize), [board.imageSize]);
+    const stockSource = useMemo(
+        () => (board.image === 'artifact:image' ? null : createStockHueCanvas(board.imageSize)),
+        [board.image, board.imageSize],
+    );
     const [artifactSource, setArtifactSource] = useState<HTMLCanvasElement | null>(null);
     const imageArtifact = board.image === 'artifact:image' ? currentJigsawImage() : null;
     const imageDataUrl = imageArtifact?.dataUrl;
@@ -4815,7 +5448,7 @@ function useJigsawSourceCanvas(board: JigsawBoardArtifact) {
         };
     }, [board.image, board.imageSize, imageDataUrl]);
 
-    return board.image === 'artifact:image' ? artifactSource ?? stockSource : stockSource;
+    return board.image === 'artifact:image' ? artifactSource : stockSource;
 }
 
 function canvasFromImageDataUrl(
@@ -4823,8 +5456,14 @@ function canvasFromImageDataUrl(
     size: {width: number; height: number},
 ): Promise<HTMLCanvasElement> {
     return new Promise((resolve, reject) => {
+        const decodeStartedAt = performance.now();
         const image = new Image();
         image.onload = () => {
+            measureJigsawPerformance(jigsawPerformanceNames.imageDecode, decodeStartedAt, {
+                sourceWidth: image.naturalWidth,
+                sourceHeight: image.naturalHeight,
+            });
+            const canvasStartedAt = performance.now();
             const canvas = document.createElement('canvas');
             canvas.width = size.width;
             canvas.height = size.height;
@@ -4836,6 +5475,10 @@ function canvasFromImageDataUrl(
             context.imageSmoothingEnabled = true;
             context.imageSmoothingQuality = 'high';
             context.drawImage(image, 0, 0, size.width, size.height);
+            measureJigsawPerformance(jigsawPerformanceNames.sourceCanvas, canvasStartedAt, {
+                width: canvas.width,
+                height: canvas.height,
+            });
             resolve(canvas);
         };
         image.onerror = () => reject(new Error('Could not load jigsaw image.'));
@@ -4866,11 +5509,7 @@ function createStockHueCanvas(size: {width: number; height: number}) {
     return canvas;
 }
 
-function drawMaskPath(
-    context: CanvasRenderingContext2D,
-    mask: PathSegment[],
-    bounds: PieceBounds,
-) {
+function drawMaskPath(context: CanvasRenderingContext2D, mask: PathSegment[], bounds: PieceBounds) {
     context.beginPath();
     const [first, ...rest] = mask;
     if (!first) {
@@ -4941,7 +5580,9 @@ function doubleTapMaxDelayForPointer(pointerType: string) {
 }
 
 function doubleTapDistanceToleranceForPointer(pointerType: string) {
-    return pointerType === 'touch' ? touchDoubleTapDistanceTolerancePx : doubleTapDistanceTolerancePx;
+    return pointerType === 'touch'
+        ? touchDoubleTapDistanceTolerancePx
+        : doubleTapDistanceTolerancePx;
 }
 
 function releasePointerCapture(event: PointerEvent<HTMLElement>) {
@@ -4998,10 +5639,7 @@ function nearestEquivalentPairedMobiusPoint(
     };
 }
 
-function torusImageTiles(
-    pan: TorusViewport,
-    imageSize: {width: number; height: number},
-): Coord[] {
+function torusImageTiles(pan: TorusViewport, imageSize: {width: number; height: number}): Coord[] {
     const base = {
         x: positiveModulo(pan.panX, imageSize.width),
         y: positiveModulo(pan.panY, imageSize.height),
@@ -5133,12 +5771,7 @@ function canvasToImage(point: Coord, imageOffset: Coord) {
     return subtract(point, imageOffset);
 }
 
-function screenToCanvas(
-    clientX: number,
-    clientY: number,
-    rect: DOMRect,
-    viewport: JigsawViewport,
-) {
+function screenToCanvas(clientX: number, clientY: number, rect: DOMRect, viewport: JigsawViewport) {
     return {
         x: (clientX - rect.left - viewport.panX) / viewport.zoom,
         y: (clientY - rect.top - viewport.panY) / viewport.zoom,

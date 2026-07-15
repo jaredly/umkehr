@@ -22,7 +22,12 @@ vi.mock('mermaid', () => ({
 };
 
 import {App} from './App';
-import {BLOCK_RICH_TEXT_MIME, htmlWithClipboardPayload, type RichClipboardPayload} from './editorInternals';
+import {
+    BLOCK_RICH_TEXT_MIME,
+    htmlWithClipboardPayload,
+    setBlockEditorRenderInstrumentationForTests,
+    type RichClipboardPayload,
+} from './editorInternals';
 
 Object.defineProperty(globalThis, 'NodeFilter', {
     value: window.NodeFilter,
@@ -720,6 +725,21 @@ describe('Block rich text example UI', () => {
         expect(within(right).getByText('Editor B')).toBeTruthy();
         expect(blocks(left)).toHaveLength(1);
         expect(blocks(right)).toHaveLength(1);
+    });
+
+    it('records editable block render instrumentation for tests', () => {
+        const events: string[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => {
+            events.push(`${event.kind}:${event.blockId}`);
+        });
+        try {
+            render(<App />);
+
+            expect(events.some((event) => event.startsWith('editable-block:'))).toBe(true);
+            expect(events.some((event) => event.startsWith('editable-surface:'))).toBe(true);
+        } finally {
+            restore();
+        }
     });
 
     it('sets block style controls and syncs rendered style', async () => {

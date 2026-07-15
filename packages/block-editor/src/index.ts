@@ -11,6 +11,8 @@ export type {
 export {
     BlockRichTextEditor,
     coreBlockEditorPlugins,
+    setBlockEditorRenderInstrumentationForTests,
+    type BlockEditorRenderInstrumentationEvent,
     type BlockEditorKeyPerfSampleInput,
     type BlockEditorReplica,
     type BlockRichTextEditorProps,

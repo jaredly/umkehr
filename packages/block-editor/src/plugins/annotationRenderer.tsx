@@ -92,12 +92,12 @@ type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
 export const renderAnnotationSidebar = (
     context: BlockEditorDestinationRenderContext<RichBlockMeta>,
 ): ReactElement | null => {
-    const annotations = context.annotations.byPresentation('sidebar');
+    const annotationIds = context.annotations.idsByPresentation('sidebar');
     const open = context.annotations.sidebarOpen();
     return (
         <AnnotationSidebar
             state={context.state}
-            annotations={annotations}
+            annotationIds={annotationIds}
             open={open}
             gutterTops={context.annotations.gutterTops()}
             context={context}
@@ -108,9 +108,9 @@ export const renderAnnotationSidebar = (
 export const renderAnnotationFooter = (
     context: BlockEditorDestinationRenderContext<RichBlockMeta>,
 ): ReactElement | null => {
-    const annotations = context.annotations.byPresentation('footnote');
-    if (!annotations.length) return null;
-    return <Footnotes state={context.state} annotations={annotations} context={context} />;
+    const annotationIds = context.annotations.idsByPresentation('footnote');
+    if (!annotationIds.length) return null;
+    return <Footnotes state={context.state} annotationIds={annotationIds} context={context} />;
 };
 
 export const renderAnnotationFloating = (
@@ -135,13 +135,13 @@ export const renderAnnotationFloating = (
 
 function AnnotationSidebar({
     state,
-    annotations,
+    annotationIds,
     open,
     gutterTops,
     context,
 }: {
     state: CachedState<RichBlockMeta>;
-    annotations: readonly RenderedAnnotation[];
+    annotationIds: readonly string[];
     open: boolean;
     gutterTops: Readonly<Record<string, number>>;
     context: BlockEditorDestinationRenderContext<RichBlockMeta>;
@@ -165,31 +165,14 @@ function AnnotationSidebar({
             </button>
             {open ? (
                 <div className="commentCards">
-                    {annotations.length ? (
-                        annotations.map((annotation) => (
-                            <section key={annotation.id} className="annotationCard">
-                                <div className="annotationCardHeader">
-                                    <strong>Comment on “{annotation.referenceText}”</strong>
-                                    <button
-                                        type="button"
-                                        className="annotationResolveButton"
-                                        aria-label="Resolve comment"
-                                        title="Resolve comment"
-                                        onClick={() => context.annotations.resolve(annotation)}
-                                    >
-                                        x
-                                    </button>
-                                </div>
-                                {annotation.bodyBlocks.map((block) => (
-                                    <AnnotationBodyBlock
-                                        key={block.id}
-                                        state={state}
-                                        annotationId={annotation.id}
-                                        block={block}
-                                        context={context}
-                                    />
-                                ))}
-                            </section>
+                    {annotationIds.length ? (
+                        annotationIds.map((annotationId) => (
+                            <AnnotationSidebarCard
+                                key={annotationId}
+                                state={state}
+                                annotationId={annotationId}
+                                context={context}
+                            />
                         ))
                     ) : (
                         <p className="commentEmpty">No comments</p>
@@ -197,48 +180,92 @@ function AnnotationSidebar({
                 </div>
             ) : (
                 <div className="commentGutter" aria-label="Comment markers">
-                    {annotations.map((annotation, index) => (
-                        <button
-                            key={annotation.id}
-                            type="button"
-                            className="commentGutterDot"
-                            aria-label={`Open comment on ${annotation.referenceText}`}
-                            style={{top: gutterTops[annotation.id] ?? 18 + index * 24}}
-                            onClick={() => context.annotations.focusAnnotation(annotation)}
-                        />
-                    ))}
+                    {annotationIds.map((annotationId, index) => {
+                        const annotation = context.annotations.byId(annotationId);
+                        return annotation ? (
+                            <button
+                                key={annotation.id}
+                                type="button"
+                                className="commentGutterDot"
+                                aria-label={`Open comment on ${annotation.referenceText}`}
+                                style={{top: gutterTops[annotation.id] ?? 18 + index * 24}}
+                                onClick={() => context.annotations.focusAnnotation(annotation)}
+                            />
+                        ) : null;
+                    })}
                 </div>
             )}
         </aside>
     );
 }
 
-function Footnotes({
+function AnnotationSidebarCard({
     state,
-    annotations,
+    annotationId,
     context,
 }: {
     state: CachedState<RichBlockMeta>;
-    annotations: readonly RenderedAnnotation[];
+    annotationId: string;
+    context: BlockEditorDestinationRenderContext<RichBlockMeta>;
+}) {
+    const annotation = context.annotations.byId(annotationId);
+    if (!annotation) return null;
+    return (
+        <section className="annotationCard">
+            <div className="annotationCardHeader">
+                <strong>Comment on “{annotation.referenceText}”</strong>
+                <button
+                    type="button"
+                    className="annotationResolveButton"
+                    aria-label="Resolve comment"
+                    title="Resolve comment"
+                    onClick={() => context.annotations.resolve(annotation)}
+                >
+                    x
+                </button>
+            </div>
+            {annotation.bodyBlocks.map((block) => (
+                <AnnotationBodyBlock
+                    key={block.id}
+                    state={state}
+                    annotationId={annotation.id}
+                    block={block}
+                    context={context}
+                />
+            ))}
+        </section>
+    );
+}
+
+function Footnotes({
+    state,
+    annotationIds,
+    context,
+}: {
+    state: CachedState<RichBlockMeta>;
+    annotationIds: readonly string[];
     context: BlockEditorDestinationRenderContext<RichBlockMeta>;
 }) {
     return (
         <ol className="footnotes" aria-label="Footnotes">
-            {annotations.map((annotation) => (
-                <li key={annotation.id}>
-                    {annotation.bodyBlocks.length
-                        ? annotation.bodyBlocks.map((block) => (
-                              <AnnotationBodyBlock
-                                  key={block.id}
-                                  state={state}
-                                  block={block}
-                                  fallbackText={annotation.referenceText}
-                                  context={context}
-                              />
-                          ))
-                        : annotation.referenceText}
-                </li>
-            ))}
+            {annotationIds.map((annotationId) => {
+                const annotation = context.annotations.byId(annotationId);
+                return annotation ? (
+                    <li key={annotation.id}>
+                        {annotation.bodyBlocks.length
+                            ? annotation.bodyBlocks.map((block) => (
+                                  <AnnotationBodyBlock
+                                      key={block.id}
+                                      state={state}
+                                      block={block}
+                                      fallbackText={annotation.referenceText}
+                                      context={context}
+                                  />
+                              ))
+                            : annotation.referenceText}
+                    </li>
+                ) : null;
+            })}
         </ol>
     );
 }

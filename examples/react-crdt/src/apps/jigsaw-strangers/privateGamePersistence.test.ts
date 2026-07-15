@@ -1,6 +1,10 @@
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {openDB} from 'idb';
-import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID, jigsawArtifactStore} from '../jigsaw/artifacts';
+import {
+    JIGSAW_BOARD_ARTIFACT_ID,
+    JIGSAW_IMAGE_ARTIFACT_ID,
+    jigsawArtifactStore,
+} from '../jigsaw/artifacts';
 import {connectionKey} from '../jigsaw/jigsaw';
 import {
     defaultVoronoiJigsawBoardOptions,
@@ -14,6 +18,7 @@ import {
     defaultPrivateJigsawGameSettings,
 } from './privateGame';
 import {
+    createMemoryPrivateGamePersistenceDriver,
     deleteJigsawGame,
     deletePrivateJigsawGame,
     listSavedJigsawGames,
@@ -23,6 +28,8 @@ import {
     resetPrivateGamePersistenceForTests,
     saveJigsawGameSession,
     savePrivateJigsawGameSession,
+    setPrivateGamePersistenceDriverForTests,
+    type PrivateGamePersistenceDriver,
 } from './privateGamePersistence';
 import {installFakeIndexedDb} from './testIndexedDb';
 
@@ -48,11 +55,12 @@ describe('private game persistence', () => {
         expect(await listSavedPrivateJigsawGames()).toEqual([
             {
                 gameId: 'game-one',
-                title: '12 piece Rectangular puzzle',
+                title: session.title,
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
                 artifactCount: 1,
                 completed: false,
+                completionPercent: 0,
             },
         ]);
     });
@@ -65,10 +73,10 @@ describe('private game persistence', () => {
             }),
         );
         await savePrivateJigsawGameSession(
-            createPrivateJigsawGameSession(
-                testVoronoiOptions(60),
-                {gameId: 'game-new', now: '2026-07-05T12:00:00.000Z'},
-            ),
+            createPrivateJigsawGameSession(testVoronoiOptions(60), {
+                gameId: 'game-new',
+                now: '2026-07-05T12:00:00.000Z',
+            }),
         );
 
         expect((await listSavedPrivateJigsawGames()).map((game) => game.gameId)).toEqual([
@@ -103,22 +111,19 @@ describe('private game persistence', () => {
     });
 
     it('saves, lists, loads, and deletes public sessions through generic persistence', async () => {
-        const session = createPublicJigsawGameSession(
-            testVoronoiOptions(60),
-            {
-                gameId: 'public-game',
-                now: '2026-07-04T12:00:00.000Z',
-                publicCreatedAt: '2026-07-04T12:01:00.000Z',
-                publicExpiresAt: '2026-07-04T12:21:00.000Z',
-            },
-        );
+        const session = createPublicJigsawGameSession(testVoronoiOptions(60), {
+            gameId: 'public-game',
+            now: '2026-07-04T12:00:00.000Z',
+            publicCreatedAt: '2026-07-04T12:01:00.000Z',
+            publicExpiresAt: '2026-07-04T12:21:00.000Z',
+        });
 
         await saveJigsawGameSession(session);
 
         expect(await listSavedJigsawGames()).toEqual([
             {
                 gameId: 'public-game',
-                title: '60 piece Rectangular puzzle',
+                title: session.title,
                 visibility: 'public',
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
@@ -126,6 +131,7 @@ describe('private game persistence', () => {
                 publicExpiresAt: '2026-07-04T12:21:00.000Z',
                 artifactCount: 1,
                 completed: false,
+                completionPercent: 0,
             },
         ]);
         expect(await listSavedPrivateJigsawGames()).toEqual([]);
@@ -298,15 +304,99 @@ describe('private game persistence', () => {
         });
 
         const savedAgain = await loadPrivateJigsawGameSession('game-stable-image');
-        expect(savedAgain?.artifacts.map((artifact) => ({
-            id: artifact.id,
-            fingerprintHash: artifact.fingerprintHash,
-            data: artifact.data,
-        }))).toEqual(initialArtifacts.map((artifact) => ({
-            id: artifact.id,
-            fingerprintHash: artifact.fingerprintHash,
-            data: artifact.data,
-        })));
+        expect(
+            savedAgain?.artifacts.map((artifact) => ({
+                id: artifact.id,
+                fingerprintHash: artifact.fingerprintHash,
+                data: artifact.data,
+            })),
+        ).toEqual(
+            initialArtifacts.map((artifact) => ({
+                id: artifact.id,
+                fingerprintHash: artifact.fingerprintHash,
+                data: artifact.data,
+            })),
+        );
+    });
+
+    it('writes immutable artifacts only when their manifest changes', async () => {
+        const driver = createMemoryPrivateGamePersistenceDriver();
+        setPrivateGamePersistenceDriverForTests(driver);
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-artifact-writes',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+
+        await savePrivateJigsawGameSession(session);
+        await savePrivateJigsawGameSession({
+            ...session,
+            updatedAt: '2026-07-04T12:01:00.000Z',
+            history: structuredClone(session.history),
+        });
+
+        expect(driver.stats).toEqual({
+            gameWrites: 2,
+            artifactWrites: session.artifacts.length,
+            artifactDeletes: 0,
+        });
+
+        const changed = createPrivateJigsawGameSession(testVoronoiOptions(60), {
+            gameId: session.gameId,
+            now: '2026-07-04T12:02:00.000Z',
+        });
+        await savePrivateJigsawGameSession(changed);
+        expect(driver.stats.gameWrites).toBe(3);
+        expect(driver.stats.artifactWrites).toBe(
+            session.artifacts.length + changed.artifacts.length,
+        );
+        expect(driver.stats.artifactDeletes).toBe(session.artifacts.length);
+        expect((await loadPrivateJigsawGameSession(session.gameId))?.artifacts).toEqual(
+            changed.artifacts,
+        );
+    });
+
+    it('serializes rapid saves and lets a newer save recover after an older failure', async () => {
+        const memory = createMemoryPrivateGamePersistenceDriver();
+        let active = 0;
+        let maxActive = 0;
+        let calls = 0;
+        const delayedDriver: PrivateGamePersistenceDriver = {
+            ...memory,
+            async save(game, artifacts) {
+                calls += 1;
+                active += 1;
+                maxActive = Math.max(maxActive, active);
+                await new Promise((resolve) => setTimeout(resolve, calls === 1 ? 20 : 0));
+                active -= 1;
+                if (calls === 1) throw new Error('first write failed');
+                return memory.save(game, artifacts);
+            },
+        };
+        setPrivateGamePersistenceDriverForTests(delayedDriver);
+        const session = createPrivateJigsawGameSession(defaultPrivateJigsawGameSettings, {
+            gameId: 'game-save-queue',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        const newer = {
+            ...session,
+            updatedAt: '2026-07-04T12:02:00.000Z',
+            history: structuredClone(session.history),
+        };
+        newer.history.doc.state.positions['0'] = {x: 123, y: 456};
+
+        const results = await Promise.allSettled([
+            savePrivateJigsawGameSession(session),
+            savePrivateJigsawGameSession(newer),
+        ]);
+
+        expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
+        expect(maxActive).toBe(1);
+        expect((await loadPrivateJigsawGameSession(session.gameId))?.updatedAt).toBe(
+            newer.updatedAt,
+        );
+        expect(
+            (await loadPrivateJigsawGameSession(session.gameId))?.history.doc.state.positions['0'],
+        ).toEqual({x: 123, y: 456});
     });
 });
 
@@ -350,7 +440,10 @@ function spanningTreeConnectionsForBoard(board: JigsawBoardArtifact) {
     return connections;
 }
 
-function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {
+function testVoronoiOptions(
+    pieceCount: number,
+    overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {},
+) {
     const grid = gridForTestPieceCount(pieceCount);
     const edgeLength = 720 / grid.cols;
     return {

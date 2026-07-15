@@ -18,17 +18,13 @@ import {
 import {createPortal} from 'react-dom';
 import {
     applyMany,
-    blockContents,
     deleteBlockOps,
-    deleteRangeOps,
     formattedMarkValues,
     isDeleted,
     materializeFormattedBlocks,
     orderedCharIdsForBlock,
-    visibleBlockChildren,
     visibleRangesForMark,
 } from '@umkehr/block-crdt';
-import type {FormattedBlock} from '@umkehr/block-crdt';
 import type {BlockOrderTs, BlockStyle, CachedState, CharParentTs, HLC, Op, State} from '@umkehr/block-crdt';
 import {lamportToString, parseLamportString} from '@umkehr/block-crdt';
 import {
@@ -60,14 +56,8 @@ import {
     annotationVirtualParents,
     ANNOTATION_MARK,
     annotationMarkBehavior,
-    annotationBodyBlockIds,
     createAnnotation,
-    footnoteNumberByAnnotationId,
-    renderedAnnotations,
-    renderedAnnotationMapById,
     renderedAnnotationsByPresentation,
-    isAnnotationData,
-    popoverTextByAnnotationId,
     resolveAnnotation,
     toggleAnnotationBodyCodeMark,
     type AnnotationMarkData,
@@ -247,7 +237,7 @@ import {
     LinkFloatingPopover,
     LinkHoverPopover,
 } from './floatingPopovers.js';
-import {activeInlineMarkTypesFromRegistry, deriveActiveInlineMarks} from './inlineRunRendering.js';
+import {activeInlineMarkTypesFromRegistry} from './inlineRunRendering.js';
 import {
     orderDraggedBlockIds,
     orderDraggedBlockIdsForCellSlot,
@@ -285,9 +275,7 @@ import {
     stopEditorControlEvent,
 } from './editorUiUtils.js';
 import {
-    blockTypeMenuValueFromRegistry,
     blockTypeMetaFromRegistry,
-    deriveOrderedListNumbers,
 } from './blockTypeHelpers.js';
 import {
     canOpenSlashMenuForSelection,
@@ -316,17 +304,21 @@ import {
     type BlockEditorInlineRenderDecoration,
     type BlockEditorOrphanSlideDisplayMode,
     type BlockEditorPlugin,
-    type BlockEditorRenderedBlockNode,
     type BlockEditorRegistry,
     type BlockEditorSlideDeckUiState,
 } from './plugins/index.js';
 import {blockTypeMenuItemsFromToolbarSpecs} from './plugins/blockTypeMenu.js';
 import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
-import {richTextVirtualParentsFromRegistry} from './editorCrdtConfig.js';
 import {BlockLayoutControls, BlockStyleControls} from './blockOptionControls.js';
+import {
+    blockPlainText,
+    buildBlockEditorView,
+    type BlockEditorView,
+    type RichFormattedBlock,
+    type RenderTreeNode,
+} from './editorView.js';
 
 import {hlc} from '@umkehr/crdt';
-type RichFormattedBlock = FormattedBlock<DefaultBlockEditorMeta>;
 type CommentFocusRequest = BlockEditorAnnotationFocusRequest;
 type PollEditorMode = 'view' | 'edit';
 type SubmitCommandOptions = {constrainFullscreenSlideSelection?: boolean};
@@ -401,6 +393,28 @@ export type BlockEditorKeyPerfSampleInput = {
     label: string;
     ms: number;
     blockId?: string;
+};
+
+export type BlockEditorRenderInstrumentationEvent = {
+    kind: 'editable-block' | 'editable-surface';
+    blockId: string;
+};
+
+let renderInstrumentationForTests:
+    | ((event: BlockEditorRenderInstrumentationEvent) => void)
+    | null = null;
+
+export const setBlockEditorRenderInstrumentationForTests = (
+    callback: ((event: BlockEditorRenderInstrumentationEvent) => void) | null,
+): (() => void) => {
+    renderInstrumentationForTests = callback;
+    return () => {
+        if (renderInstrumentationForTests === callback) renderInstrumentationForTests = null;
+    };
+};
+
+const recordRenderInstrumentation = (event: BlockEditorRenderInstrumentationEvent) => {
+    renderInstrumentationForTests?.(event);
 };
 
 const nextReplicaTs = (replica: Replica) => {
@@ -508,10 +522,6 @@ export function BlockRichTextEditor({
         () => Boolean(registry.destinationRenderers.get('floating')?.length),
         [registry],
     );
-    const virtualParents = useMemo(
-        () => richTextVirtualParentsFromRegistry(replica.state, registry),
-        [registry, replica.state],
-    );
     const rootRef = useRef<HTMLDivElement>(null);
     const editorContentRef = useRef<HTMLDivElement>(null);
     const pendingCaretRestoreBlockIdRef = useRef<string | null>(null);
@@ -579,111 +589,65 @@ export function BlockRichTextEditor({
     const [retainedInlineMarks, setRetainedInlineMarks] = useState<RetainedInlineMarkSessionMap>(
         {},
     );
-    const blocksWithAnnotationBodies = materializeFormattedBlocks(
-        replica.state,
-        virtualParents,
-    );
-    const annotationBodyIds = useMemo(() => {
-        const result = new Set<string>();
-        for (const mark of Object.values(replica.state.state.marks)) {
-            if (mark.type !== ANNOTATION_MARK || mark.remove || !isAnnotationData(mark.data))
-                continue;
-            for (const bodyId of annotationBodyBlockIds(replica.state, mark.data.id, virtualParents)) {
-                result.add(bodyId);
-            }
-        }
-        return result;
-    }, [replica.state, virtualParents]);
-    const blocks = useMemo(
-        () => blocksWithAnnotationBodies.filter((block) => !annotationBodyIds.has(block.id)),
-        [annotationBodyIds, blocksWithAnnotationBodies],
-    );
-    const annotations = renderedAnnotations(replica.state, blocks, blocksWithAnnotationBodies, virtualParents);
-    const sidebarAnnotations = useMemo(
-        () => renderedAnnotationsByPresentation(annotations, 'sidebar'),
-        [annotations],
-    );
-    const sidebarAnnotationKey = sidebarAnnotations.map((annotation) => annotation.id).join('\0');
-    const annotationsById = useMemo(
-        () => renderedAnnotationMapById(annotations),
-        [annotations],
-    );
-    const popoverAnnotationsById = useMemo(
-        () => renderedAnnotationMapById(annotations, 'popover'),
-        [annotations],
-    );
-    const popoverTextById = useMemo(() => popoverTextByAnnotationId(annotations), [annotations]);
-    const footnoteNumberById = useMemo(() => footnoteNumberByAnnotationId(annotations), [annotations]);
-    const renderTree = useMemo(() => buildRenderTree(blocks), [blocks]);
-    const layoutEligibleBlockIds = useMemo(() => positionedLayoutEligibleBlockIds(renderTree), [renderTree]);
-    const charIdsByBlock = useMemo(() => {
-        const result = new Map<string, string[]>();
-        for (const block of blocksWithAnnotationBodies) {
-            result.set(block.id, orderedCharIdsForBlock(replica.state, block.id, {visibleOnly: true}));
-        }
-        return result;
-    }, [blocksWithAnnotationBodies, replica.state]);
-    const visibleBlockIdSet = useMemo(
-        () => new Set(blocksWithAnnotationBodies.map((block) => block.id)),
-        [blocksWithAnnotationBodies],
-    );
-    const orderedListNumbers = useMemo(() => deriveOrderedListNumbers(blocks), [blocks]);
-    const retainedResolvedSelectionSet = resolveSelectionSetFromRegistry(registry, replica.state, replica.selection);
-    const resolvedSelectionSet: EditorSelectionSet = dragSelection
-        ? {
-              primaryId: retainedResolvedSelectionSet.primaryId,
-              entries: retainedResolvedSelectionSet.entries.length
-                  ? retainedResolvedSelectionSet.entries.map((entry) =>
-                        entry.id === retainedResolvedSelectionSet.primaryId
-                            ? {...entry, selection: dragSelection}
-                            : entry,
-                    )
-                  : [{id: retainedResolvedSelectionSet.primaryId, selection: dragSelection}],
-          }
-        : retainedResolvedSelectionSet;
-    const primaryResolvedSelection = primarySelection(resolvedSelectionSet);
-    const selectedPopoverSelection = activeAnnotationBodySelection ?? primaryResolvedSelection;
-    const selectedPopoverSelectionKey = editorSelectionKey(selectedPopoverSelection);
-    const selectedPopoverIds = useMemo(
+    const previousEditorViewRef = useRef<BlockEditorView | null>(null);
+    const editorView = useMemo(
         () =>
-            floatingDestinationEnabled
-                ? selectedPopoverIdsForSelection(
-                      blocksWithAnnotationBodies,
-                      selectedPopoverSelection,
-                      popoverTextById,
-                  )
-                : [],
-        [floatingDestinationEnabled, blocksWithAnnotationBodies, popoverTextById, selectedPopoverSelectionKey],
-    );
-    const selectedPopoverIdsKey = selectedPopoverIds.join('\0');
-    const selectedBlockType = blockTypeMenuValueFromRegistry(
-        registry,
-        replica.state.state.blocks[focusPointFromRegistry(registry, replica.state, primaryResolvedSelection).blockId]
-            ?.meta,
-    );
-    const activeInlineMarks = useMemo(
-        () =>
-            deriveActiveInlineMarks(
-                replica.state,
-                blocks,
-                primaryResolvedSelection,
+            buildBlockEditorView({
+                state: replica.state,
+                selection: replica.selection,
+                registry,
+                previousView: previousEditorViewRef.current,
+                dragSelection,
+                activeAnnotationBodySelection,
+                floatingDestinationEnabled,
                 pendingInlineMarks,
                 activeInlineMarkTypes,
-            ),
-        [activeInlineMarkTypes, blocks, pendingInlineMarks, primaryResolvedSelection, replica.state],
-    );
-    const decorationsByBlock = useMemo(
-        () =>
-            decorationsForSelectionSet(replica.state, resolvedSelectionSet, {
-                includePrimary: !hasFocus || isExtendingSelection || dragSelection !== null,
-                includePrimaryBoundaryCaret: true,
+                hasFocus,
+                isExtendingSelection,
             }),
-        [dragSelection, hasFocus, isExtendingSelection, replica.state, resolvedSelectionSet],
+        [
+            activeAnnotationBodySelection,
+            activeInlineMarkTypes,
+            dragSelection,
+            floatingDestinationEnabled,
+            hasFocus,
+            isExtendingSelection,
+            pendingInlineMarks,
+            registry,
+            replica.selection,
+            replica.state,
+        ],
     );
-    const blockLevelDecorationsByBlock = useMemo(
-        () => blockLevelDecorationsForSelectionSetFromRegistry(registry, replica.state, resolvedSelectionSet),
-        [registry, replica.state, resolvedSelectionSet],
-    );
+    useEffect(() => {
+        previousEditorViewRef.current = editorView;
+    }, [editorView]);
+    const {
+        blocksWithAnnotationBodies,
+        annotationBodyIds,
+        blocks,
+        annotations,
+        sidebarAnnotations,
+        sidebarAnnotationKey,
+        annotationsById,
+        popoverAnnotationsById,
+        popoverTextById,
+        footnoteNumberById,
+        renderTree,
+        charIdsByBlock,
+        visibleBlockIdSet,
+        orderedListNumbers,
+        resolvedSelectionSet,
+        primaryResolvedSelection,
+        selectedPopoverSelection,
+        selectedPopoverIds,
+        selectedPopoverIdsKey,
+        selectedBlockType,
+        activeInlineMarks,
+        decorationsByBlock,
+        blockLevelDecorationsByBlock,
+    } = editorView;
+    const selectedPopoverSelectionKey = editorSelectionKey(selectedPopoverSelection);
+    const layoutEligibleBlockIds = useMemo(() => positionedLayoutEligibleBlockIds(renderTree), [renderTree]);
     const [cellDragBlockDropTarget, setCellDragBlockDropTarget] = useState<DropTarget | null>(null);
 
     const focusBlockSelectionTarget = useCallback((editorSelection?: EditorSelection | null) => {
@@ -1805,6 +1769,7 @@ export function BlockRichTextEditor({
 
     const pasteFromClipboard = useCallback(
         (event: ClipboardEvent<HTMLElement>) => {
+            if (!markClipboardEventUnhandled(event)) return;
             const imageFiles = imageFilesFromDataTransfer(event.clipboardData);
             if (imageFiles.length) {
                 event.preventDefault();
@@ -3156,6 +3121,10 @@ export function BlockRichTextEditor({
     const annotationRenderServices = useMemo<BlockEditorAnnotationRenderServices>(() => ({
         all: () => annotations,
         byPresentation: (presentation) => renderedAnnotationsByPresentation(annotations, presentation),
+        idsByPresentation: (presentation) =>
+            annotations
+                .filter((annotation) => annotation.data.presentation === presentation)
+                .map((annotation) => annotation.id),
         byId: (id) => annotationsById.get(id) ?? null,
         popoverTextById: () => popoverTextById,
         footnoteNumberById: () => footnoteNumberById,
@@ -3519,8 +3488,6 @@ export function BlockRichTextEditor({
     );
 }
 
-type RenderTreeNode = BlockEditorRenderedBlockNode<DefaultBlockEditorMeta>;
-
 type SlideDeckUiState = BlockEditorSlideDeckUiState;
 type OrphanSlideDisplayMode = BlockEditorOrphanSlideDisplayMode;
 
@@ -3686,23 +3653,6 @@ type RenderBlockContext = {
     onDisplayInputRenderStarted(label: string, started: number): void;
 };
 
-const buildRenderTree = (blocks: RichFormattedBlock[]): RenderTreeNode[] => {
-    const roots: RenderTreeNode[] = [];
-    const stack: RenderTreeNode[] = [];
-    for (const block of blocks) {
-        const node: RenderTreeNode = {id: block.id, block, children: []};
-        while (stack.length && stack[stack.length - 1].block.depth >= block.depth) stack.pop();
-        const parent = stack[stack.length - 1];
-        if (parent) {
-            parent.children.push(node);
-        } else {
-            roots.push(node);
-        }
-        stack.push(node);
-    }
-    return roots;
-};
-
 const positionedLayoutEligibleBlockIds = (roots: RenderTreeNode[]): Set<string> => {
     const result = new Set<string>();
     for (const node of roots) {
@@ -3719,9 +3669,6 @@ const positionedLayoutEligibleBlockIds = (roots: RenderTreeNode[]): Set<string> 
     for (const node of roots) visit(node);
     return result;
 };
-
-const blockPlainText = (block: RichFormattedBlock): string =>
-    block.runs.map((run) => run.text).join('');
 
 const pluginBlockRenderContext = (
     context: RenderBlockContext,
@@ -4014,7 +3961,16 @@ const renderPositionedBlock = (
     </div>
 );
 
-const renderBlockNode = (node: RenderTreeNode, context: RenderBlockContext): ReactElement => {
+const renderBlockNode = (node: RenderTreeNode, context: RenderBlockContext): ReactElement => (
+    <BlockNode key={node.id} node={node} context={context} />
+);
+
+type BlockNodeProps = {
+    node: RenderTreeNode;
+    context: RenderBlockContext;
+};
+
+function BlockNode({node, context}: BlockNodeProps): ReactElement {
     const meta = node.block.block.meta;
     const pluginRenderer = context.registry.blockRenderers.get(meta.type);
     if (pluginRenderer) {
@@ -4031,11 +3987,20 @@ const renderBlockNode = (node: RenderTreeNode, context: RenderBlockContext): Rea
         }
     }
     return (
-        <div key={node.block.id} className="renderTreeBranch">
+        <div className="renderTreeBranch">
             {renderEditableBlock(node.block, context)}
             {node.children.map((child) => renderBlockNode(child, context))}
         </div>
     );
+}
+
+const markClipboardEventUnhandled = (event: ClipboardEvent<HTMLElement>): boolean => {
+    const nativeEvent = event.nativeEvent as ClipboardEvent<HTMLElement>['nativeEvent'] & {
+        __umkehrBlockEditorClipboardHandled?: boolean;
+    };
+    if (nativeEvent.__umkehrBlockEditorClipboardHandled) return false;
+    nativeEvent.__umkehrBlockEditorClipboardHandled = true;
+    return true;
 };
 
 const eventFromEditableSurface = (target: EventTarget | null): boolean => {
@@ -4615,6 +4580,10 @@ function EditableBlock({
     onInputMeasured(label: string, ms: number): void;
     onDisplayInputRenderStarted(label: string, started: number): void;
 }) {
+    if (renderInstrumentationForTests) {
+        recordRenderInstrumentation({kind: 'editable-block', blockId: block.id});
+    }
+
     const meta = block.block.meta;
     const hasBlockRenderFeature = blockRenderFeatures.has(meta.type);
     const tableKeyboardAvailable = registry.commands.has('table:keyboard-navigation');
@@ -5241,6 +5210,10 @@ function RichTextEditableSurfaceInner({
     mathRenderVersion: number;
     mathRenderer: MathRenderer | null;
 }) {
+    if (renderInstrumentationForTests) {
+        recordRenderInstrumentation({kind: 'editable-surface', blockId});
+    }
+
     const handledBeforeInputRef = useRef(false);
     const editableRef = useRef<HTMLDivElement>(null);
     const renderedRunsRef = useRef('');
@@ -5603,6 +5576,7 @@ function RichTextEditableSurfaceInner({
             }}
             onPaste={(event) => {
                 if (!onPaste) return;
+                event.stopPropagation();
                 measureInput(onInputMeasured, 'Paste', () => onPaste(event));
             }}
         />
@@ -6304,96 +6278,6 @@ const occurrenceSelectionSet = (
     return retainSelectionSet(state, resolved);
 };
 
-const selectedPopoverIdsForSelection = (
-    blocks: RichFormattedBlock[],
-    selection: EditorSelection,
-    popoverTextById: Map<string, string>,
-): string[] => {
-    const segments = selectionSegmentsForBlocks(blocks, selection);
-    if (!segments.length) return [];
-
-    const selectedByBlock = new Map(segments.map((segment) => [segment.blockId, segment] as const));
-    const popoverRanges = new Map<
-        string,
-        Array<{blockId: string; startOffset: number; endOffset: number}>
-    >();
-
-    for (const block of blocks) {
-        let offset = 0;
-        for (const run of block.runs) {
-            const length = segmentText(run.text).length;
-            const ids = popoverIdsForRun(run, popoverTextById);
-            if (length && ids.length) {
-                for (const id of ids) {
-                    const ranges = popoverRanges.get(id) ?? [];
-                    ranges.push({
-                        blockId: block.id,
-                        startOffset: offset,
-                        endOffset: offset + length,
-                    });
-                    popoverRanges.set(id, ranges);
-                }
-            }
-            offset += length;
-        }
-    }
-
-    const result: string[] = [];
-    for (const [id, ranges] of popoverRanges) {
-        if (
-            ranges.every((range) => {
-                const selected = selectedByBlock.get(range.blockId);
-                return (
-                    selected &&
-                    selected.startOffset <= range.startOffset &&
-                    selected.endOffset >= range.endOffset
-                );
-            })
-        ) {
-            result.push(id);
-        }
-    }
-    return result;
-};
-
-const selectionSegmentsForBlocks = (
-    blocks: RichFormattedBlock[],
-    selection: EditorSelection,
-): Array<{blockId: string; startOffset: number; endOffset: number}> => {
-    if (selection.type !== 'range') return [];
-    const blockIds = blocks.map((block) => block.id);
-    const anchorIndex = blockIds.indexOf(selection.anchor.blockId);
-    const focusIndex = blockIds.indexOf(selection.focus.blockId);
-    if (anchorIndex < 0 || focusIndex < 0) return [];
-
-    let start = selection.anchor;
-    let end = selection.focus;
-    if (
-        anchorIndex > focusIndex ||
-        (anchorIndex === focusIndex && selection.anchor.offset > selection.focus.offset)
-    ) {
-        start = selection.focus;
-        end = selection.anchor;
-    }
-
-    const startIndex = blockIds.indexOf(start.blockId);
-    const endIndex = blockIds.indexOf(end.blockId);
-    const segments: Array<{blockId: string; startOffset: number; endOffset: number}> = [];
-    for (let index = startIndex; index <= endIndex; index++) {
-        const block = blocks[index];
-        const length = formattedBlockTextLength(block);
-        const startOffset = index === startIndex ? Math.min(start.offset, length) : 0;
-        const endOffset = index === endIndex ? Math.min(end.offset, length) : length;
-        if (startOffset < endOffset) {
-            segments.push({blockId: block.id, startOffset, endOffset});
-        }
-    }
-    return segments;
-};
-
-const formattedBlockTextLength = (block: RichFormattedBlock): number =>
-    block.runs.reduce((length, run) => length + segmentText(run.text).length, 0);
-
 const linkRangesForSelectionSet = (
     state: Replica['state'],
     selection: RetainedSelectionSet,
@@ -6962,20 +6846,6 @@ const hasAnnotationMark = (run: RichFormattedBlock['runs'][number]) =>
 
 const annotationDataForRun = (run: RichFormattedBlock['runs'][number]): AnnotationMarkData[] => {
     return formattedMarkValues(run, ANNOTATION_MARK).filter(isActiveAnnotationMarkData);
-};
-
-const popoverIdsForRun = (
-    run: RichFormattedBlock['runs'][number],
-    popoverTextById?: Map<string, string>,
-): string[] => {
-    if (!popoverTextById) return [];
-    const result: string[] = [];
-    for (const data of annotationDataForRun(run)) {
-        if (data.presentation !== 'popover') continue;
-        const id = lamportToString(data.id);
-        if (popoverTextById.has(id) && !result.includes(id)) result.push(id);
-    }
-    return result;
 };
 
 const isAnnotationMarkData = (value: unknown): value is AnnotationMarkData =>
