@@ -1,0 +1,1 @@
+Can you look into "workstream 5" from .tasks/05ebj-zustand/further-work.md. Workstream 1 - 4 are done. See .tasks/061gf-zustand-workstream-4/implementation-log.md for details on the previous workstream.
