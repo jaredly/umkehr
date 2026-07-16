@@ -3,10 +3,26 @@ import {useCallback, useMemo} from 'react';
 import type {EditorId} from './blockEditorRuntime';
 import {
     BlockRichTextEditor,
+    type BlockEditorConnectedStore,
     type BlockEditorHostActions,
     type BlockEditorHostRuntime,
 } from './editorInternals';
-import {useEditorStore, useEditorStoreApi, type EditorStoreState} from './editorStore';
+import {
+    useEditorStore,
+    useEditorStoreApi,
+    type EditorStore,
+    type EditorStoreState,
+} from './editorStore';
+
+export const createBlockEditorConnectedStore = (
+    store: EditorStore,
+    editorId: EditorId,
+): BlockEditorConnectedStore => ({
+    subscribe: (listener) => store.subscribe(listener),
+    getRootSnapshot: () => store.getState().connectedRenderViews[editorId].root,
+    getBlockSnapshot: (blockId) =>
+        store.getState().connectedRenderViews[editorId].blocksById.get(blockId) ?? null,
+});
 
 export function StoreBlockRichTextEditor({editorId}: {editorId: EditorId}) {
     const store = useEditorStoreApi();
@@ -22,6 +38,10 @@ export function StoreBlockRichTextEditor({editorId}: {editorId: EditorId}) {
     const undoStatus = useEditorStore((state) => state.undoStatus[editorId] ?? '');
     const rainbowLamportIds = useEditorStore((state) => state.rainbowLamportIds);
     const userId = useEditorStore((state) => state.userIds[editorId]);
+    const connectedStore = useMemo(
+        () => createBlockEditorConnectedStore(store, editorId),
+        [editorId, store],
+    );
 
     const updateUserId = useCallback(
         (value: string) => store.getState().updateUserId(editorId, value),
@@ -108,7 +128,8 @@ export function StoreBlockRichTextEditor({editorId}: {editorId: EditorId}) {
         liveOverlayInputs,
         perBlockUi,
         actions: hostActions,
-    }), [documentView, hostActions, liveOverlayInputs, overlayView, perBlockUi]);
+        connectedStore,
+    }), [connectedStore, documentView, hostActions, liveOverlayInputs, overlayView, perBlockUi]);
 
     return (
         <BlockRichTextEditor

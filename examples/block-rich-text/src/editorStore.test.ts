@@ -9,6 +9,7 @@ import {
     coreBlockEditorPlugins,
     insertTextEverywhere,
     moveSelectionsHorizontally,
+    useConnectedBlockSnapshot,
 } from './editorInternals';
 import {makeCommandContext} from './blockEditorRuntime';
 import {
@@ -17,6 +18,7 @@ import {
     useEditorStore,
     type EditorStore,
 } from './editorStore';
+import {createBlockEditorConnectedStore} from './StoreBlockRichTextEditor';
 
 const insertText = (store: EditorStore, editorId: 'left' | 'right', text: string) =>
     store.getState().runCommand(editorId, (replica) =>
@@ -46,6 +48,7 @@ describe('editor store derived views', () => {
 
         insertText(store, 'left', 'a');
         const beforeSelection = store.getState();
+        const selectedBlockId = beforeSelection.documentViews.left.orderedRootIds[0];
         beforeSelection.runCommand('left', (replica) =>
             moveSelectionsHorizontally(replica.state, replica.selection, 'left'),
         );
@@ -57,6 +60,15 @@ describe('editor store derived views', () => {
         expect(afterSelection.overlayViews.right).toBe(beforeSelection.overlayViews.right);
         expect(afterSelection.overlayViews.left.documentView).toBe(
             afterSelection.documentViews.left,
+        );
+        expect(afterSelection.connectedRenderViews.left.root).toBe(
+            beforeSelection.connectedRenderViews.left.root,
+        );
+        expect(afterSelection.connectedRenderViews.left.blocksById.get(selectedBlockId)).not.toBe(
+            beforeSelection.connectedRenderViews.left.blocksById.get(selectedBlockId),
+        );
+        expect(afterSelection.connectedRenderViews.right).toBe(
+            beforeSelection.connectedRenderViews.right,
         );
     });
 
@@ -87,11 +99,43 @@ describe('editor store derived views', () => {
         view.unmount();
     });
 
+    it('exposes stable connected snapshots through the external-store adapter', () => {
+        const store = createEditorStore();
+        insertText(store, 'left', 'a');
+        const blockId = store.getState().documentViews.left.orderedRootIds[0];
+        const adapter = createBlockEditorConnectedStore(store, 'left');
+        let renders = 0;
+        const view = renderHook(() => {
+            renders += 1;
+            return useConnectedBlockSnapshot(adapter, blockId);
+        });
+
+        expect(renders).toBe(1);
+        const initial = view.result.current;
+        act(() => store.getState().recordKeyPerfSample({
+            editorId: 'left',
+            label: 'adapter',
+            ms: 1,
+        }));
+        expect(renders).toBe(1);
+        expect(view.result.current).toBe(initial);
+
+        act(() => {
+            store.getState().runCommand('left', (replica) =>
+                moveSelectionsHorizontally(replica.state, replica.selection, 'left'),
+            );
+        });
+        expect(renders).toBe(2);
+        expect(view.result.current).not.toBe(initial);
+        view.unmount();
+    });
+
     it('reuses unchanged entries for an online mirrored text edit', async () => {
         const store = createEditorStore();
         await loadShortBlocks(store);
         const before = store.getState();
-        const [editedBlockId, unchangedBlockId] = before.documentViews.left.orderedRootIds;
+        const [editedBlockId, unchangedBlockId, unaffectedBlockId] =
+            before.documentViews.left.orderedRootIds;
 
         insertText(store, 'left', 'z');
         const after = store.getState();
@@ -115,6 +159,20 @@ describe('editor store derived views', () => {
         );
         expect(after.documentViews.right.orderedRootIds).toBe(
             before.documentViews.right.orderedRootIds,
+        );
+        expect(after.connectedRenderViews.left.root).toBe(before.connectedRenderViews.left.root);
+        expect(after.connectedRenderViews.right.root).toBe(before.connectedRenderViews.right.root);
+        expect(after.connectedRenderViews.left.blocksById.get(editedBlockId)).not.toBe(
+            before.connectedRenderViews.left.blocksById.get(editedBlockId),
+        );
+        expect(after.connectedRenderViews.right.blocksById.get(editedBlockId)).not.toBe(
+            before.connectedRenderViews.right.blocksById.get(editedBlockId),
+        );
+        expect(after.connectedRenderViews.left.blocksById.get(unaffectedBlockId)).toBe(
+            before.connectedRenderViews.left.blocksById.get(unaffectedBlockId),
+        );
+        expect(after.connectedRenderViews.right.blocksById.get(unaffectedBlockId)).toBe(
+            before.connectedRenderViews.right.blocksById.get(unaffectedBlockId),
         );
     });
 
@@ -143,7 +201,6 @@ describe('editor store derived views', () => {
         const before = store.getState();
 
         before.updateUserId('left', 'updated-user');
-        store.getState().setRainbowLamportIds(true);
         store.getState().recordKeyPerfSample({
             editorId: 'left',
             label: 'test',
@@ -153,6 +210,8 @@ describe('editor store derived views', () => {
 
         expect(after.documentViews.left).toBe(before.documentViews.left);
         expect(after.documentViews.right).toBe(before.documentViews.right);
+        expect(after.connectedRenderViews.left).toBe(before.connectedRenderViews.left);
+        expect(after.connectedRenderViews.right).toBe(before.connectedRenderViews.right);
         expect(after.overlayViews.left).toBe(before.overlayViews.left);
         expect(after.overlayViews.right).toBe(before.overlayViews.right);
     });

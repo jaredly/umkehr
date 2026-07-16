@@ -7,6 +7,10 @@ import {
     type BlockDocumentView,
     type EditorOverlayView,
 } from '@umkehr/block-editor/editorView';
+import {
+    buildBlockEditorConnectedView,
+    type BlockEditorConnectedView,
+} from '@umkehr/block-editor/connectedEditorView';
 
 import {
     applyLocalChange,
@@ -69,6 +73,7 @@ import {
 type UndoStates = Record<EditorId, ReturnType<typeof deriveToolbarUndoState>>;
 type EditorDocumentViews = Record<EditorId, BlockDocumentView>;
 type EditorOverlayViews = Record<EditorId, EditorOverlayView>;
+type EditorConnectedRenderViews = Record<EditorId, BlockEditorConnectedView>;
 
 const EMPTY_PENDING_INLINE_MARKS: PendingInlineMarks = {};
 
@@ -117,6 +122,7 @@ export type EditorStoreState = {
     undoStates: UndoStates;
     documentViews: EditorDocumentViews;
     overlayViews: EditorOverlayViews;
+    connectedRenderViews: EditorConnectedRenderViews;
     liveOverlayInputs: EditorLiveOverlayInputs;
     perBlockUi: EditorPerBlockUiByEditor;
     attachments: AttachmentStore;
@@ -300,10 +306,18 @@ export const createEditorStore = ({
         transientSelections: Partial<Record<EditorId, RetainedSelectionSet>>,
         previous?: Pick<
             EditorStoreState,
-            'documentViews' | 'overlayViews' | 'liveOverlayInputs' | 'perBlockUi'
+            | 'documentViews'
+            | 'overlayViews'
+            | 'connectedRenderViews'
+            | 'liveOverlayInputs'
+            | 'perBlockUi'
+            | 'attachments'
+            | 'rainbowLamportIds'
         >,
         liveOverlayInputs = previous?.liveOverlayInputs ?? initialLiveOverlayInputs(),
         previousPerBlockUi = previous?.perBlockUi ?? initialPerBlockUiByEditor(),
+        attachments = previous?.attachments ?? new Map(),
+        rainbowLamportIds = previous?.rainbowLamportIds ?? false,
     ): Pick<
         EditorStoreState,
         | 'demo'
@@ -311,6 +325,7 @@ export const createEditorStore = ({
         | 'undoStates'
         | 'documentViews'
         | 'overlayViews'
+        | 'connectedRenderViews'
         | 'liveOverlayInputs'
         | 'perBlockUi'
     > => {
@@ -348,6 +363,24 @@ export const createEditorStore = ({
             left: normalizePerBlockUi('left', previousPerBlockUi.left, displayDemo),
             right: normalizePerBlockUi('right', previousPerBlockUi.right, displayDemo),
         };
+        const connectedRenderViews: EditorConnectedRenderViews = {
+            left: buildBlockEditorConnectedView({
+                documentView: documentViews.left,
+                overlayView: overlayViews.left,
+                attachments,
+                perBlockUi: perBlockUi.left,
+                previousView: previous?.connectedRenderViews.left,
+                rainbowLamportIds,
+            }),
+            right: buildBlockEditorConnectedView({
+                documentView: documentViews.right,
+                overlayView: overlayViews.right,
+                attachments,
+                perBlockUi: perBlockUi.right,
+                previousView: previous?.connectedRenderViews.right,
+                rainbowLamportIds,
+            }),
+        };
         return {
             demo,
             displayDemo,
@@ -357,21 +390,74 @@ export const createEditorStore = ({
             },
             documentViews,
             overlayViews,
+            connectedRenderViews,
             liveOverlayInputs,
             perBlockUi,
         };
     };
 
+    const withPerBlockUi = (
+        state: EditorStoreState,
+        editorId: EditorId,
+        nextEditorUi: EditorPerBlockUi,
+    ): Pick<EditorStoreState, 'perBlockUi' | 'connectedRenderViews'> => ({
+        perBlockUi: {...state.perBlockUi, [editorId]: nextEditorUi},
+        connectedRenderViews: {
+            ...state.connectedRenderViews,
+            [editorId]: buildBlockEditorConnectedView({
+                documentView: state.documentViews[editorId],
+                overlayView: state.overlayViews[editorId],
+                attachments: state.attachments,
+                perBlockUi: nextEditorUi,
+                previousView: state.connectedRenderViews[editorId],
+                rainbowLamportIds: state.rainbowLamportIds,
+            }),
+        },
+    });
+
+    const withAttachments = (
+        state: EditorStoreState,
+        attachments: AttachmentStore,
+    ): Pick<EditorStoreState, 'attachments' | 'connectedRenderViews'> => ({
+        attachments,
+        connectedRenderViews: {
+            left: buildBlockEditorConnectedView({
+                documentView: state.documentViews.left,
+                overlayView: state.overlayViews.left,
+                attachments,
+                perBlockUi: state.perBlockUi.left,
+                previousView: state.connectedRenderViews.left,
+                rainbowLamportIds: state.rainbowLamportIds,
+            }),
+            right: buildBlockEditorConnectedView({
+                documentView: state.documentViews.right,
+                overlayView: state.overlayViews.right,
+                attachments,
+                perBlockUi: state.perBlockUi.right,
+                previousView: state.connectedRenderViews.right,
+                rainbowLamportIds: state.rainbowLamportIds,
+            }),
+        },
+    });
+
     const initialHistory = initialHistoryState();
     const initialTransientSelections: Partial<Record<EditorId, RetainedSelectionSet>> = {};
-    const initialRuntime = runtime(initialHistory, initialTransientSelections);
+    const initialAttachments: AttachmentStore = new Map();
+    const initialRuntime = runtime(
+        initialHistory,
+        initialTransientSelections,
+        undefined,
+        undefined,
+        undefined,
+        initialAttachments,
+    );
 
     const store = createStore<EditorStoreState>()((set, get) => ({
         registry,
         history: initialHistory,
         transientSelections: initialTransientSelections,
         ...initialRuntime,
-        attachments: new Map(),
+        attachments: initialAttachments,
         keyPerfSamples: [],
         historyStatus: '',
         undoStatus: {},
@@ -394,9 +480,21 @@ export const createEditorStore = ({
                     next,
                     state.overlayViews[editorId],
                 );
+                const nextConnected = buildBlockEditorConnectedView({
+                    documentView: state.documentViews[editorId],
+                    overlayView: nextOverlay,
+                    attachments: state.attachments,
+                    perBlockUi: state.perBlockUi[editorId],
+                    previousView: state.connectedRenderViews[editorId],
+                    rainbowLamportIds: state.rainbowLamportIds,
+                });
                 return {
                     liveOverlayInputs,
                     overlayViews: {...state.overlayViews, [editorId]: nextOverlay},
+                    connectedRenderViews: {
+                        ...state.connectedRenderViews,
+                        [editorId]: nextConnected,
+                    },
                 };
             });
         },
@@ -408,7 +506,7 @@ export const createEditorStore = ({
                     ...editorUi,
                     pollModesByBlockId: {...editorUi.pollModesByBlockId, [blockId]: mode},
                 };
-                return {perBlockUi: {...state.perBlockUi, [editorId]: nextEditorUi}};
+                return withPerBlockUi(state, editorId, nextEditorUi);
             });
         },
         updatePollModesByBlockId(editorId, update) {
@@ -416,12 +514,7 @@ export const createEditorStore = ({
                 const editorUi = state.perBlockUi[editorId];
                 const next = update(editorUi.pollModesByBlockId);
                 if (next === editorUi.pollModesByBlockId) return state;
-                return {
-                    perBlockUi: {
-                        ...state.perBlockUi,
-                        [editorId]: {...editorUi, pollModesByBlockId: next},
-                    },
-                };
+                return withPerBlockUi(state, editorId, {...editorUi, pollModesByBlockId: next});
             });
         },
         updateSlideDeckUi(editorId, blockId, update) {
@@ -447,7 +540,7 @@ export const createEditorStore = ({
                     ...editorUi,
                     slideDeckUiByBlockId: {...editorUi.slideDeckUiByBlockId, [blockId]: next},
                 };
-                return {perBlockUi: {...state.perBlockUi, [editorId]: nextEditorUi}};
+                return withPerBlockUi(state, editorId, nextEditorUi);
             });
         },
         updateSlideDeckUiByBlockId(editorId, update) {
@@ -455,12 +548,7 @@ export const createEditorStore = ({
                 const editorUi = state.perBlockUi[editorId];
                 const next = update(editorUi.slideDeckUiByBlockId);
                 if (next === editorUi.slideDeckUiByBlockId) return state;
-                return {
-                    perBlockUi: {
-                        ...state.perBlockUi,
-                        [editorId]: {...editorUi, slideDeckUiByBlockId: next},
-                    },
-                };
+                return withPerBlockUi(state, editorId, {...editorUi, slideDeckUiByBlockId: next});
             });
         },
         setOrphanSlideMode(editorId, blockId, mode) {
@@ -474,7 +562,7 @@ export const createEditorStore = ({
                         [blockId]: mode,
                     },
                 };
-                return {perBlockUi: {...state.perBlockUi, [editorId]: nextEditorUi}};
+                return withPerBlockUi(state, editorId, nextEditorUi);
             });
         },
         updateOrphanSlideModesByBlockId(editorId, update) {
@@ -482,31 +570,39 @@ export const createEditorStore = ({
                 const editorUi = state.perBlockUi[editorId];
                 const next = update(editorUi.orphanSlideModesByBlockId);
                 if (next === editorUi.orphanSlideModesByBlockId) return state;
-                return {
-                    perBlockUi: {
-                        ...state.perBlockUi,
-                        [editorId]: {...editorUi, orphanSlideModesByBlockId: next},
-                    },
-                };
+                return withPerBlockUi(state, editorId, {...editorUi, orphanSlideModesByBlockId: next});
             });
         },
         resetEditorUi(editorId) {
             set((state) => {
                 const nextInput = initialLiveOverlayInput();
                 const liveOverlayInputs = {...state.liveOverlayInputs, [editorId]: nextInput};
+                const nextOverlay = overlayView(
+                    editorId,
+                    state.documentViews[editorId],
+                    state.displayDemo[editorId].selection,
+                    nextInput,
+                    state.overlayViews[editorId],
+                );
+                const nextPerBlockUi = initialPerBlockUi();
                 return {
                     liveOverlayInputs,
                     overlayViews: {
                         ...state.overlayViews,
-                        [editorId]: overlayView(
-                            editorId,
-                            state.documentViews[editorId],
-                            state.displayDemo[editorId].selection,
-                            nextInput,
-                            state.overlayViews[editorId],
-                        ),
+                        [editorId]: nextOverlay,
                     },
-                    perBlockUi: {...state.perBlockUi, [editorId]: initialPerBlockUi()},
+                    connectedRenderViews: {
+                        ...state.connectedRenderViews,
+                        [editorId]: buildBlockEditorConnectedView({
+                            documentView: state.documentViews[editorId],
+                            overlayView: nextOverlay,
+                            attachments: state.attachments,
+                            perBlockUi: nextPerBlockUi,
+                            previousView: state.connectedRenderViews[editorId],
+                            rainbowLamportIds: state.rainbowLamportIds,
+                        }),
+                    },
+                    perBlockUi: {...state.perBlockUi, [editorId]: nextPerBlockUi},
                 };
             });
         },
@@ -628,7 +724,30 @@ export const createEditorStore = ({
             }));
         },
         setRainbowLamportIds(value) {
-            set({rainbowLamportIds: value});
+            set((state) => {
+                if (state.rainbowLamportIds === value) return state;
+                return {
+                    rainbowLamportIds: value,
+                    connectedRenderViews: {
+                        left: buildBlockEditorConnectedView({
+                            documentView: state.documentViews.left,
+                            overlayView: state.overlayViews.left,
+                            attachments: state.attachments,
+                            perBlockUi: state.perBlockUi.left,
+                            previousView: state.connectedRenderViews.left,
+                            rainbowLamportIds: value,
+                        }),
+                        right: buildBlockEditorConnectedView({
+                            documentView: state.documentViews.right,
+                            overlayView: state.overlayViews.right,
+                            attachments: state.attachments,
+                            perBlockUi: state.perBlockUi.right,
+                            previousView: state.connectedRenderViews.right,
+                            rainbowLamportIds: value,
+                        }),
+                    },
+                };
+            });
         },
         updateUserId(editorId, value) {
             set((state) => ({
@@ -669,6 +788,7 @@ export const createEditorStore = ({
                     state,
                     initialLiveOverlayInputs(),
                     initialPerBlockUiByEditor(),
+                    attachments,
                 ),
                 historyResetSignal: state.historyResetSignal + 1,
                 historyStatus: `Imported ${parsed.history.actions.length} actions and ${parsed.attachments.length} attachments.`,
@@ -680,21 +800,25 @@ export const createEditorStore = ({
             revokeAttachments(get().attachments);
             const history = resetHistoryState();
             const transientSelections = {};
-            set((state) => ({
-                history,
-                attachments: new Map(),
-                transientSelections,
-                ...runtime(
+            set((state) => {
+                const attachments: AttachmentStore = new Map();
+                return {
                     history,
+                    attachments,
                     transientSelections,
-                    state,
-                    initialLiveOverlayInputs(),
-                    initialPerBlockUiByEditor(),
-                ),
-                historyResetSignal: state.historyResetSignal + 1,
-                historyStatus: '',
-                undoStatus: {},
-            }));
+                    ...runtime(
+                        history,
+                        transientSelections,
+                        state,
+                        initialLiveOverlayInputs(),
+                        initialPerBlockUiByEditor(),
+                        attachments,
+                    ),
+                    historyResetSignal: state.historyResetSignal + 1,
+                    historyStatus: '',
+                    undoStatus: {},
+                };
+            });
         },
         async replaceDocumentFromFixture(fixtureId) {
             const fixture = fixtureById(fixtureId);
@@ -730,6 +854,7 @@ export const createEditorStore = ({
                     state,
                     initialLiveOverlayInputs(),
                     initialPerBlockUiByEditor(),
+                    attachments,
                 ),
                 historyResetSignal: state.historyResetSignal + 1,
                 historyStatus: `Loaded fixture: ${fixture.label}.`,
@@ -765,7 +890,7 @@ export const createEditorStore = ({
             set((state) => {
                 const attachments = new Map(state.attachments);
                 attachments.set(attachment.id, attachment);
-                return {attachments};
+                return withAttachments(state, attachments);
             });
             return attachment;
         },
@@ -774,7 +899,7 @@ export const createEditorStore = ({
             set((state) => {
                 const attachments = new Map(state.attachments);
                 for (const [id, attachment] of pastedAttachments) attachments.set(id, attachment);
-                return {attachments};
+                return withAttachments(state, attachments);
             });
         },
         dispose() {

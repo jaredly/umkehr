@@ -74,5 +74,8 @@ export * from '@umkehr/block-editor/useBlockReorder';
 export * from '@umkehr/block-editor/virtualParents';
 export * from '@umkehr/block-editor/wordOccurrences';
 export * from '@umkehr/block-editor/useStableEvent';
+export * from '@umkehr/block-editor/connectedEditorView';
+export * from '@umkehr/block-editor/connectedEditorStore';
+export * from '@umkehr/block-editor/blockDragStore';
 export * from '@umkehr/block-editor/plugins';
 export * from '@umkehr/block-editor/defaultBlockEditorPlugins';

@@ -6,6 +6,7 @@ import {
     useId,
     useContext,
     useLayoutEffect,
+    memo,
     useMemo,
     useRef,
     useState,
@@ -327,8 +328,21 @@ import {
     type RenderTreeNode,
 } from './editorView.js';
 import {useStableEvent} from './useStableEvent.js';
+import {
+    createBlockEditorDragStore,
+    useBlockEditorDragSnapshot,
+    type BlockEditorDragStore,
+} from './blockDragStore.js';
+import {
+    useConnectedBlockSnapshot,
+    useConnectedRootSnapshot,
+} from './connectedEditorStore.js';
 
 import {hlc} from '@umkehr/crdt';
+import type {
+    BlockEditorBlockSnapshot,
+    BlockEditorConnectedStore,
+} from './connectedEditorView.js';
 type CommentFocusRequest = BlockEditorAnnotationFocusRequest;
 export type PollEditorMode = 'view' | 'edit';
 type SubmitCommandOptions = {constrainFullscreenSlideSelection?: boolean};
@@ -373,6 +387,7 @@ export type BlockEditorHostRuntime = {
     liveOverlayInputs: BlockEditorLiveOverlayInputs;
     perBlockUi: BlockEditorPerBlockUi;
     actions: BlockEditorHostActions;
+    connectedStore?: BlockEditorConnectedStore;
 };
 
 export type BlockRichTextEditorProps = {
@@ -975,6 +990,10 @@ export function BlockRichTextEditor({
                 return {state: working, ops, selection: current.selection};
             }),
     });
+    const blockDragStore = useMemo(() => createBlockEditorDragStore(), []);
+    useLayoutEffect(() => {
+        blockDragStore.update(dragStatus, cellDragBlockDropTarget);
+    }, [blockDragStore, cellDragBlockDropTarget, dragStatus]);
 
     const scheduleSelectionRestore = useCallback((selection: EditorSelection) => {
         if (selection.type === 'caret') {
@@ -3524,6 +3543,15 @@ export function BlockRichTextEditor({
         controllerStartDrag,
     ]);
     controllerInstrumentationForTests?.({editorId: replica.id, controller: editorController});
+    const latestRenderBlockContextRef = useRef<RenderBlockContext | null>(null);
+    const connectedRenderServices = useMemo<BlockEditorConnectedRenderServices>(() => ({
+        current: () => {
+            const current = latestRenderBlockContextRef.current;
+            if (!current) throw new Error('Connected block render context is not ready.');
+            return current;
+        },
+        dragStore: blockDragStore,
+    }), [blockDragStore]);
 
     const annotationRenderServices = useMemo<BlockEditorAnnotationRenderServices>(() => ({
         all: () => annotations,
@@ -3607,6 +3635,39 @@ export function BlockRichTextEditor({
         showPopover,
     ]);
 
+    const renderBlockContext: RenderBlockContext = {
+        ...editorController,
+        controller: editorController,
+        dragStatus,
+        blocks,
+        state: replica.state,
+        attachments,
+        userId,
+        charIdsByBlock,
+        visibleBlockIdSet,
+        rainbowLamportIds,
+        selection: primaryResolvedSelection,
+        hasMultipleSelections: resolvedSelectionSet.entries.length > 1,
+        decorationsByBlock,
+        blockLevelDecorationsByBlock,
+        pendingCaretRestoreBlockIdRef,
+        suppressNextBlockFocusSelectionRef,
+        suppressNextBlockKeySelectionRef,
+        draggingSubtreeIds,
+        draggingId,
+        dropTarget,
+        cellDragBlockDropTarget,
+        orderedListNumbers,
+        popoverTextById,
+        footnoteNumberById,
+        inlineRenderers,
+        blockRenderFeatures,
+        registry,
+        layoutEligibleBlockIds,
+        annotations: annotationRenderServices,
+    };
+    latestRenderBlockContextRef.current = renderBlockContext;
+
     const renderDestination = (destination: 'footer' | 'sidebar' | 'floating'): ReactElement | null => {
         const renderers = registry.destinationRenderers.get(destination) ?? [];
         const rendered = renderers
@@ -3628,6 +3689,7 @@ export function BlockRichTextEditor({
 
     return (
         <BlockEditorControllerContext.Provider value={editorController}>
+        <BlockEditorConnectedRenderServicesContext.Provider value={connectedRenderServices}>
         <article className={replica.online ? 'editorPanel' : 'editorPanel offline'}>
             <header className="editorHeader">
                 <div>
@@ -3758,39 +3820,10 @@ export function BlockRichTextEditor({
                         }}
                         onKeyUp={captureSelection}
                     >
-                        {renderRootBlockNodes(
-                            renderTree,
-                            {
-                                ...editorController,
-                                controller: editorController,
-                                dragStatus,
-                                blocks,
-                                state: replica.state,
-                                attachments,
-                                userId,
-                                charIdsByBlock,
-                                visibleBlockIdSet,
-                                rainbowLamportIds,
-                                selection: primaryResolvedSelection,
-                                hasMultipleSelections: resolvedSelectionSet.entries.length > 1,
-                                decorationsByBlock,
-                                blockLevelDecorationsByBlock,
-                                pendingCaretRestoreBlockIdRef,
-                                suppressNextBlockFocusSelectionRef,
-                                suppressNextBlockKeySelectionRef,
-                                draggingSubtreeIds,
-                                draggingId,
-                                dropTarget,
-                                cellDragBlockDropTarget,
-                                orderedListNumbers,
-                                popoverTextById,
-                                footnoteNumberById,
-                                inlineRenderers,
-                                blockRenderFeatures,
-                                registry,
-                                layoutEligibleBlockIds,
-                                annotations: annotationRenderServices,
-                            },
+                        {hostRuntime?.connectedStore ? (
+                            <ConnectedBlockDocument store={hostRuntime.connectedStore} />
+                        ) : (
+                            renderRootBlockNodes(renderTree, renderBlockContext)
                         )}
                     </div>
                     {renderDestination('footer')}
@@ -3845,6 +3878,7 @@ export function BlockRichTextEditor({
                 onClose={() => setEmbedPopover(null)}
             />
         </article>
+        </BlockEditorConnectedRenderServicesContext.Provider>
         </BlockEditorControllerContext.Provider>
     );
 }
@@ -4025,6 +4059,177 @@ type RenderBlockContext = BlockEditorController & {
     registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     layoutEligibleBlockIds: Set<string>;
     annotations: BlockEditorAnnotationRenderServices;
+};
+
+type BlockEditorConnectedRenderServices = {
+    current(): RenderBlockContext;
+    dragStore: BlockEditorDragStore;
+};
+
+const BlockEditorConnectedRenderServicesContext =
+    createContext<BlockEditorConnectedRenderServices | null>(null);
+
+const useBlockEditorConnectedRenderServices = (): BlockEditorConnectedRenderServices => {
+    const services = useContext(BlockEditorConnectedRenderServicesContext);
+    if (!services) throw new Error('BlockEditorConnectedRenderServicesContext is missing.');
+    return services;
+};
+
+const EMPTY_CONNECTED_SELECTION: EditorSelection = caret('', 0);
+
+const ConnectedBlockDocument = memo(function ConnectedBlockDocument({
+    store,
+}: {
+    store: BlockEditorConnectedStore;
+}): ReactElement {
+    const root = useConnectedRootSnapshot(store);
+    return (
+        <>
+            {root.linearRootIds.map((blockId) => (
+                <ConnectedBlockNode key={blockId} store={store} blockId={blockId} />
+            ))}
+            {root.positionedRoots.length ? (
+                <div className="positionedBlockLayer">
+                    {root.positionedRoots.map((entry) => (
+                        <div
+                            key={entry.blockId}
+                            className={[
+                                'positionedBlock',
+                                entry.dims.height === undefined ? '' : 'positionedBlockWithHeight',
+                            ].filter(Boolean).join(' ')}
+                            style={positionedBlockStyle(entry)}
+                            data-positioned-block-id={entry.blockId}
+                        >
+                            <ConnectedBlockNode store={store} blockId={entry.blockId} />
+                        </div>
+                    ))}
+                </div>
+            ) : null}
+        </>
+    );
+});
+
+const ConnectedBlockNode = memo(function ConnectedBlockNodeComponent({
+    store,
+    blockId,
+    baseDepth,
+}: {
+    store: BlockEditorConnectedStore;
+    blockId: string;
+    baseDepth?: number;
+}): ReactElement | null {
+    const snapshot = useConnectedBlockSnapshot(store, blockId);
+    const services = useBlockEditorConnectedRenderServices();
+    useBlockEditorDragSnapshot(
+        services.dragStore,
+        blockId,
+        Boolean(snapshot?.compatibilityDocumentView),
+    );
+    if (!snapshot) return null;
+    const current = services.current();
+    const rowContext = connectedRowContext(current, snapshot);
+
+    if (snapshot.compatibilityDocumentView) {
+        const node = findRenderTreeNode(snapshot.compatibilityDocumentView.renderTree, blockId);
+        return node ? renderBlockNode(node, current) : null;
+    }
+
+    const block = baseDepth === undefined
+        ? snapshot.block
+        : {...snapshot.block, depth: Math.max(0, snapshot.block.depth - baseDepth)};
+    const node: RenderTreeNode = {id: block.id, block, children: []};
+    const pluginRenderer = rowContext.registry.blockRenderers.get(block.block.meta.type);
+    if (pluginRenderer) {
+        const pluginRendered = pluginRenderer.render(
+            node,
+            connectedPluginBlockRenderContext(rowContext, store),
+        );
+        if (pluginRendered) {
+            return pluginRenderer.children === 'renderer' ? (
+                <Fragment>{pluginRendered}</Fragment>
+            ) : (
+                <div className="renderTreeBranch">
+                    {pluginRendered}
+                    {snapshot.childIds.map((childId) => (
+                        <ConnectedBlockNode key={childId} store={store} blockId={childId} />
+                    ))}
+                </div>
+            );
+        }
+    }
+    return (
+        <div className="renderTreeBranch">
+            {renderEditableBlock(block, rowContext)}
+            {snapshot.childIds.map((childId) => (
+                <ConnectedBlockNode key={childId} store={store} blockId={childId} />
+            ))}
+        </div>
+    );
+});
+
+const connectedRowContext = (
+    context: RenderBlockContext,
+    snapshot: BlockEditorBlockSnapshot,
+): RenderBlockContext => ({
+    ...context,
+    rainbowLamportIds: snapshot.rainbowLamportIds,
+    selection: snapshot.selection ?? EMPTY_CONNECTED_SELECTION,
+    visibleBlockIdSet: snapshot.visibleBlockIdSet as Set<string>,
+    popoverTextById: snapshot.popoverTextById as Map<string, string>,
+    footnoteNumberById: snapshot.footnoteNumberById as Map<string, number>,
+});
+
+const connectedPluginBlockRenderContext = (
+    context: RenderBlockContext,
+    store: BlockEditorConnectedStore,
+): BlockEditorBlockRenderContext<DefaultBlockEditorMeta> => {
+    const compatibility = pluginBlockRenderContext(context);
+    return {
+        ...compatibility,
+        blocks: {
+            renderEditableBlock: (nodeOrBlock, options) =>
+                renderEditableBlock(
+                    'children' in nodeOrBlock ? nodeOrBlock.block : nodeOrBlock,
+                    context,
+                    options,
+                ),
+            renderChildren: (node) =>
+                (store.getBlockSnapshot(node.id)?.childIds ?? []).map((childId) => (
+                    <ConnectedBlockNode key={childId} store={store} blockId={childId} />
+                )),
+            renderChildrenAtRelativeDepth: (node, baseDepth) =>
+                (store.getBlockSnapshot(node.id)?.childIds ?? []).map((childId) => (
+                    <ConnectedBlockNode
+                        key={childId}
+                        store={store}
+                        blockId={childId}
+                        baseDepth={baseDepth}
+                    />
+                )),
+            renderNodeAtRelativeDepth: (node, baseDepth) => (
+                <ConnectedBlockNode
+                    key={node.id}
+                    store={store}
+                    blockId={node.id}
+                    baseDepth={baseDepth}
+                />
+            ),
+            blockText: blockPlainText,
+            nodeText: (node) => blockPlainText(node.block),
+        },
+    };
+};
+
+const findRenderTreeNode = (
+    roots: readonly RenderTreeNode[],
+    blockId: string,
+): RenderTreeNode | null => {
+    for (const node of roots) {
+        if (node.id === blockId) return node;
+        const child = findRenderTreeNode(node.children, blockId);
+        if (child) return child;
+    }
+    return null;
 };
 
 const positionedLayoutEligibleBlockIds = (roots: RenderTreeNode[]): Set<string> => {

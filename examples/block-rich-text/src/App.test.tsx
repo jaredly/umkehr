@@ -28,6 +28,7 @@ import {
     setBlockEditorControllerInstrumentationForTests,
     setBlockEditorRenderInstrumentationForTests,
     type BlockEditorController,
+    type BlockEditorRenderInstrumentationEvent,
     type RichClipboardPayload,
 } from './editorInternals';
 
@@ -739,6 +740,87 @@ describe('Block rich text example UI', () => {
 
             expect(events.some((event) => event.startsWith('editable-block:'))).toBe(true);
             expect(events.some((event) => event.startsWith('editable-surface:'))).toBe(true);
+        } finally {
+            restore();
+        }
+    });
+
+    it('bounds selection and text-edit render fanout in the many blocks fixture', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-blocks'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Many blocks.')).toBeTruthy());
+            const visibleBlocks = blocks(left);
+            const initialBlockId = visibleBlocks[0].dataset.blockId!;
+            const target = visibleBlocks[100];
+            const targetBlockId = target.dataset.blockId!;
+            const nextBlockId = visibleBlocks[101].dataset.blockId!;
+
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const selectionBlocks = events.filter((event) => event.kind === 'editable-block');
+            const selectionSurfaces = events.filter((event) => event.kind === 'editable-surface');
+            expect(new Set(selectionBlocks.map((event) => event.blockId))).toEqual(
+                new Set([initialBlockId, targetBlockId]),
+            );
+            expect(selectionBlocks.length).toBeLessThanOrEqual(2);
+            expect(selectionSurfaces.length).toBeLessThanOrEqual(2);
+
+            events.length = 0;
+            selectCaret(target, 2);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            expect(
+                new Set(
+                    events
+                        .filter((event) => event.kind === 'editable-block')
+                        .map((event) => event.blockId),
+                ),
+            ).toEqual(new Set([targetBlockId]));
+
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(target.textContent).toContain('z'));
+            const editBlocks = events.filter((event) => event.kind === 'editable-block');
+            expect(new Set(editBlocks.map((event) => event.blockId))).toEqual(
+                new Set([targetBlockId, nextBlockId]),
+            );
+            expect(editBlocks.length).toBeLessThanOrEqual(4);
+        } finally {
+            restore();
+        }
+    });
+
+    it('does not rerender unrelated siblings for a deep nested selection change', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-nested-rows'},
+            });
+            await waitFor(() =>
+                expect(view.getByText('Loaded fixture: Many nested rows.')).toBeTruthy(),
+            );
+            const visibleBlocks = blocks(left);
+            const initialBlockId = visibleBlocks[0].dataset.blockId!;
+            const target = visibleBlocks[155];
+            const targetBlockId = target.dataset.blockId!;
+
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const renderedIds = events
+                .filter((event) => event.kind === 'editable-block')
+                .map((event) => event.blockId);
+            expect(new Set(renderedIds)).toEqual(new Set([initialBlockId, targetBlockId]));
+            expect(renderedIds.length).toBeLessThanOrEqual(2);
         } finally {
             restore();
         }

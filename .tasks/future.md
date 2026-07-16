@@ -1,4 +1,39 @@
 
+Let's talk about authentication.
+For the server backend:
+- we want to authenticate (ok passkeys sound good for this)
+- we want
+    - documents that are private to a user
+        - we can do basic access control there
+    - docuemnts that are writable only by the user
+        - access control
+    - subsections of a document that are private or writable only by a given user
+        - private would have to mean encrypted
+        - server needs to know a magic path pattern that means 'private' or 'owned'
+        - so for private & owned, that means 'validate the hash against the public key'
+        - but the only difference is that owned data is not encryped, and private data is.
+        - BUT we want a way so that the user doesn't have to care about that
+            - like, the at-rest data values need to be locally unencrypted, right?
+            - unfortunately, I think this means that encrypted data can't be updated piecemeal, otherwise that would reveal sensitive information.
+            - I guess what it amounts to is: let's not worry about private data in shared documents. if you want to encrypt, go for it.
+
+anyway, I wonder if it's possible to use passkeys to ... decrypt something.
+YAYS with the PRF extension, they give you a secret you can use to do symmetric encryption.
+So.
+Idea being:
+doc has a "/users/{id}" path that has a special CRDT 'creds' field in the metadata, which cannot be updated.
+```ts
+type UserCreds = {
+    publicKey: string,
+    privateKeyEncrypted: string,
+    privateKeySalt: string,
+}
+```
+And the update requirement is that the CRDT updates are validatable with the publicKey.
+metadata has a `signature` that matches the publicKey.
+Also publicKey
+
+
 - [ ] lilyponddd music yay
 
 - jigsaw open on laptop and phone ... managed to lose connection. rejoining from the public lobby didn't fix it.
