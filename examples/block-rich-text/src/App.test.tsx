@@ -25,7 +25,9 @@ import {App} from './App';
 import {
     BLOCK_RICH_TEXT_MIME,
     htmlWithClipboardPayload,
+    setBlockEditorControllerInstrumentationForTests,
     setBlockEditorRenderInstrumentationForTests,
+    type BlockEditorController,
     type RichClipboardPayload,
 } from './editorInternals';
 
@@ -737,6 +739,31 @@ describe('Block rich text example UI', () => {
 
             expect(events.some((event) => event.startsWith('editable-block:'))).toBe(true);
             expect(events.some((event) => event.startsWith('editable-surface:'))).toBe(true);
+        } finally {
+            restore();
+        }
+    });
+
+    it('keeps row-facing editor controllers stable across edits', async () => {
+        const controllers = new Map<string, BlockEditorController>();
+        const mismatches: string[] = [];
+        const restore = setBlockEditorControllerInstrumentationForTests(({editorId, controller}) => {
+            const previous = controllers.get(editorId);
+            if (previous && previous !== controller) mismatches.push(editorId);
+            controllers.set(editorId, controller);
+        });
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            const initialLeft = controllers.get('left');
+
+            expect(initialLeft).toBeTruthy();
+            selectCaret(blocks(left)[0], 0);
+            beforeInputText(blocks(left)[0], 'a');
+            await waitFor(() => expect(blocks(left)[0].textContent).toBe('a'));
+
+            expect(controllers.get('left')).toBe(initialLeft);
+            expect(mismatches).toEqual([]);
         } finally {
             restore();
         }

@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent} from 'react';
 import type {MoveTarget, TableCellSlotTarget} from './blockCommands.js';
+import {useStableEvent} from './useStableEvent.js';
 
 const DRAG_START_THRESHOLD_PX = 4;
 
@@ -23,6 +24,12 @@ export type BlockReorderCommand =
 const NO_DROP_TARGET = Symbol('no-drop-target');
 
 type DropTargetResolution = DropTarget | null | typeof NO_DROP_TARGET;
+
+export type BlockReorderStatus = {
+    draggingId: string | null;
+    draggingSubtreeIds: Set<string>;
+    dropTarget: DropTarget | null;
+};
 
 type PendingDrag = {
     id: string;
@@ -48,6 +55,7 @@ export function useBlockReorder({
     const draggingIdsRef = useRef<string[]>([]);
     const pendingDragRef = useRef<PendingDrag | null>(null);
     const [hasPointerGesture, setHasPointerGesture] = useState(false);
+    const commitMove = useStableEvent(onMove);
 
     blocksRef.current = blocks;
 
@@ -162,7 +170,7 @@ export function useBlockReorder({
             draggingRef.current = null;
             draggingIdsRef.current = [];
             if (!dragged || !target) return;
-            onMove(draggedIds.length ? draggedIds : [dragged], target.command);
+            commitMove(draggedIds.length ? draggedIds : [dragged], target.command);
         };
         const onPointerCancel = () => {
             pendingDragRef.current = null;
@@ -180,7 +188,7 @@ export function useBlockReorder({
             window.removeEventListener('pointerup', onPointerUp);
             window.removeEventListener('pointercancel', onPointerCancel);
         };
-    }, [dropTarget, findDropTarget, hasPointerGesture, onMove]);
+    }, [commitMove, dropTarget, findDropTarget, hasPointerGesture]);
 
     const startDrag = useCallback((id: string, event: PointerEvent<HTMLElement>, ids: string[] = [id]) => {
         if (!event.isPrimary || event.button !== 0) return;
@@ -201,7 +209,12 @@ export function useBlockReorder({
         setHasPointerGesture(true);
     }, []);
 
-    return {draggingId, draggingSubtreeIds, dropTarget, registerRow, startDrag};
+    const status = useMemo<BlockReorderStatus>(
+        () => ({draggingId, draggingSubtreeIds, dropTarget}),
+        [draggingId, draggingSubtreeIds, dropTarget],
+    );
+
+    return {...status, status, registerRow, startDrag};
 }
 
 const rectContainsX = (rect: DOMRect, clientX: number): boolean => {

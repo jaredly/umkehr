@@ -33,6 +33,12 @@ import {
     type PendingInlineMarks,
     type RetainedSelectionSet,
     type RichBlockMeta,
+    type BlockEditorOrphanSlideDisplayMode,
+    type BlockEditorSlideDeckUiState,
+    type BlockEditorLiveOverlayInputs,
+    type BlockEditorPerBlockUi,
+    type PollEditorMode,
+    slideChildren,
 } from './editorInternals';
 import {documentFixtures, fixtureById} from './documentFixtures';
 import {
@@ -62,9 +68,39 @@ import {
 
 type UndoStates = Record<EditorId, ReturnType<typeof deriveToolbarUndoState>>;
 type EditorDocumentViews = Record<EditorId, BlockDocumentView>;
-type EditorBaselineOverlayViews = Record<EditorId, EditorOverlayView>;
+type EditorOverlayViews = Record<EditorId, EditorOverlayView>;
 
 const EMPTY_PENDING_INLINE_MARKS: PendingInlineMarks = {};
+
+export type EditorLiveOverlayInput = BlockEditorLiveOverlayInputs;
+export type EditorPerBlockUi = BlockEditorPerBlockUi;
+
+type EditorLiveOverlayInputs = Record<EditorId, EditorLiveOverlayInput>;
+type EditorPerBlockUiByEditor = Record<EditorId, EditorPerBlockUi>;
+
+const initialLiveOverlayInput = (): EditorLiveOverlayInput => ({
+    dragSelection: null,
+    activeAnnotationBodySelection: null,
+    pendingInlineMarks: EMPTY_PENDING_INLINE_MARKS,
+    hasFocus: false,
+    isExtendingSelection: false,
+});
+
+const initialLiveOverlayInputs = (): EditorLiveOverlayInputs => ({
+    left: initialLiveOverlayInput(),
+    right: initialLiveOverlayInput(),
+});
+
+const initialPerBlockUi = (): EditorPerBlockUi => ({
+    pollModesByBlockId: {},
+    slideDeckUiByBlockId: {},
+    orphanSlideModesByBlockId: {},
+});
+
+const initialPerBlockUiByEditor = (): EditorPerBlockUiByEditor => ({
+    left: initialPerBlockUi(),
+    right: initialPerBlockUi(),
+});
 
 type ReplayCache = {
     actions: HistoryAction[];
@@ -80,7 +116,9 @@ export type EditorStoreState = {
     transientSelections: Partial<Record<EditorId, RetainedSelectionSet>>;
     undoStates: UndoStates;
     documentViews: EditorDocumentViews;
-    baselineOverlayViews: EditorBaselineOverlayViews;
+    overlayViews: EditorOverlayViews;
+    liveOverlayInputs: EditorLiveOverlayInputs;
+    perBlockUi: EditorPerBlockUiByEditor;
     attachments: AttachmentStore;
     keyPerfSamples: KeyPerfSample[];
     historyStatus: string;
@@ -88,6 +126,37 @@ export type EditorStoreState = {
     historyResetSignal: number;
     rainbowLamportIds: boolean;
     userIds: Record<EditorId, string>;
+    updateLiveOverlayInputs(
+        editorId: EditorId,
+        update: (current: EditorLiveOverlayInput) => EditorLiveOverlayInput,
+    ): void;
+    setPollMode(editorId: EditorId, blockId: string, mode: PollEditorMode): void;
+    updatePollModesByBlockId(
+        editorId: EditorId,
+        update: (current: Readonly<Record<string, PollEditorMode>>) =>
+            Readonly<Record<string, PollEditorMode>>,
+    ): void;
+    updateSlideDeckUi(
+        editorId: EditorId,
+        blockId: string,
+        update: (current: BlockEditorSlideDeckUiState) => BlockEditorSlideDeckUiState,
+    ): void;
+    updateSlideDeckUiByBlockId(
+        editorId: EditorId,
+        update: (current: Readonly<Record<string, BlockEditorSlideDeckUiState>>) =>
+            Readonly<Record<string, BlockEditorSlideDeckUiState>>,
+    ): void;
+    setOrphanSlideMode(
+        editorId: EditorId,
+        blockId: string,
+        mode: BlockEditorOrphanSlideDisplayMode,
+    ): void;
+    updateOrphanSlideModesByBlockId(
+        editorId: EditorId,
+        update: (current: Readonly<Record<string, BlockEditorOrphanSlideDisplayMode>>) =>
+            Readonly<Record<string, BlockEditorOrphanSlideDisplayMode>>,
+    ): void;
+    resetEditorUi(editorId: EditorId): void;
     runCommand(editorId: EditorId, command: (replica: Replica) => MultiCommandResult): void;
     updateCursor(cursor: number): void;
     toggleEditorOnline(editorId: EditorId): void;
@@ -142,6 +211,65 @@ export const createEditorStore = ({
     let replayCache: ReplayCache | null = null;
     let nextKeyPerfSampleId = 1;
 
+    const overlayView = (
+        editorId: EditorId,
+        documentView: BlockDocumentView,
+        selection: RetainedSelectionSet,
+        inputs: EditorLiveOverlayInput,
+        previousView?: EditorOverlayView,
+    ): EditorOverlayView =>
+        buildEditorOverlayView({
+            documentView,
+            selection,
+            previousView,
+            dragSelection: inputs.dragSelection,
+            activeAnnotationBodySelection: inputs.activeAnnotationBodySelection,
+            floatingDestinationEnabled,
+            pendingInlineMarks: inputs.pendingInlineMarks,
+            activeInlineMarkTypes,
+            hasFocus: inputs.hasFocus,
+            isExtendingSelection: inputs.isExtendingSelection,
+        });
+
+    const normalizeSlideDeckUi = (
+        editorId: EditorId,
+        blockId: string,
+        value: BlockEditorSlideDeckUiState | undefined,
+        state: DemoState,
+    ): BlockEditorSlideDeckUiState => {
+        const slides = slideChildren(state[editorId].state, blockId);
+        const currentSlideId =
+            value?.currentSlideId && slides.includes(value.currentSlideId)
+                ? value.currentSlideId
+                : slides[0] ?? null;
+        return {
+            mode: value?.mode ?? 'overview',
+            currentSlideId,
+            fullScreen: value?.fullScreen ?? false,
+        };
+    };
+
+    const normalizePerBlockUi = (
+        editorId: EditorId,
+        ui: EditorPerBlockUi,
+        displayDemo: DemoState,
+    ): EditorPerBlockUi => {
+        let changed = false;
+        const slideDeckUiByBlockId: Record<string, BlockEditorSlideDeckUiState> = {};
+        for (const [blockId, current] of Object.entries(ui.slideDeckUiByBlockId)) {
+            const normalized = normalizeSlideDeckUi(editorId, blockId, current, displayDemo);
+            const next =
+                current.mode === normalized.mode &&
+                current.currentSlideId === normalized.currentSlideId &&
+                current.fullScreen === normalized.fullScreen
+                    ? current
+                    : normalized;
+            if (next !== current) changed = true;
+            slideDeckUiByBlockId[blockId] = next;
+        }
+        return changed ? {...ui, slideDeckUiByBlockId} : ui;
+    };
+
     const replayDemo = (history: HistoryState): DemoState => {
         const cached = replayCache;
         if (cached && cached.actions === history.actions && cached.cursor === history.cursor) {
@@ -170,10 +298,21 @@ export const createEditorStore = ({
     const runtime = (
         history: HistoryState,
         transientSelections: Partial<Record<EditorId, RetainedSelectionSet>>,
-        previous?: Pick<EditorStoreState, 'documentViews' | 'baselineOverlayViews'>,
+        previous?: Pick<
+            EditorStoreState,
+            'documentViews' | 'overlayViews' | 'liveOverlayInputs' | 'perBlockUi'
+        >,
+        liveOverlayInputs = previous?.liveOverlayInputs ?? initialLiveOverlayInputs(),
+        previousPerBlockUi = previous?.perBlockUi ?? initialPerBlockUiByEditor(),
     ): Pick<
         EditorStoreState,
-        'demo' | 'displayDemo' | 'undoStates' | 'documentViews' | 'baselineOverlayViews'
+        | 'demo'
+        | 'displayDemo'
+        | 'undoStates'
+        | 'documentViews'
+        | 'overlayViews'
+        | 'liveOverlayInputs'
+        | 'perBlockUi'
     > => {
         const demo = replayDemo(history);
         const displayDemo = overlayTransientSelections(demo, transientSelections);
@@ -189,31 +328,25 @@ export const createEditorStore = ({
                 previousView: previous?.documentViews.right,
             }),
         };
-        const baselineOverlayViews: EditorBaselineOverlayViews = {
-            left: buildEditorOverlayView({
-                documentView: documentViews.left,
-                selection: displayDemo.left.selection,
-                previousView: previous?.baselineOverlayViews.left,
-                dragSelection: null,
-                activeAnnotationBodySelection: null,
-                floatingDestinationEnabled,
-                pendingInlineMarks: EMPTY_PENDING_INLINE_MARKS,
-                activeInlineMarkTypes,
-                hasFocus: false,
-                isExtendingSelection: false,
-            }),
-            right: buildEditorOverlayView({
-                documentView: documentViews.right,
-                selection: displayDemo.right.selection,
-                previousView: previous?.baselineOverlayViews.right,
-                dragSelection: null,
-                activeAnnotationBodySelection: null,
-                floatingDestinationEnabled,
-                pendingInlineMarks: EMPTY_PENDING_INLINE_MARKS,
-                activeInlineMarkTypes,
-                hasFocus: false,
-                isExtendingSelection: false,
-            }),
+        const overlayViews: EditorOverlayViews = {
+            left: overlayView(
+                'left',
+                documentViews.left,
+                displayDemo.left.selection,
+                liveOverlayInputs.left,
+                previous?.overlayViews.left,
+            ),
+            right: overlayView(
+                'right',
+                documentViews.right,
+                displayDemo.right.selection,
+                liveOverlayInputs.right,
+                previous?.overlayViews.right,
+            ),
+        };
+        const perBlockUi: EditorPerBlockUiByEditor = {
+            left: normalizePerBlockUi('left', previousPerBlockUi.left, displayDemo),
+            right: normalizePerBlockUi('right', previousPerBlockUi.right, displayDemo),
         };
         return {
             demo,
@@ -223,7 +356,9 @@ export const createEditorStore = ({
                 right: deriveToolbarUndoState(history, 'right'),
             },
             documentViews,
-            baselineOverlayViews,
+            overlayViews,
+            liveOverlayInputs,
+            perBlockUi,
         };
     };
 
@@ -245,6 +380,135 @@ export const createEditorStore = ({
         userIds: {
             left: 'ulrich',
             right: 'uwe',
+        },
+        updateLiveOverlayInputs(editorId, update) {
+            set((state) => {
+                const current = state.liveOverlayInputs[editorId];
+                const next = update(current);
+                if (next === current) return state;
+                const liveOverlayInputs = {...state.liveOverlayInputs, [editorId]: next};
+                const nextOverlay = overlayView(
+                    editorId,
+                    state.documentViews[editorId],
+                    state.displayDemo[editorId].selection,
+                    next,
+                    state.overlayViews[editorId],
+                );
+                return {
+                    liveOverlayInputs,
+                    overlayViews: {...state.overlayViews, [editorId]: nextOverlay},
+                };
+            });
+        },
+        setPollMode(editorId, blockId, mode) {
+            set((state) => {
+                const editorUi = state.perBlockUi[editorId];
+                if ((editorUi.pollModesByBlockId[blockId] ?? 'view') === mode) return state;
+                const nextEditorUi = {
+                    ...editorUi,
+                    pollModesByBlockId: {...editorUi.pollModesByBlockId, [blockId]: mode},
+                };
+                return {perBlockUi: {...state.perBlockUi, [editorId]: nextEditorUi}};
+            });
+        },
+        updatePollModesByBlockId(editorId, update) {
+            set((state) => {
+                const editorUi = state.perBlockUi[editorId];
+                const next = update(editorUi.pollModesByBlockId);
+                if (next === editorUi.pollModesByBlockId) return state;
+                return {
+                    perBlockUi: {
+                        ...state.perBlockUi,
+                        [editorId]: {...editorUi, pollModesByBlockId: next},
+                    },
+                };
+            });
+        },
+        updateSlideDeckUi(editorId, blockId, update) {
+            set((state) => {
+                const editorUi = state.perBlockUi[editorId];
+                const current = normalizeSlideDeckUi(
+                    editorId,
+                    blockId,
+                    editorUi.slideDeckUiByBlockId[blockId],
+                    state.displayDemo,
+                );
+                const requested = update(current);
+                const next = normalizeSlideDeckUi(editorId, blockId, requested, state.displayDemo);
+                if (
+                    editorUi.slideDeckUiByBlockId[blockId] &&
+                    current.mode === next.mode &&
+                    current.currentSlideId === next.currentSlideId &&
+                    current.fullScreen === next.fullScreen
+                ) {
+                    return state;
+                }
+                const nextEditorUi = {
+                    ...editorUi,
+                    slideDeckUiByBlockId: {...editorUi.slideDeckUiByBlockId, [blockId]: next},
+                };
+                return {perBlockUi: {...state.perBlockUi, [editorId]: nextEditorUi}};
+            });
+        },
+        updateSlideDeckUiByBlockId(editorId, update) {
+            set((state) => {
+                const editorUi = state.perBlockUi[editorId];
+                const next = update(editorUi.slideDeckUiByBlockId);
+                if (next === editorUi.slideDeckUiByBlockId) return state;
+                return {
+                    perBlockUi: {
+                        ...state.perBlockUi,
+                        [editorId]: {...editorUi, slideDeckUiByBlockId: next},
+                    },
+                };
+            });
+        },
+        setOrphanSlideMode(editorId, blockId, mode) {
+            set((state) => {
+                const editorUi = state.perBlockUi[editorId];
+                if ((editorUi.orphanSlideModesByBlockId[blockId] ?? 'view') === mode) return state;
+                const nextEditorUi = {
+                    ...editorUi,
+                    orphanSlideModesByBlockId: {
+                        ...editorUi.orphanSlideModesByBlockId,
+                        [blockId]: mode,
+                    },
+                };
+                return {perBlockUi: {...state.perBlockUi, [editorId]: nextEditorUi}};
+            });
+        },
+        updateOrphanSlideModesByBlockId(editorId, update) {
+            set((state) => {
+                const editorUi = state.perBlockUi[editorId];
+                const next = update(editorUi.orphanSlideModesByBlockId);
+                if (next === editorUi.orphanSlideModesByBlockId) return state;
+                return {
+                    perBlockUi: {
+                        ...state.perBlockUi,
+                        [editorId]: {...editorUi, orphanSlideModesByBlockId: next},
+                    },
+                };
+            });
+        },
+        resetEditorUi(editorId) {
+            set((state) => {
+                const nextInput = initialLiveOverlayInput();
+                const liveOverlayInputs = {...state.liveOverlayInputs, [editorId]: nextInput};
+                return {
+                    liveOverlayInputs,
+                    overlayViews: {
+                        ...state.overlayViews,
+                        [editorId]: overlayView(
+                            editorId,
+                            state.documentViews[editorId],
+                            state.displayDemo[editorId].selection,
+                            nextInput,
+                            state.overlayViews[editorId],
+                        ),
+                    },
+                    perBlockUi: {...state.perBlockUi, [editorId]: initialPerBlockUi()},
+                };
+            });
         },
         runCommand(editorId, command) {
             const current = get();
@@ -313,7 +577,13 @@ export const createEditorStore = ({
                 return {
                     history,
                     transientSelections,
-                    ...runtime(history, transientSelections, state),
+                    ...runtime(
+                        history,
+                        transientSelections,
+                        state,
+                        initialLiveOverlayInputs(),
+                        initialPerBlockUiByEditor(),
+                    ),
                     historyResetSignal: state.historyResetSignal + 1,
                     historyStatus: '',
                     undoStatus: {},
@@ -393,7 +663,13 @@ export const createEditorStore = ({
                 history: parsed.history,
                 attachments,
                 transientSelections,
-                ...runtime(parsed.history, transientSelections, state),
+                ...runtime(
+                    parsed.history,
+                    transientSelections,
+                    state,
+                    initialLiveOverlayInputs(),
+                    initialPerBlockUiByEditor(),
+                ),
                 historyResetSignal: state.historyResetSignal + 1,
                 historyStatus: `Imported ${parsed.history.actions.length} actions and ${parsed.attachments.length} attachments.`,
                 undoStatus: {},
@@ -408,7 +684,13 @@ export const createEditorStore = ({
                 history,
                 attachments: new Map(),
                 transientSelections,
-                ...runtime(history, transientSelections, state),
+                ...runtime(
+                    history,
+                    transientSelections,
+                    state,
+                    initialLiveOverlayInputs(),
+                    initialPerBlockUiByEditor(),
+                ),
                 historyResetSignal: state.historyResetSignal + 1,
                 historyStatus: '',
                 undoStatus: {},
@@ -442,7 +724,13 @@ export const createEditorStore = ({
                 history,
                 attachments,
                 transientSelections,
-                ...runtime(history, transientSelections, state),
+                ...runtime(
+                    history,
+                    transientSelections,
+                    state,
+                    initialLiveOverlayInputs(),
+                    initialPerBlockUiByEditor(),
+                ),
                 historyResetSignal: state.historyResetSignal + 1,
                 historyStatus: `Loaded fixture: ${fixture.label}.`,
                 undoStatus: {},

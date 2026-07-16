@@ -1,8 +1,10 @@
 import {
     useCallback,
+    createContext,
     Fragment,
     useEffect,
     useId,
+    useContext,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -14,6 +16,7 @@ import {
     type MutableRefObject,
     type PointerEvent,
     type ReactElement,
+    type SetStateAction,
 } from 'react';
 import {createPortal} from 'react-dom';
 import {
@@ -152,7 +155,11 @@ import {
     serializedAttachmentsForClipboardPaste,
     type RichClipboardPayload,
 } from './clipboard.js';
-import {useBlockReorder, type DropTarget} from './useBlockReorder.js';
+import {
+    useBlockReorder,
+    type BlockReorderStatus,
+    type DropTarget,
+} from './useBlockReorder.js';
 import {
     appendSelection,
     appendSelectionFromRegistry,
@@ -319,18 +326,61 @@ import {
     type RichFormattedBlock,
     type RenderTreeNode,
 } from './editorView.js';
+import {useStableEvent} from './useStableEvent.js';
 
 import {hlc} from '@umkehr/crdt';
 type CommentFocusRequest = BlockEditorAnnotationFocusRequest;
-type PollEditorMode = 'view' | 'edit';
+export type PollEditorMode = 'view' | 'edit';
 type SubmitCommandOptions = {constrainFullscreenSlideSelection?: boolean};
 type SubmittedCommandResult = MultiCommandResult & {submit?: SubmitCommandOptions};
+
+export type BlockEditorLiveOverlayInputs = {
+    dragSelection: EditorSelection | null;
+    activeAnnotationBodySelection: EditorSelection | null;
+    pendingInlineMarks: PendingInlineMarks;
+    hasFocus: boolean;
+    isExtendingSelection: boolean;
+};
+
+export type BlockEditorPerBlockUi = {
+    pollModesByBlockId: Readonly<Record<string, PollEditorMode>>;
+    slideDeckUiByBlockId: Readonly<Record<string, SlideDeckUiState>>;
+    orphanSlideModesByBlockId: Readonly<Record<string, OrphanSlideDisplayMode>>;
+};
+
+export type BlockEditorHostActions = {
+    updateLiveOverlayInputs(
+        update: (current: BlockEditorLiveOverlayInputs) => BlockEditorLiveOverlayInputs,
+    ): void;
+    updatePollModesByBlockId(
+        update: (current: Readonly<Record<string, PollEditorMode>>) =>
+            Readonly<Record<string, PollEditorMode>>,
+    ): void;
+    updateSlideDeckUiByBlockId(
+        update: (current: Readonly<Record<string, SlideDeckUiState>>) =>
+            Readonly<Record<string, SlideDeckUiState>>,
+    ): void;
+    updateOrphanSlideModesByBlockId(
+        update: (current: Readonly<Record<string, OrphanSlideDisplayMode>>) =>
+            Readonly<Record<string, OrphanSlideDisplayMode>>,
+    ): void;
+    resetEditorUi(): void;
+};
+
+export type BlockEditorHostRuntime = {
+    documentView: BlockDocumentView;
+    overlayView: EditorOverlayView;
+    liveOverlayInputs: BlockEditorLiveOverlayInputs;
+    perBlockUi: BlockEditorPerBlockUi;
+    actions: BlockEditorHostActions;
+};
 
 export type BlockRichTextEditorProps = {
     replica: Replica;
     attachments: AttachmentStore;
     plugins?: readonly BlockEditorPlugin<DefaultBlockEditorMeta>[];
     registry?: BlockEditorRegistry<DefaultBlockEditorMeta>;
+    hostRuntime?: BlockEditorHostRuntime;
     resetSignal: number;
     undoState: BlockEditorUndoState;
     undoStatus: string;
@@ -420,6 +470,24 @@ const recordRenderInstrumentation = (event: BlockEditorRenderInstrumentationEven
     renderInstrumentationForTests?.(event);
 };
 
+export type BlockEditorControllerInstrumentationEvent = {
+    editorId: BlockEditorId;
+    controller: BlockEditorController;
+};
+
+let controllerInstrumentationForTests:
+    | ((event: BlockEditorControllerInstrumentationEvent) => void)
+    | null = null;
+
+export const setBlockEditorControllerInstrumentationForTests = (
+    callback: ((event: BlockEditorControllerInstrumentationEvent) => void) | null,
+): (() => void) => {
+    controllerInstrumentationForTests = callback;
+    return () => {
+        if (controllerInstrumentationForTests === callback) controllerInstrumentationForTests = null;
+    };
+};
+
 const nextReplicaTs = (replica: Replica) => {
     replica.clock = hlc.inc(clockAfterReceivingState(replica), 0);
     return hlc.pack(replica.clock);
@@ -472,6 +540,7 @@ export function BlockRichTextEditor({
     attachments,
     plugins = defaultBlockEditorPlugins,
     registry: providedRegistry,
+    hostRuntime,
     resetSignal,
     undoState,
     undoStatus,
@@ -489,6 +558,26 @@ export function BlockRichTextEditor({
 }: BlockRichTextEditorProps) {
     const generatedRegistry = useMemo(() => createBlockEditorRegistry(plugins), [plugins]);
     const registry = providedRegistry ?? generatedRegistry;
+    const latestCallbacksRef = useRef({
+        onCommand,
+        onUndo,
+        onRedo,
+        onCreateImageAttachment,
+        onMergeSerializedAttachments,
+        onKeystroke,
+        onKeyPerfSample,
+    });
+    const latestHostRuntimeRef = useRef(hostRuntime);
+    latestHostRuntimeRef.current = hostRuntime;
+    latestCallbacksRef.current = {
+        onCommand,
+        onUndo,
+        onRedo,
+        onCreateImageAttachment,
+        onMergeSerializedAttachments,
+        onKeystroke,
+        onKeyPerfSample,
+    };
     assertBlockEditorDocumentPluginsAvailable(registry, {
         state: replica.state,
         selections: replica.selection.entries,
@@ -563,9 +652,9 @@ export function BlockRichTextEditor({
     const pendingImageUploadSelectionRef = useRef<RetainedSelectionSet | null>(null);
     const linkHoverHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const codeHoverHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const [hasFocus, setHasFocus] = useState(false);
-    const [isExtendingSelection, setIsExtendingSelection] = useState(false);
-    const [dragSelection, setDragSelection] = useState<EditorSelection | null>(null);
+    const [localHasFocus, setLocalHasFocus] = useState(false);
+    const [localIsExtendingSelection, setLocalIsExtendingSelection] = useState(false);
+    const [localDragSelection, setLocalDragSelection] = useState<EditorSelection | null>(null);
     const [hasTextDragGesture, setHasTextDragGesture] = useState(false);
     const [commentsOpen, setCommentsOpen] = useState(false);
     const [commentFocusRequest, setCommentFocusRequest] = useState<CommentFocusRequest | null>(
@@ -575,7 +664,7 @@ export function BlockRichTextEditor({
         Record<string, string>
     >({});
     const [commentGutterTops, setCommentGutterTops] = useState<Record<string, number>>({});
-    const [activeAnnotationBodySelection, setActiveAnnotationBodySelection] =
+    const [localActiveAnnotationBodySelection, setLocalActiveAnnotationBodySelection] =
         useState<EditorSelection | null>(null);
     const [linkPopover, setLinkPopover] = useState<LinkPopoverState | null>(null);
     const [linkHoverPopover, setLinkHoverPopover] = useState<LinkHoverPopoverState | null>(null);
@@ -583,26 +672,155 @@ export function BlockRichTextEditor({
     const [codeHoverPopover, setCodeHoverPopover] = useState<CodeHoverPopoverState | null>(null);
     const [embedPopover, setEmbedPopover] = useState<EmbedPopoverState | null>(null);
     const [slashMenu, setSlashMenu] = useState<SlashMenuState | null>(null);
-    const [pollModesByBlockId, setPollModesByBlockId] = useState<
+    const [localPollModesByBlockId, setLocalPollModesByBlockId] = useState<
         Record<string, PollEditorMode>
     >({});
-    const [slideDeckUiByBlockId, setSlideDeckUiByBlockId] = useState<Record<string, SlideDeckUiState>>({});
-    const [orphanSlideModesByBlockId, setOrphanSlideModesByBlockId] = useState<
+    const [localSlideDeckUiByBlockId, setLocalSlideDeckUiByBlockId] = useState<Record<string, SlideDeckUiState>>({});
+    const [localOrphanSlideModesByBlockId, setLocalOrphanSlideModesByBlockId] = useState<
         Record<string, OrphanSlideDisplayMode>
     >({});
-    const [pendingInlineMarks, setPendingInlineMarks] = useState<PendingInlineMarks>({});
+    const [localPendingInlineMarks, setLocalPendingInlineMarks] = useState<PendingInlineMarks>({});
     const [retainedInlineMarks, setRetainedInlineMarks] = useState<RetainedInlineMarkSessionMap>(
         {},
+    );
+    const liveOverlayInputs = hostRuntime?.liveOverlayInputs;
+    const hasFocus = liveOverlayInputs?.hasFocus ?? localHasFocus;
+    const isExtendingSelection =
+        liveOverlayInputs?.isExtendingSelection ?? localIsExtendingSelection;
+    const dragSelection = liveOverlayInputs?.dragSelection ?? localDragSelection;
+    const activeAnnotationBodySelection =
+        liveOverlayInputs?.activeAnnotationBodySelection ?? localActiveAnnotationBodySelection;
+    const pendingInlineMarks =
+        liveOverlayInputs?.pendingInlineMarks ?? localPendingInlineMarks;
+    const pollModesByBlockId =
+        hostRuntime?.perBlockUi.pollModesByBlockId ?? localPollModesByBlockId;
+    const slideDeckUiByBlockId =
+        hostRuntime?.perBlockUi.slideDeckUiByBlockId ?? localSlideDeckUiByBlockId;
+    const orphanSlideModesByBlockId =
+        hostRuntime?.perBlockUi.orphanSlideModesByBlockId ?? localOrphanSlideModesByBlockId;
+    const setHasFocus = useStableEvent((value: boolean) => {
+        const runtime = latestHostRuntimeRef.current;
+        if (runtime) {
+            runtime.actions.updateLiveOverlayInputs((current) =>
+                current.hasFocus === value ? current : {...current, hasFocus: value},
+            );
+        } else {
+            setLocalHasFocus(value);
+        }
+    });
+    const setIsExtendingSelection = useStableEvent((value: boolean) => {
+        const runtime = latestHostRuntimeRef.current;
+        if (runtime) {
+            runtime.actions.updateLiveOverlayInputs((current) =>
+                current.isExtendingSelection === value
+                    ? current
+                    : {...current, isExtendingSelection: value},
+            );
+        } else {
+            setLocalIsExtendingSelection(value);
+        }
+    });
+    const setDragSelection = useStableEvent((value: EditorSelection | null) => {
+        const runtime = latestHostRuntimeRef.current;
+        if (runtime) {
+            runtime.actions.updateLiveOverlayInputs((current) =>
+                current.dragSelection === value ? current : {...current, dragSelection: value},
+            );
+        } else {
+            setLocalDragSelection(value);
+        }
+    });
+    const setActiveAnnotationBodySelection = useStableEvent((value: EditorSelection | null) => {
+        const runtime = latestHostRuntimeRef.current;
+        if (runtime) {
+            runtime.actions.updateLiveOverlayInputs((current) =>
+                current.activeAnnotationBodySelection === value
+                    ? current
+                    : {...current, activeAnnotationBodySelection: value},
+            );
+        } else {
+            setLocalActiveAnnotationBodySelection(value);
+        }
+    });
+    const setPendingInlineMarks = useStableEvent(
+        (update: PendingInlineMarks | ((current: PendingInlineMarks) => PendingInlineMarks)) => {
+            const runtime = latestHostRuntimeRef.current;
+            if (runtime) {
+                runtime.actions.updateLiveOverlayInputs((current) => {
+                    const next =
+                        typeof update === 'function' ? update(current.pendingInlineMarks) : update;
+                    return next === current.pendingInlineMarks
+                        ? current
+                        : {...current, pendingInlineMarks: next};
+                });
+            } else {
+                setLocalPendingInlineMarks(update);
+            }
+        },
+    );
+    const setPollModesByBlockId = useStableEvent(
+        (
+            update:
+                | Record<string, PollEditorMode>
+                | ((current: Readonly<Record<string, PollEditorMode>>) =>
+                      Readonly<Record<string, PollEditorMode>>),
+        ) => {
+            const runtime = latestHostRuntimeRef.current;
+            if (runtime) {
+                runtime.actions.updatePollModesByBlockId((current) =>
+                    typeof update === 'function' ? update(current) : update,
+                );
+            } else {
+                setLocalPollModesByBlockId(update as SetStateAction<Record<string, PollEditorMode>>);
+            }
+        },
+    );
+    const setSlideDeckUiByBlockId = useStableEvent(
+        (
+            update:
+                | Record<string, SlideDeckUiState>
+                | ((current: Readonly<Record<string, SlideDeckUiState>>) =>
+                      Readonly<Record<string, SlideDeckUiState>>),
+        ) => {
+            const runtime = latestHostRuntimeRef.current;
+            if (runtime) {
+                runtime.actions.updateSlideDeckUiByBlockId((current) =>
+                    typeof update === 'function' ? update(current) : update,
+                );
+            } else {
+                setLocalSlideDeckUiByBlockId(update as SetStateAction<Record<string, SlideDeckUiState>>);
+            }
+        },
+    );
+    const setOrphanSlideModesByBlockId = useStableEvent(
+        (
+            update:
+                | Record<string, OrphanSlideDisplayMode>
+                | ((current: Readonly<Record<string, OrphanSlideDisplayMode>>) =>
+                      Readonly<Record<string, OrphanSlideDisplayMode>>),
+        ) => {
+            const runtime = latestHostRuntimeRef.current;
+            if (runtime) {
+                runtime.actions.updateOrphanSlideModesByBlockId((current) =>
+                    typeof update === 'function' ? update(current) : update,
+                );
+            } else {
+                setLocalOrphanSlideModesByBlockId(
+                    update as SetStateAction<Record<string, OrphanSlideDisplayMode>>,
+                );
+            }
+        },
     );
     const previousDocumentViewRef = useRef<BlockDocumentView | null>(null);
     const documentView = useMemo(
         () =>
+            hostRuntime?.documentView ??
             buildBlockDocumentView({
                 state: replica.state,
                 registry,
                 previousView: previousDocumentViewRef.current,
             }),
-        [registry, replica.state],
+        [hostRuntime?.documentView, registry, replica.state],
     );
     useEffect(() => {
         previousDocumentViewRef.current = documentView;
@@ -610,7 +828,7 @@ export function BlockRichTextEditor({
     const previousOverlayViewRef = useRef<EditorOverlayView | null>(null);
     const overlayView = useMemo(
         () =>
-            buildEditorOverlayView({
+            hostRuntime?.overlayView ?? buildEditorOverlayView({
                 documentView,
                 selection: replica.selection,
                 previousView: previousOverlayViewRef.current,
@@ -631,6 +849,7 @@ export function BlockRichTextEditor({
             isExtendingSelection,
             pendingInlineMarks,
             documentView,
+            hostRuntime?.overlayView,
             replica.selection,
         ],
     );
@@ -715,7 +934,14 @@ export function BlockRichTextEditor({
         [blockRenderFeatures, focusBlockSelectionTarget, onCommand, slideDeckUiByBlockId],
     );
 
-    const {draggingId, draggingSubtreeIds, dropTarget, registerRow, startDrag} = useBlockReorder({
+    const {
+        draggingId,
+        draggingSubtreeIds,
+        dropTarget,
+        status: dragStatus,
+        registerRow,
+        startDrag,
+    } = useBlockReorder({
         blocks: blocks.map(({id, depth, parentId}) => ({id, depth, parentId})),
         onMove: (blockIds, target) =>
             submitCommand((current) => {
@@ -793,9 +1019,8 @@ export function BlockRichTextEditor({
         );
     }, [retainedInlineMarks]);
 
-    const onInputMeasured = useCallback(
-        (label: string, ms: number) => onKeyPerfSample?.({label, ms}),
-        [onKeyPerfSample],
+    const onInputMeasured = useStableEvent((label: string, ms: number) =>
+        latestCallbacksRef.current.onKeyPerfSample?.({label, ms}),
     );
 
     const onDisplayInputRenderStarted = useCallback((label: string, started: number) => {
@@ -944,8 +1169,15 @@ export function BlockRichTextEditor({
         pendingDomSelectionTimerRef.current = null;
         handledTripleClickRef.current = false;
         handledNavigationKeyRef.current = false;
-        setIsExtendingSelection(false);
-        setDragSelection(null);
+        const externalRuntime = latestHostRuntimeRef.current;
+        if (externalRuntime) {
+            externalRuntime.actions.resetEditorUi();
+        } else {
+            setLocalIsExtendingSelection(false);
+            setLocalDragSelection(null);
+            setLocalPollModesByBlockId({});
+            setLocalPendingInlineMarks({});
+        }
         setHasTextDragGesture(false);
         setLinkPopover(null);
         setLinkHoverPopover(null);
@@ -953,8 +1185,6 @@ export function BlockRichTextEditor({
         setCodeHoverPopover(null);
         setEmbedPopover(null);
         setSlashMenu(null);
-        setPollModesByBlockId({});
-        setPendingInlineMarks({});
         setRetainedInlineMarks({});
         if (linkHoverHideTimerRef.current) clearTimeout(linkHoverHideTimerRef.current);
         linkHoverHideTimerRef.current = null;
@@ -2194,7 +2424,15 @@ export function BlockRichTextEditor({
         (blockId: string, update: (current: SlideDeckUiState) => SlideDeckUiState) => {
             setSlideDeckUiByBlockId((current) => {
                 const slides = slideChildren(replica.state, blockId);
-                const previous = slideDeckUiForBlock(blockId);
+                const stored = current[blockId];
+                const previous = {
+                    mode: stored?.mode ?? 'overview',
+                    currentSlideId:
+                        stored?.currentSlideId && slides.includes(stored.currentSlideId)
+                            ? stored.currentSlideId
+                            : slides[0] ?? null,
+                    fullScreen: stored?.fullScreen ?? false,
+                };
                 const next = update(previous);
                 const currentSlideId =
                     next.currentSlideId && slides.includes(next.currentSlideId)
@@ -2210,7 +2448,7 @@ export function BlockRichTextEditor({
                 };
             });
         },
-        [replica.state, slideDeckUiForBlock],
+        [replica.state],
     );
 
     const orphanSlideModeForBlock = useCallback(
@@ -3136,6 +3374,157 @@ export function BlockRichTextEditor({
         }
     };
 
+    const controllerSetCellDragBlockDropTarget = useStableEvent(setCellDragBlockDropTarget);
+    const controllerRegisterRow = useStableEvent(registerRow);
+    const controllerStartDrag = useStableEvent(startDrag);
+    const controllerRunEditCommand = useStableEvent(runEditCommand);
+    const controllerInsertText = useStableEvent(insertTextWithPendingMarks);
+    const controllerRunInlineMarkToggle = useStableEvent((markType: BooleanInlineMark) => {
+        if (!isToolbarCommandAvailable(inlineMarkToolbarCommandId(markType))) return;
+        runInlineMarkToggle(markType);
+    });
+    const controllerRunCodeToggle = useStableEvent(() => {
+        if (isToolbarCommandAvailable('mark:code')) runCodeToggle();
+    });
+    const controllerRunBlockControlCommand = useStableEvent(runBlockControlCommand);
+    const controllerRunCommand = useStableEvent(runRegistryCommand);
+    const controllerFocusBlockSelectionTarget = useStableEvent(focusBlockSelectionTarget);
+    const controllerStartBlockDragFromHandle = useStableEvent(startBlockDragFromHandle);
+    const controllerOnCopy = useStableEvent(copyRichSelection);
+    const controllerOnCut = useStableEvent(cutRichSelection);
+    const controllerOnPaste = useStableEvent(pasteFromClipboard);
+    const controllerMoveCaretHorizontally = useStableEvent(moveCaretHorizontally);
+    const controllerMoveCaretVertically = useStableEvent(moveCaretVertically);
+    const controllerMoveTableSelectionByArrowKey = useStableEvent(moveTableSelectionByArrowKey);
+    const controllerExtendTableSelectionByArrowKey = useStableEvent(extendTableSelectionByArrowKey);
+    const controllerMoveSelectionsHorizontallyEverywhere = useStableEvent(
+        moveSelectionsHorizontallyEverywhere,
+    );
+    const controllerMoveSelectionsVerticallyEverywhere = useStableEvent(
+        moveSelectionsVerticallyEverywhere,
+    );
+    const controllerExtendSelectionsHorizontallyEverywhere = useStableEvent(
+        extendSelectionsHorizontallyEverywhere,
+    );
+    const controllerExtendSelectionsVerticallyEverywhere = useStableEvent(
+        extendSelectionsVerticallyEverywhere,
+    );
+    const controllerExtendSelectionVerticallyWithVisualIntent = useStableEvent(
+        extendSelectionVerticallyWithVisualIntent,
+    );
+    const controllerOnPopoverTriggerEnter = useStableEvent(showPopover);
+    const controllerOnPopoverTriggerLeave = useStableEvent(schedulePopoverHideFromPointer);
+    const controllerOpenLinkFromCurrentSelection = useStableEvent(() => {
+        if (isToolbarCommandAvailable('link:edit')) openLinkFromCurrentSelection();
+    });
+    const controllerShowLinkHoverFromRange = useStableEvent(showLinkHoverFromRange);
+    const controllerHideLinkHover = useStableEvent(scheduleLinkHoverHide);
+    const controllerShowCodeHoverFromRange = useStableEvent(showCodeHoverFromRange);
+    const controllerHideCodeHover = useStableEvent(scheduleCodeHoverHide);
+    const controllerOpenInlineEmbed = useStableEvent(openEmbedPopover);
+    const controllerPollModeForBlock = useStableEvent(pollModeForBlock);
+    const controllerSetPollModeForBlock = useStableEvent(setPollModeForBlock);
+    const controllerSlideDeckUiForBlock = useStableEvent(slideDeckUiForBlock);
+    const controllerSetSlideDeckUiForBlock = useStableEvent(setSlideDeckUiForBlock);
+    const controllerOrphanSlideModeForBlock = useStableEvent(orphanSlideModeForBlock);
+    const controllerSetOrphanSlideModeForBlock = useStableEvent(setOrphanSlideModeForBlock);
+    const controllerOnUndo = useStableEvent(() => latestCallbacksRef.current.onUndo());
+    const controllerOnRedo = useStableEvent(() => latestCallbacksRef.current.onRedo());
+    const controllerOnKeystroke = useStableEvent((blockId: string, event: KeyboardEvent<HTMLElement>) =>
+        latestCallbacksRef.current.onKeystroke(blockId, event),
+    );
+    const controllerOnInputMeasured = useStableEvent(onInputMeasured);
+    const controllerOnDisplayInputRenderStarted = useStableEvent(onDisplayInputRenderStarted);
+    const editorController = useMemo<BlockEditorController>(() => ({
+        setCellDragBlockDropTarget: controllerSetCellDragBlockDropTarget,
+        registerRow: controllerRegisterRow,
+        startDrag: controllerStartDrag,
+        runEditCommand: controllerRunEditCommand,
+        insertText: controllerInsertText,
+        runInlineMarkToggle: controllerRunInlineMarkToggle,
+        runCodeToggle: controllerRunCodeToggle,
+        runBlockControlCommand: controllerRunBlockControlCommand,
+        runCommand: controllerRunCommand,
+        focusBlockSelectionTarget: controllerFocusBlockSelectionTarget,
+        startBlockDragFromHandle: controllerStartBlockDragFromHandle,
+        onCopy: controllerOnCopy,
+        onCut: controllerOnCut,
+        onPaste: controllerOnPaste,
+        moveCaretHorizontally: controllerMoveCaretHorizontally,
+        moveCaretVertically: controllerMoveCaretVertically,
+        moveTableSelectionByArrowKey: controllerMoveTableSelectionByArrowKey,
+        extendTableSelectionByArrowKey: controllerExtendTableSelectionByArrowKey,
+        moveSelectionsHorizontallyEverywhere: controllerMoveSelectionsHorizontallyEverywhere,
+        moveSelectionsVerticallyEverywhere: controllerMoveSelectionsVerticallyEverywhere,
+        extendSelectionsHorizontallyEverywhere: controllerExtendSelectionsHorizontallyEverywhere,
+        extendSelectionsVerticallyEverywhere: controllerExtendSelectionsVerticallyEverywhere,
+        extendSelectionVerticallyWithVisualIntent:
+            controllerExtendSelectionVerticallyWithVisualIntent,
+        onPopoverTriggerEnter: controllerOnPopoverTriggerEnter,
+        onPopoverTriggerLeave: controllerOnPopoverTriggerLeave,
+        openLinkFromCurrentSelection: controllerOpenLinkFromCurrentSelection,
+        showLinkHoverFromRange: controllerShowLinkHoverFromRange,
+        hideLinkHover: controllerHideLinkHover,
+        showCodeHoverFromRange: controllerShowCodeHoverFromRange,
+        hideCodeHover: controllerHideCodeHover,
+        openInlineEmbed: controllerOpenInlineEmbed,
+        pollModeForBlock: controllerPollModeForBlock,
+        setPollModeForBlock: controllerSetPollModeForBlock,
+        slideDeckUiForBlock: controllerSlideDeckUiForBlock,
+        setSlideDeckUiForBlock: controllerSetSlideDeckUiForBlock,
+        orphanSlideModeForBlock: controllerOrphanSlideModeForBlock,
+        setOrphanSlideModeForBlock: controllerSetOrphanSlideModeForBlock,
+        onUndo: controllerOnUndo,
+        onRedo: controllerOnRedo,
+        onKeystroke: controllerOnKeystroke,
+        onInputMeasured: controllerOnInputMeasured,
+        onDisplayInputRenderStarted: controllerOnDisplayInputRenderStarted,
+    }), [
+        controllerExtendSelectionVerticallyWithVisualIntent,
+        controllerExtendSelectionsHorizontallyEverywhere,
+        controllerExtendSelectionsVerticallyEverywhere,
+        controllerExtendTableSelectionByArrowKey,
+        controllerFocusBlockSelectionTarget,
+        controllerHideCodeHover,
+        controllerHideLinkHover,
+        controllerInsertText,
+        controllerMoveCaretHorizontally,
+        controllerMoveCaretVertically,
+        controllerMoveSelectionsHorizontallyEverywhere,
+        controllerMoveSelectionsVerticallyEverywhere,
+        controllerMoveTableSelectionByArrowKey,
+        controllerOnCopy,
+        controllerOnCut,
+        controllerOnDisplayInputRenderStarted,
+        controllerOnInputMeasured,
+        controllerOnKeystroke,
+        controllerOnPaste,
+        controllerOnPopoverTriggerEnter,
+        controllerOnPopoverTriggerLeave,
+        controllerOnRedo,
+        controllerOnUndo,
+        controllerOpenInlineEmbed,
+        controllerOpenLinkFromCurrentSelection,
+        controllerOrphanSlideModeForBlock,
+        controllerPollModeForBlock,
+        controllerRegisterRow,
+        controllerRunBlockControlCommand,
+        controllerRunCodeToggle,
+        controllerRunCommand,
+        controllerRunEditCommand,
+        controllerRunInlineMarkToggle,
+        controllerSetCellDragBlockDropTarget,
+        controllerSetOrphanSlideModeForBlock,
+        controllerSetPollModeForBlock,
+        controllerSetSlideDeckUiForBlock,
+        controllerShowCodeHoverFromRange,
+        controllerShowLinkHoverFromRange,
+        controllerSlideDeckUiForBlock,
+        controllerStartBlockDragFromHandle,
+        controllerStartDrag,
+    ]);
+    controllerInstrumentationForTests?.({editorId: replica.id, controller: editorController});
+
     const annotationRenderServices = useMemo<BlockEditorAnnotationRenderServices>(() => ({
         all: () => annotations,
         byPresentation: (presentation) => renderedAnnotationsByPresentation(annotations, presentation),
@@ -3238,6 +3627,7 @@ export function BlockRichTextEditor({
     };
 
     return (
+        <BlockEditorControllerContext.Provider value={editorController}>
         <article className={replica.online ? 'editorPanel' : 'editorPanel offline'}>
             <header className="editorHeader">
                 <div>
@@ -3371,6 +3761,9 @@ export function BlockRichTextEditor({
                         {renderRootBlockNodes(
                             renderTree,
                             {
+                                ...editorController,
+                                controller: editorController,
+                                dragStatus,
                                 blocks,
                                 state: replica.state,
                                 attachments,
@@ -3389,9 +3782,6 @@ export function BlockRichTextEditor({
                                 draggingId,
                                 dropTarget,
                                 cellDragBlockDropTarget,
-                                setCellDragBlockDropTarget,
-                                registerRow,
-                                startDrag,
                                 orderedListNumbers,
                                 popoverTextById,
                                 footnoteNumberById,
@@ -3400,54 +3790,6 @@ export function BlockRichTextEditor({
                                 registry,
                                 layoutEligibleBlockIds,
                                 annotations: annotationRenderServices,
-                                onPopoverTriggerEnter: showPopover,
-                                onPopoverTriggerLeave: schedulePopoverHideFromPointer,
-                                openLinkFromCurrentSelection: () => {
-                                    if (!isToolbarCommandAvailable('link:edit')) return;
-                                    openLinkFromCurrentSelection();
-                                },
-                                showLinkHoverFromRange,
-                                hideLinkHover: scheduleLinkHoverHide,
-                                showCodeHoverFromRange,
-                                hideCodeHover: scheduleCodeHoverHide,
-                                openInlineEmbed: openEmbedPopover,
-                                insertText: insertTextWithPendingMarks,
-                                runInlineMarkToggle: (markType) => {
-                                    if (!isToolbarCommandAvailable(inlineMarkToolbarCommandId(markType))) return;
-                                    runInlineMarkToggle(markType);
-                                },
-                                runCodeToggle: () => {
-                                    if (!isToolbarCommandAvailable('mark:code')) return;
-                                    runCodeToggle();
-                                },
-                                runCommand: runRegistryCommand,
-                                pollModeForBlock,
-                                setPollModeForBlock,
-                                slideDeckUiForBlock,
-                                setSlideDeckUiForBlock,
-                                orphanSlideModeForBlock,
-                                setOrphanSlideModeForBlock,
-                                runEditCommand,
-                                runBlockControlCommand,
-                                focusBlockSelectionTarget,
-                                startBlockDragFromHandle,
-                                onCopy: copyRichSelection,
-                                onCut: cutRichSelection,
-                                onPaste: pasteFromClipboard,
-                                moveCaretHorizontally,
-                                moveCaretVertically,
-                                moveTableSelectionByArrowKey,
-                                extendTableSelectionByArrowKey,
-                                moveSelectionsHorizontallyEverywhere,
-                                moveSelectionsVerticallyEverywhere,
-                                extendSelectionsHorizontallyEverywhere,
-                                extendSelectionsVerticallyEverywhere,
-                                extendSelectionVerticallyWithVisualIntent,
-                                onUndo,
-                                onRedo,
-                                onKeystroke,
-                                onInputMeasured,
-                                onDisplayInputRenderStarted,
                             },
                         )}
                     </div>
@@ -3503,6 +3845,7 @@ export function BlockRichTextEditor({
                 onClose={() => setEmbedPopover(null)}
             />
         </article>
+        </BlockEditorControllerContext.Provider>
     );
 }
 
@@ -3578,36 +3921,10 @@ const staticPluginCommandContext = (
     };
 };
 
-type RenderBlockContext = {
-    blocks: RichFormattedBlock[];
-    state: Replica['state'];
-    attachments: AttachmentStore;
-    userId: string;
-    charIdsByBlock: Map<string, string[]>;
-    visibleBlockIdSet: Set<string>;
-    rainbowLamportIds: boolean;
-    selection: EditorSelection;
-    hasMultipleSelections: boolean;
-    decorationsByBlock: Map<string, BlockSelectionDecorations>;
-    blockLevelDecorationsByBlock: Map<string, BlockLevelSelectionDecorations>;
-    pendingCaretRestoreBlockIdRef: MutableRefObject<string | null>;
-    suppressNextBlockFocusSelectionRef: MutableRefObject<boolean>;
-    suppressNextBlockKeySelectionRef: MutableRefObject<boolean>;
-    draggingSubtreeIds: Set<string>;
-    draggingId: string | null;
-    dropTarget: DropTarget | null;
-    cellDragBlockDropTarget: DropTarget | null;
+export type BlockEditorController = {
     setCellDragBlockDropTarget(target: DropTarget | null): void;
     registerRow(id: string, element: HTMLElement | null): void;
     startDrag: ReturnType<typeof useBlockReorder>['startDrag'];
-    orderedListNumbers: Map<string, number>;
-    popoverTextById: Map<string, string>;
-    footnoteNumberById: Map<string, number>;
-    inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
-    blockRenderFeatures: BlockRenderFeatures;
-    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
-    layoutEligibleBlockIds: Set<string>;
-    annotations: BlockEditorAnnotationRenderServices;
     runEditCommand(
         command: (current: Replica, selection: RetainedSelectionSet) => MultiCommandResult,
     ): void;
@@ -3669,6 +3986,45 @@ type RenderBlockContext = {
     onKeystroke(blockId: string, event: KeyboardEvent<HTMLElement>): void;
     onInputMeasured(label: string, ms: number): void;
     onDisplayInputRenderStarted(label: string, started: number): void;
+};
+
+export const BlockEditorControllerContext = createContext<BlockEditorController | null>(null);
+
+export const useBlockEditorController = (): BlockEditorController => {
+    const controller = useContext(BlockEditorControllerContext);
+    if (!controller) throw new Error('BlockEditorControllerContext is missing.');
+    return controller;
+};
+
+type RenderBlockContext = BlockEditorController & {
+    controller: BlockEditorController;
+    dragStatus: BlockReorderStatus;
+    blocks: RichFormattedBlock[];
+    state: Replica['state'];
+    attachments: AttachmentStore;
+    userId: string;
+    charIdsByBlock: Map<string, string[]>;
+    visibleBlockIdSet: Set<string>;
+    rainbowLamportIds: boolean;
+    selection: EditorSelection;
+    hasMultipleSelections: boolean;
+    decorationsByBlock: Map<string, BlockSelectionDecorations>;
+    blockLevelDecorationsByBlock: Map<string, BlockLevelSelectionDecorations>;
+    pendingCaretRestoreBlockIdRef: MutableRefObject<string | null>;
+    suppressNextBlockFocusSelectionRef: MutableRefObject<boolean>;
+    suppressNextBlockKeySelectionRef: MutableRefObject<boolean>;
+    draggingSubtreeIds: Set<string>;
+    draggingId: string | null;
+    dropTarget: DropTarget | null;
+    cellDragBlockDropTarget: DropTarget | null;
+    orderedListNumbers: Map<string, number>;
+    popoverTextById: Map<string, string>;
+    footnoteNumberById: Map<string, number>;
+    inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
+    blockRenderFeatures: BlockRenderFeatures;
+    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
+    layoutEligibleBlockIds: Set<string>;
+    annotations: BlockEditorAnnotationRenderServices;
 };
 
 const positionedLayoutEligibleBlockIds = (roots: RenderTreeNode[]): Set<string> => {

@@ -1,13 +1,21 @@
-import {useCallback} from 'react';
+import {useCallback, useMemo} from 'react';
 
 import type {EditorId} from './blockEditorRuntime';
-import {BlockRichTextEditor} from './editorInternals';
+import {
+    BlockRichTextEditor,
+    type BlockEditorHostActions,
+    type BlockEditorHostRuntime,
+} from './editorInternals';
 import {useEditorStore, useEditorStoreApi, type EditorStoreState} from './editorStore';
 
 export function StoreBlockRichTextEditor({editorId}: {editorId: EditorId}) {
     const store = useEditorStoreApi();
     const registry = useEditorStore((state) => state.registry);
     const replica = useEditorStore((state) => state.displayDemo[editorId]);
+    const documentView = useEditorStore((state) => state.documentViews[editorId]);
+    const overlayView = useEditorStore((state) => state.overlayViews[editorId]);
+    const liveOverlayInputs = useEditorStore((state) => state.liveOverlayInputs[editorId]);
+    const perBlockUi = useEditorStore((state) => state.perBlockUi[editorId]);
     const attachments = useEditorStore((state) => state.attachments);
     const resetSignal = useEditorStore((state) => state.historyResetSignal);
     const undoState = useEditorStore((state) => state.undoStates[editorId]);
@@ -57,12 +65,57 @@ export function StoreBlockRichTextEditor({editorId}: {editorId: EditorId}) {
             store.getState().recordKeyPerfSample({...sample, editorId}),
         [editorId, store],
     );
+    const updateLiveOverlayInputs = useCallback<BlockEditorHostActions['updateLiveOverlayInputs']>(
+        (update) => store.getState().updateLiveOverlayInputs(editorId, update),
+        [editorId, store],
+    );
+    const updatePollModesByBlockId = useCallback<BlockEditorHostActions['updatePollModesByBlockId']>(
+        (update) => store.getState().updatePollModesByBlockId(editorId, update),
+        [editorId, store],
+    );
+    const updateSlideDeckUiByBlockId = useCallback<
+        BlockEditorHostActions['updateSlideDeckUiByBlockId']
+    >(
+        (update) => store.getState().updateSlideDeckUiByBlockId(editorId, update),
+        [editorId, store],
+    );
+    const updateOrphanSlideModesByBlockId = useCallback<
+        BlockEditorHostActions['updateOrphanSlideModesByBlockId']
+    >(
+        (update) => store.getState().updateOrphanSlideModesByBlockId(editorId, update),
+        [editorId, store],
+    );
+    const resetEditorUi = useCallback(
+        () => store.getState().resetEditorUi(editorId),
+        [editorId, store],
+    );
+    const hostActions = useMemo<BlockEditorHostActions>(() => ({
+        updateLiveOverlayInputs,
+        updatePollModesByBlockId,
+        updateSlideDeckUiByBlockId,
+        updateOrphanSlideModesByBlockId,
+        resetEditorUi,
+    }), [
+        resetEditorUi,
+        updateLiveOverlayInputs,
+        updateOrphanSlideModesByBlockId,
+        updatePollModesByBlockId,
+        updateSlideDeckUiByBlockId,
+    ]);
+    const hostRuntime = useMemo<BlockEditorHostRuntime>(() => ({
+        documentView,
+        overlayView,
+        liveOverlayInputs,
+        perBlockUi,
+        actions: hostActions,
+    }), [documentView, hostActions, liveOverlayInputs, overlayView, perBlockUi]);
 
     return (
         <BlockRichTextEditor
             replica={replica}
             attachments={attachments}
             registry={registry}
+            hostRuntime={hostRuntime}
             resetSignal={resetSignal}
             undoState={undoState}
             undoStatus={undoStatus}

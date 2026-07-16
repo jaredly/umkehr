@@ -41,8 +41,8 @@ describe('editor store derived views', () => {
         expect(initial.documentViews.right.state).toBe(initial.displayDemo.right.state);
         expect(initial.documentViews.left.registry).toBe(initial.registry);
         expect(initial.documentViews.right.registry).toBe(initial.registry);
-        expect(initial.baselineOverlayViews.left.documentView).toBe(initial.documentViews.left);
-        expect(initial.baselineOverlayViews.right.documentView).toBe(initial.documentViews.right);
+        expect(initial.overlayViews.left.documentView).toBe(initial.documentViews.left);
+        expect(initial.overlayViews.right.documentView).toBe(initial.documentViews.right);
 
         insertText(store, 'left', 'a');
         const beforeSelection = store.getState();
@@ -53,13 +53,9 @@ describe('editor store derived views', () => {
 
         expect(afterSelection.documentViews.left).toBe(beforeSelection.documentViews.left);
         expect(afterSelection.documentViews.right).toBe(beforeSelection.documentViews.right);
-        expect(afterSelection.baselineOverlayViews.left).not.toBe(
-            beforeSelection.baselineOverlayViews.left,
-        );
-        expect(afterSelection.baselineOverlayViews.right).toBe(
-            beforeSelection.baselineOverlayViews.right,
-        );
-        expect(afterSelection.baselineOverlayViews.left.documentView).toBe(
+        expect(afterSelection.overlayViews.left).not.toBe(beforeSelection.overlayViews.left);
+        expect(afterSelection.overlayViews.right).toBe(beforeSelection.overlayViews.right);
+        expect(afterSelection.overlayViews.left.documentView).toBe(
             afterSelection.documentViews.left,
         );
     });
@@ -132,9 +128,7 @@ describe('editor store derived views', () => {
         const afterEdit = store.getState();
 
         expect(afterEdit.documentViews.right).toBe(beforeEdit.documentViews.right);
-        expect(afterEdit.baselineOverlayViews.right).toBe(
-            beforeEdit.baselineOverlayViews.right,
-        );
+        expect(afterEdit.overlayViews.right).toBe(beforeEdit.overlayViews.right);
         expect(afterEdit.displayDemo.left.queue).toHaveLength(1);
 
         afterEdit.toggleEditorOnline('right');
@@ -159,8 +153,8 @@ describe('editor store derived views', () => {
 
         expect(after.documentViews.left).toBe(before.documentViews.left);
         expect(after.documentViews.right).toBe(before.documentViews.right);
-        expect(after.baselineOverlayViews.left).toBe(before.baselineOverlayViews.left);
-        expect(after.baselineOverlayViews.right).toBe(before.baselineOverlayViews.right);
+        expect(after.overlayViews.left).toBe(before.overlayViews.left);
+        expect(after.overlayViews.right).toBe(before.overlayViews.right);
     });
 
     it('uses a stable custom plugin registry as document view provenance', () => {
@@ -170,5 +164,86 @@ describe('editor store derived views', () => {
         expect(state.registry.plugins).toEqual(coreBlockEditorPlugins);
         expect(state.documentViews.left.registry).toBe(state.registry);
         expect(state.documentViews.right.registry).toBe(state.registry);
+    });
+
+    it('rebuilds only the affected live overlay for focus and pending marks', () => {
+        const store = createEditorStore();
+        const before = store.getState();
+
+        before.updateLiveOverlayInputs('left', (current) => ({...current, hasFocus: true}));
+        const focused = store.getState();
+
+        expect(focused.documentViews).toBe(before.documentViews);
+        expect(focused.overlayViews.left).not.toBe(before.overlayViews.left);
+        expect(focused.overlayViews.right).toBe(before.overlayViews.right);
+        expect(focused.liveOverlayInputs.right).toBe(before.liveOverlayInputs.right);
+
+        focused.updateLiveOverlayInputs('left', (current) => ({
+            ...current,
+            pendingInlineMarks: {bold: true},
+        }));
+        const marked = store.getState();
+        expect(marked.documentViews.left).toBe(before.documentViews.left);
+        expect(marked.liveOverlayInputs.left.pendingInlineMarks).toEqual({bold: true});
+    });
+
+    it('preserves unrelated per-block UI identities and normalizes slide state', () => {
+        const store = createEditorStore();
+        const before = store.getState();
+
+        before.setPollMode('left', 'poll-a', 'edit');
+        const poll = store.getState();
+        expect(poll.perBlockUi.right).toBe(before.perBlockUi.right);
+        expect(poll.perBlockUi.left.pollModesByBlockId['poll-a']).toBe('edit');
+        expect(poll.documentViews).toBe(before.documentViews);
+        expect(poll.overlayViews).toBe(before.overlayViews);
+
+        poll.updateSlideDeckUi('left', 'missing-deck', (current) => ({
+            ...current,
+            mode: 'presentation',
+            currentSlideId: 'missing-slide',
+        }));
+        const slide = store.getState();
+        expect(slide.perBlockUi.left.slideDeckUiByBlockId['missing-deck']).toEqual({
+            mode: 'presentation',
+            currentSlideId: null,
+            fullScreen: false,
+        });
+        expect(slide.perBlockUi.left.pollModesByBlockId).toBe(
+            poll.perBlockUi.left.pollModesByBlockId,
+        );
+
+        slide.setOrphanSlideMode('left', 'slide-a', 'edit');
+        const orphan = store.getState();
+        expect(orphan.perBlockUi.left.slideDeckUiByBlockId).toBe(
+            slide.perBlockUi.left.slideDeckUiByBlockId,
+        );
+        expect(orphan.perBlockUi.left.orphanSlideModesByBlockId['slide-a']).toBe('edit');
+    });
+
+    it('resets transient connected UI without rebuilding document views', () => {
+        const store = createEditorStore();
+        store.getState().updateLiveOverlayInputs('left', (current) => ({
+            ...current,
+            hasFocus: true,
+            isExtendingSelection: true,
+            pendingInlineMarks: {italic: true},
+        }));
+        store.getState().setPollMode('left', 'poll-a', 'edit');
+        const beforeReset = store.getState();
+
+        beforeReset.resetEditorUi('left');
+        const afterReset = store.getState();
+
+        expect(afterReset.documentViews).toBe(beforeReset.documentViews);
+        expect(afterReset.liveOverlayInputs.left).toMatchObject({
+            dragSelection: null,
+            activeAnnotationBodySelection: null,
+            hasFocus: false,
+            isExtendingSelection: false,
+            pendingInlineMarks: {},
+        });
+        expect(afterReset.perBlockUi.left.pollModesByBlockId).toEqual({});
+        expect(afterReset.perBlockUi.right).toBe(beforeReset.perBlockUi.right);
     });
 });
