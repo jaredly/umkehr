@@ -45,6 +45,8 @@ docs maintain a metadata access-control list
 docs can be private/public/world-writable etc.
 
 
+Can I build foood on the new dealio
+
 
 
 
