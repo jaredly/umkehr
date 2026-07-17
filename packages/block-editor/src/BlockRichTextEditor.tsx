@@ -68,6 +68,10 @@ import {
     type AnnotationPresentation,
     type RenderedAnnotation,
 } from './annotations.js';
+import {
+    BlockEditorConnectedAnnotationRuntimeContext,
+    type BlockEditorConnectedAnnotationRuntime,
+} from './plugins/annotationRenderer.js';
 import {paragraphMeta} from './blockMeta.js';
 import type {DefaultBlockEditorMeta} from './defaultBlockEditorMeta.js';
 import {
@@ -340,8 +344,8 @@ import {
 
 import {hlc} from '@umkehr/crdt';
 import type {
-    BlockEditorBlockSnapshot,
     BlockEditorConnectedStore,
+    BlockEditorDocumentBlockSnapshot,
 } from './connectedEditorView.js';
 type CommentFocusRequest = BlockEditorAnnotationFocusRequest;
 export type PollEditorMode = 'view' | 'edit';
@@ -583,7 +587,9 @@ export function BlockRichTextEditor({
         onKeyPerfSample,
     });
     const latestHostRuntimeRef = useRef(hostRuntime);
+    const latestReplicaRef = useRef(replica);
     latestHostRuntimeRef.current = hostRuntime;
+    latestReplicaRef.current = replica;
     latestCallbacksRef.current = {
         onCommand,
         onUndo,
@@ -3553,6 +3559,7 @@ export function BlockRichTextEditor({
         dragStore: blockDragStore,
     }), [blockDragStore]);
 
+    const latestAnnotationRenderServicesRef = useRef<BlockEditorAnnotationRenderServices | null>(null);
     const annotationRenderServices = useMemo<BlockEditorAnnotationRenderServices>(() => ({
         all: () => annotations,
         byPresentation: (presentation) => renderedAnnotationsByPresentation(annotations, presentation),
@@ -3634,6 +3641,21 @@ export function BlockRichTextEditor({
         setPopoverFocusPinned,
         showPopover,
     ]);
+    latestAnnotationRenderServicesRef.current = annotationRenderServices;
+    const connectedAnnotationRuntime = useMemo<BlockEditorConnectedAnnotationRuntime | null>(
+        () => hostRuntime?.connectedStore
+            ? {
+                  store: hostRuntime.connectedStore,
+                  current: () => {
+                      const current = latestAnnotationRenderServicesRef.current;
+                      if (!current) throw new Error('Connected annotation services are not ready.');
+                      return current;
+                  },
+                  currentState: () => latestReplicaRef.current.state,
+              }
+            : null,
+        [hostRuntime?.connectedStore],
+    );
 
     const renderBlockContext: RenderBlockContext = {
         ...editorController,
@@ -3690,6 +3712,7 @@ export function BlockRichTextEditor({
     return (
         <BlockEditorControllerContext.Provider value={editorController}>
         <BlockEditorConnectedRenderServicesContext.Provider value={connectedRenderServices}>
+        <BlockEditorConnectedAnnotationRuntimeContext.Provider value={connectedAnnotationRuntime}>
         <article className={replica.online ? 'editorPanel' : 'editorPanel offline'}>
             <header className="editorHeader">
                 <div>
@@ -3878,6 +3901,7 @@ export function BlockRichTextEditor({
                 onClose={() => setEmbedPopover(null)}
             />
         </article>
+        </BlockEditorConnectedAnnotationRuntimeContext.Provider>
         </BlockEditorConnectedRenderServicesContext.Provider>
         </BlockEditorControllerContext.Provider>
     );
@@ -4123,9 +4147,9 @@ const ConnectedBlockNode = memo(function ConnectedBlockNodeComponent({
     useBlockEditorDragSnapshot(
         services.dragStore,
         blockId,
-        Boolean(snapshot?.compatibilityDocumentView),
+        snapshot?.kind === 'document' && Boolean(snapshot.compatibilityDocumentView),
     );
-    if (!snapshot) return null;
+    if (!snapshot || snapshot.kind !== 'document') return null;
     const current = services.current();
     const rowContext = connectedRowContext(current, snapshot);
 
@@ -4169,7 +4193,7 @@ const ConnectedBlockNode = memo(function ConnectedBlockNodeComponent({
 
 const connectedRowContext = (
     context: RenderBlockContext,
-    snapshot: BlockEditorBlockSnapshot,
+    snapshot: BlockEditorDocumentBlockSnapshot,
 ): RenderBlockContext => ({
     ...context,
     rainbowLamportIds: snapshot.rainbowLamportIds,
@@ -4194,11 +4218,11 @@ const connectedPluginBlockRenderContext = (
                     options,
                 ),
             renderChildren: (node) =>
-                (store.getBlockSnapshot(node.id)?.childIds ?? []).map((childId) => (
+                (connectedDocumentSnapshot(store, node.id)?.childIds ?? []).map((childId) => (
                     <ConnectedBlockNode key={childId} store={store} blockId={childId} />
                 )),
             renderChildrenAtRelativeDepth: (node, baseDepth) =>
-                (store.getBlockSnapshot(node.id)?.childIds ?? []).map((childId) => (
+                (connectedDocumentSnapshot(store, node.id)?.childIds ?? []).map((childId) => (
                     <ConnectedBlockNode
                         key={childId}
                         store={store}
@@ -4218,6 +4242,14 @@ const connectedPluginBlockRenderContext = (
             nodeText: (node) => blockPlainText(node.block),
         },
     };
+};
+
+const connectedDocumentSnapshot = (
+    store: BlockEditorConnectedStore,
+    blockId: string,
+): BlockEditorDocumentBlockSnapshot | null => {
+    const snapshot = store.getBlockSnapshot(blockId);
+    return snapshot?.kind === 'document' ? snapshot : null;
 };
 
 const findRenderTreeNode = (

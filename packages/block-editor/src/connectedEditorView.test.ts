@@ -6,7 +6,12 @@ import {
     rootBlockIds,
 } from '@umkehr/block-crdt';
 
-import {createAnnotation, setAnnotationBodyText} from './annotations.js';
+import {
+    createAnnotation,
+    resolveAnnotation,
+    setAnnotationBodyText,
+    splitAnnotationBodyBlock,
+} from './annotations.js';
 import {insertText, splitBlock, type CommandContext} from './blockCommands.js';
 import {paragraphMeta} from './blockMeta.js';
 import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
@@ -153,5 +158,114 @@ describe('connected editor view', () => {
 
         expect(after.blocksById.get(firstBlockId)).not.toBe(before.blocksById.get(firstBlockId));
         expect(after.blocksById.get(secondBlockId)).toBe(before.blocksById.get(secondBlockId));
+    });
+
+    it('isolates sidebar body snapshots from annotation metadata and document rows', () => {
+        const {state, firstBlockId, secondBlockId, context} = fixture();
+        const firstAnnotation = createAnnotation(
+            state,
+            {
+                type: 'range',
+                anchor: {blockId: firstBlockId, offset: 0},
+                focus: {blockId: firstBlockId, offset: 2},
+            },
+            'sidebar',
+            context,
+        );
+        const secondAnnotation = createAnnotation(
+            firstAnnotation.state,
+            {
+                type: 'range',
+                anchor: {blockId: secondBlockId, offset: 0},
+                focus: {blockId: secondBlockId, offset: 2},
+            },
+            'sidebar',
+            context,
+        );
+        if (
+            !firstAnnotation.annotationId ||
+            !firstAnnotation.bodyBlockId ||
+            !secondAnnotation.annotationId ||
+            !secondAnnotation.bodyBlockId
+        ) {
+            throw new Error('Expected annotation ids and body blocks.');
+        }
+        const firstAnnotationId = lamportToString(firstAnnotation.annotationId);
+        const secondAnnotationId = lamportToString(secondAnnotation.annotationId);
+        const beforeDocument = documentView(secondAnnotation.state);
+        const beforeOverlay = overlayView(beforeDocument, caret(firstBlockId, 0));
+        const before = connectedView(beforeDocument, beforeOverlay);
+        const edited = setAnnotationBodyText(
+            secondAnnotation.state,
+            firstAnnotation.bodyBlockId,
+            'note',
+            context,
+        );
+        const afterDocument = documentView(edited.state, beforeDocument);
+        const afterOverlay = overlayView(afterDocument, caret(firstBlockId, 0), beforeOverlay);
+        const after = connectedView(afterDocument, afterOverlay, before);
+
+        expect(after.annotationRoot).toBe(before.annotationRoot);
+        expect(after.annotationsById.get(firstAnnotationId)).toBe(
+            before.annotationsById.get(firstAnnotationId),
+        );
+        expect(after.annotationsById.get(secondAnnotationId)).toBe(
+            before.annotationsById.get(secondAnnotationId),
+        );
+        expect(after.blocksById.get(firstAnnotation.bodyBlockId)).not.toBe(
+            before.blocksById.get(firstAnnotation.bodyBlockId),
+        );
+        expect(after.blocksById.get(secondAnnotation.bodyBlockId)).toBe(
+            before.blocksById.get(secondAnnotation.bodyBlockId),
+        );
+        expect(after.blocksById.get(firstBlockId)).toBe(before.blocksById.get(firstBlockId));
+        expect(after.blocksById.get(secondBlockId)).toBe(before.blocksById.get(secondBlockId));
+        expect(after.blocksById.get(firstAnnotation.bodyBlockId)?.kind).toBe('annotation-body');
+    });
+
+    it('updates only owning annotation topology when a body is split and removes it on resolve', () => {
+        const {state, firstBlockId, context} = fixture();
+        const annotation = createAnnotation(
+            state,
+            {
+                type: 'range',
+                anchor: {blockId: firstBlockId, offset: 0},
+                focus: {blockId: firstBlockId, offset: 2},
+            },
+            'sidebar',
+            context,
+        );
+        if (!annotation.annotationId || !annotation.bodyBlockId) {
+            throw new Error('Expected annotation id and body block.');
+        }
+        const annotationId = lamportToString(annotation.annotationId);
+        const withText = setAnnotationBodyText(annotation.state, annotation.bodyBlockId, 'note', context);
+        const beforeDocument = documentView(withText.state);
+        const beforeOverlay = overlayView(beforeDocument, caret(firstBlockId, 0));
+        const before = connectedView(beforeDocument, beforeOverlay);
+        const split = splitAnnotationBodyBlock(
+            withText.state,
+            caret(annotation.bodyBlockId, 2),
+            context,
+        );
+        const splitDocument = documentView(split.state, beforeDocument);
+        const splitOverlay = overlayView(splitDocument, caret(firstBlockId, 0), beforeOverlay);
+        const afterSplit = connectedView(splitDocument, splitOverlay, before);
+        const splitIds = afterSplit.annotationsById.get(annotationId)?.bodyBlockIds ?? [];
+
+        expect(splitIds).toHaveLength(2);
+        expect(afterSplit.annotationsById.get(annotationId)).not.toBe(
+            before.annotationsById.get(annotationId),
+        );
+        expect(splitIds.every((id) => afterSplit.blocksById.get(id)?.kind === 'annotation-body')).toBe(true);
+
+        const resolved = resolveAnnotation(split.state, annotationId, context);
+        const resolvedDocument = documentView(resolved.state, splitDocument);
+        const resolvedOverlay = overlayView(resolvedDocument, caret(firstBlockId, 0), splitOverlay);
+        const afterResolve = connectedView(resolvedDocument, resolvedOverlay, afterSplit);
+
+        expect(afterResolve.annotationsById.get(annotationId)).toBeUndefined();
+        expect(afterResolve.annotationRoot.sidebarIds).not.toContain(annotationId);
+        expect(splitIds.every((id) => !afterResolve.blocksById.has(id))).toBe(true);
     });
 });

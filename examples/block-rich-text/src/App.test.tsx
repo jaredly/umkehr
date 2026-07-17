@@ -826,6 +826,55 @@ describe('Block rich text example UI', () => {
         }
     });
 
+    it('does not rerender main document surfaces when editing a sidebar annotation body', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-blocks'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Many blocks.')).toBeTruthy());
+            const mainBlockIds = new Set(blocks(left).map((block) => block.dataset.blockId!));
+            const target = blocks(left)[100];
+
+            selectRange(target, 1, 3);
+            fireEvent.click(within(left).getByRole('button', {name: 'Comment'}));
+            const body = await waitFor(() =>
+                within(left).getByRole('textbox', {name: 'Annotation body'}),
+            );
+            const bodyBlockId = body.dataset.blockId!;
+            selectRange(target, 1, 3);
+            fireEvent.click(within(left).getByRole('button', {name: 'Comment'}));
+            const siblingBody = await waitFor(() => {
+                const found = within(left).getAllByRole('textbox', {name: 'Annotation body'});
+                expect(found).toHaveLength(2);
+                return found[1];
+            });
+            const siblingBodyBlockId = siblingBody.dataset.blockId!;
+            selectCaret(body, 0);
+
+            events.length = 0;
+            beforeInputText(body, 'note');
+            await waitFor(() => expect(blockText(body)).toBe('note'));
+
+            const mainEvents = events.filter((event) => mainBlockIds.has(event.blockId));
+            const bodySurfaces = events.filter(
+                (event) => event.kind === 'editable-surface' && event.blockId === bodyBlockId,
+            );
+            const siblingBodySurfaces = events.filter(
+                (event) => event.kind === 'editable-surface' && event.blockId === siblingBodyBlockId,
+            );
+            expect(mainEvents).toEqual([]);
+            expect(siblingBodySurfaces).toEqual([]);
+            expect(bodySurfaces.length).toBeGreaterThan(0);
+            expect(bodySurfaces.length).toBeLessThanOrEqual(4);
+        } finally {
+            restore();
+        }
+    });
+
     it('keeps row-facing editor controllers stable across edits', async () => {
         const controllers = new Map<string, BlockEditorController>();
         const mismatches: string[] = [];

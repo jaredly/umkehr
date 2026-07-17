@@ -1,4 +1,7 @@
 import {
+    createContext,
+    memo,
+    useContext,
     useCallback,
     useLayoutEffect,
     useMemo,
@@ -86,38 +89,104 @@ import type {
 } from '../blockEditorTypes.js';
 import {pasteRichClipboardEverywhere} from '../multiSelectionCommands.js';
 import type {BlockEditorDestinationRenderContext} from './types.js';
+import type {BlockEditorAnnotationRenderServices} from './types.js';
+import type {BlockEditorConnectedStore} from '../connectedEditorView.js';
+import {
+    useConnectedAnnotationRootSnapshot,
+    useConnectedAnnotationSnapshot,
+    useConnectedBlockSnapshot,
+} from '../connectedEditorStore.js';
 
 type RichFormattedBlock = FormattedBlock<RichBlockMeta>;
 
+export type BlockEditorConnectedAnnotationRuntime = {
+    store: BlockEditorConnectedStore;
+    current(): BlockEditorAnnotationRenderServices;
+    currentState(): CachedState<RichBlockMeta>;
+};
+
+export const BlockEditorConnectedAnnotationRuntimeContext =
+    createContext<BlockEditorConnectedAnnotationRuntime | null>(null);
+
+export const useBlockEditorConnectedAnnotationRuntime = () =>
+    useContext(BlockEditorConnectedAnnotationRuntimeContext);
+
 export const renderAnnotationSidebar = (
     context: BlockEditorDestinationRenderContext<RichBlockMeta>,
-): ReactElement | null => {
-    const annotationIds = context.annotations.idsByPresentation('sidebar');
-    const open = context.annotations.sidebarOpen();
+): ReactElement | null => <AnnotationSidebarDestination context={context} />;
+
+function AnnotationSidebarDestination({
+    context,
+}: {
+    context: BlockEditorDestinationRenderContext<RichBlockMeta>;
+}) {
+    const runtime = useBlockEditorConnectedAnnotationRuntime();
+    if (runtime) {
+        return (
+            <ConnectedAnnotationSidebar
+                runtime={runtime}
+                open={context.annotations.sidebarOpen()}
+                gutterTops={context.annotations.gutterTops()}
+                focusRequest={context.annotations.focusRequest()}
+            />
+        );
+    }
     return (
         <AnnotationSidebar
             state={context.state}
-            annotationIds={annotationIds}
-            open={open}
+            annotationIds={context.annotations.idsByPresentation('sidebar')}
+            open={context.annotations.sidebarOpen()}
             gutterTops={context.annotations.gutterTops()}
             context={context}
         />
     );
-};
+}
 
 export const renderAnnotationFooter = (
     context: BlockEditorDestinationRenderContext<RichBlockMeta>,
-): ReactElement | null => {
+): ReactElement | null => <AnnotationFooterDestination context={context} />;
+
+function AnnotationFooterDestination({
+    context,
+}: {
+    context: BlockEditorDestinationRenderContext<RichBlockMeta>;
+}) {
+    const runtime = useBlockEditorConnectedAnnotationRuntime();
+    if (runtime) {
+        return (
+            <ConnectedFootnotes
+                runtime={runtime}
+                focusRequest={context.annotations.focusRequest()}
+            />
+        );
+    }
     const annotationIds = context.annotations.idsByPresentation('footnote');
-    if (!annotationIds.length) return null;
-    return <Footnotes state={context.state} annotationIds={annotationIds} context={context} />;
-};
+    return annotationIds.length
+        ? <Footnotes state={context.state} annotationIds={annotationIds} context={context} />
+        : null;
+}
 
 export const renderAnnotationFloating = (
     context: BlockEditorDestinationRenderContext<RichBlockMeta>,
-): ReactElement | null => {
+): ReactElement | null => <AnnotationFloatingDestination context={context} />;
+
+function AnnotationFloatingDestination({
+    context,
+}: {
+    context: BlockEditorDestinationRenderContext<RichBlockMeta>;
+}) {
+    const runtime = useBlockEditorConnectedAnnotationRuntime();
     const popovers = context.annotations.activePopovers();
     if (!popovers.length) return null;
+    if (runtime) {
+        return (
+            <ConnectedFloatingAnnotations
+                runtime={runtime}
+                popovers={popovers}
+                focusRequest={context.annotations.focusRequest()}
+            />
+        );
+    }
     return (
         <>
             {popovers.map((popover) => (
@@ -131,7 +200,255 @@ export const renderAnnotationFloating = (
             ))}
         </>
     );
-};
+}
+
+const ConnectedAnnotationSidebar = memo(function ConnectedAnnotationSidebar({
+    runtime,
+    open,
+    gutterTops,
+    focusRequest,
+}: {
+    runtime: BlockEditorConnectedAnnotationRuntime;
+    open: boolean;
+    gutterTops: Readonly<Record<string, number>>;
+    focusRequest: ReturnType<BlockEditorAnnotationRenderServices['focusRequest']>;
+}) {
+    const {sidebarIds} = useConnectedAnnotationRootSnapshot(runtime.store);
+    const services = runtime.current();
+    return (
+        <aside
+            className={open ? 'annotationSidebar commentSidebarOpen' : 'annotationSidebar commentSidebarCollapsed'}
+            aria-label="Comments"
+        >
+            <button
+                type="button"
+                className="commentSidebarToggle"
+                aria-label={open ? 'Close comments' : 'Open comments'}
+                onClick={() => services.setSidebarOpen(!open)}
+            >
+                {open ? 'x' : '...'}
+            </button>
+            {open ? (
+                <div className="commentCards">
+                    {sidebarIds.length ? sidebarIds.map((annotationId) => (
+                        <ConnectedAnnotationSidebarCard
+                            key={annotationId}
+                            runtime={runtime}
+                            annotationId={annotationId}
+                            focusRequest={focusRequest}
+                        />
+                    )) : <p className="commentEmpty">No comments</p>}
+                </div>
+            ) : (
+                <div className="commentGutter" aria-label="Comment markers">
+                    {sidebarIds.map((annotationId, index) => (
+                        <ConnectedAnnotationGutterDot
+                            key={annotationId}
+                            runtime={runtime}
+                            annotationId={annotationId}
+                            top={gutterTops[annotationId] ?? 18 + index * 24}
+                        />
+                    ))}
+                </div>
+            )}
+        </aside>
+    );
+});
+
+const ConnectedAnnotationGutterDot = memo(function ConnectedAnnotationGutterDot({
+    runtime,
+    annotationId,
+    top,
+}: {
+    runtime: BlockEditorConnectedAnnotationRuntime;
+    annotationId: string;
+    top: number;
+}) {
+    const annotation = useConnectedAnnotationSnapshot(runtime.store, annotationId);
+    if (!annotation) return null;
+    return (
+        <button
+            type="button"
+            className="commentGutterDot"
+            aria-label={`Open comment on ${annotation.referenceText}`}
+            style={{top}}
+            onClick={() => {
+                const current = runtime.current().byId(annotationId);
+                if (current) runtime.current().focusAnnotation(current);
+            }}
+        />
+    );
+});
+
+const ConnectedAnnotationSidebarCard = memo(function ConnectedAnnotationSidebarCard({
+    runtime,
+    annotationId,
+    focusRequest,
+}: {
+    runtime: BlockEditorConnectedAnnotationRuntime;
+    annotationId: string;
+    focusRequest: ReturnType<BlockEditorAnnotationRenderServices['focusRequest']>;
+}) {
+    const annotation = useConnectedAnnotationSnapshot(runtime.store, annotationId);
+    if (!annotation) return null;
+    return (
+        <section className="annotationCard">
+            <div className="annotationCardHeader">
+                <strong>Comment on “{annotation.referenceText}”</strong>
+                <button
+                    type="button"
+                    className="annotationResolveButton"
+                    aria-label="Resolve comment"
+                    title="Resolve comment"
+                    onClick={() => {
+                        const current = runtime.current().byId(annotationId);
+                        if (current) runtime.current().resolve(current);
+                    }}
+                >
+                    x
+                </button>
+            </div>
+            {annotation.bodyBlockIds.map((blockId) => (
+                <ConnectedAnnotationBodyBlock
+                    key={blockId}
+                    runtime={runtime}
+                    blockId={blockId}
+                    annotationId={annotationId}
+                    focusRequest={focusRequest?.blockId === blockId ? focusRequest : null}
+                />
+            ))}
+        </section>
+    );
+});
+
+const ConnectedFootnotes = memo(function ConnectedFootnotes({
+    runtime,
+    focusRequest,
+}: {
+    runtime: BlockEditorConnectedAnnotationRuntime;
+    focusRequest: ReturnType<BlockEditorAnnotationRenderServices['focusRequest']>;
+}) {
+    const {footnoteIds} = useConnectedAnnotationRootSnapshot(runtime.store);
+    if (!footnoteIds.length) return null;
+    return (
+        <ol className="footnotes" aria-label="Footnotes">
+            {footnoteIds.map((annotationId) => (
+                <ConnectedFootnoteItem
+                    key={annotationId}
+                    runtime={runtime}
+                    annotationId={annotationId}
+                    focusRequest={focusRequest}
+                />
+            ))}
+        </ol>
+    );
+});
+
+const ConnectedFootnoteItem = memo(function ConnectedFootnoteItem({
+    runtime,
+    annotationId,
+    focusRequest,
+}: {
+    runtime: BlockEditorConnectedAnnotationRuntime;
+    annotationId: string;
+    focusRequest: ReturnType<BlockEditorAnnotationRenderServices['focusRequest']>;
+}) {
+    const annotation = useConnectedAnnotationSnapshot(runtime.store, annotationId);
+    if (!annotation) return null;
+    return (
+        <li>
+            {annotation.bodyBlockIds.length
+                ? annotation.bodyBlockIds.map((blockId) => (
+                      <ConnectedAnnotationBodyBlock
+                          key={blockId}
+                          runtime={runtime}
+                          blockId={blockId}
+                          annotationId={annotationId}
+                          fallbackText={annotation.referenceText}
+                          focusRequest={focusRequest?.blockId === blockId ? focusRequest : null}
+                      />
+                  ))
+                : annotation.referenceText}
+        </li>
+    );
+});
+
+type AnnotationPopoverPosition = ReturnType<BlockEditorAnnotationRenderServices['activePopovers']>[number];
+
+const ConnectedFloatingAnnotations = memo(function ConnectedFloatingAnnotations({
+    runtime,
+    popovers,
+    focusRequest,
+}: {
+    runtime: BlockEditorConnectedAnnotationRuntime;
+    popovers: readonly AnnotationPopoverPosition[];
+    focusRequest: ReturnType<BlockEditorAnnotationRenderServices['focusRequest']>;
+}) {
+    return <>{popovers.map((position) => (
+        <ConnectedFloatingAnnotation
+            key={position.id}
+            runtime={runtime}
+            annotationId={position.id}
+            position={position}
+            focusRequest={focusRequest}
+        />
+    ))}</>;
+});
+
+const ConnectedFloatingAnnotation = memo(function ConnectedFloatingAnnotation({
+    runtime,
+    annotationId,
+    position,
+    focusRequest,
+}: {
+    runtime: BlockEditorConnectedAnnotationRuntime;
+    annotationId: string;
+    position: AnnotationPopoverPosition;
+    focusRequest: ReturnType<BlockEditorAnnotationRenderServices['focusRequest']>;
+}) {
+    const annotation = useConnectedAnnotationSnapshot(runtime.store, annotationId);
+    if (!annotation) return null;
+    const services = runtime.current();
+    return (
+        <section
+            className="annotationFloatingPopover"
+            role="dialog"
+            aria-label="Popover"
+            data-popover-id={position.id}
+            style={{top: position.top, left: position.left}}
+            onMouseEnter={services.cancelPopoverHide}
+            onMouseLeave={(event: MouseEvent<HTMLElement>) =>
+                services.schedulePopoverHide(position.id, {
+                    source: 'panel',
+                    relatedTarget: event.relatedTarget,
+                    clientX: event.clientX,
+                    clientY: event.clientY,
+                })
+            }
+            onFocus={() => services.setPopoverFocusPinned(true, position.id)}
+            onBlur={(event) => {
+                if (event.currentTarget.contains(event.relatedTarget)) return;
+                services.setPopoverFocusPinned(false, position.id, event.relatedTarget);
+            }}
+            onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                event.preventDefault();
+                services.closeDeepestPopover();
+            }}
+        >
+            {annotation.bodyBlockIds.map((blockId) => (
+                <ConnectedAnnotationBodyBlock
+                    key={blockId}
+                    runtime={runtime}
+                    blockId={blockId}
+                    annotationId={annotationId}
+                    fallbackText={annotation.referenceText}
+                    focusRequest={focusRequest?.blockId === blockId ? focusRequest : null}
+                />
+            ))}
+        </section>
+    );
+});
 
 function AnnotationSidebar({
     state,
@@ -322,18 +639,80 @@ function FloatingAnnotationPopover({
     );
 }
 
+const ConnectedAnnotationBodyBlock = memo(function ConnectedAnnotationBodyBlock({
+    runtime,
+    blockId,
+    annotationId,
+    fallbackText = '',
+    focusRequest,
+}: {
+    runtime: BlockEditorConnectedAnnotationRuntime;
+    blockId: string;
+    annotationId: string;
+    fallbackText?: string;
+    focusRequest: ReturnType<BlockEditorAnnotationRenderServices['focusRequest']>;
+}) {
+    const snapshot = useConnectedBlockSnapshot(runtime.store, blockId);
+    if (!snapshot || snapshot.kind !== 'annotation-body') return null;
+    const services = runtime.current();
+    const state = runtime.currentState();
+    const context: BlockEditorDestinationRenderContext<RichBlockMeta> = {
+        state,
+        registry: services.registry(),
+        destination: 'connected-annotation-body',
+        userId: '',
+        annotations: services,
+        dispatch: services.dispatch,
+    };
+    return (
+        <AnnotationBodyBlock
+            state={state}
+            annotationId={annotationId}
+            block={{
+                id: snapshot.block.id,
+                text: snapshot.block.runs.map((run) => run.text).join(''),
+                runs: snapshot.block.runs,
+                meta: snapshot.block.block.meta,
+            }}
+            fallbackText={fallbackText}
+            context={context}
+            connectedData={{
+                charIdsByOffset: snapshot.charIdsByOffset,
+                visibleBlockIdSet: snapshot.visibleBlockIdSet,
+                popoverTextById: snapshot.popoverTextById,
+                footnoteNumberById: snapshot.footnoteNumberById,
+                rainbowLamportIds: snapshot.rainbowLamportIds,
+                focusRequest,
+                currentState: runtime.currentState,
+            }}
+        />
+    );
+});
+
+type ConnectedAnnotationBodyData = {
+    charIdsByOffset: readonly string[];
+    visibleBlockIdSet: ReadonlySet<string>;
+    popoverTextById: ReadonlyMap<string, string>;
+    footnoteNumberById: ReadonlyMap<string, number>;
+    rainbowLamportIds: boolean;
+    focusRequest: ReturnType<BlockEditorAnnotationRenderServices['focusRequest']>;
+    currentState(): CachedState<RichBlockMeta>;
+};
+
 export function AnnotationBodyBlock({
     state,
     annotationId,
     block,
     fallbackText = '',
     context,
+    connectedData,
 }: {
     state: CachedState<RichBlockMeta>;
     annotationId?: string;
     block: RenderedAnnotation['bodyBlocks'][number];
     fallbackText?: string;
     context: BlockEditorDestinationRenderContext<RichBlockMeta>;
+    connectedData?: ConnectedAnnotationBodyData;
 }) {
     const pendingCaretRestoreBlockIdRef = useRef<string | null>(null);
     const pendingSelectionRestoreRef = useRef<EditorSelection | null>(null);
@@ -349,8 +728,9 @@ export function AnnotationBodyBlock({
     const [pendingCodeMark, setPendingCodeMark] = useState(false);
     const [retainedCodeMarks, setRetainedCodeMarks] = useState<RetainedInlineMarkSession[]>([]);
     const visibleBlockIdSet = useMemo(
-        () => new Set(materializeFormattedBlocks(state, annotationVirtualParents(state)).map((item) => item.id)),
-        [state],
+        () => connectedData?.visibleBlockIdSet ??
+            new Set(materializeFormattedBlocks(state, annotationVirtualParents(state)).map((item) => item.id)),
+        [connectedData?.visibleBlockIdSet, state],
     );
     const services = context.annotations;
 
@@ -382,9 +762,10 @@ export function AnnotationBodyBlock({
     const copyBodySelection = useCallback(
         (event: ClipboardEvent<HTMLDivElement>) => {
             const selected = readSelectionFromDom(event.currentTarget) ?? selection;
+            const currentState = connectedData?.currentState() ?? state;
             const payload = serializeSelectionToClipboardPayload(
-                state,
-                singleRetainedSelectionSet(state, selected),
+                currentState,
+                singleRetainedSelectionSet(currentState, selected),
                 [],
                 undefined,
                 undefined,
@@ -396,10 +777,10 @@ export function AnnotationBodyBlock({
             event.clipboardData.setData('text/plain', payload.plainText);
             event.clipboardData.setData('text/html', htmlWithClipboardPayload(payload));
         },
-        [registry, selection, state],
+        [connectedData, registry, selection, state],
     );
 
-    const focusRequest = services.focusRequest();
+    const focusRequest = connectedData ? connectedData.focusRequest : services.focusRequest();
     useLayoutEffect(() => {
         if (focusRequest?.blockId !== block.id) return;
         const nextSelection = focusRequest.selection ?? caret(block.id, block.text.length);
@@ -445,9 +826,10 @@ export function AnnotationBodyBlock({
         (event: ClipboardEvent<HTMLDivElement>) => {
             if (!services.isToolbarCommandAvailable('annotation:body-replace-selection')) return;
             const selected = readSelectionFromDom(event.currentTarget) ?? selection;
+            const currentState = connectedData?.currentState() ?? state;
             const payload = serializeSelectionToClipboardPayload(
-                state,
-                singleRetainedSelectionSet(state, selected),
+                currentState,
+                singleRetainedSelectionSet(currentState, selected),
                 [],
                 undefined,
                 undefined,
@@ -462,7 +844,7 @@ export function AnnotationBodyBlock({
                 replaceAnnotationBodySelection(currentState, activeSelection, '', commandContext),
             );
         },
-        [registry, run, selection, services, state],
+        [connectedData, registry, run, selection, services, state],
     );
 
     const rangeSelection = useCallback(
@@ -624,8 +1006,8 @@ export function AnnotationBodyBlock({
         [cancelBodyCodeHoverHide],
     );
 
-    const popoverTextById = services.popoverTextById() as Map<string, string>;
-    const footnoteNumberById = services.footnoteNumberById() as Map<string, number>;
+    const popoverTextById = (connectedData?.popoverTextById ?? services.popoverTextById()) as Map<string, string>;
+    const footnoteNumberById = (connectedData?.footnoteNumberById ?? services.footnoteNumberById()) as Map<string, number>;
 
     return (
         <>
@@ -633,9 +1015,10 @@ export function AnnotationBodyBlock({
             {services.renderEditableSurface({
                 blockId: block.id,
                 runs: block.runs,
-                charIdsByOffset: orderedCharIdsForBlock(state, block.id, {visibleOnly: true}),
-                visibleBlockIdSet,
-                rainbowLamportIds: services.rainbowLamportIds(),
+                charIdsByOffset: (connectedData?.charIdsByOffset as string[] | undefined) ??
+                    orderedCharIdsForBlock(state, block.id, {visibleOnly: true}),
+                visibleBlockIdSet: visibleBlockIdSet as Set<string>,
+                rainbowLamportIds: connectedData?.rainbowLamportIds ?? services.rainbowLamportIds(),
                 decorations: null,
                 pendingCaretRestoreBlockIdRef,
                 pendingSelectionRestoreRef,

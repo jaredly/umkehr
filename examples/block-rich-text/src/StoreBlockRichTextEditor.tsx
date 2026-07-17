@@ -22,6 +22,10 @@ export const createBlockEditorConnectedStore = (
     getRootSnapshot: () => store.getState().connectedRenderViews[editorId].root,
     getBlockSnapshot: (blockId) =>
         store.getState().connectedRenderViews[editorId].blocksById.get(blockId) ?? null,
+    getAnnotationRootSnapshot: () =>
+        store.getState().connectedRenderViews[editorId].annotationRoot,
+    getAnnotationSnapshot: (annotationId) =>
+        store.getState().connectedRenderViews[editorId].annotationsById.get(annotationId) ?? null,
 });
 
 export function StoreBlockRichTextEditor({editorId}: {editorId: EditorId}) {

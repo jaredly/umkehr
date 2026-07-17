@@ -1,6 +1,8 @@
 import {useSyncExternalStore} from 'react';
 
 import type {
+    BlockEditorAnnotationRootSnapshot,
+    BlockEditorAnnotationSnapshot,
     BlockEditorBlockSnapshot,
     BlockEditorConnectedStore,
     BlockEditorRootSnapshot,
@@ -19,4 +21,23 @@ export const useConnectedBlockSnapshot = (
         store.subscribe,
         () => store.getBlockSnapshot(blockId),
         () => store.getBlockSnapshot(blockId),
+    );
+
+export const useConnectedAnnotationRootSnapshot = (
+    store: BlockEditorConnectedStore,
+): BlockEditorAnnotationRootSnapshot =>
+    useSyncExternalStore(
+        store.subscribe,
+        store.getAnnotationRootSnapshot,
+        store.getAnnotationRootSnapshot,
+    );
+
+export const useConnectedAnnotationSnapshot = (
+    store: BlockEditorConnectedStore,
+    annotationId: string,
+): BlockEditorAnnotationSnapshot | null =>
+    useSyncExternalStore(
+        store.subscribe,
+        () => store.getAnnotationSnapshot(annotationId),
+        () => store.getAnnotationSnapshot(annotationId),
     );

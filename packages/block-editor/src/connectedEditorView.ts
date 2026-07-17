@@ -12,7 +12,7 @@ import type {
     BlockSelectionDecorations,
 } from './selectionSet.js';
 import {focusBlockIdFromRegistry} from './selectionPlugins.js';
-import {ANNOTATION_MARK} from './virtualParents.js';
+import {ANNOTATION_MARK, type AnnotationPresentation} from './virtualParents.js';
 import type {
     BlockEditorOrphanSlideDisplayMode,
     BlockEditorSlideDeckUiState,
@@ -37,11 +37,19 @@ export type BlockEditorRootSnapshot = {
     positionedRoots: readonly BlockEditorPositionedRootSnapshot[];
 };
 
-export type BlockEditorBlockSnapshot = {
+export type BlockEditorEditableSnapshot = {
     block: RichFormattedBlock;
-    childIds: readonly string[];
     charIdsByOffset: readonly string[];
     blockLength: number;
+    popoverTextById: ReadonlyMap<string, string>;
+    footnoteNumberById: ReadonlyMap<string, number>;
+    visibleBlockIdSet: ReadonlySet<string>;
+    rainbowLamportIds: boolean;
+};
+
+export type BlockEditorDocumentBlockSnapshot = BlockEditorEditableSnapshot & {
+    kind: 'document';
+    childIds: readonly string[];
     previousEditableBlockId: string | null;
     previousEditableBlockLength: number;
     nextEditableBlockId: string | null;
@@ -51,27 +59,48 @@ export type BlockEditorBlockSnapshot = {
     decorations: BlockSelectionDecorations | null;
     blockLevelDecoration: BlockLevelSelectionDecorations | null;
     attachment: ImageAttachment | null;
-    popoverTextById: ReadonlyMap<string, string>;
-    footnoteNumberById: ReadonlyMap<string, number>;
-    visibleBlockIdSet: ReadonlySet<string>;
     pollMode: 'view' | 'edit';
     slideDeckUi: BlockEditorSlideDeckUiState;
     orphanSlideMode: BlockEditorOrphanSlideDisplayMode;
     layoutEligible: boolean;
-    rainbowLamportIds: boolean;
     compatibilityDocumentView: BlockDocumentView | null;
     compatibilityOverlayView: EditorOverlayView | null;
+};
+
+export type BlockEditorAnnotationBodySnapshot = BlockEditorEditableSnapshot & {
+    kind: 'annotation-body';
+    annotationId: string;
+};
+
+export type BlockEditorBlockSnapshot =
+    | BlockEditorDocumentBlockSnapshot
+    | BlockEditorAnnotationBodySnapshot;
+
+export type BlockEditorAnnotationRootSnapshot = {
+    sidebarIds: readonly string[];
+    footnoteIds: readonly string[];
+};
+
+export type BlockEditorAnnotationSnapshot = {
+    id: string;
+    presentation: AnnotationPresentation;
+    referenceText: string;
+    bodyBlockIds: readonly string[];
 };
 
 export type BlockEditorConnectedView = {
     root: BlockEditorRootSnapshot;
     blocksById: ReadonlyMap<string, BlockEditorBlockSnapshot>;
+    annotationRoot: BlockEditorAnnotationRootSnapshot;
+    annotationsById: ReadonlyMap<string, BlockEditorAnnotationSnapshot>;
 };
 
 export type BlockEditorConnectedStore = {
     subscribe(listener: () => void): () => void;
     getRootSnapshot(): BlockEditorRootSnapshot;
     getBlockSnapshot(blockId: string): BlockEditorBlockSnapshot | null;
+    getAnnotationRootSnapshot(): BlockEditorAnnotationRootSnapshot;
+    getAnnotationSnapshot(annotationId: string): BlockEditorAnnotationSnapshot | null;
 };
 
 export type BuildBlockEditorConnectedViewInput = {
@@ -101,6 +130,8 @@ export const buildBlockEditorConnectedView = ({
     previousView,
 }: BuildBlockEditorConnectedViewInput): BlockEditorConnectedView => {
     const root = buildRootSnapshot(documentView, previousView?.root);
+    const {annotationRoot, annotationsById, annotationOwnerByBodyBlockId} =
+        buildAnnotationSnapshots(documentView, previousView);
     const blocksById = new Map<string, BlockEditorBlockSnapshot>();
     const previousBlocks = previousView?.blocksById;
     const layoutEligibleIds = positionedLayoutEligibleBlockIds(documentView);
@@ -111,7 +142,8 @@ export const buildBlockEditorConnectedView = ({
         const block = documentView.blocks[index];
         const previousBlock = documentView.blocks[index - 1] ?? null;
         const nextBlock = documentView.blocks[index + 1] ?? null;
-        const previousSnapshot = previousBlocks?.get(block.id);
+        const previousEntry = previousBlocks?.get(block.id);
+        const previousSnapshot = previousEntry?.kind === 'document' ? previousEntry : undefined;
         const compatibilityRenderer = usesCompatibilityRenderer(documentView, block);
         const popoverTextById = projectAnnotationMap(
             block,
@@ -132,7 +164,8 @@ export const buildBlockEditorConnectedView = ({
             documentView.visibleBlockIdSet,
             previousSnapshot?.visibleBlockIdSet,
         );
-        const nextSnapshot: BlockEditorBlockSnapshot = {
+        const nextSnapshot: BlockEditorDocumentBlockSnapshot = {
+            kind: 'document',
             block,
             childIds: documentView.childIdsByBlockId.get(block.id) ?? EMPTY_STRING_ARRAY,
             charIdsByOffset: documentView.charIdsByBlock.get(block.id) ?? EMPTY_STRING_ARRAY,
@@ -174,14 +207,113 @@ export const buildBlockEditorConnectedView = ({
         );
     }
 
+    for (const block of documentView.blocksWithAnnotationBodies) {
+        const annotationId = annotationOwnerByBodyBlockId.get(block.id);
+        if (!annotationId) continue;
+        const previousEntry = previousBlocks?.get(block.id);
+        const previousSnapshot = previousEntry?.kind === 'annotation-body' ? previousEntry : undefined;
+        const nextSnapshot: BlockEditorAnnotationBodySnapshot = {
+            kind: 'annotation-body',
+            annotationId,
+            block,
+            charIdsByOffset: documentView.charIdsByBlock.get(block.id) ?? EMPTY_STRING_ARRAY,
+            blockLength: formattedBlockTextLength(block),
+            popoverTextById: projectAnnotationMap(
+                block,
+                documentView.popoverTextById,
+                'popover',
+                previousSnapshot?.popoverTextById,
+                EMPTY_STRING_MAP,
+            ),
+            footnoteNumberById: projectAnnotationMap(
+                block,
+                documentView.footnoteNumberById,
+                'footnote',
+                previousSnapshot?.footnoteNumberById,
+                EMPTY_NUMBER_MAP,
+            ),
+            visibleBlockIdSet: projectVisibleBlockIds(
+                block,
+                documentView.visibleBlockIdSet,
+                previousSnapshot?.visibleBlockIdSet,
+            ),
+            rainbowLamportIds,
+        };
+        blocksById.set(
+            block.id,
+            previousSnapshot && annotationBodySnapshotsEqual(previousSnapshot, nextSnapshot)
+                ? previousSnapshot
+                : nextSnapshot,
+        );
+    }
+
     const reusedBlocks = reuseMap(blocksById, previousBlocks);
-    if (previousView && root === previousView.root && reusedBlocks === previousView.blocksById) {
+    if (
+        previousView &&
+        root === previousView.root &&
+        reusedBlocks === previousView.blocksById &&
+        annotationRoot === previousView.annotationRoot &&
+        annotationsById === previousView.annotationsById
+    ) {
         return previousView;
     }
-    return {root, blocksById: reusedBlocks};
+    return {root, blocksById: reusedBlocks, annotationRoot, annotationsById};
 };
 
 const EMPTY_STRING_ARRAY: readonly string[] = [];
+
+const buildAnnotationSnapshots = (
+    documentView: BlockDocumentView,
+    previousView?: BlockEditorConnectedView | null,
+): {
+    annotationRoot: BlockEditorAnnotationRootSnapshot;
+    annotationsById: ReadonlyMap<string, BlockEditorAnnotationSnapshot>;
+    annotationOwnerByBodyBlockId: ReadonlyMap<string, string>;
+} => {
+    const previousRoot = previousView?.annotationRoot;
+    const sidebarIds = reuseStringArray(
+        documentView.annotations
+            .filter((annotation) => annotation.data.presentation === 'sidebar')
+            .map((annotation) => annotation.id),
+        previousRoot?.sidebarIds,
+    );
+    const footnoteIds = reuseStringArray(
+        documentView.annotations
+            .filter((annotation) => annotation.data.presentation === 'footnote')
+            .map((annotation) => annotation.id),
+        previousRoot?.footnoteIds,
+    );
+    const annotationRoot = previousRoot &&
+        sidebarIds === previousRoot.sidebarIds &&
+        footnoteIds === previousRoot.footnoteIds
+        ? previousRoot
+        : {sidebarIds, footnoteIds};
+    const nextAnnotations = new Map<string, BlockEditorAnnotationSnapshot>();
+    const ownerByBodyBlockId = new Map<string, string>();
+    for (const annotation of documentView.annotations) {
+        const previous = previousView?.annotationsById.get(annotation.id);
+        const bodyBlockIds = reuseStringArray(
+            annotation.bodyBlocks.map((block) => block.id),
+            previous?.bodyBlockIds,
+        );
+        const next: BlockEditorAnnotationSnapshot = {
+            id: annotation.id,
+            presentation: annotation.data.presentation,
+            referenceText: annotation.referenceText,
+            bodyBlockIds,
+        };
+        nextAnnotations.set(
+            annotation.id,
+            previous && annotationSnapshotsEqual(previous, next) ? previous : next,
+        );
+        for (const blockId of bodyBlockIds) ownerByBodyBlockId.set(blockId, annotation.id);
+    }
+    return {
+        annotationRoot,
+        annotationsById: reuseMap(nextAnnotations, previousView?.annotationsById),
+        annotationOwnerByBodyBlockId: ownerByBodyBlockId,
+    };
+};
 
 const buildRootSnapshot = (
     documentView: BlockDocumentView,
@@ -329,13 +461,12 @@ const usesCompatibilityRenderer = (
 };
 
 const blockSnapshotsEqual = (
-    left: BlockEditorBlockSnapshot,
-    right: BlockEditorBlockSnapshot,
+    left: BlockEditorDocumentBlockSnapshot,
+    right: BlockEditorDocumentBlockSnapshot,
 ): boolean =>
-    left.block === right.block &&
+    left.kind === right.kind &&
+    editableSnapshotsEqual(left, right) &&
     left.childIds === right.childIds &&
-    left.charIdsByOffset === right.charIdsByOffset &&
-    left.blockLength === right.blockLength &&
     left.previousEditableBlockId === right.previousEditableBlockId &&
     left.previousEditableBlockLength === right.previousEditableBlockLength &&
     left.nextEditableBlockId === right.nextEditableBlockId &&
@@ -345,16 +476,41 @@ const blockSnapshotsEqual = (
     left.decorations === right.decorations &&
     left.blockLevelDecoration === right.blockLevelDecoration &&
     left.attachment === right.attachment &&
-    left.popoverTextById === right.popoverTextById &&
-    left.footnoteNumberById === right.footnoteNumberById &&
-    left.visibleBlockIdSet === right.visibleBlockIdSet &&
     left.pollMode === right.pollMode &&
     left.slideDeckUi === right.slideDeckUi &&
     left.orphanSlideMode === right.orphanSlideMode &&
     left.layoutEligible === right.layoutEligible &&
-    left.rainbowLamportIds === right.rainbowLamportIds &&
     left.compatibilityDocumentView === right.compatibilityDocumentView &&
     left.compatibilityOverlayView === right.compatibilityOverlayView;
+
+const annotationBodySnapshotsEqual = (
+    left: BlockEditorAnnotationBodySnapshot,
+    right: BlockEditorAnnotationBodySnapshot,
+): boolean =>
+    left.kind === right.kind &&
+    left.annotationId === right.annotationId &&
+    editableSnapshotsEqual(left, right);
+
+const editableSnapshotsEqual = (
+    left: BlockEditorEditableSnapshot,
+    right: BlockEditorEditableSnapshot,
+): boolean =>
+    left.block === right.block &&
+    left.charIdsByOffset === right.charIdsByOffset &&
+    left.blockLength === right.blockLength &&
+    left.popoverTextById === right.popoverTextById &&
+    left.footnoteNumberById === right.footnoteNumberById &&
+    left.visibleBlockIdSet === right.visibleBlockIdSet &&
+    left.rainbowLamportIds === right.rainbowLamportIds;
+
+const annotationSnapshotsEqual = (
+    left: BlockEditorAnnotationSnapshot,
+    right: BlockEditorAnnotationSnapshot,
+): boolean =>
+    left.id === right.id &&
+    left.presentation === right.presentation &&
+    left.referenceText === right.referenceText &&
+    left.bodyBlockIds === right.bodyBlockIds;
 
 const reuseMap = <Key, Value>(
     next: Map<Key, Value>,

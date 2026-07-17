@@ -7,6 +7,16 @@ Last updated: 2026-07-16.
 Move the built-in annotation sidebar, footnotes, floating popovers, and annotation body editors
 onto the connected external-store rendering path established in Workstream 4.
 
+## Phase Status
+
+- Phase 1: complete
+- Phase 2: complete
+- Phase 3: complete
+- Phase 4: complete
+- Phase 5: complete
+- Phase 6: complete
+- Phase 7: complete
+
 At completion:
 
 - annotation destination roots subscribe to stable ordered annotation-id snapshots;

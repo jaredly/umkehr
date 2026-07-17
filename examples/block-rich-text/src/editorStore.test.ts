@@ -7,8 +7,13 @@ import {shallow} from 'zustand/shallow';
 
 import {
     coreBlockEditorPlugins,
+    createAnnotation,
     insertTextEverywhere,
     moveSelectionsHorizontally,
+    setAnnotationBodyText,
+    singleRetainedSelectionSet,
+    useConnectedAnnotationRootSnapshot,
+    useConnectedAnnotationSnapshot,
     useConnectedBlockSnapshot,
 } from './editorInternals';
 import {makeCommandContext} from './blockEditorRuntime';
@@ -32,6 +37,32 @@ const insertText = (store: EditorStore, editorId: 'left' | 'right', text: string
 
 const loadShortBlocks = async (store: EditorStore) => {
     await store.getState().replaceDocumentFromFixture('empty-short-grapheme-blocks');
+};
+
+const createSidebarAnnotation = (store: EditorStore) => {
+    insertText(store, 'left', 'abcd');
+    let bodyBlockId = '';
+    store.getState().runCommand('left', (replica) => {
+        const blockId = store.getState().documentViews.left.orderedRootIds[0];
+        const result = createAnnotation(
+            replica.state,
+            {
+                type: 'range',
+                anchor: {blockId, offset: 1},
+                focus: {blockId, offset: 3},
+            },
+            'sidebar',
+            makeCommandContext(replica),
+        );
+        bodyBlockId = result.bodyBlockId ?? '';
+        return {
+            ...result,
+            selection: singleRetainedSelectionSet(result.state, result.selection),
+        };
+    });
+    const annotationId = store.getState().documentViews.left.annotations[0]?.id ?? '';
+    if (!annotationId || !bodyBlockId) throw new Error('Expected sidebar annotation.');
+    return {annotationId, bodyBlockId};
 };
 
 describe('editor store derived views', () => {
@@ -127,6 +158,46 @@ describe('editor store derived views', () => {
         });
         expect(renders).toBe(2);
         expect(view.result.current).not.toBe(initial);
+        view.unmount();
+    });
+
+    it('exposes isolated annotation snapshots through the external-store adapter', () => {
+        const store = createEditorStore();
+        const {annotationId, bodyBlockId} = createSidebarAnnotation(store);
+        const adapter = createBlockEditorConnectedStore(store, 'left');
+        const view = renderHook(() => ({
+            root: useConnectedAnnotationRootSnapshot(adapter),
+            annotation: useConnectedAnnotationSnapshot(adapter, annotationId),
+            body: useConnectedBlockSnapshot(adapter, bodyBlockId),
+        }));
+        const initial = view.result.current;
+
+        act(() => store.getState().recordKeyPerfSample({
+            editorId: 'left',
+            label: 'annotation-adapter',
+            ms: 1,
+        }));
+        expect(view.result.current).toBe(initial);
+
+        act(() => {
+            store.getState().runCommand('left', (replica) => {
+                const result = setAnnotationBodyText(
+                    replica.state,
+                    bodyBlockId,
+                    'note',
+                    makeCommandContext(replica),
+                );
+                return {
+                    ...result,
+                    selection: singleRetainedSelectionSet(result.state, result.selection),
+                };
+            });
+        });
+
+        expect(view.result.current.root).toBe(initial.root);
+        expect(view.result.current.annotation).toBe(initial.annotation);
+        expect(view.result.current.body).not.toBe(initial.body);
+        expect(view.result.current.body?.kind).toBe('annotation-body');
         view.unmount();
     });
 
