@@ -1,0 +1,1 @@
+packages/react-crdt-architecture-server: Can you flesh out the readme in packages/react-crdt-architecture-server/README.md? I'd like a detailed description of what this architecture does, how it differs from the others, and pros/cons. I'm especially interested in the handling of users.

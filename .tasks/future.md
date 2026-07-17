@@ -39,6 +39,11 @@ unless like you rotated the keys
 
 
 
+ok BUT
+user management if there's a central server is easy.
+docs maintain a metadata access-control list
+docs can be private/public/world-writable etc.
+
 
 
 

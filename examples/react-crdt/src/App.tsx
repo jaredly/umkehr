@@ -7,7 +7,6 @@ import {ServerApp} from '@umkehr/react-crdt-architecture-server';
 import {SoloApp} from '@umkehr/react-crdt-architecture-solo';
 import {DemoTopBar, type DemoTopBarProps} from './lib/chrome/DemoTopBar';
 import type {AppShellControls} from '@umkehr/react-crdt-app';
-import '@umkehr/react-crdt-app/styles.css';
 import {useUrlSelection, type AppMode} from './lib/useUrlSelection';
 import {demoSeedService} from './lib/seed/service';
 

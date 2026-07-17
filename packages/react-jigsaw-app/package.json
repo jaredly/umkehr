@@ -9,15 +9,17 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./styles.css": "./dist/styles.css"
   },
+  "sideEffects": ["**/*.css"],
   "description": "Shared jigsaw domain, React UI, creator, artifacts, and catalog tooling.",
   "license": "MIT",
   "repository": {"type": "git", "url": "git+https://github.com/jaredly/umkehr.git"},
   "engines": {"node": ">=20"},
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "npm run clean && tsc -p tsconfig.json --emitDeclarationOnly && vite build",
+    "build": "npm run clean && tsc -p tsconfig.json --emitDeclarationOnly && vite build && cp src/styles.css dist/styles.css",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run src",
     "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run",

@@ -1,7 +1,8 @@
 # React CRDT App Contracts
 
 React app definitions, editor runtimes, registration helpers, shell contracts, and the shared
-component stylesheet layered on `@umkehr/crdt-app`.
+application-shell stylesheet layered on `@umkehr/crdt-app`. Feature apps load their own styles
+separately.
 
 ```ts
 import type {RegisteredApp} from '@umkehr/react-crdt-app';
