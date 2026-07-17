@@ -110,7 +110,7 @@ export async function prepareDocumentInitParamsForApp<TState>(
 
 const defaultInitialTimestamp = hlc.pack(hlc.init('seed', 0));
 
-function cloneSerializableCrdtDocument<TState>(doc: CrdtDocument<TState>): CrdtDocument<TState> {
+export function cloneSerializableCrdtDocument<TState>(doc: CrdtDocument<TState>): CrdtDocument<TState> {
     return {
         state: structuredClone(doc.state),
         meta: structuredClone(doc.meta),
@@ -127,6 +127,13 @@ function cloneSerializableCrdtDocument<TState>(doc: CrdtDocument<TState>): CrdtD
             ),
         },
     };
+}
+
+export function hydrateCrdtDocumentForApp<TState>(
+    document: CrdtDocument<TState>,
+    app: CrdtAppDefinition<TState, readonly LeafBuilderExtensionAny[]>,
+): CrdtDocument<TState> {
+    return {...document, schema: appSchemaContext(app)};
 }
 
 function appSchemaContext<TState>(

@@ -28,6 +28,7 @@
     "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
   },
   "dependencies": {
+    "@umkehr/branches": "workspace:*",
     "@umkehr/core": "workspace:*",
     "@umkehr/crdt": "workspace:*",
     "@umkehr/migration": "workspace:*",

@@ -22,13 +22,20 @@ export type {
     DocumentInitParams,
 } from './document.js';
 export {
+    cloneSerializableCrdtDocument,
     cloneSerializableCrdtLocalHistory,
     createInitialCrdtHistory,
     createInitialHistory,
     hydrateCrdtLocalHistoryForApp,
+    hydrateCrdtDocumentForApp,
     initialArtifactsForApp,
     prepareDocumentInitParamsForApp,
 } from './document.js';
+export {
+    materializeCrdtBranch,
+    type MaterializableCrdtBranch,
+} from './materializeBranch.js';
+export {validateSerializableCrdtDocument} from './snapshot.js';
 export type {ExternalStore} from './externalStore.js';
 export {createExternalStore} from './externalStore.js';
 export {

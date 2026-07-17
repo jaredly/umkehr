@@ -1,308 +1,351 @@
-# Anonymous document delivery research
+# Anonymous branch snapshot research
 
 Date: 2026-07-17
 
+## Decisions
+
+The follow-up resolves the main product choices:
+
+- Anonymous clients do not get realtime updates.
+- Document listing is not public. Public access is by a known document and branch ID only.
+- Public responses contain a materialized snapshot for one branch, not branches or event logs.
+- Ten minutes of freshness is acceptable.
+
 ## Recommendation
 
-Stop admitting anonymous clients to `/sync`. Serve anonymous readers from a dedicated, cacheable
-HTTP snapshot endpoint and have the public document view poll that endpoint at a modest interval.
-Keep authenticated readers, writers, and admins on the existing WebSocket path.
+Stop admitting anonymous clients to `/sync`. Keep the existing WebSocket path for authenticated
+readers, writers, and admins. Serve anonymous readers from this dedicated endpoint:
 
-A concrete first version should be:
+```text
+GET /api/public/documents/{docId}/branches/{branchId}/snapshot
+```
 
-1. Add `GET /api/public/documents/:docId/snapshot`. It must not resolve a session or vary its body
-   by cookies. It returns a document only when `document_metadata.public = 1` at the time the
-   origin handles the request.
-2. Return one self-contained protocol-versioned envelope containing public metadata, schema
-   identity, branches, artifacts, and all events needed to hydrate the document. Build it from a
-   consistent SQLite read rather than composing unconstrained queries that can observe different
-   revisions.
-3. Give successful responses an `ETag` and separate browser and CDN policy, initially along these
-   lines:
+The endpoint should return a stored, authoritative materialized snapshot for exactly that branch.
+It must not return the document's branch list, events, grants, or any other documents. It should
+return `404` with `Cache-Control: no-store` when the document is private, the document does not
+exist, or the branch does not exist.
 
-   ```http
-   Cache-Control: public, max-age=0, must-revalidate
-   Cloudflare-CDN-Cache-Control: public, max-age=30, stale-while-revalidate=30
-   Content-Type: application/json
-   ```
+Successful responses should initially use:
 
-   This makes a polling browser contact the CDN rather than reuse its own old response, while an
-   edge may serve a snapshot for about 30 seconds and serve it stale for up to another 30 seconds
-   while it refreshes asynchronously. The exact intervals are a product decision.
-4. Add a narrowly matched Cloudflare Cache Rule making only the public snapshot path eligible for
-   caching and respecting the origin TTL. Cloudflare does not cache JSON by default, so headers
-   alone should not be the deployment plan. Do not make all of `/api/*` cacheable.
-5. Poll approximately every 30 seconds with jitter, immediately refresh when the page becomes
-   visible again, and stop polling while it is hidden. Use `credentials: "omit"`. Treat `304` as
-   unchanged and retain the rendered document. The public UI should say when the snapshot was last
-   refreshed rather than claim it is realtime or “connected.”
-6. Make anonymous WebSocket upgrades fail even for public documents. Resolve the session first and
-   return `401` when it is absent; then apply the existing effective-access check. This keeps the
-   requested distinction precise: authenticated users with effective read access can retain
-   realtime updates.
-7. Return `Cache-Control: no-store` for private/missing documents and all errors. Never cache a
-   `404`, `403`, or redirect from this endpoint.
+```http
+Cache-Control: public, max-age=0, must-revalidate
+Cloudflare-CDN-Cache-Control: public, max-age=600, must-revalidate
+Cache-Tag: public-document-{cache-safe-document-key}
+Content-Type: application/json
+ETag: "{snapshot-revision}"
+```
 
-This removes one long-lived server connection and one broadcast recipient per anonymous reader.
-Popular public reads collapse to roughly one origin request per edge location per freshness
-window, while sites without Cloudflare still get correct polling and conditional HTTP behavior.
+`Cloudflare-CDN-Cache-Control` lets the Cloudflare edge keep a response fresh for ten minutes while
+the browser recontacts the edge on each application refresh. `must-revalidate` prevents the edge
+from deliberately serving an expired object. Do not add `stale-while-revalidate` if ten minutes is
+the intended maximum cache staleness; that directive creates an additional stale window. The
+client can poll the edge about once per minute with jitter and refresh when a hidden tab becomes
+visible, but it should not expect the edge to expose ordinary writes before the TTL expires.
+
+Add a Cloudflare Cache Rule that makes only the public branch-snapshot path eligible for caching
+and respects the origin TTL. Cloudflare does not cache JSON by default, so the response headers
+alone are not a complete deployment configuration. Do not make `/api/*`, document metadata, or
+the authenticated document list eligible for shared caching.
+
+This removes an anonymous WebSocket, broadcast recipient, and repeated access lookup per public
+reader. Popular reads of one branch collapse to roughly one origin request per Cloudflare edge
+location per ten-minute window.
 
 ## What exists now
 
-### Anonymous reads are realtime WebSocket reads
+### Anonymous users currently get the complete public-document path
 
-- The public page is selected by `?doc=<id>` only when there is no authenticated session
-  (`src/client/App.tsx:20-30`). It first fetches the complete visible-document list and finds the
-  requested ID in the browser (`App.tsx:613-629`). There is no single-document public read API.
+- The anonymous page is selected by `?doc=<id>` (`src/client/App.tsx:20-30`). It calls
+  `GET /api/documents`, downloads all visible public document summaries, and finds the requested
+  document in the browser (`App.tsx:613-629`).
+- `GET /api/documents` resolves an optional session. Without a session, its SQL returns every
+  public document (`src/server/documentApi.ts:23-26`, `src/server/documents.ts:28-60`). This is the
+  public discovery behavior that should be removed.
 - `NoteEditor` always opens `/sync`, including for anonymous/read-only users
-  (`src/client/NoteEditor.tsx:34-58`). It subscribes from event index zero and reconstructs this
-  example's note from the returned events (`NoteEditor.tsx:67-72`).
-- `/sync` resolves a session, but passes a missing user through as anonymous whenever
-  `effectiveAccess(null, docId)` finds that the document is public
-  (`src/server/index.ts:83-102`).
-- `hello` and `branchSubscribe` require only read access (`src/server/sync.ts:96-110`). A branch
-  subscription reads every event after the supplied index (`sync.ts:361-368`).
-- Every appended event and branch change is broadcast to every currently readable client,
-  including anonymous clients (`sync.ts:371-385`, `sync.ts:459-468`). Public clients cannot write
-  or use presence, but they still consume a socket, appear in the runtime client set, receive
-  broadcasts, and cause an access lookup during broadcasts/revalidation.
-- Making a document private closes connected anonymous sockets promptly
-  (`sync.ts:481-499`). HTTP/CDN delivery cannot preserve that exact revocation behavior without
-  cache invalidation.
+  (`src/client/NoteEditor.tsx:34-58`). It subscribes to `main` from event index zero and rebuilds
+  this example's note from returned events (`NoteEditor.tsx:67-72`).
+- `/sync` permits a missing session when `effectiveAccess(null, docId)` finds a public document
+  (`src/server/index.ts:83-102`). `hello` and `branchSubscribe` require only read access
+  (`src/server/sync.ts:96-110`).
+- Every event and branch update is broadcast to every readable socket, including anonymous ones
+  (`sync.ts:371-385`, `sync.ts:459-468`). Anonymous sockets cannot write or use presence, but they
+  still consume server connection and broadcast work.
 
-### The current HTTP list cannot safely become the cached endpoint
+### Materialization support exists outside this example's server
 
-- `GET /api/documents` resolves the caller's session and returns public documents plus private
-  documents granted to that caller (`src/server/documentApi.ts:23-26`,
-  `src/server/documents.ts:28-60`). Caching it under a shared key could expose one user's private
-  document list to another user.
-- The response contains a list, counts every event, and includes full artifact data. Fetching all
-  public documents to open one public link creates unrelated database and response work.
-- API responses pass through credentialed, origin-reflecting CORS handling
-  (`src/server/index.ts:58-81`). A public cache object should instead be identical for every
-  requester. It should avoid session cookies and unnecessary `Vary: Origin` cache fragmentation.
-- The store already has the raw pieces needed for a snapshot: `getDocument`, `listBranches`, and
-  ordered `listEventsAfter`/`listEventsThrough` (`src/server/store.ts:249-266`, `557-566`,
-  `701-726`). There is not currently a public snapshot repository method or a durable whole-
-  document content revision.
+The codebase has a suitable snapshot model:
 
-## Proposed HTTP contract
+- `CrdtDocument<T>` contains materialized `state`, CRDT `meta`, pending updates, and schema context
+  (`packages/crdt/src/types.ts`).
+- `cloneSerializableCrdtDocument` strips runtime plugin implementations while preserving a
+  serializable document (`packages/crdt-app/src/document.ts`).
+- Peer and local-first protocols already transmit and validate serialized `CrdtDocument`
+  snapshots (`packages/peerjs/src/crdtProtocol.ts`,
+  `packages/react-crdt-architecture-local-first/src/protocol.ts`).
+- `materializeServerBranch` resolves update and merge events for a particular branch into a
+  `CrdtLocalHistory`; its `doc` is the current materialized branch document
+  (`packages/react-crdt-architecture-server/src/materialize.ts`).
 
-Suggested route:
+The authenticated example server cannot call that function as-is. Its database stores `appId`,
+schema version/fingerprint strings, branch topology, and events, but the server process has no app
+definition containing the initial state, Typia schema, tag key, and leaf plugins. Correct generic
+materialization needs that app definition. The existing note UI works around this by recognizing
+only root `set` events and taking the latest string; that shortcut should not become the public
+snapshot contract.
 
-```text
-GET /api/public/documents/{percent-encoded-doc-id}/snapshot
-```
+## Public API contract
 
-Suggested successful payload shape:
+Suggested payload:
 
 ```ts
-type PublicDocumentSnapshot = {
-    version: 1;                 // HTTP snapshot envelope version
-    serverProtocolVersion: 4;  // interpretation of branches/events
-    revision: string;           // opaque, changes for any public payload change
+type PublicBranchSnapshot<TState = unknown> = {
+    version: 1;
+    revision: string;
     generatedAt: string;
     document: {
         docId: string;
         title: string;
         appId: string;
         schemaVersion: number;
-        schemaFingerprint: string;
         schemaFingerprintHash: string;
-        branches: ServerBranch[];
-        events: ServerBranchEvent[];
-        artifacts?: SerializedArtifact[];
     };
+    branch: {
+        branchId: string;
+        name: string;
+        throughEventIndex: number;
+    };
+    snapshot: SerializableCrdtDocument<TState>;
+    artifacts?: SerializedArtifact[];
 };
 ```
 
-The envelope should be a transport contract shared by the generic client hydration logic, not a
-note-specific `{text}` response. A note-only projection would be cheap today but would make this
-example's public delivery incompatible with other CRDT schemas and branch/merge semantics.
+The response contains only the requested branch. It does not reveal `sourceBranchId`, other branch
+names or IDs, the raw event history, event actors, grants, or user records. `throughEventIndex`
+identifies which branch tip was materialized; `revision` changes whenever any response byte with
+semantic meaning changes.
 
-The initial implementation can serialize the existing event representation. That preserves
-behavior and avoids inventing server-side materialization for arbitrary CRDT schemas. It does not
-solve unbounded event-log payload growth. If large public documents are a real target, a later
-compaction/checkpoint design should let a client load a materialized CRDT state plus events after
-the checkpoint. CDN caching reduces origin request count, but it does not reduce payload bytes sent
-to each reader.
+Including the serializable CRDT document rather than only `state` is preferable because it reuses
+an existing repository format, retains leaf-CRDT metadata, and allows the normal client hydration
+path to reconstruct plugin-backed values. The anonymous UI remains read-only and must never upload
+that document or use it as proof of current server state.
 
-### Consistency and revisions
+Artifacts are currently document-scoped rather than branch-scoped. Include them only if public
+branch rendering needs them. If included, an artifact change must update every affected public
+branch snapshot revision. Large binary artifacts should remain separately cacheable resources;
+duplicating them inline in every branch snapshot undermines the per-branch cache design.
 
-The snapshot must describe one database revision. Reading branches, then independently reading
-events through each branch's current tip can race with a write and produce mismatched branch tips
-and events. Use a SQLite read transaction and either:
+### URL and disclosure behavior
 
-- capture each branch tip and query `listEventsThrough` to exactly that tip; or
-- add one repository query/export operation that reads the complete envelope under the same
-  transaction.
+- The browser-facing public link must carry both IDs, for example
+  `/?doc=<docId>&branch=<branchId>`. There is no default branch lookup for anonymous callers.
+- `GET /api/documents` should require a session. The signed-in document workspace can keep using it
+  with private/no-store semantics.
+- Do not add a public document metadata endpoint or public branch-list endpoint. The snapshot
+  carries only the metadata needed to render the requested branch.
+- Return the same `404` body for a private document, missing document, and missing branch. This
+  avoids confirming whether a guessed document/branch pair exists.
+- A known ID pair is an address, not authorization. The origin must check `public = 1` before
+  returning a cacheable response.
 
-For the first implementation, hashing the final serialized bytes produces a correct strong
-`ETag`, but it pays serialization and hashing cost on every origin revalidation. A durable
-`contentRevision` incremented in the same transaction as every event append, merge, branch
-mutation, import/migration, artifact change, title change, and public-visibility change is the
-better long-term cache validator. A revision based only on the main branch's tip is insufficient:
-branch rename/create, other branches, artifacts, migrations, and metadata also alter the payload.
+## Producing authoritative snapshots
 
-`generatedAt` must be the stable creation time of that content revision, not the current time on
-every request. Otherwise an unchanged document produces different bytes and a different `ETag` on
-every origin revalidation. Alternatively, omit it and expose a stable `contentUpdatedAt`.
+### Recommended: server-side app registry and stored branch snapshots
 
-Use the exact serialized response bytes for both `GET` and validator generation so equivalent
-requests cannot receive an `ETag` that describes a different body. Support `HEAD` with the same
-headers; Cloudflare may turn an uncached cacheable `HEAD` into an origin `GET`.
+Register the supported `CrdtAppDefinition` implementations with the server by `appId`. On document
+creation/import and schema migration, require the stored schema identity to match the registered
+app. Use that definition plus existing branch/event data to materialize each affected branch.
 
-### Cache safety requirements
+Persist results in a table conceptually like:
 
-- The route is public-only and fail-closed. It must use a direct `getPublicSnapshot(docId)` query,
-  not `getVisible(userId, docId)` and not a session-derived authorization result.
-- Its response must be byte-for-byte independent of `Cookie`, `Authorization`, user agent,
-  geography, and caller origin. The browser request should omit credentials.
-- Only successful `200` snapshots are cacheable. Return the same `404` shape for private and
-  missing documents so the endpoint does not disclose private IDs. Explicitly mark that response,
-  malformed requests, and server errors `no-store`; Cloudflare otherwise has default negative
-  caching for some statuses.
-- Do not emit `Set-Cookie`. Cloudflare normally bypasses caching when an origin response contains
-  it under Origin Cache Control.
-- Do not reuse the endpoint later for authenticated/private reads. Those require a different URL
-  and `private, no-store` semantics.
-- Consider whether `origin`, `actor`, timestamps, and other event fields are acceptable public
-  data. Anonymous WebSockets expose the raw events today, so this is not a new exposure, but a CDN
-  makes the data easier to retain and distribute.
+```text
+public_branch_snapshot
+  docId
+  branchId
+  throughEventIndex
+  schemaVersion
+  schemaFingerprintHash
+  revision
+  generatedAt
+  snapshotJson
+  primary key (docId, branchId)
+```
 
-## Cloudflare behavior and deployment
+The stored row is a performance representation, not the source of truth for access or events.
+Document visibility remains in `document_metadata`; branch topology and events remain authoritative
+for editable state.
 
-Cloudflare's current documentation says its CDN does not cache JSON by default, while a response
-explicitly marked `public` with a positive freshness lifetime is cacheable. The robust setup is a
-Cache Rule scoped to the exact snapshot pathname, with “eligible for cache” enabled and origin
-cache control respected. See [Default Cache Behavior](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/)
+Update the stored snapshot after each accepted mutation that changes that branch's materialized
+result. At minimum this includes updates, merges, import/replace, and migration. A merge can affect
+the target branch without adding source events to its direct update list, so snapshot maintenance
+must use the existing branch materializer rather than fold only direct update events.
+
+The current server is a single Bun process with SQLite, so snapshot maintenance can run in that
+process. Prefer incremental materialization from the previous stored `CrdtDocument` where the
+operation permits it; use full `materializeServerBranch` replay for topology-changing operations
+and as a correctness fallback. Write the snapshot atomically with, or immediately after under a
+dirty marker from, the accepted content mutation.
+
+The CDN's 600-second TTL should be the whole normal staleness budget. Do not independently refresh
+stored snapshots every ten minutes and then cache each result for another ten minutes; that can
+make readers almost twenty minutes behind. The origin snapshot should already represent the
+current accepted branch tip whenever Cloudflare revalidates it.
+
+If synchronous materialization makes writes too expensive, use a durable dirty row and a worker,
+but define an operational lag target significantly below ten minutes and subtract that lag from
+the CDN TTL. An in-memory debounce alone is unsafe because a process exit can leave a snapshot
+permanently stale.
+
+### Alternative: writer-uploaded snapshots
+
+An authenticated writer could upload a materialized document with its update. This avoids loading
+app definitions on the server, but it is weaker:
+
+- the server cannot fully validate the snapshot without the app schema/plugins;
+- a writer may upload a snapshot that omits concurrent events;
+- every mutation path, including merge/import/migration, must provide one; and
+- accepting a snapshot for a stale `throughEventIndex` needs careful compare-and-swap behavior.
+
+Writers already have permission to alter document content, but a malformed snapshot could still
+break all anonymous reads. Use writer uploads only if making the server app-aware is intentionally
+out of scope, and validate schema identity, branch tip, serialized shape, and payload limits.
+
+## Consistency and revisioning
+
+Snapshot content, `throughEventIndex`, revision, and serialized bytes must describe the same
+database state. Materialize under a consistent SQLite read, then install the row only if the
+branch tip/schema generation still matches what was read. Retry when a concurrent mutation wins.
+
+Use a stable content-derived hash or a monotonically increasing snapshot generation as the quoted
+`ETag`. A durable revision is cheaper than hashing and serializing on every HTTP request because
+the stored row can contain both the response bytes and its validator.
+
+`generatedAt` must be stable for a revision. Do not set it to the current time on every GET; doing
+so changes the body and defeats conditional requests. Branch rename, document title change,
+schema migration, artifact change, and snapshot content change must produce a new revision even
+when `throughEventIndex` is unchanged.
+
+## Cloudflare caching
+
+Cloudflare's current documentation says JSON is not cached by default. Configure a narrowly scoped
+Cache Rule for the branch snapshot route with “eligible for cache” enabled and origin cache control
+respected. See [Default Cache Behavior](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/)
 and [Cache Rules](https://developers.cloudflare.com/cache/how-to/cache-rules/).
 
-Use `Cloudflare-CDN-Cache-Control` to separate edge freshness from browser behavior. Cloudflare
-gives this header precedence for its own cache and does not forward it downstream; normal
-`Cache-Control` can therefore force browser revalidation on each application poll. See
+Use `Cloudflare-CDN-Cache-Control: public, max-age=600, must-revalidate` for edge freshness and
+ordinary `Cache-Control: public, max-age=0, must-revalidate` downstream. Cloudflare gives its
+specific header precedence and does not forward it to browsers. See
 [CDN-Cache-Control](https://developers.cloudflare.com/cache/concepts/cdn-cache-control/).
 
-Do not combine `s-maxage` with `stale-while-revalidate` for this design. Cloudflare documents that
-`s-maxage` implies proxy revalidation and prevents serving stale during asynchronous refresh.
-Likewise, an Edge Cache TTL rule overrides origin freshness/revalidation directives. See
-[Origin Cache Control](https://developers.cloudflare.com/cache/concepts/cache-control/) and
-[Revalidation](https://developers.cloudflare.com/cache/concepts/revalidation/).
+Avoid an Edge Cache TTL override: it supersedes origin cache directives. Also omit
+`stale-while-revalidate` and `stale-if-error` unless product explicitly accepts content older than
+ten minutes. See [Origin Cache Control](https://developers.cloudflare.com/cache/concepts/cache-control/).
 
-Validate production behavior with `CF-Cache-Status` (`MISS`, then `HIT`, then `UPDATING` or
-`REVALIDATED`) and `Age`. Test with and without cookies to prove the same object is served. The
-application remains correct behind another CDN or no CDN because these are standard GET/ETag
-semantics and the Cloudflare-specific header is only an optimization.
+The response must be independent of cookies, authorization headers, origin, user agent, and
+geography. The browser should fetch with `credentials: "omit"`; the route must not resolve a
+session or emit `Set-Cookie`/credentialed CORS headers. Cache only `GET`/`HEAD` `200` responses.
+Every error response must explicitly use `no-store`.
+
+Validate staging with `CF-Cache-Status` and `Age`: the first request should be `MISS`, subsequent
+requests `HIT`, and the first request after 600 seconds should revalidate/fetch the current stored
+snapshot. Repeat with cookies present to prove the body and cache key do not vary by identity.
 
 ## Public-to-private invalidation
 
-This is the main product/security tradeoff. A cached public response can remain retrievable after
-an admin turns the document private. With the illustrative headers above, the worst normal window
-is about 60 seconds: 30 seconds fresh plus up to 30 seconds stale during refresh. A disconnected
-browser may also retain already received content indefinitely; no server design can revoke bytes
-already delivered.
+A ten-minute cache means an edge can otherwise return a formerly public branch for up to ten
+minutes after an admin makes the document private. Purge the document's cached branch snapshots
+on the public-to-private transition.
 
-There are three viable policies:
+Because there is deliberately no public branch list, invalidation should not depend on enumerating
+public URLs in the client. Tag every branch response with one cache-safe, non-secret document tag
+and purge that tag, or purge the document snapshot path prefix. Cloudflare supports tag and prefix
+purging on all current plans. Keep the ten-minute TTL as a backstop if the purge call fails, expose
+purge failure operationally, and never roll back the local privacy transaction because the remote
+purge failed. See [Purge cache](https://developers.cloudflare.com/cache/how-to/purge-cache/) and
+the [purge API](https://developers.cloudflare.com/api/resources/cache/methods/purge/).
 
-1. **Bounded stale exposure:** document that privacy changes take effect within the configured
-   maximum, use short TTLs, and do not depend on Cloudflare credentials. This is simplest and most
-   portable.
-2. **Short TTL plus purge (recommended when deployed on Cloudflare):** after the database
-   transaction makes a document private, purge its snapshot URL. Cloudflare supports single-file
-   purge on all plans and recommends it for targeted invalidation. Treat purge failure as an
-   operational alert and retain the short TTL as the security backstop. See
-   [Purge cache](https://developers.cloudflare.com/cache/how-to/purge-cache/) and the
-   [purge API](https://developers.cloudflare.com/api/resources/cache/methods/purge/).
-3. **Immediate origin authorization:** use `no-store`/always-revalidate. This preserves immediate
-   privacy checks but largely gives up the requested CDN origin-load reduction.
-
-Purging on every document update would restore near-realtime public reads but would reintroduce
-origin churn and couple every write to an external API. It conflicts with the stated goal.
-Purge on public-to-private transition; let ordinary content changes age out on the polling TTL.
-
-A versioned immutable snapshot URL plus a short-lived “latest revision” pointer can improve cache
-hit rates for large bodies, but it does not eliminate the privacy issue: old immutable URLs remain
-publicly retrievable after visibility is disabled. It is extra complexity and should follow only
-if measurements show repeated snapshot body transfer from edge to origin is material.
+Do not purge on ordinary writes; that would defeat the ten-minute caching decision. Purge is also
+appropriate if a branch is deleted or access policy changes so only some branches are public.
+Already delivered bytes cannot be revoked from a reader's browser regardless of cache policy.
 
 ## Client behavior
 
-Split read-only snapshot rendering from realtime editing rather than teaching `NoteEditor` to
-pretend HTTP polling is a WebSocket. Both paths should feed the same document-state reducer:
+Create a read-only snapshot view rather than opening `NoteEditor`'s WebSocket for anonymous users.
+It should:
 
-- authenticated path: existing hello/branch event messages and realtime updates;
-- anonymous path: initial snapshot, then replacement snapshots when `revision` changes.
+- require both `doc` and `branch` in the public link;
+- fetch only the branch snapshot route with `credentials: "omit"`;
+- validate the envelope, app ID, and schema fingerprint before hydrating the serializable CRDT
+  document with the registered client app definition;
+- render the requested branch without exposing branch navigation;
+- retain the rendered state during conditional refreshes and transient failures;
+- poll the edge around once per minute with jitter, refresh on visibility regain when due, and back
+  off on network/5xx failures; and
+- stop polling and show “unavailable” after the non-cacheable `404` response.
 
-On each anonymous poll, send `If-None-Match` from the last successful response. Do not clear the
-rendered document during refresh. Use exponential backoff after network/5xx failures, but handle a
-non-cacheable `404` as “document is no longer public” and stop polling. Add small random
-jitter so many tabs opened from the same link do not synchronize exactly at TTL boundaries.
-
-The current public flow first downloads every public document summary. The snapshot response
-should include the requested title/access metadata so this list fetch can be removed. Public links
-then cost one cacheable request rather than one uncacheable list query plus a WebSocket handshake
-and complete branch subscription.
+The public UI should display snapshot freshness, not a connected/realtime status. Authenticated
+users continue through the normal document list and WebSocket editor. Anonymous page load no
+longer calls `GET /api/documents` at all.
 
 ## Implementation outline
 
-1. Add a public snapshot type and repository/store operation with a transactionally consistent
-   read and public-visibility predicate.
-2. Add the dedicated handler before session-varying `/api` handlers, plus `GET`, `HEAD`, ETag,
-   cache, and fail-closed error headers.
-3. Require an authenticated session for `/sync`; retain the existing effective-access check after
-   authentication.
-4. Add a public snapshot reader/editor view and shared event-to-state hydration logic. Poll with
-   validators, visibility awareness, jitter, and backoff.
-5. Add optional Cloudflare purge configuration only if purge-on-private is selected. Visibility
-   mutation should commit locally first; purge is an external follow-up with observable failure.
-6. Document the exact Cloudflare Cache Rule and verify it against a proxied staging hostname.
+1. Require a session for `GET /api/documents` and `/sync`.
+2. Add a server app-definition registry and reuse the existing serializable `CrdtDocument` and
+   `materializeServerBranch` machinery.
+3. Add stored per-branch snapshot rows, revisioning, dirty/retry behavior, and maintenance hooks
+   for updates, merges, imports, migrations, metadata, and artifacts.
+4. Add the exact public branch snapshot `GET`/`HEAD` endpoint with fail-closed visibility checks,
+   ETag support, ten-minute Cloudflare headers, cache tags, payload limits, and `no-store` errors.
+5. Add the anonymous branch snapshot client and remove its public list/WebSocket path.
+6. Add Cloudflare purge integration for privacy/branch removal and document the exact Cache Rule.
 
 ## Verification
 
 Server tests should cover:
 
-- anonymous `/sync` rejection for public and private documents;
-- authenticated public/read-granted users retaining appropriate WebSocket access;
-- snapshot `200`, body, cache headers, ETag, conditional `304`, and `HEAD` parity;
-- private and unknown snapshots returning indistinguishable, `no-store` failures;
-- requests with different/no cookies producing the same public response;
-- a write during snapshot generation never producing tips inconsistent with included events;
-- title, branches, events, artifacts, migrations/imports, and visibility changing the revision;
-- public-to-private transition behavior, including purge success/failure if enabled.
+- anonymous document listing and `/sync` rejection;
+- authenticated list and WebSocket behavior remaining intact;
+- exact document-and-branch routing with no default or public branch enumeration;
+- public snapshot `200`, `HEAD`, ETag/conditional request, and 600-second cache headers;
+- indistinguishable `no-store` `404`s for private/missing document/missing branch;
+- response independence from cookies and sessions;
+- snapshots containing a materialized `CrdtDocument` and no raw events/other branches;
+- correct materialization for direct updates, forks, merges, imports, and migrations;
+- compare-and-swap/retry behavior when a write races snapshot generation;
+- snapshot revision changes for content, schema, title, branch name, and artifact changes;
+- public-to-private and branch-removal cache purge success/failure behavior; and
+- restart recovery for any dirty asynchronous snapshot work.
 
-Browser tests should prove an anonymous public page opens without a WebSocket, updates after a
-poll, retains content on `304`/transient failure, stops while hidden, and becomes unavailable after
-visibility is removed. Authenticated editing should continue using realtime sync.
+Browser tests should prove a link with both IDs opens without listing documents or opening a
+WebSocket, hydrates the materialized snapshot, refreshes after the ten-minute policy, retains state
+on `304`/transient failure, and becomes unavailable after visibility is removed. Authenticated
+editing should remain realtime.
 
-Deployment verification should issue repeated requests through Cloudflare and inspect
-`CF-Cache-Status`/`Age`, repeat with a session cookie, wait through expiry/revalidation, and test a
-public-to-private purge. Local tests cannot prove CDN configuration.
+Deployment verification must run through a proxied staging hostname and inspect
+`CF-Cache-Status`/`Age`, the ten-minute expiry, cookie-independent cache hits, and tag/prefix purge.
+Local tests cannot prove the Cloudflare rule.
 
 ## Open questions
 
-1. What staleness is acceptable for normal public updates: 15 seconds, 30 seconds, one minute, or
-   longer? Is the bound freshness only, or freshness plus a stale-while-revalidate window?
-2. When an admin makes a document private, must new requests fail immediately, or is a documented
-   bounded delay acceptable? Should Cloudflare purge be required, optional, or out of scope?
-3. Should authenticated users who only receive access through `public = true` get realtime sync,
-   or should realtime require an explicit user grant? The recommendation preserves realtime for
-   any authenticated effective reader because the task specifically calls out anonymous access.
-4. Is Cloudflare the supported production deployment, and which plan/configuration constraints
-   must the example target? Should the repository include Terraform/API rule configuration, or
-   only deployment documentation?
-5. Should public snapshots expose raw CRDT events, including actor/origin identifiers and timing
-   metadata, exactly as the anonymous WebSocket does today? If not, which fields can be redacted
-   without breaking CRDT/merge replay?
-6. Are public documents expected to have large or long-lived event histories? If so, should this
-   task include materialized checkpoints/compaction, payload limits, and compression metrics, or
-   only replace realtime transport with cached full snapshots?
-7. Does “periodically updated caching” mean client polling while a page is open, periodic server-
-   side snapshot materialization, or both? The recommendation polls a CDN-cached origin snapshot
-   first and defers stored materialization until measurements justify it.
-8. Should the public snapshot include every branch and artifact, matching today's read permission,
-   or only the main branch required by the current note UI?
-9. Is a public document intended to be discoverable in the anonymous `/api/documents` listing, or
-   only accessible to someone with its link? Removing the list fetch from the public-link path does
-   not by itself change the existing discoverability behavior.
-10. Should ordinary writes be visible after TTL expiry only, or should important actions have a
-    manual “publish now” operation that purges/rebuilds the public snapshot?
+1. Does `public = true` expose every branch to someone who knows its ID, or should public access be
+   configurable per branch? The requested URL is branch-specific, but the current access model is
+   document-wide.
+    - every branch is public
+2. Should public-to-private transition require Cloudflare purge, or is the full ten-minute stale
+   window acceptable for privacy changes too? The recommendation purges because visibility is a
+   security action rather than an ordinary content update.
+    - stale window is acceptable
+3. Should artifacts be inline in each branch snapshot, referenced as separately cacheable public
+   objects, or omitted from the first implementation?
+    - separately cacheable public objects
+4. Is adding a server-side app-definition registry acceptable, or should the example deliberately
+   use writer-uploaded snapshots despite the validation and concurrency limitations?
+    - yeah server-side registry is ok
+5. Is the serialized `CrdtDocument` the intended meaning of “materialized snapshot,” or should the
+   public contract expose only validated application state? The existing serializable document
+   format is recommended because it supports schema/plugin-aware client hydration without events.
+    - crdtdocument is good
+6. Should ten minutes be a hard end-to-end maximum or the CDN freshness TTL? With a 600-second
+   edge TTL and one-minute browser checks, an already-open page can observe a change roughly eleven
+   minutes later in the worst alignment. For a hard ten-minute bound, use a shorter edge TTL (for
+   example 540 seconds), keep stale serving disabled, and budget snapshot-generation lag too.
+    - we don't have a hard freshness requirement. Honesty 30 minutes stale would be fine too.

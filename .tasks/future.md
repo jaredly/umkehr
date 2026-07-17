@@ -1,4 +1,12 @@
 
+block-rich-text ...
+... what about compaction?
+our server should have configurable compaction.
+now with the app registry, we should be able to compact
+
+oh but the block rich text dealio doesn't run on our server
+
+
 ---
 
 What do I want?

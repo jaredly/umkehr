@@ -1,0 +1,136 @@
+create table documents (
+    docId text primary key,
+    appId text not null default '',
+    schemaVersion integer not null default 1,
+    schemaFingerprintHash text not null default '',
+    schemaFingerprint text not null,
+    artifactsJson text not null default '[]'
+);
+
+create table document_metadata (
+    docId text primary key references documents (docId) on delete cascade,
+    title text not null,
+    sizeLabel text not null,
+    sizeRank integer not null,
+    createdAt text not null,
+    lastAccessedAt text not null,
+    public integer not null default 0 check (public in (0, 1))
+);
+
+create table branches (
+    docId text not null references documents (docId) on delete cascade,
+    branchId text not null,
+    name text not null,
+    nameKey text not null,
+    sourceBranchId text,
+    forkEventIndex integer,
+    nextEventIndex integer not null,
+    createdAt text not null,
+    updatedAt text not null,
+    primary key (docId, branchId),
+    unique (docId, nameKey)
+);
+
+create table branch_events (
+    docId text not null,
+    branchId text not null,
+    eventIndex integer not null,
+    kind text not null,
+    origin text,
+    hlcTimestamp text,
+    mergeId text,
+    receivedAt text not null,
+    payloadJson text not null,
+    primary key (docId, branchId, eventIndex),
+    foreign key (docId, branchId) references branches (docId, branchId) on delete cascade
+);
+
+create unique index branch_events_update_hlc_idx
+    on branch_events (docId, branchId, hlcTimestamp)
+    where hlcTimestamp is not null;
+create index branch_events_doc_branch_idx
+    on branch_events (docId, branchId, eventIndex);
+
+create table archived_documents (
+    docId text not null,
+    schemaFingerprintHash text not null,
+    schemaVersion integer not null,
+    schemaFingerprint text not null,
+    archivedAt text not null,
+    branchesJson text not null,
+    eventsJson text not null,
+    primary key (docId, schemaFingerprintHash)
+);
+
+create table migration_locks (
+    docId text primary key references documents (docId) on delete cascade,
+    ownerActor text not null,
+    ownerUserId text not null references "user" (id),
+    ownerSessionId text not null,
+    sourceSchemaVersion integer not null,
+    sourceSchemaFingerprint text not null,
+    sourceSchemaFingerprintHash text not null,
+    targetSchemaVersion integer not null,
+    targetSchemaFingerprint text not null,
+    targetSchemaFingerprintHash text not null,
+    updatedAt text not null
+);
+
+create table document_access (
+    userId text not null references "user" (id) on delete restrict,
+    docId text not null references documents (docId) on delete cascade,
+    accessLevel text not null check (accessLevel in ('read', 'write', 'admin')),
+    createdByUserId text not null references "user" (id) on delete restrict,
+    createdAt text not null,
+    updatedAt text not null,
+    primary key (userId, docId)
+);
+
+create index document_access_doc_level_idx on document_access (docId, accessLevel);
+
+create table user_invite (
+    id text primary key,
+    creatorUserId text references "user" (id) on delete restrict,
+    invitedEmail text not null,
+    tokenDigest text not null unique,
+    expiresAt text not null,
+    consumedAt text,
+    consumedByUserId text references "user" (id) on delete restrict,
+    cancelledAt text,
+    createdAt text not null
+);
+
+create index user_invite_email_idx on user_invite (invitedEmail, expiresAt);
+
+create table document_access_invite (
+    id text primary key,
+    invitingUserId text not null references "user" (id) on delete restrict,
+    invitedEmail text not null,
+    docId text not null references documents (docId) on delete cascade,
+    accessLevel text not null check (accessLevel in ('read', 'write', 'admin')),
+    tokenDigest text not null unique,
+    expiresAt text not null,
+    acceptedAt text,
+    acceptedByUserId text references "user" (id) on delete restrict,
+    cancelledAt text,
+    createdAt text not null,
+    updatedAt text not null
+);
+
+create index document_access_invite_email_idx
+    on document_access_invite (invitedEmail, expiresAt);
+create index document_access_invite_doc_idx
+    on document_access_invite (docId, expiresAt);
+
+create table audit_event (
+    id text primary key,
+    kind text not null,
+    actorUserId text references "user" (id) on delete restrict,
+    targetUserId text references "user" (id) on delete restrict,
+    docId text references documents (docId) on delete set null,
+    detailsJson text not null default '{}',
+    createdAt text not null
+);
+
+create index audit_event_created_idx on audit_event (createdAt);
+create index audit_event_doc_idx on audit_event (docId, createdAt);
