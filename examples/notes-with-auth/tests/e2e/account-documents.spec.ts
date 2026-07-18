@@ -39,9 +39,16 @@ test('magic-link account can edit and publish a synchronized document', async ({
     await page.getByRole('button', {name: 'Use a passkey'}).click();
     await expect(page.getByRole('heading', {name: 'Documents'})).toBeVisible();
 
+    let editorSyncWebSockets = 0;
+    page.on('websocket', socket => {
+        if (new URL(socket.url()).pathname === '/sync') editorSyncWebSockets += 1;
+    });
     await page.getByLabel('Document title').fill(title);
     await page.getByRole('button', {name: 'Create'}).click();
     await page.getByRole('button', {name: new RegExp(title)}).click();
+    await expect(page.getByText('Saved')).toBeVisible();
+    await expect(page.getByText('Unable to connect to document sync.')).toHaveCount(0);
+    expect(editorSyncWebSockets).toBe(1);
     await page.getByLabel('Document text').fill('Authenticated sync is working.');
     await page.getByRole('button', {name: 'Save'}).click();
     await expect(page.getByText('Saved')).toBeVisible();
