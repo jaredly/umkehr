@@ -7,6 +7,11 @@ now with the app registry, we should be able to compact
 oh but the block rich text dealio doesn't run on our server
 
 
+
+ohhhh hay I should publish my jigsaw puzzle thing fully.
+now that it was extracted and such.
+
+
 ---
 
 What do I want?

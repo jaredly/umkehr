@@ -804,13 +804,14 @@ export function JigsawStrangersGame({
                         >
                             Reshuffle
                         </button>
-                        <button
+                        {/* Disabling for now
+                            <button
                             type="button"
                             onClick={() => setClueRequestId((current) => current + 1)}
                             disabled={!stats?.hasClue}
                         >
                             Clue
-                        </button>
+                        </button>*/}
                         <button
                             type="button"
                             className={

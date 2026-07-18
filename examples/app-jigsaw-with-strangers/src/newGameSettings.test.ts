@@ -43,7 +43,7 @@ describe('jigsaw strangers new game settings', () => {
         });
 
         expect(squareOptions.shapesAcross).not.toBe(stockOptions.shapesAcross);
-        expect(generateJigsawBoard(squareOptions).pieceCount).toBe(81);
+        expect(generateJigsawBoard(squareOptions).pieceCount).toBe(80);
     });
 
     it('maps tile shape to jitter while keeping tabs enabled', () => {

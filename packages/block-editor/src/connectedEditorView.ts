@@ -12,6 +12,7 @@ import type {
     BlockSelectionDecorations,
 } from './selectionSet.js';
 import {focusBlockIdFromRegistry} from './selectionPlugins.js';
+import {tableCellIdForSelection} from './tableRenderHelpers.js';
 import {ANNOTATION_MARK, type AnnotationPresentation} from './virtualParents.js';
 import type {
     BlockEditorOrphanSlideDisplayMode,
@@ -37,6 +38,11 @@ export type BlockEditorRootSnapshot = {
     positionedRoots: readonly BlockEditorPositionedRootSnapshot[];
 };
 
+export type BlockEditorTableTopologySnapshot = {
+    rowIds: readonly string[];
+    columnCount: number;
+};
+
 export type BlockEditorEditableSnapshot = {
     block: RichFormattedBlock;
     charIdsByOffset: readonly string[];
@@ -58,11 +64,13 @@ export type BlockEditorDocumentBlockSnapshot = BlockEditorEditableSnapshot & {
     hasMultipleSelections: boolean;
     decorations: BlockSelectionDecorations | null;
     blockLevelDecoration: BlockLevelSelectionDecorations | null;
+    activeTableCell: boolean;
     attachment: ImageAttachment | null;
     pollMode: 'view' | 'edit';
     slideDeckUi: BlockEditorSlideDeckUiState;
     orphanSlideMode: BlockEditorOrphanSlideDisplayMode;
     layoutEligible: boolean;
+    tableTopology: BlockEditorTableTopologySnapshot | null;
     compatibilityDocumentView: BlockDocumentView | null;
     compatibilityOverlayView: EditorOverlayView | null;
 };
@@ -137,6 +145,7 @@ export const buildBlockEditorConnectedView = ({
     const layoutEligibleIds = positionedLayoutEligibleBlockIds(documentView);
     const hasMultipleSelections = overlayView.resolvedSelectionSet.entries.length > 1;
     const primarySelection = overlayView.primaryResolvedSelection;
+    const activeTableCellId = tableCellIdForSelection(documentView.state, primarySelection);
 
     for (let index = 0; index < documentView.blocks.length; index++) {
         const block = documentView.blocks[index];
@@ -145,6 +154,7 @@ export const buildBlockEditorConnectedView = ({
         const previousEntry = previousBlocks?.get(block.id);
         const previousSnapshot = previousEntry?.kind === 'document' ? previousEntry : undefined;
         const compatibilityRenderer = usesCompatibilityRenderer(documentView, block);
+        const childIds = documentView.childIdsByBlockId.get(block.id) ?? EMPTY_STRING_ARRAY;
         const popoverTextById = projectAnnotationMap(
             block,
             documentView.popoverTextById,
@@ -167,7 +177,7 @@ export const buildBlockEditorConnectedView = ({
         const nextSnapshot: BlockEditorDocumentBlockSnapshot = {
             kind: 'document',
             block,
-            childIds: documentView.childIdsByBlockId.get(block.id) ?? EMPTY_STRING_ARRAY,
+            childIds,
             charIdsByOffset: documentView.charIdsByBlock.get(block.id) ?? EMPTY_STRING_ARRAY,
             blockLength: formattedBlockTextLength(block),
             previousEditableBlockId: previousBlock?.id ?? null,
@@ -185,6 +195,7 @@ export const buildBlockEditorConnectedView = ({
             decorations: overlayView.decorationsByBlock.get(block.id) ?? null,
             blockLevelDecoration:
                 overlayView.blockLevelDecorationsByBlock.get(block.id) ?? null,
+            activeTableCell: activeTableCellId === block.id,
             attachment: attachmentForBlock(block, attachments),
             popoverTextById,
             footnoteNumberById,
@@ -195,6 +206,12 @@ export const buildBlockEditorConnectedView = ({
             orphanSlideMode:
                 perBlockUi.orphanSlideModesByBlockId[block.id] ?? 'view',
             layoutEligible: layoutEligibleIds.has(block.id),
+            tableTopology: buildTableTopologySnapshot(
+                documentView,
+                block,
+                childIds,
+                previousSnapshot?.tableTopology,
+            ),
             rainbowLamportIds,
             compatibilityDocumentView: compatibilityRenderer ? documentView : null,
             compatibilityOverlayView: compatibilityRenderer ? overlayView : null,
@@ -343,6 +360,27 @@ const buildRootSnapshot = (
 const formattedBlockTextLength = (block: RichFormattedBlock): number =>
     block.runs.reduce((length, run) => length + segmentText(run.text).length, 0);
 
+const buildTableTopologySnapshot = (
+    documentView: BlockDocumentView,
+    block: RichFormattedBlock,
+    rowIds: readonly string[],
+    previous?: BlockEditorTableTopologySnapshot | null,
+): BlockEditorTableTopologySnapshot | null => {
+    if (block.block.meta.type !== 'table') return null;
+    let columnCount = 1;
+    for (const rowId of rowIds) {
+        const row = documentView.blocksById.get(rowId);
+        if (row?.block.meta.type === 'table') continue;
+        columnCount = Math.max(
+            columnCount,
+            documentView.childIdsByBlockId.get(rowId)?.length ?? 0,
+        );
+    }
+    return previous && previous.rowIds === rowIds && previous.columnCount === columnCount
+        ? previous
+        : {rowIds, columnCount};
+};
+
 const selectionForBlock = (
     documentView: BlockDocumentView,
     selection: EditorSelection,
@@ -449,6 +487,8 @@ const CONNECTED_RENDERER_BLOCK_TYPES = new Set([
     'code',
     'preview',
     'image',
+    'columns',
+    'table',
 ]);
 
 const usesCompatibilityRenderer = (
@@ -456,8 +496,11 @@ const usesCompatibilityRenderer = (
     block: RichFormattedBlock,
 ): boolean => {
     const type = block.block.meta.type;
-    return documentView.registry.blockRenderers.has(type) &&
-        !CONNECTED_RENDERER_BLOCK_TYPES.has(type);
+    const renderer = documentView.registry.blockRenderers.get(type);
+    if (!renderer) return false;
+    if (type === 'columns' && renderer.id !== 'render:columns') return true;
+    if (type === 'table' && renderer.id !== 'render:table') return true;
+    return !CONNECTED_RENDERER_BLOCK_TYPES.has(type);
 };
 
 const blockSnapshotsEqual = (
@@ -475,11 +518,13 @@ const blockSnapshotsEqual = (
     left.hasMultipleSelections === right.hasMultipleSelections &&
     left.decorations === right.decorations &&
     left.blockLevelDecoration === right.blockLevelDecoration &&
+    left.activeTableCell === right.activeTableCell &&
     left.attachment === right.attachment &&
     left.pollMode === right.pollMode &&
     left.slideDeckUi === right.slideDeckUi &&
     left.orphanSlideMode === right.orphanSlideMode &&
     left.layoutEligible === right.layoutEligible &&
+    left.tableTopology === right.tableTopology &&
     left.compatibilityDocumentView === right.compatibilityDocumentView &&
     left.compatibilityOverlayView === right.compatibilityOverlayView;
 

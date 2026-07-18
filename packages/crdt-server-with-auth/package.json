@@ -1,0 +1,35 @@
+{
+  "name": "@umkehr/crdt-server-with-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "1.6.11",
+    "@umkehr/branches": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/crdt-app": "workspace:*",
+    "better-auth": "1.6.11",
+    "typia": "^12.1.1"
+  },
+  "devDependencies": {
+    "@typia/unplugin": "^12.1.1",
+    "@types/node": "^25.9.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.5",
+    "vitest": "^4.1.6"
+  }
+}

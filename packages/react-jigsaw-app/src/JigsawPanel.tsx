@@ -99,13 +99,15 @@ export function JigsawPanel({
                     <button type="button" onClick={reshuffle}>
                         Reshuffle
                     </button>
-                    <button
+                    {/*
+                        Disabling clue functionality
+                        <button
                         type="button"
                         onClick={() => setClueRequestId((current) => current + 1)}
                         disabled={readOnly || !stats?.hasClue}
                     >
                         Clue
-                    </button>
+                    </button>*/}
                     <button
                         type="button"
                         onClick={() =>

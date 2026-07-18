@@ -12,7 +12,13 @@ import {
     setAnnotationBodyText,
     splitAnnotationBodyBlock,
 } from './annotations.js';
-import {insertText, splitBlock, type CommandContext} from './blockCommands.js';
+import {
+    addTableColumn,
+    createTable,
+    insertText,
+    splitBlock,
+    type CommandContext,
+} from './blockCommands.js';
 import {paragraphMeta} from './blockMeta.js';
 import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
 import {
@@ -26,7 +32,7 @@ import {
     type EditorOverlayView,
 } from './editorView.js';
 import {createBlockEditorRegistry} from './plugins/registry.js';
-import {caret, type EditorSelection} from './selectionModel.js';
+import {caret, tableCellSelection, type EditorSelection} from './selectionModel.js';
 import {singleRetainedSelectionSet} from './selectionSet.js';
 
 const registry = createBlockEditorRegistry(defaultBlockEditorPlugins);
@@ -46,6 +52,20 @@ const fixture = () => {
     result = insertText(result.state, caret(secondBlockId, 0), 'beta', context);
     state = result.state;
     return {state, firstBlockId, secondBlockId, context};
+};
+
+const tableFixture = () => {
+    const context = commandContext();
+    const state = cachedState(initialStateWithMeta('connectedtable', paragraphMeta('0:connectedtable')));
+    const initialBlockId = rootBlockIds(state)[0];
+    const converted = createTable(
+        state,
+        caret(initialBlockId, 0),
+        context,
+        {rows: 2, columns: 2},
+    );
+    const tableId = rootBlockIds(converted.state)[1];
+    return {state: converted.state, tableId, context};
 };
 
 const documentView = (
@@ -267,5 +287,76 @@ describe('connected editor view', () => {
         expect(afterResolve.annotationsById.get(annotationId)).toBeUndefined();
         expect(afterResolve.annotationRoot.sidebarIds).not.toContain(annotationId);
         expect(splitIds.every((id) => !afterResolve.blocksById.has(id))).toBe(true);
+    });
+
+    it('reuses table topology for cell edits and replaces it when column count changes', () => {
+        const {state, tableId, context} = tableFixture();
+        const beforeDocument = documentView(state);
+        const rowIds = beforeDocument.childIdsByBlockId.get(tableId) ?? [];
+        const firstCellId = beforeDocument.childIdsByBlockId.get(rowIds[0])?.[0];
+        if (!firstCellId) throw new Error('Expected a table cell.');
+        const beforeOverlay = overlayView(beforeDocument, caret(firstCellId, 0));
+        const before = connectedView(beforeDocument, beforeOverlay);
+        const beforeTable = before.blocksById.get(tableId);
+        const beforeTopology = beforeTable?.kind === 'document'
+            ? beforeTable.tableTopology
+            : null;
+
+        const edited = insertText(state, caret(firstCellId, 0), 'cell', context);
+        const editedDocument = documentView(edited.state, beforeDocument);
+        const editedOverlay = overlayView(editedDocument, caret(firstCellId, 4), beforeOverlay);
+        const afterEdit = connectedView(editedDocument, editedOverlay, before);
+        const editedTable = afterEdit.blocksById.get(tableId);
+
+        expect(editedTable?.kind).toBe('document');
+        expect(editedTable?.kind === 'document' ? editedTable.tableTopology : null).toBe(
+            beforeTopology,
+        );
+        expect(afterEdit.blocksById.get(rowIds[1])).toBe(before.blocksById.get(rowIds[1]));
+
+        const added = addTableColumn(edited.state, tableId, context);
+        const addedDocument = documentView(added.state, editedDocument);
+        const addedOverlay = overlayView(addedDocument, added.selection, editedOverlay);
+        const afterColumn = connectedView(addedDocument, addedOverlay, afterEdit);
+        const addedTable = afterColumn.blocksById.get(tableId);
+
+        expect(addedTable?.kind).toBe('document');
+        expect(addedTable?.kind === 'document' ? addedTable.tableTopology?.columnCount : null).toBe(3);
+        expect(addedTable?.kind === 'document' ? addedTable.tableTopology : null).not.toBe(
+            beforeTopology,
+        );
+    });
+
+    it('keeps the table owner stable when table-cell selection changes', () => {
+        const {state, tableId} = tableFixture();
+        const document = documentView(state);
+        const rowIds = document.childIdsByBlockId.get(tableId) ?? [];
+        const firstCellId = document.childIdsByBlockId.get(rowIds[0])?.[0];
+        const secondCellId = document.childIdsByBlockId.get(rowIds[0])?.[1];
+        if (!firstCellId || !secondCellId) throw new Error('Expected table cells.');
+        const firstOverlay = overlayView(
+            document,
+            tableCellSelection(tableId, firstCellId),
+        );
+        const before = connectedView(document, firstOverlay);
+        const secondOverlay = overlayView(
+            document,
+            tableCellSelection(tableId, secondCellId),
+            firstOverlay,
+        );
+        const after = connectedView(document, secondOverlay, before);
+
+        const beforeTable = before.blocksById.get(tableId);
+        const afterTable = after.blocksById.get(tableId);
+        expect(afterTable?.kind === 'document' ? afterTable.tableTopology : null).toBe(
+            beforeTable?.kind === 'document' ? beforeTable.tableTopology : null,
+        );
+        expect(after.blocksById.get(firstCellId)).not.toBe(before.blocksById.get(firstCellId));
+        expect(after.blocksById.get(secondCellId)).not.toBe(before.blocksById.get(secondCellId));
+        expect(
+            after.blocksById.get(secondCellId)?.kind === 'document'
+                ? after.blocksById.get(secondCellId).blockLevelDecoration?.focus
+                : false,
+        ).toBe(true);
     });
 });

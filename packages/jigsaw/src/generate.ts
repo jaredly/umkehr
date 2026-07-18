@@ -90,10 +90,12 @@ function normalizedMonotileOptions(input: JigsawMonotileBoardOptions): JigsawMon
 }
 
 function normalizedVoronoiOptions(input: JigsawVoronoiBoardOptions): JigsawVoronoiBoardOptions {
+    const shapesAcross = normalizedShapesAcross(input.shapesAcross);
     const common = {
         type: 'voronoi' as const,
         imageSize: normalizedGenerationImageSize(input.imageSize),
-        shapesAcross: normalizedShapesAcross(input.shapesAcross),
+        shapesAcross,
+        shapesDown: normalizedShapesAcross(input.shapesDown ?? shapesAcross),
         tabs: input.tabs === true,
         seed: normalizedSeed(input.seed),
         margin: normalizedMargin(input.margin, input.surface),
@@ -167,18 +169,20 @@ function generateMonotileJigsawBoard(options: JigsawMonotileBoardOptions): Jigsa
 
 function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawBoard {
     const contentSize = normalizedGenerationImageSize(options.imageSize);
+    const shapesAcross = normalizedShapesAcross(options.shapesAcross);
+    const shapesDown = normalizedShapesAcross(options.shapesDown ?? shapesAcross);
     const margin = normalizedMargin(options.margin, options.surface);
     const surfaceSize = imageSizeWithMargin(contentSize, margin, options.surface);
     const mobiusOrientation = options.surface === 'mobius' ? options.mobiusOrientation : undefined;
     if (options.surface === 'mobius' && mobiusOrientation === 'horizontal') {
-        const edgeLength = fundamentalEdgeLength(options.fundamentalShape, contentSize.width, options.shapesAcross);
         return transposeHorizontalMobiusVoronoiBoard(
             generateVoronoiJigsawBoard(
                 {
                     ...options,
                     mobiusOrientation: 'vertical',
                     imageSize: {width: surfaceSize.height, height: surfaceSize.width},
-                    shapesAcross: surfaceSize.height / edgeLength,
+                    shapesAcross: shapesDown,
+                    shapesDown: shapesAcross,
                 },
             ),
             surfaceSize,
@@ -186,16 +190,31 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
     }
     const imageSize = sourceImageSizeForSurface(surfaceSize, options.surface, mobiusOrientation);
     const random = randomSource(options.seed);
-    const edgeLength = fundamentalEdgeLength(options.fundamentalShape, contentSize.width, options.shapesAcross);
-    let sourceCells = sourceCellsForFundamentalShape(options.fundamentalShape, surfaceSize, edgeLength, random);
+    const shapeScale = {
+        x: contentSize.width / shapesAcross,
+        y: contentSize.height / shapesDown,
+    };
+    const logicalSurfaceSize = {
+        width: surfaceSize.width / shapeScale.x,
+        height: surfaceSize.height / shapeScale.y,
+    };
+    let sourceCells = sourceCellsForFundamentalShape(options.fundamentalShape, logicalSurfaceSize, 1, random);
     if (options.surface !== 'plane') {
-        const surfaceRect = {left: 0, top: 0, right: surfaceSize.width, bottom: surfaceSize.height};
+        const surfaceRect = {left: 0, top: 0, right: logicalSurfaceSize.width, bottom: logicalSurfaceSize.height};
         sourceCells = sourceCells.filter((cell) => pointInRect(cell.center, surfaceRect));
     }
     let baseSites = sourceCells.map((cell) =>
-        jitterSite(cell.center, edgeLength * options.jitterRatio, surfaceSize, options.surface, random),
+        scaleCoord(
+            jitterSite(cell.center, options.jitterRatio, logicalSurfaceSize, options.surface, random),
+            shapeScale,
+        ),
     );
-    const effectiveDropAreaRatio = scaledDropAreaRatio(options.dropAreaRatio, options.shapesAcross);
+    sourceCells = sourceCells.map((cell) => ({
+        ...cell,
+        center: scaleCoord(cell.center, shapeScale),
+        polygon: cell.polygon.map((point) => scaleCoord(point, shapeScale)),
+    }));
+    const effectiveDropAreaRatio = scaledDropAreaRatio(options.dropAreaRatio, shapesAcross, shapesDown);
     const directPolygons =
         options.surface === 'plane' && options.jitterRatio === 0 && effectiveDropAreaRatio === 0
             ? sourceCells.map((cell) => cell.polygon)
@@ -244,7 +263,7 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
             grid: concreteGrid,
             imageSize,
             tabs: options.tabs,
-            suppressTabsBelowLength: edgeLength * options.suppressTabsBelowEdgeLengthRatio,
+            suppressTabsBelowLength: Math.min(shapeScale.x, shapeScale.y) * options.suppressTabsBelowEdgeLengthRatio,
             pairedPieces: mobiusPairs,
             random,
         }),
@@ -361,10 +380,11 @@ function normalizedShapesAcross(input: unknown) {
     return typeof input === 'number' && Number.isFinite(input) ? clamp(input, 1, 80) : 4;
 }
 
-function scaledDropAreaRatio(dropAreaRatio: number, shapesAcross: number) {
+function scaledDropAreaRatio(dropAreaRatio: number, shapesAcross: number, shapesDown = shapesAcross) {
     if (!Number.isFinite(dropAreaRatio) || dropAreaRatio <= 0) return 0;
-    const normalized = normalizedShapesAcross(shapesAcross);
-    return dropAreaRatio / (normalized * normalized);
+    const normalizedAcross = normalizedShapesAcross(shapesAcross);
+    const normalizedDown = normalizedShapesAcross(shapesDown);
+    return dropAreaRatio / (normalizedAcross * normalizedDown);
 }
 
 function normalizedMargin(
@@ -394,12 +414,8 @@ function imageSizeWithMargin(
     return {width: imageSize.width + margin.width * 2, height: imageSize.height + margin.width * 2};
 }
 
-function fundamentalEdgeLength(
-    _shape: JigsawVoronoiFundamentalShape,
-    imageWidth: number,
-    shapesAcross: number,
-) {
-    return imageWidth / normalizedShapesAcross(shapesAcross);
+function scaleCoord(coord: Coord, scale: Coord): Coord {
+    return {x: coord.x * scale.x, y: coord.y * scale.y};
 }
 
 function sourceCellsForFundamentalShape(

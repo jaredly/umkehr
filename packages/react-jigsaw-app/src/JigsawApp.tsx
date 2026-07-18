@@ -393,6 +393,10 @@ function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null 
     }
     if (input.type !== 'voronoi') return null;
     if (!isJigsawVoronoiFundamentalShape(input.fundamentalShape)) return null;
+    if (input.shapesDown !== undefined && (!isFiniteNumber(input.shapesDown) || input.shapesDown <= 0)) {
+        return null;
+    }
+    const shapesDown = isFiniteNumber(input.shapesDown) ? input.shapesDown : undefined;
     if (
         !isFiniteNumber(input.jitterRatio) ||
         !isFiniteNumber(input.dropAreaRatio) ||
@@ -410,6 +414,7 @@ function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null 
             surface: 'mobius',
             mobiusOrientation: input.mobiusOrientation,
             jitterRatio: input.jitterRatio,
+            ...(shapesDown === undefined ? {} : {shapesDown}),
             dropAreaRatio: input.dropAreaRatio,
             suppressTabsBelowEdgeLengthRatio: input.suppressTabsBelowEdgeLengthRatio,
         };
@@ -421,6 +426,7 @@ function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null 
         surface: input.surface,
         mobiusOrientation: null,
         jitterRatio: input.jitterRatio,
+        ...(shapesDown === undefined ? {} : {shapesDown}),
         dropAreaRatio: input.dropAreaRatio,
         suppressTabsBelowEdgeLengthRatio: input.suppressTabsBelowEdgeLengthRatio,
     };

@@ -39,6 +39,33 @@ describe('JigsawBoardCreator', () => {
         expect(view.getByRole('button', {name: 'Download'})).toBeTruthy();
     });
 
+    it('tracks shapes across until shapes down is changed explicitly', () => {
+        const onChange = vi.fn();
+        const options = defaultVoronoiJigsawBoardOptions();
+        const view = render(<JigsawBoardCreator value={options} onChange={onChange} />);
+        const shapesAcross = view.getByLabelText('Shapes across') as HTMLInputElement;
+        const shapesDown = view.getByLabelText('Shapes down') as HTMLInputElement;
+
+        expect(options.shapesDown).toBeUndefined();
+        expect(shapesDown.value).toBe(shapesAcross.value);
+
+        fireEvent.change(shapesAcross, {target: {value: '12'}});
+        const linked = onChange.mock.calls.at(-1)?.[0];
+        expect(linked).toMatchObject({shapesAcross: 12});
+        expect(linked.shapesDown).toBeUndefined();
+
+        view.rerender(<JigsawBoardCreator value={linked} onChange={onChange} />);
+        expect((view.getByLabelText('Shapes down') as HTMLInputElement).value).toBe('12');
+
+        fireEvent.change(view.getByLabelText('Shapes down'), {target: {value: '8'}});
+        const unlinked = onChange.mock.calls.at(-1)?.[0];
+        expect(unlinked).toMatchObject({shapesAcross: 12, shapesDown: 8});
+
+        view.rerender(<JigsawBoardCreator value={unlinked} onChange={onChange} />);
+        fireEvent.change(view.getByLabelText('Shapes across'), {target: {value: '14'}});
+        expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({shapesAcross: 14, shapesDown: 8});
+    });
+
     it('updates the preview SVG dimensions when image size changes', () => {
         const options = {
             ...defaultVoronoiJigsawBoardOptions({width: 720, height: 540}),
@@ -65,6 +92,7 @@ describe('JigsawBoardCreator', () => {
 
         expect(view.getByLabelText(/Drop small pieces/)).toHaveProperty('disabled', false);
         expect(view.getByLabelText(/Suppress small tabs/)).toHaveProperty('disabled', false);
+        expect(view.queryByLabelText('Shapes down')).toBeNull();
 
         view.rerender(<JigsawBoardCreator value={unclippedOptions} onChange={() => {}} />);
 

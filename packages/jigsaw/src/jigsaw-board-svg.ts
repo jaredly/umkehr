@@ -93,6 +93,7 @@ function assertJigsawBoardOptions(input: Record<string, unknown>): asserts input
     if (!isVoronoiFundamentalShape(input.fundamentalShape)) {
         throw new Error('Voronoi options require "fundamentalShape" of "square", "hex", or "triangle".');
     }
+    if (input.shapesDown !== undefined) assertFiniteNumber(input.shapesDown, 'shapesDown');
     assertFiniteNumber(input.jitterRatio, 'jitterRatio');
     assertFiniteNumber(input.dropAreaRatio, 'dropAreaRatio');
     assertFiniteNumber(input.suppressTabsBelowEdgeLengthRatio, 'suppressTabsBelowEdgeLengthRatio');

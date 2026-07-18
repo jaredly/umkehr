@@ -124,6 +124,15 @@ export function JigsawBoardCreator({
                 {value.type === 'voronoi' ? (
                     <>
                         <SliderField
+                            label="Shapes down"
+                            value={value.shapesDown ?? value.shapesAcross}
+                            min={2}
+                            max={54}
+                            step={0.25}
+                            disabled={disabled}
+                            onChange={(shapesDown) => onChange({...value, shapesDown})}
+                        />
+                        <SliderField
                             label="Jitter"
                             value={value.jitterRatio}
                             min={0}

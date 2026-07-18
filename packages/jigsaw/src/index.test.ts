@@ -15,11 +15,14 @@ function squareVoronoiOptions(
     overrides: Partial<JigsawVoronoiBoardOptions> = {},
 ): JigsawVoronoiBoardOptions {
     const surface = overrides.surface ?? 'plane';
+    const imageSize = overrides.imageSize ?? {width: 720, height: 540};
+    const shapesAcross = overrides.shapesAcross ?? 4;
     const common = {
         type: 'voronoi' as const,
         fundamentalShape: 'square' as const,
-        imageSize: {width: 720, height: 540},
-        shapesAcross: 4,
+        imageSize,
+        shapesAcross,
+        shapesDown: shapesAcross * (imageSize.height / imageSize.width),
         jitterRatio: 0,
         dropAreaRatio: 0,
         tabs: false,
@@ -67,6 +70,31 @@ function monotileOptions(overrides: Partial<JigsawMonotileBoardOptions> = {}): J
 }
 
 describe('jigsaw board generation', () => {
+    it('defaults missing shapes down to shapes across', () => {
+        const {shapesDown: _shapesDown, ...options} = squareVoronoiOptions();
+        const board = generateJigsawBoard(options);
+
+        expect(board.pieceCount).toBe(16);
+        expect(board.pieces[0].bounds).toEqual({
+            left: -90,
+            top: -67.5,
+            width: 180,
+            height: 135,
+        });
+    });
+
+    it('generates a rectangular Voronoi grid with explicit axis densities', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({shapesAcross: 5, shapesDown: 3}));
+
+        expect(board.pieceCount).toBe(15);
+        expect(board.pieces[0].bounds).toEqual({
+            left: -72,
+            top: -90,
+            width: 144,
+            height: 180,
+        });
+    });
+
     it('generates a zero-jitter square Voronoi board', () => {
         const board = generateJigsawBoard(squareVoronoiOptions());
         expect(board.pieceCount).toBe(12);

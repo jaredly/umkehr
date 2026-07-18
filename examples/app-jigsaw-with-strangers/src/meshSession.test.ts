@@ -134,6 +134,7 @@ function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<Jigsa
     return {
         ...defaultVoronoiJigsawBoardOptions({width: 720, height: edgeLength * grid.rows}),
         shapesAcross: grid.cols,
+        shapesDown: grid.rows,
         ...overrides,
     };
 }

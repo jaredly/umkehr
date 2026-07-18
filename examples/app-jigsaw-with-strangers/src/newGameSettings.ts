@@ -59,31 +59,43 @@ export function closestJigsawBoardOptionsForTarget(
     const target = Number.isFinite(targetPieceCount) && targetPieceCount > 0
         ? targetPieceCount
         : jigsawStrangersPuzzleSizeTargets.medium;
-    const root = Math.sqrt(target);
-    const start = Math.max(minShapesAcross, root * 0.7);
-    const end = Math.min(maxShapesAcross, root * 1.5);
-    const startStep = Math.ceil(start / shapesAcrossStep);
-    const endStep = Math.floor(end / shapesAcrossStep);
-    let best: {shapesAcross: number; pieceCount: number; distance: number} | null = null;
+    const aspectRatio = options.imageSize.width / options.imageSize.height;
+    const idealAcross = Math.sqrt(target * aspectRatio);
+    const idealDown = Math.sqrt(target / aspectRatio);
+    const acrossStartStep = Math.ceil(Math.max(minShapesAcross, idealAcross * 0.7) / shapesAcrossStep);
+    const acrossEndStep = Math.floor(Math.min(maxShapesAcross, idealAcross * 1.5) / shapesAcrossStep);
+    const downStartStep = Math.ceil(Math.max(minShapesAcross, idealDown * 0.7) / shapesAcrossStep);
+    const downEndStep = Math.floor(Math.min(maxShapesAcross, idealDown * 1.5) / shapesAcrossStep);
+    let best: {
+        shapesAcross: number;
+        shapesDown: number;
+        pieceCount: number;
+        distance: number;
+        aspectDistance: number;
+    } | null = null;
 
-    for (let step = startStep; step <= endStep; step++) {
-        const shapesAcross = clampShapesAcross(roundShapesAcross(step * shapesAcrossStep));
-        const pieceCount = pieceCountForCandidate(options, shapesAcross);
-        const distance = Math.abs(pieceCount - target);
-        if (
-            best === null ||
-            distance < best.distance ||
-            (distance === best.distance &&
-                (pieceCount < best.pieceCount ||
-                    (pieceCount === best.pieceCount && shapesAcross < best.shapesAcross)))
-        ) {
-            best = {shapesAcross, pieceCount, distance};
+    for (let acrossStep = acrossStartStep; acrossStep <= acrossEndStep; acrossStep++) {
+        const shapesAcross = clampShapesAcross(roundShapesAcross(acrossStep * shapesAcrossStep));
+        for (let downStep = downStartStep; downStep <= downEndStep; downStep++) {
+            const shapesDown = clampShapesAcross(roundShapesAcross(downStep * shapesAcrossStep));
+            const pieceCount = pieceCountForCandidate(options, shapesAcross, shapesDown);
+            const distance = Math.abs(pieceCount - target);
+            const aspectDistance = Math.abs(Math.log(shapesAcross / shapesDown / aspectRatio));
+            if (
+                best === null ||
+                distance < best.distance ||
+                (distance === best.distance && aspectDistance < best.aspectDistance) ||
+                (distance === best.distance && aspectDistance === best.aspectDistance && pieceCount < best.pieceCount)
+            ) {
+                best = {shapesAcross, shapesDown, pieceCount, distance, aspectDistance};
+            }
         }
     }
 
     return {
         ...options,
         shapesAcross: best?.shapesAcross ?? options.shapesAcross,
+        ...(options.type === 'voronoi' ? {shapesDown: best?.shapesDown ?? options.shapesDown} : {}),
     } as JigsawBoardOptions;
 }
 
@@ -95,17 +107,15 @@ function roundShapesAcross(value: number) {
     return Math.round(value / shapesAcrossStep) * shapesAcrossStep;
 }
 
-function pieceCountForCandidate(options: JigsawBoardOptions, shapesAcross: number) {
+function pieceCountForCandidate(options: JigsawBoardOptions, shapesAcross: number, shapesDown: number) {
     if (
         options.type === 'voronoi' &&
         options.surface === 'plane' &&
         options.fundamentalShape === 'square' &&
-        options.dropAreaRatio === 0
+        options.dropAreaRatio === 0 &&
+        options.margin.width === 0
     ) {
-        const edgeLength = options.imageSize.width / shapesAcross;
-        const cols = Math.max(1, Math.ceil(options.imageSize.width / edgeLength));
-        const rows = Math.max(1, Math.ceil(options.imageSize.height / edgeLength));
-        return cols * rows;
+        return Math.max(1, Math.ceil(shapesAcross)) * Math.max(1, Math.ceil(shapesDown));
     }
-    return generateJigsawBoard({...options, shapesAcross} as JigsawBoardOptions).pieceCount;
+    return generateJigsawBoard({...options, shapesAcross, shapesDown} as JigsawBoardOptions).pieceCount;
 }

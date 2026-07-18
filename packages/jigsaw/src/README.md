@@ -37,6 +37,7 @@ const board = generateJigsawBoard({
     mobiusOrientation: null,
     imageSize: {width: 720, height: 540},
     shapesAcross: 6,
+    shapesDown: 5,
     jitterRatio: 0.18,
     dropAreaRatio: 0,
     tabs: true,
@@ -50,3 +51,5 @@ const svg = jigsawBoardToSvg(board, {
     strokeWidth: 1.5,
 });
 ```
+
+`shapesDown` is optional for Voronoi boards. When omitted, it follows `shapesAcross`.

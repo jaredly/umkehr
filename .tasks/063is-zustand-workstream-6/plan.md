@@ -9,12 +9,12 @@ connected id-topology path established in Workstreams 4 and 5.
 
 ## Phase Status
 
-- Phase 1: pending
-- Phase 2: pending
-- Phase 3: pending
-- Phase 4: pending
-- Phase 5: pending
-- Phase 6: pending
+- Phase 1: complete
+- Phase 2: complete
+- Phase 3: complete
+- Phase 4: complete
+- Phase 5: complete
+- Phase 6: complete
 
 At completion:
 

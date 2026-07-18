@@ -449,6 +449,7 @@ function testVoronoiOptions(
     return {
         ...defaultVoronoiJigsawBoardOptions({width: 720, height: edgeLength * grid.rows}),
         shapesAcross: grid.cols,
+        shapesDown: grid.rows,
         ...overrides,
     };
 }

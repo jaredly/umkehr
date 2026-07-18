@@ -12,7 +12,7 @@ describe('createPrivateJigsawGameSession', () => {
 
         expect(session).toMatchObject({
             gameId: 'game-test',
-            title: '80 piece Voronoi puzzle',
+            title: '100 piece Voronoi puzzle',
             createdAt: '2026-07-04T12:00:00.000Z',
             updatedAt: '2026-07-04T12:00:00.000Z',
         });
@@ -82,6 +82,7 @@ function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<Jigsa
     return {
         ...defaultVoronoiJigsawBoardOptions({width: 720, height: edgeLength * grid.rows}),
         shapesAcross: grid.cols,
+        shapesDown: grid.rows,
         ...overrides,
     };
 }

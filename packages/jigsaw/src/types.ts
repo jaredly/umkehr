@@ -75,6 +75,7 @@ export type JigsawVoronoiCommonBoardOptions = JigsawCommonBoardOptions & {
     type: 'voronoi';
     fundamentalShape: JigsawVoronoiFundamentalShape;
     jitterRatio: number;
+    shapesDown?: number;
 };
 
 export type JigsawVoronoiBoardOptions = JigsawVoronoiCommonBoardOptions &

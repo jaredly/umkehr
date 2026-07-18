@@ -310,6 +310,7 @@ import {
     type BlockEditorCommandHostEffect,
     type BlockEditorCommandResult,
     type BlockEditorDestinationRenderContext,
+    type BlockEditorEditableBlockOptions,
     type BlockEditorInlineRenderer,
     type BlockEditorInlineRenderChunk,
     type BlockEditorInlineRenderContext,
@@ -337,6 +338,10 @@ import {
     useBlockEditorDragSnapshot,
     type BlockEditorDragStore,
 } from './blockDragStore.js';
+import {
+    BlockEditorConnectedStructuralRuntimeContext,
+    type BlockEditorConnectedStructuralRuntime,
+} from './connectedStructuralRuntime.js';
 import {
     useConnectedBlockSnapshot,
     useConnectedRootSnapshot,
@@ -3558,6 +3563,34 @@ export function BlockRichTextEditor({
         },
         dragStore: blockDragStore,
     }), [blockDragStore]);
+    const connectedStructuralRuntime = useMemo<BlockEditorConnectedStructuralRuntime | null>(
+        () => hostRuntime?.connectedStore
+            ? {
+                  store: hostRuntime.connectedStore,
+                  dragStore: blockDragStore,
+                  current: () =>
+                      pluginBlockRenderContext(connectedRenderServices.current()),
+                  renderNode: (blockId, baseDepth) => (
+                      <ConnectedBlockNode
+                          key={blockId}
+                          store={hostRuntime.connectedStore!}
+                          blockId={blockId}
+                          baseDepth={baseDepth}
+                      />
+                  ),
+                  renderEditable: (blockId, options, baseDepth) => (
+                      <ConnectedStructuralEditableBlock
+                          key={blockId}
+                          store={hostRuntime.connectedStore!}
+                          blockId={blockId}
+                          options={options}
+                          baseDepth={baseDepth}
+                      />
+                  ),
+              }
+            : null,
+        [blockDragStore, connectedRenderServices, hostRuntime?.connectedStore],
+    );
 
     const latestAnnotationRenderServicesRef = useRef<BlockEditorAnnotationRenderServices | null>(null);
     const annotationRenderServices = useMemo<BlockEditorAnnotationRenderServices>(() => ({
@@ -3713,6 +3746,7 @@ export function BlockRichTextEditor({
         <BlockEditorControllerContext.Provider value={editorController}>
         <BlockEditorConnectedRenderServicesContext.Provider value={connectedRenderServices}>
         <BlockEditorConnectedAnnotationRuntimeContext.Provider value={connectedAnnotationRuntime}>
+        <BlockEditorConnectedStructuralRuntimeContext.Provider value={connectedStructuralRuntime}>
         <article className={replica.online ? 'editorPanel' : 'editorPanel offline'}>
             <header className="editorHeader">
                 <div>
@@ -3901,6 +3935,7 @@ export function BlockRichTextEditor({
                 onClose={() => setEmbedPopover(null)}
             />
         </article>
+        </BlockEditorConnectedStructuralRuntimeContext.Provider>
         </BlockEditorConnectedAnnotationRuntimeContext.Provider>
         </BlockEditorConnectedRenderServicesContext.Provider>
         </BlockEditorControllerContext.Provider>
@@ -4188,6 +4223,31 @@ const ConnectedBlockNode = memo(function ConnectedBlockNodeComponent({
                 <ConnectedBlockNode key={childId} store={store} blockId={childId} />
             ))}
         </div>
+    );
+});
+
+const ConnectedStructuralEditableBlock = memo(function ConnectedStructuralEditableBlockComponent({
+    store,
+    blockId,
+    options,
+    baseDepth,
+}: {
+    store: BlockEditorConnectedStore;
+    blockId: string;
+    options?: BlockEditorEditableBlockOptions;
+    baseDepth?: number;
+}): ReactElement | null {
+    const snapshot = useConnectedBlockSnapshot(store, blockId);
+    const services = useBlockEditorConnectedRenderServices();
+    useBlockEditorDragSnapshot(services.dragStore, blockId, false);
+    if (!snapshot || snapshot.kind !== 'document') return null;
+    const block = baseDepth === undefined
+        ? snapshot.block
+        : {...snapshot.block, depth: Math.max(0, snapshot.block.depth - baseDepth)};
+    return renderEditableBlock(
+        block,
+        connectedRowContext(services.current(), snapshot),
+        options,
     );
 });
 

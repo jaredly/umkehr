@@ -124,12 +124,14 @@ function testSquareVoronoiOptions(
     const grid = gridForTestPieceCount(pieceCount);
     const edgeLength = 720 / grid.cols;
     const imageSize = overrides.imageSize ?? {width: 720, height: edgeLength * grid.rows};
+    const shapesAcross = overrides.shapesAcross ?? grid.cols;
     const surface = overrides.surface ?? 'plane';
     const common = {
         type: 'voronoi' as const,
         fundamentalShape: 'square' as const,
         imageSize,
-        shapesAcross: grid.cols,
+        shapesAcross,
+        shapesDown: shapesAcross * (imageSize.height / imageSize.width),
         jitterRatio: 0,
         dropAreaRatio: 0,
         tabs: false,
@@ -605,7 +607,7 @@ describe('jigsaw board artifacts', () => {
         const serialized = jigsawArtifactStore.serialize(JIGSAW_BOARD_ARTIFACT_ID);
         expect(serialized?.data).toEqual(currentJigsawBoard());
         expect(jigsawArtifactStore.createInitial?.()[0].data).toMatchObject({
-            pieceCount: 80,
+            pieceCount: 100,
         });
         if (serialized) jigsawArtifactStore.load(serialized);
         expect(currentJigsawBoard()).toEqual(serialized?.data);
@@ -791,6 +793,9 @@ describe('jigsaw board artifacts', () => {
             jigsawApp.documentInit?.validate({...options, imageArtifact: {id: 'image'}}).success,
         ).toBe(false);
         expect(jigsawApp.documentInit?.validate({...options, type: 'spiral'}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, shapesDown: 4}).success).toBe(true);
+        expect(jigsawApp.documentInit?.validate({...options, shapesDown: 0}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, shapesDown: Number.NaN}).success).toBe(false);
         expect(jigsawApp.documentInit?.validate({...options, surface: 'sphere'}).success).toBe(
             false,
         );

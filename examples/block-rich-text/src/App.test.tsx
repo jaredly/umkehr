@@ -875,6 +875,90 @@ describe('Block rich text example UI', () => {
         }
     });
 
+    it('bounds table cell selection and edit render fanout in the large table fixture', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'large-table'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Large table.')).toBeTruthy());
+            const cells = tableBlocks(left);
+            const target = cells[10];
+            const targetId = target.dataset.blockId!;
+
+            selectCaret(target, 0);
+            await waitFor(() =>
+                expect(events.some((event) => event.blockId === targetId)).toBe(true),
+            );
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const selectionSurfaceIds = new Set(
+                events
+                    .filter((event) => event.kind === 'editable-surface')
+                    .map((event) => event.blockId),
+            );
+            expect(selectionSurfaceIds).toEqual(new Set([targetId]));
+
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(blockText(target)).toContain('z'));
+            const editSurfaceIds = new Set(
+                events
+                    .filter((event) => event.kind === 'editable-surface')
+                    .map((event) => event.blockId),
+            );
+            expect(editSurfaceIds.has(targetId)).toBe(true);
+            expect(editSurfaceIds.size).toBeLessThanOrEqual(2);
+        } finally {
+            restore();
+        }
+    });
+
+    it('does not rerender sibling card surfaces when editing one card title', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'card-columns'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Card columns.')).toBeTruthy());
+            const cardTitles = columnsCards(left).map((card) =>
+                card.querySelector<HTMLElement>('.columnsCardTitle[role="textbox"]')!,
+            );
+            const target = cardTitles[2];
+            const targetId = target.dataset.blockId!;
+            const siblingIds = new Set(
+                cardTitles
+                    .filter((title) => title !== target)
+                    .map((title) => title.dataset.blockId!),
+            );
+
+            selectCaret(target, 0);
+            await waitFor(() =>
+                expect(events.some((event) => event.blockId === targetId)).toBe(true),
+            );
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(blockText(target)).toContain('z'));
+
+            const surfaceIds = events
+                .filter((event) => event.kind === 'editable-surface')
+                .map((event) => event.blockId);
+            const siblingSurfaceIds = new Set(surfaceIds.filter((id) => siblingIds.has(id)));
+            expect(surfaceIds).toContain(targetId);
+            expect(siblingSurfaceIds.size).toBeLessThanOrEqual(1);
+            expect(new Set(surfaceIds).size).toBeLessThanOrEqual(2);
+        } finally {
+            restore();
+        }
+    });
+
     it('keeps row-facing editor controllers stable across edits', async () => {
         const controllers = new Map<string, BlockEditorController>();
         const mismatches: string[] = [];
