@@ -4,6 +4,7 @@ import {JigsawStrangersError} from './JigsawStrangersError';
 import {JigsawStrangersHome} from './JigsawStrangersHome';
 import {JigsawStrangersJoining} from './JigsawStrangersJoining';
 import {JigsawStrangersPlaying} from './JigsawStrangersPlaying';
+import {JigsawStrangersPersistedJoining} from './JigsawStrangersPersistedJoining';
 import {JigsawStrangersPublicJoining} from './JigsawStrangersPublicJoining';
 import {JigsawStrangersResuming} from './JigsawStrangersResuming';
 import {initialRouteFromUrl} from './routes';
@@ -28,15 +29,42 @@ export function JigsawStrangersRouteView({
         case 'home':
             return <JigsawStrangersHome setRoute={setRoute} />;
         case 'create':
-            return <JigsawStrangersCreate visibility={route.visibility} setRoute={setRoute} />;
+            return (
+                <JigsawStrangersCreate
+                    visibility={route.visibility}
+                    persisted={route.persisted}
+                    setRoute={setRoute}
+                />
+            );
         case 'resuming':
             return <JigsawStrangersResuming gameId={route.gameId} setRoute={setRoute} />;
         case 'joining':
-            return <JigsawStrangersJoining gameId={route.gameId} peerId={route.peerId} setRoute={setRoute} />;
+            return (
+                <JigsawStrangersJoining
+                    gameId={route.gameId}
+                    peerId={route.peerId}
+                    setRoute={setRoute}
+                />
+            );
         case 'joining-public':
             return <JigsawStrangersPublicJoining gameId={route.gameId} setRoute={setRoute} />;
+        case 'joining-persisted':
+            return (
+                <JigsawStrangersPersistedJoining
+                    gameId={route.gameId}
+                    inviteToken={route.inviteToken}
+                    setRoute={setRoute}
+                />
+            );
         case 'playing':
-            return <JigsawStrangersPlaying session={route.session} source={route.source} setRoute={setRoute} />;
+            return (
+                <JigsawStrangersPlaying
+                    session={route.session}
+                    source={route.source}
+                    persistedInviteToken={route.persistedInviteToken}
+                    setRoute={setRoute}
+                />
+            );
         case 'error':
             return (
                 <JigsawStrangersError

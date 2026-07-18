@@ -2,16 +2,13 @@ import {
     useEffect,
     useId,
     useMemo,
+    useRef,
     useState,
     type ChangeEvent,
     type FormEvent,
     type ReactNode,
 } from 'react';
-import {
-    errorMessage,
-    maxJigsawUploadBytes,
-    processJigsawImageFile,
-} from '@umkehr/react-jigsaw-app';
+import {errorMessage, maxJigsawUploadBytes, processJigsawImageFile} from '@umkehr/react-jigsaw-app';
 import {
     findPuzzleCatalogImage,
     puzzleCatalogImages,
@@ -30,6 +27,7 @@ import {
     type JigsawStrangersPuzzleSize,
     type JigsawStrangersTileShape,
 } from './newGameSettings';
+import {createPersistedJigsawGame} from './persistedCreation';
 
 type SaveStatus = 'idle' | 'saving';
 
@@ -38,9 +36,11 @@ const customImagePrivacyMessage = 'Custom images are only available for private 
 export function JigsawStrangersNewGameModal({
     onClose,
     setRoute,
+    canPersist = false,
 }: {
     onClose(): void;
     setRoute(route: JigsawStrangersRoute): void;
+    canPersist?: boolean;
 }) {
     const titleId = useId();
     const [imageSource, setImageSource] = useState<JigsawStrangersImageSource>('preset');
@@ -53,6 +53,8 @@ export function JigsawStrangersNewGameModal({
     const [imageError, setImageError] = useState<string | undefined>();
     const [formError, setFormError] = useState<string | undefined>();
     const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+    const [persisted, setPersisted] = useState(false);
+    const persistedRequestId = useRef(crypto.randomUUID());
     const isSaving = saveStatus === 'saving';
     const usesCustomImage = imageSource === 'custom';
     const effectiveVisibility: JigsawGameVisibility = usesCustomImage ? 'private' : visibility;
@@ -69,7 +71,12 @@ export function JigsawStrangersNewGameModal({
 
     useEffect(() => {
         if (usesCustomImage) setVisibility('private');
+        if (usesCustomImage) setPersisted(false);
     }, [usesCustomImage]);
+
+    useEffect(() => {
+        if (visibility === 'public') setPersisted(false);
+    }, [visibility]);
 
     useEffect(() => {
         if (!imageFile || typeof URL.createObjectURL !== 'function') {
@@ -104,7 +111,11 @@ export function JigsawStrangersNewGameModal({
     };
 
     const openAdvancedCreation = () => {
-        setRoute({kind: 'create', visibility: effectiveVisibility});
+        setRoute({
+            kind: 'create',
+            visibility: effectiveVisibility,
+            ...(persisted ? {persisted: true} : {}),
+        });
     };
 
     const startGame = async (event: FormEvent<HTMLFormElement>) => {
@@ -139,6 +150,23 @@ export function JigsawStrangersNewGameModal({
                 ...boardOptions,
                 ...(imageArtifact ? {imageArtifact} : {}),
             };
+            if (persisted) {
+                const created = await createPersistedJigsawGame({
+                    settings: gameSettings,
+                    imageSource: resolvedImage.kind === 'catalog' ? 'catalog' : 'stock',
+                    ...(resolvedImage.kind === 'catalog'
+                        ? {catalogImageId: resolvedImage.image.id}
+                        : {}),
+                    clientRequestId: persistedRequestId.current,
+                });
+                setRoute({
+                    kind: 'playing',
+                    session: created.session,
+                    source: 'created-persisted',
+                    persistedInviteToken: created.inviteToken,
+                });
+                return;
+            }
             const session = createJigsawGameSession(gameSettings, {
                 visibility: effectiveVisibility,
                 ...(effectiveVisibility === 'public'
@@ -205,6 +233,18 @@ export function JigsawStrangersNewGameModal({
                             label="Custom image"
                         />
                     </fieldset>
+
+                    {canPersist && effectiveVisibility === 'private' && !usesCustomImage ? (
+                        <label className="jigsawStrangersCheckboxOption">
+                            <input
+                                type="checkbox"
+                                checked={persisted}
+                                disabled={isSaving}
+                                onChange={(event) => setPersisted(event.currentTarget.checked)}
+                            />
+                            <span>Persist game</span>
+                        </label>
+                    ) : null}
 
                     {imageSource === 'preset' ? (
                         <PresetImageField
@@ -343,7 +383,11 @@ export function JigsawStrangersNewGameModal({
 
                     <div className="jigsawStrangersModalActions">
                         <button type="submit" disabled={isSaving || customImageInvalid}>
-                            {isSaving ? 'Creating...' : 'Create game'}
+                            {isSaving
+                                ? 'Creating...'
+                                : persisted
+                                  ? 'Create persisted game'
+                                  : 'Create game'}
                         </button>
                         <button type="button" disabled={isSaving} onClick={openAdvancedCreation}>
                             Advanced board creation

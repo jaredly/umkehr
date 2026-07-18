@@ -22,7 +22,12 @@ import {
     jigsawCompletionStats,
     jigsawLobbyCompletionPercent,
 } from '@umkehr/react-jigsaw-app';
-import type {JigsawGameSession, JigsawGameVisibility, PrivateJigsawGameSession} from './types';
+import type {
+    JigsawGameSession,
+    JigsawGameTransport,
+    JigsawGameVisibility,
+    PrivateJigsawGameSession,
+} from './types';
 import {jigsawPerformanceNames, measureJigsawPerformance} from '@umkehr/react-jigsaw-app';
 
 const DB_NAME = 'umkehr:jigsaw-strangers';
@@ -37,6 +42,7 @@ export type SavedJigsawGameSummary = {
     gameId: string;
     title: string;
     visibility: JigsawGameVisibility;
+    transport: JigsawGameTransport;
     createdAt: string;
     updatedAt: string;
     publicCreatedAt?: string;
@@ -57,6 +63,7 @@ export type PersistedGameRecord = {
     gameId: string;
     title: string;
     visibility?: JigsawGameVisibility;
+    transport?: JigsawGameTransport;
     createdAt: string;
     updatedAt: string;
     publicCreatedAt?: string;
@@ -118,6 +125,7 @@ export async function saveJigsawGameSession(session: JigsawGameSession): Promise
         gameId: session.gameId,
         title: session.title,
         visibility: session.visibility,
+        transport: session.transport,
         createdAt: session.createdAt,
         updatedAt: session.updatedAt,
         ...(session.publicCreatedAt ? {publicCreatedAt: session.publicCreatedAt} : {}),
@@ -185,6 +193,7 @@ export async function loadJigsawGameSession(gameId: string): Promise<JigsawGameS
         gameId: record.gameId,
         title: record.title,
         visibility: record.visibility ?? 'private',
+        transport: record.transport ?? 'peer-mesh',
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
         ...(record.publicCreatedAt ? {publicCreatedAt: record.publicCreatedAt} : {}),
@@ -311,6 +320,7 @@ async function gameRecordToSummary(input: unknown): Promise<SavedJigsawGameSumma
         gameId: record.gameId,
         title: record.title,
         visibility: record.visibility ?? 'private',
+        transport: record.transport ?? 'peer-mesh',
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
         ...(record.publicCreatedAt ? {publicCreatedAt: record.publicCreatedAt} : {}),
@@ -356,6 +366,8 @@ function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null
     if (typeof input.title !== 'string' || input.title.length === 0) return null;
     const visibility = visibilityForPersistedRecord(input);
     if (!visibility) return null;
+    const transport = transportForPersistedRecord(input);
+    if (!transport) return null;
     if (!isIsoishString(input.createdAt) || !isIsoishString(input.updatedAt)) return null;
     if (input.publicCreatedAt !== undefined && !isIsoishString(input.publicCreatedAt)) return null;
     if (input.publicExpiresAt !== undefined && !isIsoishString(input.publicExpiresAt)) return null;
@@ -376,6 +388,7 @@ function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null
         gameId: input.gameId,
         title: input.title,
         visibility,
+        transport,
         createdAt: input.createdAt,
         updatedAt: input.updatedAt,
         ...(input.publicCreatedAt ? {publicCreatedAt: input.publicCreatedAt} : {}),
@@ -386,6 +399,13 @@ function validatePersistedGameRecord(input: unknown): PersistedGameRecord | null
         history,
         artifactManifest,
     };
+}
+
+function transportForPersistedRecord(input: Record<string, unknown>): JigsawGameTransport | null {
+    if (input.transport === undefined) return 'peer-mesh';
+    return input.transport === 'peer-mesh' || input.transport === 'persisted'
+        ? input.transport
+        : null;
 }
 
 function validatePublicLobbyMetadata(input: unknown): JigsawGameSession['publicLobby'] | null {

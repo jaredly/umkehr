@@ -39,6 +39,7 @@ import {
     processJigsawImageFile,
 } from './jigsawImageProcessing.js';
 import type {ChangeEvent} from 'react';
+import {JIGSAW_APP_ID, JIGSAW_SCHEMA_VERSION, JIGSAW_TAG_KEY} from './syncDefinition.js';
 
 type JigsawDocumentInitParams = JigsawBoardOptions & {
     imageMode?: JigsawCreateImageMode;
@@ -60,10 +61,10 @@ const defaultCreateParams = (): JigsawDocumentInitParams => ({
 });
 
 export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
-    id: 'jigsaw',
+    id: JIGSAW_APP_ID,
     title: 'Jigsaw',
-    schemaVersion: 2,
-    tagKey: 'type',
+    schemaVersion: JIGSAW_SCHEMA_VERSION,
+    tagKey: JIGSAW_TAG_KEY,
     schema: jigsawSchema,
     validateState: validateJigsawState,
     initialState: initialJigsawState,
@@ -97,15 +98,17 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
             if (isRecord(input) && input.imageFile !== undefined && !isFile(input.imageFile)) {
                 return {success: false, message: 'Choose a valid image.'};
             }
-            const imageMode = isRecord(input) && isJigsawCreateImageMode(input.imageMode)
-                ? input.imageMode
-                : isRecord(input) && (isFile(input.imageFile) || isJigsawImageArtifact(input.imageArtifact))
-                  ? 'upload'
-                  : 'stock';
+            const imageMode =
+                isRecord(input) && isJigsawCreateImageMode(input.imageMode)
+                    ? input.imageMode
+                    : isRecord(input) &&
+                        (isFile(input.imageFile) || isJigsawImageArtifact(input.imageArtifact))
+                      ? 'upload'
+                      : 'stock';
             const catalogImageId =
                 isRecord(input) && typeof input.catalogImageId === 'string'
                     ? input.catalogImageId
-                    : puzzleCatalogImages[0]?.id ?? '';
+                    : (puzzleCatalogImages[0]?.id ?? '');
             if (imageMode === 'catalog' && !findPuzzleCatalogImage(catalogImageId)) {
                 return {success: false, message: 'Choose a preset image.'};
             }
@@ -117,7 +120,9 @@ export const jigsawApp: AppDefinition<JigsawState, JigsawEphemeralData> = {
                     ...options,
                     imageMode,
                     ...(imageMode === 'catalog' ? {catalogImageId} : {}),
-                    ...(imageMode === 'upload' && isRecord(input) && isJigsawImageArtifact(input.imageArtifact)
+                    ...(imageMode === 'upload' &&
+                    isRecord(input) &&
+                    isJigsawImageArtifact(input.imageArtifact)
                         ? {imageArtifact: input.imageArtifact}
                         : {}),
                     ...(imageMode === 'upload' && isRecord(input) && isFile(input.imageFile)
@@ -331,14 +336,22 @@ function JigsawCreateFields({
                 <>
                     <label className="documentCreateField">
                         <span>Image source</span>
-                        <select value={imageMode} onChange={(event) => changeImageMode(event.currentTarget.value as JigsawCreateImageMode)}>
+                        <select
+                            value={imageMode}
+                            onChange={(event) =>
+                                changeImageMode(event.currentTarget.value as JigsawCreateImageMode)
+                            }
+                        >
                             <option value="stock">Stock hue</option>
                             <option value="upload">Upload</option>
                             <option value="catalog">Preset image</option>
                         </select>
                     </label>
                     {imageMode === 'catalog' ? (
-                        <JigsawPresetImagePicker value={catalogImageId} onChange={updateCatalogImage} />
+                        <JigsawPresetImagePicker
+                            value={catalogImageId}
+                            onChange={updateCatalogImage}
+                        />
                     ) : null}
                     {imageMode === 'upload' ? (
                         <label className="documentCreateField documentCreateFieldWide">
@@ -393,7 +406,10 @@ function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null 
     }
     if (input.type !== 'voronoi') return null;
     if (!isJigsawVoronoiFundamentalShape(input.fundamentalShape)) return null;
-    if (input.shapesDown !== undefined && (!isFiniteNumber(input.shapesDown) || input.shapesDown <= 0)) {
+    if (
+        input.shapesDown !== undefined &&
+        (!isFiniteNumber(input.shapesDown) || input.shapesDown <= 0)
+    ) {
         return null;
     }
     const shapesDown = isFiniteNumber(input.shapesDown) ? input.shapesDown : undefined;

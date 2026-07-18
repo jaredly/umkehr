@@ -6,9 +6,12 @@ export default defineConfig({
     build: {
         emptyOutDir: false,
         lib: {
-            entry: 'src/index.ts',
+            entry: {
+                index: 'src/index.ts',
+                syncDefinition: 'src/syncDefinition.ts',
+            },
             formats: ['es'],
-            fileName: 'index',
+            fileName: (_format, entryName) => `${entryName}.js`,
         },
         rollupOptions: {
             external: (id) => !id.startsWith('.') && !id.startsWith('/'),

@@ -13,40 +13,57 @@ import {
 } from '@umkehr/react-jigsaw-app';
 import {JigsawBoardCreator} from '@umkehr/react-jigsaw-app';
 import {JigsawPresetImagePicker} from '@umkehr/react-jigsaw-app';
-import {findPuzzleCatalogImage, puzzleCatalogImages, randomPuzzleCatalogImage, type PuzzleCatalogImage} from './catalogImages';
-import {boardOptionsForCatalogImage, boardOptionsForStockImage, processPuzzleCatalogImage} from './catalogImageProcessing';
 import {
-    createJigsawGameSession,
-    publicLobbyMetadataForJigsawSettings,
-} from './privateGame';
+    findPuzzleCatalogImage,
+    puzzleCatalogImages,
+    randomPuzzleCatalogImage,
+    type PuzzleCatalogImage,
+} from './catalogImages';
+import {
+    boardOptionsForCatalogImage,
+    boardOptionsForStockImage,
+    processPuzzleCatalogImage,
+} from './catalogImageProcessing';
+import {createJigsawGameSession, publicLobbyMetadataForJigsawSettings} from './privateGame';
 import {saveJigsawGameSession} from './privateGamePersistence';
 import type {JigsawGameSettings, JigsawGameVisibility, JigsawStrangersRoute} from './types';
+import {createPersistedJigsawGame} from './persistedCreation';
+import {PersistedGameClient} from './persistedGameClient';
 
 type ImageStatus = 'idle' | 'loading' | 'ready' | 'error';
 type ImageMode = 'upload' | 'stock' | 'catalog' | 'random-catalog';
 
 export function JigsawStrangersCreate({
     visibility: initialVisibility = 'private',
+    persisted: initialPersisted = false,
     setRoute,
 }: {
     visibility?: JigsawGameVisibility;
+    persisted?: boolean;
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const initialRandomCatalogImage = useRef<PuzzleCatalogImage | null | undefined>(undefined);
     if (initialRandomCatalogImage.current === undefined) {
         initialRandomCatalogImage.current =
-            initialVisibility === 'public' ? randomPuzzleCatalogImage() : (puzzleCatalogImages[0] ?? null);
+            initialVisibility === 'public'
+                ? randomPuzzleCatalogImage()
+                : (puzzleCatalogImages[0] ?? null);
     }
     const [visibility, setVisibility] = useState<JigsawGameVisibility>(initialVisibility);
     const [settings, setSettings] = useState<JigsawBoardOptions>(() => {
         const base = defaultVoronoiJigsawBoardOptions();
-        return initialVisibility === 'public' && initialRandomCatalogImage.current
+        return (initialVisibility === 'public' || initialPersisted) &&
+            initialRandomCatalogImage.current
             ? boardOptionsForCatalogImage(initialRandomCatalogImage.current, base)
             : base;
     });
-    const [imageMode, setImageMode] = useState<ImageMode>(initialVisibility === 'public' ? 'random-catalog' : 'upload');
+    const [imageMode, setImageMode] = useState<ImageMode>(
+        initialVisibility === 'public' ? 'random-catalog' : initialPersisted ? 'catalog' : 'upload',
+    );
     const [catalogImageId, setCatalogImageId] = useState(puzzleCatalogImages[0]?.id ?? '');
-    const [randomCatalogImageId, setRandomCatalogImageId] = useState(initialRandomCatalogImage.current?.id ?? '');
+    const [randomCatalogImageId, setRandomCatalogImageId] = useState(
+        initialRandomCatalogImage.current?.id ?? '',
+    );
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [image, setImage] = useState<JigsawImageArtifact | undefined>();
     const [imageStatus, setImageStatus] = useState<ImageStatus>('idle');
@@ -54,6 +71,9 @@ export function JigsawStrangersCreate({
     const [formError, setFormError] = useState<string | undefined>();
     const [saveStatus, setSaveStatus] = useState<'idle' | 'saving'>('idle');
     const [confirmPublicSwitch, setConfirmPublicSwitch] = useState(false);
+    const [persisted, setPersisted] = useState(initialPersisted && initialVisibility === 'private');
+    const [canPersist, setCanPersist] = useState(false);
+    const persistedRequestId = useRef(crypto.randomUUID());
     const confirmPublicSwitchTitleId = useId();
     const imageRequest = useRef(0);
     const isProcessingImage = imageStatus === 'loading';
@@ -69,13 +89,34 @@ export function JigsawStrangersCreate({
             settings.imageName !== undefined);
     const processingSurface = settings.type === 'voronoi' ? settings.surface : 'plane';
     const processingMobiusOrientation =
-        settings.type === 'voronoi' && settings.surface === 'mobius' ? settings.mobiusOrientation : null;
+        settings.type === 'voronoi' && settings.surface === 'mobius'
+            ? settings.mobiusOrientation
+            : null;
     const imageStatusText = useMemo(() => {
         if (imageStatus === 'loading') return 'Processing image...';
         if (imageStatus === 'error') return imageError ?? 'Could not use that image.';
-        if (imageStatus === 'ready') return `${settings.imageName ?? image?.originalName ?? 'Custom image'} ready`;
+        if (imageStatus === 'ready')
+            return `${settings.imageName ?? image?.originalName ?? 'Custom image'} ready`;
         return 'Optional';
     }, [image?.originalName, imageError, imageStatus, settings.imageName]);
+
+    useEffect(() => {
+        let cancelled = false;
+        new PersistedGameClient()
+            .session()
+            .then((session) => {
+                if (!cancelled) {
+                    setCanPersist(Boolean(session.user));
+                    if (!session.user) setPersisted(false);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setPersisted(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         if (!imageFile) return;
@@ -156,12 +197,15 @@ export function JigsawStrangersCreate({
         if (nextMode === imageMode) return;
         setFormError(undefined);
         if (nextMode !== 'upload') clearUploadState();
+        if (nextMode === 'upload') setPersisted(false);
         if (nextMode === 'catalog') {
             const selected = selectedCatalogImage(catalogImageId);
             if (!selected) return;
             setImageMode('catalog');
             setCatalogImageId(selected.id);
-            setSettings((current) => boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)));
+            setSettings((current) =>
+                boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)),
+            );
             return;
         }
         if (nextMode === 'random-catalog') {
@@ -169,7 +213,9 @@ export function JigsawStrangersCreate({
             if (!selected) return;
             setImageMode('random-catalog');
             setRandomCatalogImageId(selected.id);
-            setSettings((current) => boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)));
+            setSettings((current) =>
+                boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)),
+            );
             return;
         }
         if (nextMode === 'stock') {
@@ -207,6 +253,7 @@ export function JigsawStrangersCreate({
     const changeVisibility = (nextVisibility: JigsawGameVisibility) => {
         if (nextVisibility === visibility || isSaving) return;
         if (nextVisibility === 'public') {
+            setPersisted(false);
             if (hasUploadState) {
                 setConfirmPublicSwitch(true);
                 return;
@@ -226,7 +273,9 @@ export function JigsawStrangersCreate({
             if (selected) {
                 setImageMode('random-catalog');
                 setRandomCatalogImageId(selected.id);
-                setSettings((current) => boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)));
+                setSettings((current) =>
+                    boardOptionsForCatalogImage(selected, boardOptionsForStockImage(current)),
+                );
             }
         }
         if (clearUpload) clearUploadState();
@@ -237,9 +286,21 @@ export function JigsawStrangersCreate({
         switchToPublic(true);
     };
 
-    const createTitle = isPublic ? 'Create Public Game' : 'Create Private Game';
-    const savingText = isPublic ? 'Preparing public game...' : 'Saving private game...';
-    const submitText = isPublic ? 'Start public game' : 'Start private game';
+    const createTitle = isPublic
+        ? 'Create Public Game'
+        : persisted
+          ? 'Create Persisted Game'
+          : 'Create Private Game';
+    const savingText = isPublic
+        ? 'Preparing public game...'
+        : persisted
+          ? 'Saving persisted game...'
+          : 'Saving private game...';
+    const submitText = isPublic
+        ? 'Start public game'
+        : persisted
+          ? 'Start persisted game'
+          : 'Start private game';
 
     const startGame = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -271,9 +332,27 @@ export function JigsawStrangersCreate({
                 ...settings,
                 ...(selectedImage ? {imageArtifact: selectedImage} : {}),
             };
+            if (persisted) {
+                const persistedCatalog = usesCatalog ? catalogImage : null;
+                const created = await createPersistedJigsawGame({
+                    settings: gameSettings,
+                    imageSource: persistedCatalog ? 'catalog' : 'stock',
+                    ...(persistedCatalog ? {catalogImageId: persistedCatalog.id} : {}),
+                    clientRequestId: persistedRequestId.current,
+                });
+                setRoute({
+                    kind: 'playing',
+                    session: created.session,
+                    source: 'created-persisted',
+                    persistedInviteToken: created.inviteToken,
+                });
+                return;
+            }
             const session = createJigsawGameSession(gameSettings, {
                 visibility,
-                ...(isPublic ? {publicLobby: publicLobbyMetadataForJigsawSettings(gameSettings)} : {}),
+                ...(isPublic
+                    ? {publicLobby: publicLobbyMetadataForJigsawSettings(gameSettings)}
+                    : {}),
             });
             await saveJigsawGameSession(session);
             setRoute({kind: 'playing', session, source: isPublic ? 'created-public' : 'created'});
@@ -285,9 +364,16 @@ export function JigsawStrangersCreate({
 
     return (
         <main className="jigsawStrangersScreen">
-            <section className="jigsawStrangersPanel" aria-labelledby="jigsaw-strangers-create-title">
+            <section
+                className="jigsawStrangersPanel"
+                aria-labelledby="jigsaw-strangers-create-title"
+            >
                 <div className="jigsawStrangersTitleRow">
-                    <button type="button" className="jigsawStrangersTextButton" onClick={() => setRoute({kind: 'home'})}>
+                    <button
+                        type="button"
+                        className="jigsawStrangersTextButton"
+                        onClick={() => setRoute({kind: 'home'})}
+                    >
                         Back
                     </button>
                     <h1 id="jigsaw-strangers-create-title">{createTitle}</h1>
@@ -318,53 +404,72 @@ export function JigsawStrangersCreate({
                             <span>Public</span>
                         </label>
                     </fieldset>
+                    {canPersist && !isPublic && imageMode !== 'upload' ? (
+                        <label className="jigsawStrangersCheckboxOption">
+                            <input
+                                type="checkbox"
+                                checked={persisted}
+                                disabled={isSaving}
+                                onChange={(event) => setPersisted(event.currentTarget.checked)}
+                            />
+                            <span>Persist game</span>
+                        </label>
+                    ) : null}
                     <JigsawBoardCreator
                         value={settings}
                         onChange={updateBoardSettings}
                         disabled={isProcessingImage || isSaving}
                         imageControl={
                             <>
-                            <label className="documentCreateField">
-                                <span>Image source</span>
-                                <select
-                                    disabled={isProcessingImage || isSaving}
-                                    value={imageMode}
-                                    onChange={(event) => changeImageMode(event.currentTarget.value as ImageMode)}
-                                >
-                                    {isPublic ? null : <option value="upload">Upload</option>}
-                                    <option value="stock">Stock colors</option>
-                                    <option value="catalog">Preset image</option>
-                                    <option value="random-catalog">Random preset</option>
-                                </select>
-                            </label>
-                            {usesCatalog && imageMode === 'catalog' ? (
-                                <JigsawPresetImagePicker
-                                    value={catalogImageId}
-                                    disabled={isProcessingImage || isSaving}
-                                    onChange={updateCatalogImage}
-                                />
-                            ) : null}
-                            {usesCatalog ? (
-                                <p className="documentCreateField documentCreateFieldWide jigsawStrangersFormStatus">
-                                    {imageMode === 'random-catalog'
-                                        ? 'A random preset image will be prepared when the game starts.'
-                                        : 'Preset image will be prepared when the game starts.'}
-                                </p>
-                            ) : null}
-                            {usesUpload ? (
-                                <label className="documentCreateField documentCreateFieldWide">
-                                    <span>Image</span>
-                                    <input
-                                        type="file"
-                                        accept="image/*"
+                                <label className="documentCreateField">
+                                    <span>Image source</span>
+                                    <select
                                         disabled={isProcessingImage || isSaving}
-                                        onChange={updateImage}
-                                    />
-                                    <small className={imageStatus === 'error' ? 'jigsawStrangersFieldError' : undefined}>
-                                        {imageStatusText}
-                                    </small>
+                                        value={imageMode}
+                                        onChange={(event) =>
+                                            changeImageMode(event.currentTarget.value as ImageMode)
+                                        }
+                                    >
+                                        {isPublic ? null : <option value="upload">Upload</option>}
+                                        <option value="stock">Stock colors</option>
+                                        <option value="catalog">Preset image</option>
+                                        <option value="random-catalog">Random preset</option>
+                                    </select>
                                 </label>
-                            ) : null}
+                                {usesCatalog && imageMode === 'catalog' ? (
+                                    <JigsawPresetImagePicker
+                                        value={catalogImageId}
+                                        disabled={isProcessingImage || isSaving}
+                                        onChange={updateCatalogImage}
+                                    />
+                                ) : null}
+                                {usesCatalog ? (
+                                    <p className="documentCreateField documentCreateFieldWide jigsawStrangersFormStatus">
+                                        {imageMode === 'random-catalog'
+                                            ? 'A random preset image will be prepared when the game starts.'
+                                            : 'Preset image will be prepared when the game starts.'}
+                                    </p>
+                                ) : null}
+                                {usesUpload ? (
+                                    <label className="documentCreateField documentCreateFieldWide">
+                                        <span>Image</span>
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            disabled={isProcessingImage || isSaving}
+                                            onChange={updateImage}
+                                        />
+                                        <small
+                                            className={
+                                                imageStatus === 'error'
+                                                    ? 'jigsawStrangersFieldError'
+                                                    : undefined
+                                            }
+                                        >
+                                            {imageStatusText}
+                                        </small>
+                                    </label>
+                                ) : null}
                             </>
                         }
                     />
@@ -381,7 +486,10 @@ export function JigsawStrangersCreate({
                     </div>
                 </form>
                 {confirmPublicSwitch ? (
-                    <div className="jigsawPresetModalOverlay" onMouseDown={() => setConfirmPublicSwitch(false)}>
+                    <div
+                        className="jigsawPresetModalOverlay"
+                        onMouseDown={() => setConfirmPublicSwitch(false)}
+                    >
                         <section
                             className="jigsawPresetModal"
                             role="dialog"
@@ -396,8 +504,8 @@ export function JigsawStrangersCreate({
                                 </button>
                             </header>
                             <p>
-                                Custom uploaded images are only supported for private games. Switching to public
-                                will discard the uploaded image for this setup.
+                                Custom uploaded images are only supported for private games.
+                                Switching to public will discard the uploaded image for this setup.
                             </p>
                             <div className="jigsawStrangersActions">
                                 <button type="button" onClick={confirmSwitchToPublic}>

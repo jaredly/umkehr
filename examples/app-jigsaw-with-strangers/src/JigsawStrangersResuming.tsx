@@ -1,6 +1,9 @@
 import {useEffect, useState} from 'react';
-import {loadJigsawGameSession} from './privateGamePersistence';
+import {loadJigsawGameSession, saveJigsawGameSession} from './privateGamePersistence';
 import type {JigsawGameSession, JigsawStrangersRoute} from './types';
+import {PersistedGameClient} from './persistedGameClient';
+import {loadPersistedCapability, savePersistedSnapshot} from './persistedLocalState';
+import {privateJigsawSessionFromRemoteSnapshot} from './meshSession';
 
 type ResumeState =
     | {kind: 'loading'}
@@ -20,10 +23,35 @@ export function JigsawStrangersResuming({
         let cancelled = false;
         setState({kind: 'loading'});
         loadJigsawGameSession(gameId)
-            .then((session) => {
+            .then(async (session) => {
                 if (cancelled) return;
                 if (!session) {
                     setState({kind: 'error', message: 'That saved game could not be loaded.'});
+                    return;
+                }
+                if (session.transport === 'persisted') {
+                    const client = new PersistedGameClient();
+                    const inviteToken = await loadPersistedCapability(client.baseUrl, gameId);
+                    const remote = await client.loadGame(gameId, inviteToken);
+                    const nextSession = privateJigsawSessionFromRemoteSnapshot({
+                        gameId,
+                        document: remote.document,
+                        artifacts: remote.artifacts,
+                        savedSession: session,
+                        transport: 'persisted',
+                    });
+                    await Promise.all([
+                        saveJigsawGameSession(nextSession),
+                        savePersistedSnapshot(client.baseUrl, gameId, remote.document),
+                    ]);
+                    if (cancelled) return;
+                    setState({kind: 'loaded', session: nextSession});
+                    setRoute({
+                        kind: 'playing',
+                        session: nextSession,
+                        source: 'resumed-persisted',
+                        ...(inviteToken ? {persistedInviteToken: inviteToken} : {}),
+                    });
                     return;
                 }
                 setState({kind: 'loaded', session});
@@ -54,7 +82,10 @@ export function JigsawStrangersResuming({
     if (state.kind === 'error') {
         return (
             <main className="jigsawStrangersScreen">
-                <section className="jigsawStrangersPanel" aria-labelledby="jigsaw-strangers-resume-error-title">
+                <section
+                    className="jigsawStrangersPanel"
+                    aria-labelledby="jigsaw-strangers-resume-error-title"
+                >
                     <h1 id="jigsaw-strangers-resume-error-title">Unable To Open Game</h1>
                     <p>{state.message}</p>
                     <div className="jigsawStrangersActions">
@@ -69,7 +100,10 @@ export function JigsawStrangersResuming({
 
     return (
         <main className="jigsawStrangersScreen">
-            <section className="jigsawStrangersPanel" aria-labelledby="jigsaw-strangers-resuming-title">
+            <section
+                className="jigsawStrangersPanel"
+                aria-labelledby="jigsaw-strangers-resuming-title"
+            >
                 <h1 id="jigsaw-strangers-resuming-title">Opening Saved Game</h1>
                 <dl className="jigsawStrangersFacts">
                     <div>

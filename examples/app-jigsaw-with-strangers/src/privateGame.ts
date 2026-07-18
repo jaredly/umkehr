@@ -1,4 +1,8 @@
-import {cloneSerializableCrdtLocalHistory, createInitialCrdtHistory, initialArtifactsForApp} from '@umkehr/crdt-app';
+import {
+    cloneSerializableCrdtLocalHistory,
+    createInitialCrdtHistory,
+    initialArtifactsForApp,
+} from '@umkehr/crdt-app';
 import {loadSerializedArtifacts} from '@umkehr/crdt-app';
 import {jigsawApp} from '@umkehr/react-jigsaw-app';
 import {
@@ -10,6 +14,7 @@ import {
 import type {
     JigsawGameSession,
     JigsawGameSettings,
+    JigsawGameTransport,
     JigsawGameVisibility,
     PrivateJigsawGameSession,
     PrivateJigsawGameSettings,
@@ -28,6 +33,7 @@ export function createJigsawGameSession(
         gameId?: string;
         now?: string;
         visibility?: JigsawGameVisibility;
+        transport?: JigsawGameTransport;
         publicCreatedAt?: string;
         publicExpiresAt?: string;
         publicLobby?: JigsawGameSession['publicLobby'];
@@ -36,13 +42,16 @@ export function createJigsawGameSession(
     const validated = validateJigsawGameSettings(input);
     const now = options.now ?? new Date().toISOString();
     const gameId = options.gameId ?? randomGameId();
-    const history = cloneSerializableCrdtLocalHistory(createInitialCrdtHistory(jigsawApp, validated));
+    const history = cloneSerializableCrdtLocalHistory(
+        createInitialCrdtHistory(jigsawApp, validated),
+    );
     const artifacts = initialArtifactsForApp(jigsawApp, validated);
     loadSerializedArtifacts(jigsawArtifactStore, artifacts);
     return {
         gameId,
         title: jigsawGameTitle(validated),
         visibility: options.visibility ?? 'private',
+        transport: options.transport ?? 'peer-mesh',
         createdAt: now,
         updatedAt: now,
         ...(options.publicCreatedAt ? {publicCreatedAt: options.publicCreatedAt} : {}),
@@ -57,7 +66,10 @@ export function createPrivateJigsawGameSession(
     input: PrivateJigsawGameSettings,
     options: {gameId?: string; now?: string} = {},
 ): PrivateJigsawGameSession {
-    return createJigsawGameSession(input, {...options, visibility: 'private'}) as PrivateJigsawGameSession;
+    return createJigsawGameSession(input, {
+        ...options,
+        visibility: 'private',
+    }) as PrivateJigsawGameSession;
 }
 
 export function createPublicJigsawGameSession(
@@ -70,7 +82,10 @@ export function createPublicJigsawGameSession(
         publicLobby?: JigsawGameSession['publicLobby'];
     } = {},
 ): PublicJigsawGameSession {
-    return createJigsawGameSession(input, {...options, visibility: 'public'}) as PublicJigsawGameSession;
+    return createJigsawGameSession(input, {
+        ...options,
+        visibility: 'public',
+    }) as PublicJigsawGameSession;
 }
 
 export function ensureJigsawSessionArtifactsLoaded(session: JigsawGameSession) {
@@ -99,7 +114,9 @@ function jigsawGameTitle(settings: JigsawGameSettings) {
     return `${pieceCount} piece ${shape} puzzle`;
 }
 
-export function publicLobbyMetadataForJigsawSettings(settings: JigsawGameSettings): JigsawGameSession['publicLobby'] {
+export function publicLobbyMetadataForJigsawSettings(
+    settings: JigsawGameSettings,
+): JigsawGameSession['publicLobby'] {
     const boardOptions = boardOptionsForSettings(settings);
     const pieceCount = generateJigsawBoard(boardOptions).pieceCount;
     return {
@@ -127,8 +144,18 @@ function boardOptionsForSettings(settings: JigsawGameSettings): JigsawBoardOptio
 
 function boardShapeTitle(settings: JigsawBoardOptions) {
     if (settings.type === 'monotile') return 'Hat monotile';
-    if (settings.fundamentalShape === 'hex' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'Hexagons';
-    if (settings.fundamentalShape === 'square' && settings.jitterRatio === 0 && settings.dropAreaRatio === 0) return 'Rectangular';
+    if (
+        settings.fundamentalShape === 'hex' &&
+        settings.jitterRatio === 0 &&
+        settings.dropAreaRatio === 0
+    )
+        return 'Hexagons';
+    if (
+        settings.fundamentalShape === 'square' &&
+        settings.jitterRatio === 0 &&
+        settings.dropAreaRatio === 0
+    )
+        return 'Rectangular';
     return 'Voronoi';
 }
 

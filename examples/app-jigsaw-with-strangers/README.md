@@ -10,4 +10,5 @@ pnpm --filter @umkehr/app-jigsaw-with-strangers test
 ```
 
 Configure PeerJS with `VITE_UMKEHR_PEERJS_*` and the public lobby with
-`VITE_PEER_MESH_LOBBY_URL`.
+`VITE_PEER_MESH_LOBBY_URL`. Point persisted-game login, listing, artifacts, and WebSockets at the
+combined Cloudflare Worker with `VITE_JIGSAW_PERSISTED_URL`. It defaults to the app origin.

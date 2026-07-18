@@ -565,6 +565,40 @@
     background: #eef2f6;
 }
 
+.jigsawStrangersInviteManager {
+    grid-column: 1 / -1;
+    border-top: 1px solid #d0d8e4;
+    padding-top: 12px;
+}
+
+.jigsawStrangersInviteManager h3 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.jigsawStrangersInviteManager ul {
+    display: grid;
+    gap: 6px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.jigsawStrangersInviteManager li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+}
+
+.jigsawStrangersInviteManager span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: #475467;
+    font-size: 13px;
+}
+
 .jigsawStrangersFacts {
     display: grid;
     gap: 8px;
@@ -963,6 +997,48 @@
     white-space: nowrap;
 }
 
+.jigsawStrangersInlineLogin {
+    display: grid;
+    grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) auto;
+    gap: 10px;
+    align-items: end;
+}
+
+.jigsawStrangersInlineLogin label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.jigsawStrangersInlineLogin label span {
+    color: #475467;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.jigsawStrangersInlineLogin input {
+    min-width: 0;
+    border: 1px solid #aebdce;
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: #17202a;
+    background: #ffffff;
+    font: inherit;
+}
+
+.jigsawStrangersCheckboxOption {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 36px;
+}
+
+.jigsawStrangersCheckboxOption input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+}
+
 @media (max-width: 560px) {
     .jigsawStrangersScreen {
         padding: 10px;
@@ -1072,6 +1148,10 @@
 
     .jigsawStrangersSavedActions button {
         flex: 1 1 120px;
+    }
+
+    .jigsawStrangersInlineLogin {
+        grid-template-columns: 1fr;
     }
 
     .jigsawStrangersAttribution {

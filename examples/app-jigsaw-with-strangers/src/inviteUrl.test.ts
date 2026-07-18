@@ -34,6 +34,28 @@ describe('jigsaw strangers invite urls', () => {
         });
     });
 
+    it('routes valid persisted capabilities separately from PeerJS invites', () => {
+        const token = 'a'.repeat(43);
+        expect(
+            initialRouteFromUrl(
+                `https://example.test/?game=019c1234-1234-7123-8123-123456789abc&invite=${token}`,
+            ),
+        ).toEqual({
+            kind: 'joining-persisted',
+            gameId: '019c1234-1234-7123-8123-123456789abc',
+            inviteToken: token,
+        });
+    });
+
+    it('rejects malformed persisted capabilities instead of treating them as saved games', () => {
+        expect(initialRouteFromUrl('https://example.test/?game=game-1&invite=short')).toMatchObject(
+            {
+                kind: 'error',
+                recoverTo: 'home',
+            },
+        );
+    });
+
     it('routes game-only urls to saved game resume', () => {
         expect(initialRouteFromUrl('https://example.test/?game=game-1')).toEqual({
             kind: 'resuming',

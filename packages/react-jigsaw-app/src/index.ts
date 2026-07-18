@@ -9,6 +9,7 @@ export * from './catalogImageProcessing.js';
 export * from './jigsawImageProcessing.js';
 export * from './performance.js';
 export * from './stockImages.js';
+export * from './syncDefinition.js';
 export * from './wikimediaCatalogGenerator.js';
 export {
     JIGSAW_ARTIFACT_IMAGE_REF,

@@ -18,7 +18,10 @@ import {
     type JigsawBoardStats,
     type JigsawSubBoardLocalState,
 } from '@umkehr/react-jigsaw-app';
-import {formatJigsawCompletionPercent, jigsawLobbyCompletionPercent} from '@umkehr/react-jigsaw-app';
+import {
+    formatJigsawCompletionPercent,
+    jigsawLobbyCompletionPercent,
+} from '@umkehr/react-jigsaw-app';
 import {jigsawCrdtRuntime} from '@umkehr/react-jigsaw-app';
 import {jigsawApp} from '@umkehr/react-jigsaw-app';
 import {createInviteUrl} from './inviteUrl';
@@ -40,15 +43,28 @@ import {
 } from './JigsawStrangersSocial';
 import {
     usePeerJsMeshSync,
+    type MeshPeerInfo,
+    type PeerMeshConnectionInfo,
     type PeerJsMeshSync,
     type PeerMeshState,
 } from '@umkehr/react-crdt-architecture-peerjs-mesh';
 import {runCachedPeerSelfTest, type PeerSelfTestStatus} from '@umkehr/peerjs';
 import {useStore} from '@umkehr/react-crdt-app';
-import type {SerializedArtifact} from '@umkehr/crdt-app';
+import type {ExternalStore, SerializedArtifact} from '@umkehr/crdt-app';
 import {currentJigsawImage, type JigsawState} from '@umkehr/react-jigsaw-app';
 import type {JigsawGameSession, JigsawGameSource, JigsawStrangersRoute} from './types';
 import {peerSelfTestFailureMessage} from './peerSelfTestUi';
+import {
+    usePersistedGameSync,
+    type PersistedGameSync,
+    type PersistedSyncState,
+} from './usePersistedGameSync';
+import {PersistedGameClient} from './persistedGameClient';
+import {
+    loadPersistedCapability,
+    persistedActorId,
+    storePersistedCapability,
+} from './persistedLocalState';
 
 type JigsawHeaderNotice = {
     title: string;
@@ -66,6 +82,30 @@ const initialPublicProgressReport: PublicJigsawProgressReport = {
 };
 
 export function JigsawStrangersPlaying({
+    session,
+    source,
+    persistedInviteToken,
+    setRoute,
+}: {
+    session: JigsawGameSession;
+    source: JigsawGameSource;
+    persistedInviteToken?: string;
+    setRoute(route: JigsawStrangersRoute): void;
+}) {
+    if (session.transport === 'persisted') {
+        return (
+            <JigsawStrangersPersistedPlaying
+                session={session}
+                source={source}
+                initialInviteToken={persistedInviteToken}
+                setRoute={setRoute}
+            />
+        );
+    }
+    return <JigsawStrangersPeerPlaying session={session} source={source} setRoute={setRoute} />;
+}
+
+function JigsawStrangersPeerPlaying({
     session,
     source,
     setRoute,
@@ -503,6 +543,149 @@ export function JigsawStrangersMeshPlaying({
     );
 }
 
+function JigsawStrangersPersistedPlaying({
+    session,
+    source,
+    initialInviteToken,
+    setRoute,
+}: {
+    session: JigsawGameSession;
+    source: JigsawGameSource;
+    initialInviteToken?: string;
+    setRoute(route: JigsawStrangersRoute): void;
+}) {
+    const client = useMemo(() => new PersistedGameClient(), []);
+    const [actor, setActor] = useState<string | null>(null);
+    const [inviteToken, setInviteToken] = useState<string | null>(initialInviteToken ?? null);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [inviteCopyStatus, setInviteCopyStatus] = useState<'idle' | 'copied' | 'fallback'>(
+        'idle',
+    );
+    const sessionRef = useRef(session);
+
+    useEffect(() => {
+        ensureJigsawSessionArtifactsLoaded(session);
+        sessionRef.current = session;
+        replaceCurrentUrlWithGame(session.gameId);
+        void Promise.all([
+            persistedActorId(client.baseUrl, session.gameId),
+            initialInviteToken
+                ? storePersistedCapability(client.baseUrl, session.gameId, initialInviteToken).then(
+                      () => initialInviteToken,
+                  )
+                : loadPersistedCapability(client.baseUrl, session.gameId),
+        ]).then(([nextActor, storedInvite]) => {
+            setActor(nextActor);
+            setInviteToken(storedInvite);
+        });
+    }, [client.baseUrl, initialInviteToken, session]);
+
+    if (!actor) {
+        return (
+            <main className="jigsawStrangersScreen">
+                <section className="jigsawStrangersPanel">
+                    <p>Restoring persisted game...</p>
+                </section>
+            </main>
+        );
+    }
+
+    return (
+        <JigsawStrangersPersistedRuntime
+            session={session}
+            source={source}
+            actor={actor}
+            client={client}
+            inviteToken={inviteToken}
+            setInviteToken={setInviteToken}
+            sessionRef={sessionRef}
+            saveError={saveError}
+            setSaveError={setSaveError}
+            inviteCopyStatus={inviteCopyStatus}
+            setInviteCopyStatus={setInviteCopyStatus}
+            setRoute={setRoute}
+        />
+    );
+}
+
+function JigsawStrangersPersistedRuntime({
+    session,
+    source,
+    actor,
+    client,
+    inviteToken,
+    setInviteToken,
+    sessionRef,
+    saveError,
+    setSaveError,
+    inviteCopyStatus,
+    setInviteCopyStatus,
+    setRoute,
+}: {
+    session: JigsawGameSession;
+    source: JigsawGameSource;
+    actor: string;
+    client: PersistedGameClient;
+    inviteToken: string | null;
+    setInviteToken(token: string): void;
+    sessionRef: MutableRefObject<JigsawGameSession>;
+    saveError: string | null;
+    setSaveError(message: string | null): void;
+    inviteCopyStatus: 'idle' | 'copied' | 'fallback';
+    setInviteCopyStatus(status: 'idle' | 'copied' | 'fallback'): void;
+    setRoute(route: JigsawStrangersRoute): void;
+}) {
+    const sync = usePersistedGameSync({
+        gameId: session.gameId,
+        actor,
+        initialDocument: session.history.doc,
+        client,
+        inviteToken,
+    });
+    const saveHistory = useCallback(
+        (history: JigsawGameSession['history']) => {
+            const next = updatePrivateJigsawSessionRef(sessionRef, {
+                updatedAt: new Date().toISOString(),
+                history,
+            });
+            sync.setSnapshotDocument(history.doc);
+            saveJigsawGameSession(next)
+                .then(() => setSaveError(null))
+                .catch(() => setSaveError('Could not save the latest move.'));
+        },
+        [sessionRef, setSaveError, sync],
+    );
+    const createInvite = useCallback(async () => {
+        const {invite} = await client.createInvite(session.gameId);
+        await storePersistedCapability(client.baseUrl, session.gameId, invite.token);
+        setInviteToken(invite.token);
+        return client.inviteUrl(window.location.href, session.gameId, invite.token);
+    }, [client, session.gameId, setInviteToken]);
+    const inviteUrl = inviteToken
+        ? client.inviteUrl(window.location.href, session.gameId, inviteToken)
+        : null;
+
+    return (
+        <jigsawCrdtRuntime.Provider
+            initial={session.history}
+            transport={sync.transport}
+            save={saveHistory}
+        >
+            <JigsawStrangersGame
+                session={session}
+                source={source}
+                mesh={sync}
+                persistedInvite={{url: inviteUrl, create: createInvite}}
+                saveError={saveError}
+                inviteCopyStatus={inviteCopyStatus}
+                setInviteCopyStatus={setInviteCopyStatus}
+                localActor={actor}
+                setRoute={setRoute}
+            />
+        </jigsawCrdtRuntime.Provider>
+    );
+}
+
 function PublicGameSetupStatus({
     gameId,
     localPeerId,
@@ -594,6 +777,7 @@ export function JigsawStrangersGame({
     session,
     source,
     mesh,
+    persistedInvite,
     saveError,
     publicLobbyStatus,
     inviteCopyStatus,
@@ -604,7 +788,8 @@ export function JigsawStrangersGame({
 }: {
     session: JigsawGameSession;
     source: JigsawGameSource;
-    mesh: PeerJsMeshSync<JigsawState>;
+    mesh: PeerJsMeshSync<JigsawState> | PersistedGameSync;
+    persistedInvite?: {url: string | null; create(): Promise<string>};
     saveError: string | null;
     publicLobbyStatus?: string | null;
     inviteCopyStatus: 'idle' | 'copied' | 'fallback';
@@ -614,10 +799,12 @@ export function JigsawStrangersGame({
     setRoute(route: JigsawStrangersRoute): void;
 }) {
     const editor = jigsawCrdtRuntime.useEditorContext();
-    const meshState = useStore(mesh.stateStore);
+    const meshState = useStore(
+        mesh.stateStore as ExternalStore<PeerMeshState | PersistedSyncState>,
+    );
     const reconciledSnapshot = useStore(mesh.snapshotStore);
-    const connections = useStore(mesh.connectionsStore);
-    const knownPeers = useStore(mesh.knownPeersStore);
+    const connections = useStore(mesh.connectionsStore as ExternalStore<PeerMeshConnectionInfo[]>);
+    const knownPeers = useStore(mesh.knownPeersStore as ExternalStore<MeshPeerInfo[]>);
     const localPeerId = useStore(mesh.localPeerIdStore);
     const [showPreviewImage, setShowPreviewImage] = useState(false);
     const [localLayout, setLocalLayout] = useState<JigsawBoardLocalLayout>(() =>
@@ -635,22 +822,24 @@ export function JigsawStrangersGame({
     const [peerSelfTest, setPeerSelfTest] = useState<PeerSelfTestStatus | null>(null);
     const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
     const headerMenuId = useId();
-    const inviteUrl = createInviteUrl(
-        typeof window === 'undefined'
-            ? 'http://localhost/'
-            : window.location.href,
-        {gameId: session.gameId, peerId: localPeerId ?? 'peer-pending'},
-    );
+    const inviteUrl = persistedInvite
+        ? (persistedInvite.url ?? '')
+        : createInviteUrl(
+              typeof window === 'undefined' ? 'http://localhost/' : window.location.href,
+              {gameId: session.gameId, peerId: localPeerId ?? 'peer-pending'},
+          );
     const openConnections = connections.filter((connection) => connection.open).length;
-    const inviteReady = Boolean(localPeerId);
+    const inviteReady = persistedInvite ? true : Boolean(localPeerId);
     const peerSelfTestFailure = peerSelfTest?.kind === 'failed' ? peerSelfTest : null;
-    const inviteDisabledByPeerSelfTest = Boolean(peerSelfTestFailure);
+    const inviteDisabledByPeerSelfTest = !persistedInvite && Boolean(peerSelfTestFailure);
     const inviteDisabled = !inviteReady || inviteDisabledByPeerSelfTest;
     const inviteTitle = peerSelfTestFailure
         ? peerSelfTestFailureMessage(peerSelfTestFailure)
-        : inviteReady
-          ? inviteUrl
-          : 'Invite will be ready after PeerJS connects.';
+        : persistedInvite && !persistedInvite.url
+          ? 'Create a new server invite.'
+          : inviteReady
+            ? inviteUrl
+            : 'Invite will be ready after PeerJS connects.';
     const statusNotices = headerStatusNotices({
         inviteCopyStatus,
         publicLobbyStatus,
@@ -720,13 +909,14 @@ export function JigsawStrangersGame({
 
     useEffect(() => {
         let cancelled = false;
+        if (persistedInvite) return;
         runCachedPeerSelfTest().then((result) => {
             if (!cancelled) setPeerSelfTest(result);
         });
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [persistedInvite]);
 
     return (
         <main className="jigsawStrangersGameShell">
@@ -821,9 +1011,22 @@ export function JigsawStrangersGame({
                             }
                             disabled={inviteDisabled}
                             title={inviteTitle}
-                            onClick={() => copyInvite(inviteUrl, setInviteCopyStatus)}
+                            onClick={() => {
+                                if (persistedInvite && !persistedInvite.url) {
+                                    void persistedInvite
+                                        .create()
+                                        .then((createdUrl) =>
+                                            copyInvite(createdUrl, setInviteCopyStatus),
+                                        )
+                                        .catch(() => setInviteCopyStatus('fallback'));
+                                    return;
+                                }
+                                copyInvite(inviteUrl, setInviteCopyStatus);
+                            }}
                         >
-                            Copy invite
+                            {persistedInvite && !persistedInvite.url
+                                ? 'Create invite'
+                                : 'Copy invite'}
                         </button>
                         <button
                             type="button"
@@ -963,7 +1166,7 @@ function headerErrorNotices({
     inviteUrl: string;
     saveError: string | null;
     publicLobbyStatus?: string | null;
-    meshState: PeerMeshState;
+    meshState: PeerMeshState | PersistedSyncState;
     peerSelfTestFailure: Extract<PeerSelfTestStatus, {kind: 'failed'}> | null;
 }) {
     const notices: JigsawHeaderNotice[] = [];
@@ -1042,12 +1245,18 @@ function sourceLabel(source: JigsawGameSource) {
     if (source === 'resumed-private') return 'Resumed private save';
     if (source === 'resumed-public') return 'Resumed public save';
     if (source === 'joined-public') return 'Joined public game';
+    if (source === 'created-persisted') return 'Created persisted game';
+    if (source === 'resumed-persisted') return 'Resumed persisted game';
+    if (source === 'joined-persisted') return 'Joined persisted game';
     return 'Joined by invite';
 }
 
-function meshStatusLabel(state: PeerMeshState, openConnections: number) {
+function meshStatusLabel(state: PeerMeshState | PersistedSyncState, openConnections: number) {
     if (state.kind === 'initializing') return 'Connecting';
     if (state.kind === 'error') return 'Connection issue';
+    if (state.kind === 'offline') return 'Offline';
+    if (state.kind === 'reconnecting') return 'Reconnecting';
+    if (!('peerId' in state)) return openConnections ? 'Server connected' : 'Server connection';
     if (openConnections > 0) return `${openConnections + 1} peers`;
     return 'Invite ready';
 }

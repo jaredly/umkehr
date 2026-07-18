@@ -56,6 +56,7 @@ describe('private game persistence', () => {
             {
                 gameId: 'game-one',
                 title: session.title,
+                transport: 'peer-mesh',
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
                 artifactCount: 1,
@@ -125,6 +126,7 @@ describe('private game persistence', () => {
                 gameId: 'public-game',
                 title: session.title,
                 visibility: 'public',
+                transport: 'peer-mesh',
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
                 publicCreatedAt: '2026-07-04T12:01:00.000Z',

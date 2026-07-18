@@ -10,6 +10,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./sync-definition": {
+      "types": "./dist/syncDefinition.d.ts",
+      "import": "./dist/syncDefinition.js"
+    },
     "./styles.css": "./dist/styles.css"
   },
   "sideEffects": ["**/*.css"],

@@ -9,6 +9,10 @@
     "types": ["@cloudflare/workers-types"]
   },
     "include": [
-        "src/index.worker.ts"
+        "src/index.worker.ts",
+        "src/persistedAuth.ts",
+        "src/persistedDirectory.worker.ts",
+        "src/persistedGame.worker.ts",
+        "src/persistedWorkerEnv.ts"
     ]
 }
