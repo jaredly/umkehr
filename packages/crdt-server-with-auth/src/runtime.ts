@@ -17,6 +17,7 @@ import type {SqliteDatabase} from './sqlite';
 import {ServerStore} from './store';
 import {createSyncRuntime, type SyncClientData} from './sync';
 import type {InvitationUrlBuilder} from './invitationUrl';
+import {CrdtSessionError, CrdtSessionService} from './crdtSessions';
 
 export type AuthenticatedCrdtRuntimeOptions = {
     config: ServerConfig;
@@ -44,6 +45,7 @@ export function createAuthenticatedCrdtRuntime(options: AuthenticatedCrdtRuntime
     const auth = createAuth(config, options.authDatabase, sqlite, email, access);
     const store = new ServerStore(sqlite, {crypto});
     const appRegistry = new ServerAppRegistry(options.apps);
+    const crdtSessions = new CrdtSessionService(sqlite);
     const snapshots = new BranchSnapshotService(sqlite, store, appRegistry, crypto);
     store.setSnapshotUpdater(snapshots);
     snapshots.reconcileAll();
@@ -113,6 +115,7 @@ export function createAuthenticatedCrdtRuntime(options: AuthenticatedCrdtRuntime
                 appRegistry,
                 crypto,
                 options.invitationUrl,
+                crdtSessions,
             );
             if (documentResponse) return withCors(documentResponse, request, config);
         }
@@ -126,8 +129,12 @@ export function createAuthenticatedCrdtRuntime(options: AuthenticatedCrdtRuntime
         }
         const url = new URL(request.url);
         const docId = url.searchParams.get('docId')?.trim();
+        const actor = url.searchParams.get('actor')?.trim();
         if (!docId) {
             return {accepted: false, response: new Response('docId is required', {status: 400})};
+        }
+        if (!actor) {
+            return {accepted: false, response: new Response('actor is required', {status: 400})};
         }
         const session = await sessionForRequest(request, auth);
         if (!session || session.user.archivedAt) {
@@ -137,10 +144,19 @@ export function createAuthenticatedCrdtRuntime(options: AuthenticatedCrdtRuntime
         if (access.effectiveAccess(user.id, docId) === 'none') {
             return {accepted: false, response: new Response('Document access is required', {status: 403})};
         }
+        try {
+            crdtSessions.claim(actor, user.id);
+        } catch (error) {
+            if (error instanceof CrdtSessionError) {
+                return {accepted: false, response: new Response(error.message, {status: 403})};
+            }
+            throw error;
+        }
         return {
             accepted: true,
             data: sync.clientData({
                 docId,
+                actor,
                 userId: user.id,
                 displayName: user.name,
                 sessionCreatedAt: session.session.createdAt,

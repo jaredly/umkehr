@@ -1,5 +1,5 @@
-import {useCallback, useEffect, useState, type FormEvent} from 'react';
-import {FileText, Globe2, KeyRound, Lock, LogOut, Mail, Plus, RefreshCw, Settings, ShieldCheck, Trash2, UserPlus, UserRound, X} from 'lucide-react';
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
+import {Download, FileText, Globe2, KeyRound, Lock, LogIn, LogOut, Mail, MoreHorizontal, Plus, RefreshCw, Settings, ShieldCheck, Trash2, Upload, UserPlus, UserRound, X} from 'lucide-react';
 import {authClient} from './authClient';
 import {NoteEditor, PublicNoteViewer, type EditableDocument} from './NoteEditor';
 import {
@@ -13,6 +13,23 @@ import {
     validateSerializedArtifacts,
     type ArtifactManifestEntry,
 } from '@umkehr/crdt-app';
+import {
+    clearLastAccount,
+    createLocalDocument,
+    deleteAccountDocuments,
+    exportArchive,
+    importArchive,
+    listLocalDocuments,
+    loadLastAccount,
+    loadLocalDocument,
+    provisioningPayload,
+    requestPersistentStorage,
+    saveLastAccount,
+    subscribeLocalDocuments,
+    updateLocalDocument,
+    type LocalDocumentRecord,
+} from './localDocuments';
+import {downloadRemoteDocument} from './noteSync';
 
 type Notice = {tone: 'info' | 'error' | 'success'; message: string} | null;
 type PasskeyRecord = {id: string; name?: string; createdAt?: string};
@@ -30,22 +47,69 @@ type DocumentRecord = {
 
 export function App() {
     const session = authClient.useSession();
-    if (session.isPending) return <LoadingScreen />;
-    if (!session.data) {
-        const params = new URLSearchParams(window.location.search);
-        const publicDocId = params.get('doc');
-        const publicBranchId = params.get('branch');
-        if (publicDocId || publicBranchId) {
-            return publicDocId && publicBranchId
-                ? <PublicDocument docId={publicDocId} branchId={publicBranchId} />
-                : <PublicLinkError />;
-        }
-        return <SignInScreen />;
+    useEffect(() => { void requestPersistentStorage(); }, []);
+    const params = new URLSearchParams(window.location.search);
+    const publicDocId = params.get('doc');
+    const publicBranchId = params.get('branch');
+    if (publicBranchId) {
+        return publicDocId
+            ? <PublicDocument docId={publicDocId} branchId={publicBranchId} />
+            : <PublicLinkError />;
     }
+    if (!session.data && (params.has('signin') || params.has('invite'))) return <SignInScreen />;
+    if (!session.data) return <AnonymousWorkspace sessionPending={session.isPending} />;
     if (!session.data.user.profileComplete) {
         return <ProfileSetup onComplete={() => void session.refetch()} />;
     }
     return <AccountWorkspace session={session.data} onSessionChange={() => void session.refetch()} />;
+}
+
+function AnonymousWorkspace({sessionPending}: {sessionPending: boolean}) {
+    const [activeDocument, setActiveDocument] = useState<LocalDocumentRecord | null>(null);
+    const [lastAccount, setLastAccount] = useState<Awaited<ReturnType<typeof loadLastAccount>>>(undefined);
+
+    useEffect(() => {
+        void loadLastAccount().then(account => {
+            setLastAccount(account);
+            const docId = new URLSearchParams(window.location.search).get('doc');
+            if (!docId) return;
+            void loadLocalDocument(docId).then(document => {
+                if (document?.scope.kind === 'anonymous' || document?.scope.userId === account?.userId) setActiveDocument(document);
+            });
+        });
+    }, []);
+
+    function openDocument(document: LocalDocumentRecord) {
+        window.history.pushState({}, '', `/?doc=${encodeURIComponent(document.docId)}`);
+        setActiveDocument(document);
+    }
+
+    if (activeDocument) {
+        return <NoteEditor document={activeDocument} userId={activeDocument.scope.kind === 'account' ? lastAccount?.userId : undefined} displayName={lastAccount?.name} onBack={() => {
+            window.history.pushState({}, '', '/');
+            setActiveDocument(null);
+        }} />;
+    }
+
+    return (
+        <div className="appShell">
+            <header className="topBar">
+                <div className="productMark"><ShieldCheck aria-hidden="true" /> Umkehr Documents</div>
+                <div className="accountIdentity">
+                    {lastAccount ? <span>{lastAccount.name} - offline</span> : sessionPending ? <span>Checking account...</span> : <span>Local workspace</span>}
+                    <button className="secondaryButton" type="button" onClick={() => window.location.assign('/?signin=1')}>
+                        <LogIn aria-hidden="true" /> Sign in
+                    </button>
+                </div>
+            </header>
+            <main className="workspace localWorkspace">
+                <nav className="sideNav" aria-label="Workspace navigation">
+                    <button className="navItem active" type="button"><FileText aria-hidden="true" /> Documents</button>
+                </nav>
+                <DocumentsPage userId={lastAccount?.userId} displayName={lastAccount?.name} onOpen={openDocument} />
+            </main>
+        </div>
+    );
 }
 
 function LoadingScreen() {
@@ -82,12 +146,17 @@ function SignInScreen() {
     }
 
     async function signInWithPasskey() {
+        const originError = localPasskeyOriginError();
+        if (originError) {
+            setNotice({tone: 'error', message: originError});
+            return;
+        }
         setPending(true);
         setNotice(null);
         const result = await authClient.signIn.passkey();
         setPending(false);
         if (result.error) {
-            setNotice({tone: 'error', message: result.error.message ?? 'Passkey sign-in failed.'});
+            setNotice({tone: 'error', message: passkeyErrorMessage(result.error.message)});
         }
     }
 
@@ -119,6 +188,9 @@ function SignInScreen() {
                 <button className="secondaryButton" type="button" disabled={pending} onClick={signInWithPasskey}>
                     <KeyRound aria-hidden="true" /> Use a passkey
                 </button>
+                {!inviteToken ? <button className="textButton" type="button" onClick={() => window.location.assign('/')}>
+                    Continue with local documents
+                </button> : null}
                 <NoticeView notice={notice} />
             </section>
         </main>
@@ -189,6 +261,11 @@ function AccountWorkspace({
     const [view, setView] = useState<'documents' | 'account'>('documents');
     const [activeDocument, setActiveDocument] = useState<EditableDocument | null>(null);
     const [sharingDocument, setSharingDocument] = useState<DocumentRecord | null>(null);
+    const [pendingSignOutDocuments, setPendingSignOutDocuments] = useState<LocalDocumentRecord[] | null>(null);
+
+    useEffect(() => {
+        void saveLastAccount({userId: session.user.id, name: session.user.name, email: session.user.email});
+    }, [session.user.email, session.user.id, session.user.name]);
 
     const loadPasskeys = useCallback(async () => {
         const response = await apiFetch('/api/auth/passkey/list-user-passkeys');
@@ -235,13 +312,31 @@ function AccountWorkspace({
     useEffect(() => {
         const docId = new URLSearchParams(window.location.search).get('doc');
         if (!docId) return;
-        void apiFetch('/api/documents').then(async response => {
-            if (!response.ok) return;
-            const body = (await response.json()) as {documents: DocumentRecord[]};
-            const match = body.documents.find(item => item.docId === docId);
-            if (match) setActiveDocument(match);
+        void loadLocalDocument(docId).then(local => {
+            if (local) setActiveDocument(local);
         });
     }, []);
+
+    async function requestSignOut() {
+        const accountDocuments = await listLocalDocuments({kind: 'account', userId: session.user.id});
+        const pending = accountDocuments.filter(document => document.pendingUpdates.length > 0);
+        if (pending.length) {
+            setPendingSignOutDocuments(pending);
+            return;
+        }
+        await signOut();
+    }
+
+    async function signOut() {
+        const result = await authClient.signOut();
+        if (result.error) {
+            setNotice({tone: 'error', message: result.error.message ?? 'Unable to sign out.'});
+            return;
+        }
+        await deleteAccountDocuments(session.user.id);
+        await clearLastAccount();
+        window.location.assign('/');
+    }
 
     async function updateProfile(event: FormEvent) {
         event.preventDefault();
@@ -355,7 +450,7 @@ function AccountWorkspace({
                 <div className="productMark"><ShieldCheck aria-hidden="true" /> Umkehr Documents</div>
                 <div className="accountIdentity">
                     <span>{session.user.name}</span>
-                    <button className="iconButton" type="button" title="Sign out" onClick={() => void authClient.signOut()}>
+                    <button className="iconButton" type="button" title="Sign out" onClick={() => void requestSignOut()}>
                         <LogOut aria-hidden="true" />
                     </button>
                 </div>
@@ -369,7 +464,7 @@ function AccountWorkspace({
                         <UserRound aria-hidden="true" /> Account
                     </button>
                 </nav>
-                {view === 'documents' ? <DocumentsPage userId={session.user.id} onOpen={openDocument} onShare={setSharingDocument} /> : (
+                {view === 'documents' ? <DocumentsPage userId={session.user.id} displayName={session.user.name} onOpen={openDocument} onShare={setSharingDocument} /> : (
                 <section className="settingsPage" aria-labelledby="account-heading">
                     <div className="pageHeading">
                         <div>
@@ -450,51 +545,232 @@ function AccountWorkspace({
                     onClose={() => setSharingDocument(null)}
                 />
             ) : null}
+            {pendingSignOutDocuments ? (
+                <div className="modalBackdrop" role="presentation">
+                    <section className="modal" role="dialog" aria-modal="true" aria-labelledby="sign-out-title">
+                        <h2 id="sign-out-title">Pending local changes</h2>
+                        <p>Signing out deletes cached account documents. Export any pending notes you need before continuing.</p>
+                        <div className="signOutList">
+                            {pendingSignOutDocuments.map(document => (
+                                <div key={document.docId}>
+                                    <span>{document.title}</span>
+                                    <button className="iconButton" type="button" title={`Export ${document.title}`} onClick={() => downloadDocumentBackup(document)}><Download aria-hidden="true" /></button>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="buttonRow">
+                            <button className="secondaryButton" type="button" autoFocus onClick={() => setPendingSignOutDocuments(null)}>Cancel</button>
+                            <button className="dangerButton" type="button" onClick={() => void signOut()}><LogOut aria-hidden="true" /> Sign out</button>
+                        </div>
+                    </section>
+                </div>
+            ) : null}
         </div>
     );
 }
 
 function DocumentsPage({
     userId,
+    displayName,
     onOpen,
     onShare,
 }: {
-    userId: string;
+    userId?: string;
+    displayName?: string;
     onOpen(document: EditableDocument): void;
-    onShare(document: DocumentRecord): void;
+    onShare?(document: DocumentRecord): void;
 }) {
-    const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+    const [localDocuments, setLocalDocuments] = useState<LocalDocumentRecord[]>([]);
+    const [remoteDocuments, setRemoteDocuments] = useState<DocumentRecord[]>([]);
     const [title, setTitle] = useState('');
     const [notice, setNotice] = useState<Notice>(null);
+    const [busyDocId, setBusyDocId] = useState<string | null>(null);
+    const [menuDocId, setMenuDocId] = useState<string | null>(null);
+    const [adoptionDismissed, setAdoptionDismissed] = useState(false);
+    const suppressAdoptionPrompt = useRef(false);
 
-    const loadDocuments = useCallback(async () => {
+    const loadLocal = useCallback(async () => {
+        const all = await listLocalDocuments();
+        setLocalDocuments(all.filter(document => document.scope.kind === 'anonymous' || document.scope.userId === userId));
+    }, [userId]);
+
+    const loadRemote = useCallback(async () => {
+        if (!userId) return setRemoteDocuments([]);
         const response = await apiFetch('/api/documents');
-        if (!response.ok) return setNotice({tone: 'error', message: await responseError(response)});
+        if (!response.ok) return;
         const body = (await response.json()) as {documents: DocumentRecord[]};
-        setDocuments(body.documents);
-    }, []);
+        setRemoteDocuments(body.documents);
+        const remoteById = new Map(body.documents.map(document => [document.docId, document]));
+        const accountDocuments = await listLocalDocuments({kind: 'account', userId});
+        await Promise.all(accountDocuments.map(async local => {
+            const remote = remoteById.get(local.docId);
+            if (remote) {
+                await updateLocalDocument(local.docId, current => ({
+                    ...current,
+                    title: remote.title,
+                    accessLevel: remote.accessLevel,
+                    public: remote.public,
+                    lastAuthorizedAt: new Date().toISOString(),
+                    error: current.remoteState === 'revoked' ? current.error : undefined,
+                }));
+            } else if (local.remoteState !== 'local-only' && local.remoteState !== 'provisioning') {
+                await updateLocalDocument(local.docId, current => ({
+                    ...current,
+                    remoteState: 'revoked',
+                    error: 'Document access was revoked. Sync is disabled; this local copy is retained.',
+                }));
+            }
+        }));
+    }, [userId]);
 
     useEffect(() => {
-        void loadDocuments();
-    }, [loadDocuments]);
+        void loadLocal();
+        void loadRemote();
+        return subscribeLocalDocuments(() => void loadLocal());
+    }, [loadLocal, loadRemote]);
 
     async function createDocument(event: FormEvent) {
         event.preventDefault();
-        const response = await apiFetch('/api/documents', {
-            method: 'POST',
-            headers: {'content-type': 'application/json'},
-            body: JSON.stringify({
-                title,
-                appId: authenticatedNotesApp.id,
-                schemaVersion: authenticatedNotesApp.schemaVersion,
-                schemaFingerprint: authenticatedNotesSchemaFingerprint,
-                schemaFingerprintHash: authenticatedNotesSchemaFingerprintHash,
-            }),
-        });
-        if (!response.ok) return setNotice({tone: 'error', message: await responseError(response)});
+        suppressAdoptionPrompt.current = Boolean(userId);
+        const local = await createLocalDocument(title);
         setTitle('');
-        setNotice({tone: 'success', message: 'Document created.'});
-        await loadDocuments();
+        if (userId) {
+            const adopted = await provision(local);
+            suppressAdoptionPrompt.current = false;
+            if (adopted) return onOpen(adopted);
+        }
+        setNotice({tone: 'success', message: 'Document created locally.'});
+        onOpen(local);
+    }
+
+    async function provision(document: LocalDocumentRecord) {
+        if (!userId) return null;
+        setBusyDocId(document.docId);
+        setNotice(null);
+        await updateLocalDocument(document.docId, current => ({...current, remoteState: 'provisioning', error: undefined}));
+        const payload = provisioningPayload(document);
+        try {
+            const response = await apiFetch('/api/documents/import', {
+                method: 'POST',
+                headers: {'content-type': 'application/json'},
+                body: JSON.stringify(payload),
+            });
+            if (!response.ok) throw new Error(await responseError(response));
+            const body = (await response.json()) as {document: DocumentRecord};
+            const adopted = await updateLocalDocument(document.docId, current => ({
+                ...current,
+                scope: {kind: 'account', userId},
+                remoteState: 'synced',
+                accessLevel: body.document.accessLevel,
+                public: body.document.public,
+                downloaded: true,
+                serverEvents: payload.events,
+                pendingUpdates: [],
+                lastSeenEventIndex: payload.events.length,
+                lastAuthorizedAt: new Date().toISOString(),
+                error: undefined,
+            }));
+            await loadRemote();
+            setNotice({tone: 'success', message: `${document.title} was added to your account.`});
+            return adopted;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Unable to add document to account.';
+            await updateLocalDocument(document.docId, current => ({...current, remoteState: 'sync-error', error: message}));
+            setNotice({tone: 'error', message});
+            return null;
+        } finally {
+            setBusyDocId(null);
+        }
+    }
+
+    async function download(document: DocumentRecord, openAfter = false) {
+        if (!userId) return;
+        setBusyDocId(document.docId);
+        setNotice(null);
+        try {
+            const local = await downloadRemoteDocument(document, userId, displayName || 'Editor');
+            setNotice({tone: 'success', message: `${document.title} is available offline.`});
+            if (openAfter) onOpen(local);
+        } catch (error) {
+            setNotice({tone: 'error', message: error instanceof Error ? error.message : 'Unable to download document.'});
+        } finally {
+            setBusyDocId(null);
+        }
+    }
+
+    function downloadBackup(document: LocalDocumentRecord) {
+        setMenuDocId(null);
+        downloadDocumentBackup(document);
+    }
+
+    function chooseImport() {
+        const input = window.document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json,.umkehr-note.json,application/json';
+        input.onchange = () => void (async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            try {
+                const parsed = JSON.parse(await file.text());
+                await importArchive(parsed);
+                setNotice({tone: 'success', message: 'Document backup imported.'});
+            } catch (error) {
+                const message = error instanceof Error ? error.message : 'Unable to import document.';
+                if (message.includes('already exists') && window.confirm(`${message} Replace the local copy?`)) {
+                    await importArchive(JSON.parse(await file.text()), true);
+                    setNotice({tone: 'success', message: 'Local document replaced from backup.'});
+                } else setNotice({tone: 'error', message});
+            }
+        })();
+        input.click();
+    }
+
+    const localIds = new Set(localDocuments.map(document => document.docId));
+    const remoteOnly = remoteDocuments.filter(document => !localIds.has(document.docId));
+    const localOnlyDocuments = localDocuments.filter(document => document.scope.kind === 'anonymous');
+    const accountLocalDocuments = localDocuments.filter(document => document.scope.kind === 'account');
+    const anonymousDocuments = userId ? localOnlyDocuments : [];
+
+    function localDocumentRow(document: LocalDocumentRecord) {
+        const remote = remoteDocuments.find(item => item.docId === document.docId);
+        const isLocalOnly = document.scope.kind === 'anonymous';
+        const status = isLocalOnly ? 'local only' :
+            document.remoteState === 'revoked' ? 'sync disabled' :
+            document.pendingUpdates.length ? `${document.pendingUpdates.length} pending` : 'downloaded';
+        return (
+            <div className="documentRow" key={document.docId}>
+                <button className="documentOpen" type="button" onClick={() => onOpen(document)}>
+                    <span className="documentIcon"><FileText aria-hidden="true" /></span>
+                    <span className="documentDetails">
+                        <strong>{document.title}</strong>
+                        <small>{status}</small>
+                    </span>
+                </button>
+                <span className="documentAccess">
+                    {isLocalOnly ? <><FileText aria-hidden="true" /> Local</> : <>{document.public ? <Globe2 aria-hidden="true" /> : <Lock aria-hidden="true" />}{document.accessLevel}</>}
+                </span>
+                <span className="documentActions">
+                    {userId && isLocalOnly ? (
+                        <button className="iconButton" type="button" title="Sync to account" disabled={busyDocId === document.docId} onClick={() => void provision(document)}>
+                            {busyDocId === document.docId ? <RefreshCw className="spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                        </button>
+                    ) : null}
+                    <button className="iconButton" type="button" title="Document actions" aria-haspopup="menu" aria-expanded={menuDocId === document.docId} onClick={() => setMenuDocId(current => current === document.docId ? null : document.docId)}>
+                        <MoreHorizontal aria-hidden="true" />
+                    </button>
+                    {menuDocId === document.docId ? (
+                        <div className="documentMenu" role="menu">
+                            <button type="button" role="menuitem" onClick={() => downloadBackup(document)}><Download aria-hidden="true" /> Export backup</button>
+                        </div>
+                    ) : null}
+                    {remote && remote.accessLevel === 'admin' && onShare ? (
+                        <button className="iconButton" type="button" title="Manage access" onClick={() => onShare(remote)}>
+                            <Settings aria-hidden="true" />
+                        </button>
+                    ) : null}
+                </span>
+            </div>
+        );
     }
 
     return (
@@ -502,37 +778,64 @@ function DocumentsPage({
             <div className="pageHeading">
                 <div>
                     <h1 id="documents-heading">Documents</h1>
-                    <p>Documents you can read or edit.</p>
+                    <p>{userId ? 'Local documents and documents shared with your account.' : 'Documents stored in this browser.'}</p>
                 </div>
+                <button className="secondaryButton" type="button" onClick={chooseImport}><Upload aria-hidden="true" /> Import</button>
             </div>
             <form className="inlineForm createDocumentForm" onSubmit={createDocument}>
                 <label>Document title<input value={title} onChange={event => setTitle(event.target.value)} maxLength={120} required /></label>
                 <button className="primaryButton" type="submit"><Plus aria-hidden="true" /> Create</button>
             </form>
             <NoticeView notice={notice} />
-            <div className="documentList">
-                {documents.length === 0 ? <p className="emptyState">No documents available.</p> : null}
-                {documents.map(document => (
+            {localOnlyDocuments.length ? (
+                <section className="documentGroup" aria-labelledby="local-document-list-heading">
+                    <h2 id="local-document-list-heading">Local documents</h2>
+                    <div className="documentList">{localOnlyDocuments.map(localDocumentRow)}</div>
+                </section>
+            ) : null}
+            {accountLocalDocuments.length || remoteOnly.length ? (
+                <section className="documentGroup" aria-labelledby="account-document-list-heading">
+                    <h2 id="account-document-list-heading">Account documents</h2>
+                    <div className="documentList">
+                        {accountLocalDocuments.map(localDocumentRow)}
+                        {remoteOnly.map(document => (
                     <div className="documentRow" key={document.docId}>
-                        <button className="documentOpen" type="button" onClick={() => onOpen(document)}>
+                        <button className="documentOpen" type="button" disabled={busyDocId === document.docId} onClick={() => void download(document, true)}>
                             <span className="documentIcon"><FileText aria-hidden="true" /></span>
-                            <span className="documentDetails">
-                                <strong>{document.title}</strong>
-                                <small>{document.branchCount} branches, {document.eventCount} events</small>
-                            </span>
+                            <span className="documentDetails"><strong>{document.title}</strong><small>Available online</small></span>
                         </button>
-                        <span className="documentAccess">
-                            {document.public ? <Globe2 aria-hidden="true" /> : <Lock aria-hidden="true" />}
-                            {document.accessLevel}
-                        </span>
-                        {document.accessLevel === 'admin' ? (
-                            <button className="iconButton" type="button" title="Manage access" onClick={() => onShare(document)}>
-                                <Settings aria-hidden="true" />
-                            </button>
-                        ) : null}
+                        <span className="documentAccess">{document.public ? <Globe2 aria-hidden="true" /> : <Lock aria-hidden="true" />}{document.accessLevel}</span>
+                        <button className="iconButton" type="button" title="Download for offline use" disabled={busyDocId === document.docId} onClick={() => void download(document)}>
+                            {busyDocId === document.docId ? <RefreshCw className="spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
+                        </button>
                     </div>
-                ))}
-            </div>
+                        ))}
+                    </div>
+                </section>
+            ) : null}
+            {localDocuments.length === 0 && remoteOnly.length === 0 ? <div className="documentList"><p className="emptyState">No documents available.</p></div> : null}
+            {anonymousDocuments.length && !adoptionDismissed && !suppressAdoptionPrompt.current ? (
+                <div className="modalBackdrop" role="presentation">
+                    <section className="modal adoptionDialog" role="dialog" aria-modal="true" aria-labelledby="local-documents-heading">
+                        <h2 id="local-documents-heading">Sync local documents?</h2>
+                        <p>These documents are stored only in this browser. Choose which ones to create in your account.</p>
+                        <div className="adoptionList">
+                            {anonymousDocuments.map(document => (
+                                <div className="adoptionRow" key={document.docId}>
+                                    <span><strong>{document.title}</strong><small>Local only</small></span>
+                                    <button className="secondaryButton" type="button" disabled={busyDocId === document.docId} onClick={() => void provision(document)}>
+                                        {busyDocId === document.docId ? <RefreshCw className="spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                                        {busyDocId === document.docId ? 'Syncing' : 'Sync to account'}
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="buttonRow">
+                            <button className="secondaryButton" type="button" autoFocus onClick={() => setAdoptionDismissed(true)}>Not now</button>
+                        </div>
+                    </section>
+                </div>
+            ) : null}
         </section>
     );
 }
@@ -762,6 +1065,19 @@ function isRecord(input: unknown): input is Record<string, any> {
     return typeof input === 'object' && input !== null && !Array.isArray(input);
 }
 
+function localPasskeyOriginError() {
+    if (window.location.hostname !== '127.0.0.1') return null;
+    const localhostUrl = `${window.location.protocol}//localhost:${window.location.port}`;
+    return `Passkeys for local development use localhost. Open ${localhostUrl} and try again.`;
+}
+
+function passkeyErrorMessage(message?: string) {
+    if (message && /cancel|notallowed|not allowed/i.test(message)) {
+        return 'No matching passkey was selected. The prompt may have been cancelled, or this site has no enrolled passkey.';
+    }
+    return message || 'Passkey sign-in failed.';
+}
+
 function FreshAuthDialog({
     email,
     action,
@@ -777,11 +1093,16 @@ function FreshAuthDialog({
     const [pending, setPending] = useState(false);
 
     async function usePasskey() {
+        const originError = localPasskeyOriginError();
+        if (originError) {
+            setNotice({tone: 'error', message: originError});
+            return;
+        }
         setPending(true);
         const result = await authClient.signIn.passkey();
         setPending(false);
         if (result.error) {
-            setNotice({tone: 'error', message: result.error.message ?? 'Passkey verification failed.'});
+            setNotice({tone: 'error', message: passkeyErrorMessage(result.error.message)});
             return;
         }
         await onComplete();
@@ -827,6 +1148,16 @@ function FreshAuthDialog({
 function NoticeView({notice}: {notice: Notice}) {
     if (!notice) return null;
     return <p className={`notice ${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.message}</p>;
+}
+
+function downloadDocumentBackup(document: LocalDocumentRecord) {
+    const blob = new Blob([exportArchive(document)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const anchor = window.document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${document.title.replace(/[^a-z0-9_-]+/gi, '-') || 'document'}.umkehr-note.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
 }
 
 async function apiFetch(path: string, init?: RequestInit) {

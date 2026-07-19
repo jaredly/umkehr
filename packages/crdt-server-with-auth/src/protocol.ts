@@ -309,8 +309,7 @@ export function parseClientMessage(input: unknown): ClientServerMessage | null {
     if (result.data.userId.length === 0) return null;
     if (result.data.docId.length === 0) return null;
     if ('appId' in result.data && typeof result.data.appId === 'string' && result.data.appId.length === 0) return null;
-    const actor = parseSessionActor(result.data.actor);
-    if (!actor || actor.userId !== result.data.userId) return null;
+    if (!result.data.actor.trim()) return null;
 
     switch (result.data.kind) {
         case 'presenceHello':
@@ -424,18 +423,6 @@ function isPath(input: unknown): input is EphemeralMessage<unknown>['path'] {
 
 function byteSize(value: unknown) {
     return new TextEncoder().encode(JSON.stringify(value)).length;
-}
-
-export function actorForSession(userId: string, sessionId: string) {
-    return `${userId}:${sessionId}`;
-}
-
-export function parseSessionActor(actor: string): {userId: string; sessionId: string} | null {
-    const parts = actor.split(':');
-    if (parts.length !== 2) return null;
-    const [userId, sessionId] = parts;
-    if (!userId || !sessionId) return null;
-    return {userId, sessionId};
 }
 
 export function encodeServerMessage(message: ServerClientMessage) {

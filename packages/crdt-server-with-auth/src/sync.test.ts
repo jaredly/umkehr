@@ -64,9 +64,9 @@ describe('authenticated sync authorization', () => {
     });
 
     it('rejects reader updates without appending an event', () => {
-        const socket = fakeSocket(sync.clientData({docId: 'note', userId: 'reader', displayName: 'Reader'}));
+        const actor = crypto.randomUUID();
+        const socket = fakeSocket(sync.clientData({docId: 'note', actor, userId: 'reader', displayName: 'Reader'}));
         open(socket);
-        const actor = 'reader:claimed-client';
         const timestamp = hlc(actor);
         message(socket, base('clientUpdate', 'reader', 'note', {
             actor,
@@ -84,17 +84,18 @@ describe('authenticated sync authorization', () => {
     });
 
     it('rejects a message claiming another authenticated user', () => {
-        const socket = fakeSocket(sync.clientData({docId: 'note', userId: 'writer', displayName: 'Writer'}));
+        const actor = crypto.randomUUID();
+        const socket = fakeSocket(sync.clientData({docId: 'note', actor, userId: 'writer', displayName: 'Writer'}));
         open(socket);
-        message(socket, base('hello', 'admin', 'note', {appId: 'authenticated-notes', schemaVersion: 1, schemaFingerprint: 'notes-v1', schemaFingerprintHash: 'notes-v1'}));
+        message(socket, base('hello', 'admin', 'note', {actor, appId: 'authenticated-notes', schemaVersion: 1, schemaFingerprint: 'notes-v1', schemaFingerprintHash: 'notes-v1'}));
 
         expect(lastMessage(socket).message).toContain('does not match the authenticated session');
     });
 
     it('does not let a client update create an unknown document', () => {
-        const socket = fakeSocket(sync.clientData({docId: 'unknown', userId: 'writer'}));
+        const actor = crypto.randomUUID();
+        const socket = fakeSocket(sync.clientData({docId: 'unknown', actor, userId: 'writer'}));
         open(socket);
-        const actor = 'writer:claimed-client';
         const timestamp = hlc(actor);
         message(socket, base('clientUpdate', 'writer', 'unknown', {
             actor,
@@ -169,7 +170,7 @@ function message(socket: FakeSocket, value: Record<string, unknown>) {
 }
 
 function base(kind: string, userId: string, docId: string, fields: Record<string, unknown>) {
-    return {kind, version: 4, actor: `${userId}:claimed-client`, userId, docId, ...fields};
+    return {kind, version: 4, actor: crypto.randomUUID(), userId, docId, ...fields};
 }
 
 function lastMessage(socket: FakeSocket) {

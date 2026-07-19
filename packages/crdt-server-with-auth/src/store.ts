@@ -398,7 +398,7 @@ export class ServerStore {
 
     importDocument(
         upload: import('./types').ServerDocumentImportUpload,
-        options: {creatorUserId?: string} = {},
+        options: {creatorUserId?: string; title?: string} = {},
     ) {
         validateDocumentImportUpload(upload);
         const tx = this.db.transaction(() => {
@@ -444,7 +444,7 @@ export class ServerStore {
                     );
                 this.insertDocumentMetadata({
                     docId: upload.docId,
-                    title: upload.docId,
+                    title: options.title?.trim() || upload.docId,
                     sizeLabel: 'imported',
                     sizeRank: 0,
                     createdAt: upload.importedAt,

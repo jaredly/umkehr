@@ -156,6 +156,12 @@ export type ServerDocumentImportUpload = {
     artifacts?: SerializedArtifact[];
 };
 
+export type ProvisionDocumentUpload = ServerDocumentImportUpload & {
+    provisioningId: string;
+    title: string;
+    actorSessionIds: string[];
+};
+
 export type ServerMigrationLock = {
     docId: string;
     ownerActor: string;

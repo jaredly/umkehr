@@ -39,10 +39,26 @@ describe('migrations', () => {
                 database
                     .query<{count: number}, []>(
                         `select count(*) as count from sqlite_master
+                         where type = 'table' and name = 'document_provisioning'`,
+                    )
+                    .get()?.count,
+            ).toBe(1);
+            expect(
+                database
+                    .query<{count: number}, []>(
+                        `select count(*) as count from sqlite_master
                          where type = 'table' and name in ('user', 'session', 'verification', 'passkey')`,
                     )
                     .get()?.count,
             ).toBe(4);
+            expect(
+                database
+                    .query<{count: number}, []>(
+                        `select count(*) as count from sqlite_master
+                         where type = 'table' and name = 'crdt_session'`,
+                    )
+                    .get()?.count,
+            ).toBe(1);
         } finally {
             closeDatabase(database);
         }

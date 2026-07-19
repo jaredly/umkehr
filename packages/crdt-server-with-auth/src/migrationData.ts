@@ -225,4 +225,28 @@ create index audit_event_doc_idx on audit_event (docId, createdAt);`,
     foreign key (docId, branchId) references branches (docId, branchId) on delete cascade
 );`,
     },
+    {
+        id: '004_crdt_sessions.sql',
+        sql: `create table crdt_session (
+    sessionId text primary key,
+    userId text references "user" (id) on delete restrict,
+    createdAt text not null,
+    updatedAt text not null,
+    claimedAt text
+);
+
+create index crdt_session_user_idx on crdt_session (userId);`,
+    },
+    {
+        id: '005_document_provisioning.sql',
+        sql: `create table document_provisioning (
+    provisioningId text primary key,
+    userId text not null references "user" (id) on delete restrict,
+    docId text not null references documents (docId) on delete cascade,
+    createdAt text not null,
+    unique (userId, docId)
+);
+
+create index document_provisioning_user_idx on document_provisioning (userId, createdAt);`,
+    },
 ] as const;

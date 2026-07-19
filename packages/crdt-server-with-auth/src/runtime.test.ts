@@ -65,7 +65,7 @@ describe('authenticated CRDT runtime', () => {
                 .join('; ');
 
             const result = await runtime.prepareSyncUpgrade(
-                new Request('http://localhost:8790/sync?docId=missing', {
+                new Request(`http://localhost:8790/sync?docId=missing&actor=${crypto.randomUUID()}`, {
                     headers: {origin: 'http://localhost:5173', cookie},
                 }),
             );

@@ -9,6 +9,11 @@ import {sendDocumentInvitation, sendUserInvitation, type EmailSender} from './em
 import type {ServerAppRegistry} from './appRegistry';
 import type {ServerCrypto} from './serverCrypto';
 import type {InvitationUrlBuilder} from './invitationUrl';
+import {CrdtSessionError, type CrdtSessionService} from './crdtSessions';
+import type {ProvisionDocumentUpload, ServerBranch, ServerBranchEvent, SerializedArtifact} from './types';
+
+const MAX_PROVISION_BYTES = 5 * 1024 * 1024;
+const MAX_PROVISION_EVENTS = 100_000;
 
 export async function handleDocumentApi(
     request: Request,
@@ -23,6 +28,7 @@ export async function handleDocumentApi(
     appRegistry?: ServerAppRegistry,
     crypto?: ServerCrypto,
     invitationUrl?: InvitationUrlBuilder,
+    crdtSessions?: CrdtSessionService,
 ) {
     if (!crypto) throw new Error('Server crypto is not configured.');
     const url = new URL(request.url);
@@ -59,6 +65,72 @@ export async function handleDocumentApi(
                 store?.ensureDocument(docId, appId, schemaVersion, schemaFingerprint, schemaFingerprintHash);
             })();
             return Response.json({document: documents.getVisible(session.user.id, docId)}, {status: 201});
+        }
+        if (url.pathname === '/api/documents/import' && request.method === 'POST') {
+            if (!store || !appRegistry || !crdtSessions) {
+                throw new Error('Document provisioning is not configured.');
+            }
+            const session = await requireSession(request, auth);
+            const contentLength = Number(request.headers.get('content-length') ?? 0);
+            if (Number.isFinite(contentLength) && contentLength > MAX_PROVISION_BYTES) {
+                throw new ApiError('payload-too-large', 'Document import is too large.', 413);
+            }
+            const body = await jsonBody(request);
+            if (JSON.stringify(body).length > MAX_PROVISION_BYTES) {
+                throw new ApiError('payload-too-large', 'Document import is too large.', 413);
+            }
+            const upload = provisionUpload(body, session.user.id);
+            appRegistry.require(upload.appId, upload.schemaVersion, upload.schemaFingerprintHash);
+
+            const existingProvision = database
+                .query<{userId: string; docId: string}, [string]>(
+                    'select userId, docId from document_provisioning where provisioningId = ?',
+                )
+                .get(upload.provisioningId);
+            if (existingProvision) {
+                if (existingProvision.userId !== session.user.id || existingProvision.docId !== upload.docId) {
+                    throw new ApiError('provisioning-conflict', 'Provisioning id is already in use.', 409);
+                }
+                return Response.json({document: documents.getVisible(session.user.id, upload.docId)});
+            }
+            if (store.getDocument(upload.docId)) {
+                throw new ApiError('already-exists', 'A document with that ID already exists.', 409);
+            }
+
+            const run = database.transaction(() => {
+                for (const actorSessionId of upload.actorSessionIds) {
+                    crdtSessions.claim(actorSessionId, session.user.id);
+                }
+                store.importDocument(
+                    {...upload, importedBy: session.user.id},
+                    {creatorUserId: session.user.id, title: upload.title},
+                );
+                database
+                    .query(
+                        `insert into document_provisioning
+                            (provisioningId, userId, docId, createdAt)
+                         values (?, ?, ?, ?)`,
+                    )
+                    .run(upload.provisioningId, session.user.id, upload.docId, upload.importedAt);
+                database
+                    .query(
+                        `insert into audit_event
+                            (id, kind, actorUserId, docId, detailsJson, createdAt)
+                         values (?, 'document-provisioned', ?, ?, ?, ?)`,
+                    )
+                    .run(
+                        crypto.randomUUID(),
+                        session.user.id,
+                        upload.docId,
+                        JSON.stringify({provisioningId: upload.provisioningId}),
+                        upload.importedAt,
+                    );
+            });
+            run.immediate();
+            return Response.json(
+                {document: documents.getVisible(session.user.id, upload.docId)},
+                {status: 201},
+            );
         }
 
         const accessMatch = url.pathname.match(/^\/api\/documents\/([^/]+)\/access$/);
@@ -190,11 +262,64 @@ export async function handleDocumentApi(
             const status = error.code === 'forbidden' ? 403 : error.code === 'not-found' ? 404 : 409;
             return jsonApiError(error.code, error.message, status);
         }
+        if (error instanceof CrdtSessionError) {
+            const status = error.code === 'session-owned-by-another-user' ? 409 : 400;
+            return jsonApiError(error.code, error.message, status);
+        }
         if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
             return jsonApiError('already-exists', 'A document with that ID already exists.', 409);
         }
         throw error;
     }
+}
+
+function provisionUpload(body: Record<string, unknown>, userId: string): ProvisionDocumentUpload {
+    const docId = requiredString(body.docId, 'docId', 200);
+    const provisioningId = requiredString(body.provisioningId, 'provisioningId', 200);
+    const title = requiredString(body.title, 'title', 120);
+    const appId = requiredString(body.appId, 'appId', 100);
+    const schemaVersion = positiveInteger(body.schemaVersion, 'schemaVersion');
+    const schemaFingerprint = requiredString(body.schemaFingerprint, 'schemaFingerprint', 100_000);
+    const schemaFingerprintHash = requiredString(body.schemaFingerprintHash, 'schemaFingerprintHash', 256);
+    const importedAt = requiredString(body.importedAt, 'importedAt', 100);
+    if (!Array.isArray(body.actorSessionIds) || body.actorSessionIds.length === 0) {
+        throw new ApiError('invalid-request', 'actorSessionIds must not be empty.', 400);
+    }
+    const actorSessionIds = body.actorSessionIds.map(value => requiredString(value, 'actorSessionId', 100));
+    if (new Set(actorSessionIds).size !== actorSessionIds.length) {
+        throw new ApiError('invalid-request', 'actorSessionIds must be unique.', 400);
+    }
+    if (!Array.isArray(body.branches) || body.branches.length === 0) {
+        throw new ApiError('invalid-request', 'branches must not be empty.', 400);
+    }
+    if (!Array.isArray(body.events) || body.events.length > MAX_PROVISION_EVENTS) {
+        throw new ApiError('invalid-request', 'events are invalid or too numerous.', 400);
+    }
+    const actors = new Set(actorSessionIds);
+    for (const event of body.events as ServerBranchEvent[]) {
+        const actor = event?.kind === 'update' ? event.origin : event?.kind === 'merge' ? event.actor : '';
+        if (!actors.has(actor)) {
+            throw new ApiError('invalid-request', 'Every imported event actor must be claimed.', 400);
+        }
+    }
+    if (body.artifacts !== undefined && !Array.isArray(body.artifacts)) {
+        throw new ApiError('invalid-request', 'artifacts must be an array.', 400);
+    }
+    return {
+        provisioningId,
+        title,
+        actorSessionIds,
+        docId,
+        appId,
+        schemaVersion,
+        schemaFingerprint,
+        schemaFingerprintHash,
+        importedAt,
+        importedBy: userId,
+        branches: body.branches as ServerBranch[],
+        events: body.events as ServerBranchEvent[],
+        artifacts: body.artifacts as SerializedArtifact[] | undefined,
+    };
 }
 
 async function jsonBody(request: Request) {

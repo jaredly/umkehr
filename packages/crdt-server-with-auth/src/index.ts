@@ -14,6 +14,7 @@ export {
     type SyncUpgradeResult,
 } from './runtime';
 export type {ServerCrypto} from './serverCrypto';
+export {CrdtSessionError, CrdtSessionService} from './crdtSessions';
 export {
     sqliteDatabaseFromInteractor,
     type SqlValue,

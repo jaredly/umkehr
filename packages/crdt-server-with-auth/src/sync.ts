@@ -3,7 +3,6 @@ import {
     SERVER_PROTOCOL_VERSION,
     encodeServerMessage,
     parseClientMessage,
-    parseSessionActor,
     type ClientServerMessage,
 } from './protocol';
 import type {ServerStore} from './store';
@@ -57,6 +56,7 @@ export function createSyncRuntime(
 
     function clientData(input: {
         docId: string;
+        actor?: string;
         userId?: string;
         displayName?: string;
         sessionCreatedAt?: Date;
@@ -72,7 +72,7 @@ export function createSyncRuntime(
             sessionExpiresAt: input.sessionExpiresAt?.getTime(),
             displayName: input.displayName,
             docId: input.docId,
-            actor: input.userId ? `${input.userId}:${connectionId}` : `public:${connectionId}`,
+            actor: input.actor ?? connectionId,
         };
     }
 
@@ -327,12 +327,11 @@ export function createSyncRuntime(
     function validateMessageIdentity(ws: SyncSocket, parsed: ClientServerMessage) {
         if (parsed.docId !== ws.data.docId) throw new Error('Socket is bound to another document.');
         if (!ws.data.authenticatedUserId) return;
-        const claimed = parseSessionActor(parsed.actor);
-        if (!claimed || claimed.userId !== ws.data.authenticatedUserId) {
-            throw new Error('Message identity does not match the authenticated session.');
-        }
         if (parsed.userId !== ws.data.authenticatedUserId) {
             throw new Error('Message user does not match the authenticated session.');
+        }
+        if (parsed.actor !== ws.data.actor) {
+            throw new Error('Message actor does not match the authenticated session.');
         }
     }
 

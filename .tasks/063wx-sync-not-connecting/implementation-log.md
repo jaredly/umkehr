@@ -53,7 +53,7 @@ Issues: none.
 
 ## Phase 6: Verification
 
-Status: in progress
+Status: complete
 
 Review issue/fix:
 
@@ -69,3 +69,24 @@ Testing issue/workaround:
   so `notes-with-auth` must declare `jsdom` directly as a development dependency.
 - The first collected test run exposed that Node's global `Event` is not accepted by JSDOM's
   `window.dispatchEvent`. The online-event test now constructs `window.Event` explicitly.
+
+Runtime issue/workaround:
+
+- Starting Vite inside the filesystem sandbox failed with `listen EPERM` on `127.0.0.1:5173`.
+  Re-running the development command with approved localhost-listen access started both Vite and
+  Bun successfully.
+
+Final results:
+
+- `pnpm test`: passed, including 3 Bun server tests and 8 Vitest client tests.
+- `pnpm typecheck`: passed.
+- `pnpm build`: passed.
+- `pnpm test:e2e`: passed, 1 Playwright test.
+- `git diff --check`: passed before the final log update.
+- Development runtime: Vite returned HTTP 200 at `http://127.0.0.1:5173/`; the proxied `/health`
+  endpoint returned HTTP 200 with `{"ok":true}`; Bun listened on `127.0.0.1:8790`.
+
+The live authenticated stop/restart flow was not manually driven through the UI. Reconnect,
+backoff, online recovery, stale-socket rejection, terminal close handling, and dirty-draft
+preservation are covered deterministically by the new client tests; the existing real-server
+Playwright flow covers initial connection and persistence.

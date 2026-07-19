@@ -1,30 +1,9 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {ArrowLeft, Cloud, CloudOff, Eye, Save} from 'lucide-react';
-import {
-    authenticatedNotesApp,
-    authenticatedNotesSchemaFingerprint,
-    authenticatedNotesSchemaFingerprintHash,
-} from '../app/authenticatedNotes';
+import {saveLocalText, type LocalDocumentRecord} from './localDocuments';
+import {startNoteSync, type NoteSyncState} from './noteSync';
 
-type AccessLevel = 'read' | 'write' | 'admin';
-
-export type EditableDocument = {
-    docId: string;
-    title: string;
-    accessLevel: AccessLevel;
-    public: boolean;
-};
-
-type ServerEvent = {
-    kind: 'update';
-    eventIndex: number;
-    update: {op: string; value?: unknown};
-};
-
-const VERSION = 4;
-const APP_ID = authenticatedNotesApp.id;
-const SCHEMA = authenticatedNotesSchemaFingerprint;
-const SCHEMA_HASH = authenticatedNotesSchemaFingerprintHash;
+export type EditableDocument = LocalDocumentRecord;
 
 export function NoteEditor({
     document,
@@ -37,186 +16,59 @@ export function NoteEditor({
     displayName?: string;
     onBack(): void;
 }) {
-    const writable = document.accessLevel === 'write' || document.accessLevel === 'admin';
-    const clientId = useMemo(() => crypto.randomUUID(), []);
-    const claimedUserId = userId ?? 'public';
-    const actor = `${claimedUserId}:${clientId}`;
-    const socket = useRef<WebSocket | null>(null);
-    const nextClock = useRef(0);
+    const writable = document.remoteState === 'revoked' || document.remoteState === 'local-only' ||
+        document.accessLevel === 'write' || document.accessLevel === 'admin';
+    const sync = useRef<ReturnType<typeof startNoteSync> | null>(null);
     const dirty = useRef(false);
-    const [text, setText] = useState('');
-    const [connected, setConnected] = useState(false);
-    const [saved, setSaved] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [current, setCurrent] = useState(document);
+    const [text, setText] = useState(document.history.doc.state);
+    const [savedLocally, setSavedLocally] = useState(true);
+    const [syncState, setSyncState] = useState<NoteSyncState>(
+        document.remoteState === 'local-only' || document.remoteState === 'revoked' ? 'offline' : 'connecting',
+    );
+    const [error, setError] = useState<string | null>(document.error ?? null);
 
     useEffect(() => {
-        let disposed = false;
-        let terminal = false;
-        let retryTimer: number | undefined;
-        let retryAttempt = 0;
-
-        dirty.current = false;
-        setText('');
-        setConnected(false);
-        setSaved(true);
-        setError(null);
-        scheduleConnect();
-        window.addEventListener('online', reconnectOnline);
-
+        if (!userId || document.remoteState === 'local-only' || document.remoteState === 'revoked') return;
+        const controller = startNoteSync({
+            docId: document.docId,
+            userId,
+            displayName: displayName || 'Editor',
+            onState(state, message) {
+                setSyncState(state);
+                if (message) setError(message);
+                else if (state === 'connected') setError(null);
+            },
+            onDocument(next) {
+                setCurrent(next);
+                if (!dirty.current) setText(next.history.doc.state);
+            },
+        });
+        sync.current = controller;
         return () => {
-            disposed = true;
-            window.removeEventListener('online', reconnectOnline);
-            window.clearTimeout(retryTimer);
-            const ws = socket.current;
-            socket.current = null;
-            if (!ws) return;
-            ws.onmessage = null;
-            ws.onerror = null;
-            ws.onclose = null;
-            if (ws.readyState === WebSocket.CONNECTING) {
-                ws.onopen = () => ws.close(1000, 'Editor closed');
-            } else {
-                ws.onopen = null;
-                if (ws.readyState === WebSocket.OPEN) ws.close(1000, 'Editor closed');
-            }
+            sync.current = null;
+            controller.dispose();
         };
-
-        function scheduleConnect(delay = 0) {
-            window.clearTimeout(retryTimer);
-            if (disposed || terminal || socket.current || !navigator.onLine) return;
-            retryTimer = window.setTimeout(() => {
-                retryTimer = undefined;
-                connect();
-            }, delay);
-        }
-
-        function connect() {
-            if (disposed || terminal || socket.current || !navigator.onLine) return;
-            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const ws = new WebSocket(
-                `${protocol}//${window.location.host}/sync?docId=${encodeURIComponent(document.docId)}`,
-            );
-            socket.current = ws;
-            ws.onopen = () => {
-                if (!isCurrent(ws)) return;
-                retryAttempt = 0;
-                setConnected(true);
-                setError(null);
-                ws.send(
-                    JSON.stringify(
-                        baseMessage('hello', {
-                            appId: APP_ID,
-                            schemaVersion: authenticatedNotesApp.schemaVersion,
-                            schemaFingerprint: SCHEMA,
-                            schemaFingerprintHash: SCHEMA_HASH,
-                        }),
-                    ),
-                );
-            };
-            ws.onmessage = (event) => {
-                if (!isCurrent(ws)) return;
-                const message = JSON.parse(String(event.data)) as Record<string, unknown>;
-                if (message.kind === 'hello') {
-                    ws.send(
-                        JSON.stringify(
-                            baseMessage('branchSubscribe', {
-                                appId: APP_ID,
-                                branchId: 'main',
-                                lastSeenEventIndex: 0,
-                            }),
-                        ),
-                    );
-                    if (writable && userId) {
-                        ws.send(
-                            JSON.stringify(
-                                baseMessage('presenceHello', {
-                                    branchId: 'main',
-                                    nickname: displayName || 'Editor',
-                                    color: '#407e55',
-                                }),
-                            ),
-                        );
-                    }
-                }
-                if (message.kind === 'branchEvents' && Array.isArray(message.events)) {
-                    const updates = (message.events as ServerEvent[])
-                        .filter((item) => item.kind === 'update' && item.update?.op === 'set')
-                        .sort((left, right) => left.eventIndex - right.eventIndex);
-                    const latest = updates.at(-1)?.update.value;
-                    if (!dirty.current && typeof latest === 'string') setText(latest);
-                }
-                if (message.kind === 'ack') {
-                    dirty.current = false;
-                    setSaved(true);
-                }
-                if (message.kind === 'error') setError(String(message.message || 'Sync failed.'));
-            };
-            ws.onerror = () => {
-                if (!isCurrent(ws)) return;
-                setConnected(false);
-                setError('Unable to connect to document sync.');
-            };
-            ws.onclose = (event) => {
-                if (!isCurrent(ws)) return;
-                socket.current = null;
-                setConnected(false);
-                if (event.code === 1008) {
-                    terminal = true;
-                    setError(event.reason || 'Document access was revoked.');
-                    return;
-                }
-                setError('Unable to connect to document sync.');
-                if (navigator.onLine) scheduleConnect(retryDelay(retryAttempt++));
-            };
-        }
-
-        function reconnectOnline() {
-            if (disposed || terminal || socket.current) return;
-            scheduleConnect();
-        }
-
-        function isCurrent(ws: WebSocket) {
-            return !disposed && socket.current === ws;
-        }
-
-        function baseMessage(kind: string, fields: Record<string, unknown>) {
-            return {
-                kind,
-                version: VERSION,
-                actor,
-                userId: claimedUserId,
-                docId: document.docId,
-                ...fields,
-            };
-        }
-    }, [actor, claimedUserId, displayName, document.docId, userId, writable]);
+    }, [displayName, document.docId, document.remoteState, userId]);
 
     function updateText(next: string) {
-        setText(next);
         dirty.current = true;
-        setSaved(false);
+        setText(next);
+        setSavedLocally(false);
     }
 
-    function save() {
-        if (!writable || socket.current?.readyState !== WebSocket.OPEN) return;
-        const timestamp = hlcTimestamp(actor, nextClock.current++);
-        socket.current.send(
-            JSON.stringify({
-                kind: 'clientUpdate',
-                version: VERSION,
-                actor,
-                userId: claimedUserId,
-                docId: document.docId,
-                appId: APP_ID,
-                branchId: 'main',
-                schemaVersion: authenticatedNotesApp.schemaVersion,
-                schemaFingerprint: SCHEMA,
-                schemaFingerprintHash: SCHEMA_HASH,
-                hlcTimestamp: timestamp,
-                update: {op: 'set', path: [], value: text, ts: timestamp},
-            }),
-        );
+    async function save() {
+        if (!writable) return;
+        const next = await saveLocalText(document.docId, text);
+        setCurrent(next);
+        dirty.current = false;
+        setSavedLocally(true);
+        sync.current?.requestSync();
     }
+
+    const status = current.remoteState === 'revoked' ? 'Sync disabled' :
+        !savedLocally ? 'Unsaved' : current.pendingUpdates.length ? 'Saved locally - pending sync' :
+        current.remoteState === 'local-only' ? 'Saved locally' : syncState === 'connected' ? 'Synced' : 'Backend unavailable';
 
     return (
         <section className="editorPage" aria-labelledby="editor-title">
@@ -232,16 +84,16 @@ export function NoteEditor({
                 <div className="editorTitle">
                     <h1 id="editor-title">{document.title}</h1>
                     <span>
-                        {connected ? <Cloud aria-hidden="true" /> : <CloudOff aria-hidden="true" />}
-                        {connected ? (saved ? 'Saved' : 'Unsaved') : 'Offline'}
+                        {syncState === 'connected' && !current.pendingUpdates.length ? <Cloud aria-hidden="true" /> : <CloudOff aria-hidden="true" />}
+                        {status}
                     </span>
                 </div>
                 {writable ? (
                     <button
                         className="primaryButton"
                         type="button"
-                        disabled={!connected || saved}
-                        onClick={save}
+                        disabled={savedLocally}
+                        onClick={() => void save()}
                     >
                         <Save aria-hidden="true" /> Save
                     </button>
@@ -296,15 +148,4 @@ export function PublicNoteViewer({
             <textarea className="noteEditor" aria-label="Document text" value={snapshot.text} readOnly />
         </section>
     );
-}
-
-function hlcTimestamp(actor: string, sequence: number) {
-    const time = String(Date.now()).padStart(15, '0');
-    const count = sequence.toString(36).padStart(5, '0');
-    return `${time}:${count}:${actor}`;
-}
-
-function retryDelay(attempt: number) {
-    const base = Math.min(30_000, 500 * 2 ** Math.min(attempt, 16));
-    return base + Math.floor(Math.random() * 250);
 }

@@ -112,7 +112,7 @@ input:focus { outline: 3px solid rgb(64 126 85 / 18%); border-color: #407e55; }
 .navItem.active { background: #dce7dd; color: #274c35; font-weight: 700; }
 .sideNav .navItem + .navItem { margin-top: 4px; }
 .settingsPage { width: min(100%, 860px); padding: 32px 36px 64px; }
-.pageHeading { display: flex; justify-content: space-between; margin-bottom: 20px; }
+.pageHeading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .pageHeading h1 { margin: 0; font-size: 27px; }
 .pageHeading p { margin: 5px 0 0; color: #6a7167; }
 .settingsSection { padding: 24px 0; border-top: 1px solid #d7dbd3; }
@@ -125,12 +125,14 @@ input:focus { outline: 3px solid rgb(64 126 85 / 18%); border-color: #407e55; }
 .emptyState { margin: 0; padding: 14px; color: #777f74; font-size: 13px; }
 .dangerZone { color: #7f3030; }
 .createDocumentForm { margin: 20px 0 24px; }
+.documentGroup + .documentGroup { margin-top: 22px; }
+.documentGroup h2 { margin: 0 0 8px; font-size: 15px; }
 .documentList { overflow: hidden; border: 1px solid #d2d7ce; border-radius: 6px; background: #fff; }
 .documentRow {
     width: 100%;
     min-height: 68px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content 36px;
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
     align-items: center;
     gap: 12px;
     padding: 10px 14px;
@@ -147,6 +149,26 @@ input:focus { outline: 3px solid rgb(64 126 85 / 18%); border-color: #407e55; }
 .documentDetails strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .documentDetails small { color: #737b70; }
 .documentAccess { display: flex; align-items: center; gap: 6px; color: #61695e; font-size: 12px; text-transform: capitalize; }
+.documentActions { position: relative; display: flex; align-items: center; }
+.documentMenu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 3;
+    min-width: 158px;
+    padding: 4px;
+    border: 1px solid #cbd1c7;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgb(28 34 27 / 16%);
+}
+.documentMenu button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px; border: 0; background: transparent; color: #293027; text-align: left; }
+.documentMenu button:hover, .documentMenu button:focus-visible { background: #edf2eb; }
+.adoptionDialog { width: min(100%, 560px); }
+.adoptionList { margin-top: 16px; border-top: 1px solid #d7ddd4; }
+.adoptionRow { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #d7ddd4; }
+.adoptionRow > span { min-width: 0; display: grid; gap: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adoptionRow small { color: #737b70; font-weight: 400; }
 .modalBackdrop {
     position: fixed;
     inset: 0;
@@ -177,6 +199,9 @@ input:focus { outline: 3px solid rgb(64 126 85 / 18%); border-color: #407e55; }
 .accessRow { min-height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) 110px 36px; align-items: center; gap: 8px; border-bottom: 1px solid #e0e4dd; }
 .inviteForm { display: grid; grid-template-columns: minmax(180px, 1fr) 110px max-content; align-items: end; gap: 10px; margin-top: 18px; }
 .buttonRow { display: flex; gap: 10px; margin: 20px 0 10px; }
+.signOutList { border-top: 1px solid #e0e4dd; }
+.signOutList > div { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e0e4dd; }
+.signOutList span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .textButton { padding: 7px 0; border: 0; background: transparent; color: #586157; text-decoration: underline; }
 .editorPage { min-height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); background: #f7f8f4; }
 .editorToolbar { min-height: 64px; display: grid; grid-template-columns: 40px minmax(0, 1fr) max-content; align-items: center; gap: 12px; padding: 8px 18px; border-bottom: 1px solid #d7dbd3; background: #fff; }
@@ -196,6 +221,11 @@ input:focus { outline: 3px solid rgb(64 126 85 / 18%); border-color: #407e55; }
     .settingsPage { padding: 24px 18px 48px; }
     .inlineForm { grid-template-columns: 1fr; }
     .inlineForm button { width: 100%; }
+    .pageHeading { align-items: flex-start; }
+    .pageHeading .secondaryButton { width: auto; }
+    .documentRow { gap: 6px; padding: 10px; }
+    .documentAccess { display: none; }
+    .adoptionRow { align-items: stretch; flex-direction: column; padding: 12px 0; }
     .editorToolbar { padding: 8px 10px; }
     .noteEditor { padding: 24px 18px; }
     .inviteForm { grid-template-columns: 1fr; }
