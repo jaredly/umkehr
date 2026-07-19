@@ -139,6 +139,7 @@ function testSquareVoronoiOptions(
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
         ...overrides,
+        tabOffset: overrides.tabOffset ?? 0,
     };
     if (surface === 'mobius') {
         return {
@@ -796,6 +797,14 @@ describe('jigsaw board artifacts', () => {
         expect(jigsawApp.documentInit?.validate({...options, shapesDown: 4}).success).toBe(true);
         expect(jigsawApp.documentInit?.validate({...options, shapesDown: 0}).success).toBe(false);
         expect(jigsawApp.documentInit?.validate({...options, shapesDown: Number.NaN}).success).toBe(false);
+        const {tabOffset: _tabOffset, ...legacyOptions} = options;
+        expect(jigsawApp.documentInit?.validate(legacyOptions).success).toBe(true);
+        expect(jigsawApp.documentInit?.validate({...options, tabOffset: 0}).success).toBe(true);
+        expect(jigsawApp.documentInit?.validate({...options, tabOffset: 0.5}).success).toBe(true);
+        expect(jigsawApp.documentInit?.validate({...options, tabOffset: 1}).success).toBe(true);
+        expect(jigsawApp.documentInit?.validate({...options, tabOffset: -0.01}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, tabOffset: 1.01}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, tabOffset: Number.NaN}).success).toBe(false);
         expect(jigsawApp.documentInit?.validate({...options, surface: 'sphere'}).success).toBe(
             false,
         );

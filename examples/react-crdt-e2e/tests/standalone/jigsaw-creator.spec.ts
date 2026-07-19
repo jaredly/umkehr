@@ -1,4 +1,4 @@
-import {expect, test, type Locator} from '@playwright/test';
+import {expect, test, type Locator, type Page} from '@playwright/test';
 
 test('renders and updates the jigsaw board creator at the package root', async ({page}) => {
     await page.goto('/');
@@ -19,6 +19,32 @@ test('renders and updates the jigsaw board creator at the package root', async (
     await setRangeValue(shapesDown, '8');
     await setRangeValue(shapesAcross, '14');
     await expect(shapesDown).toHaveValue('8');
+
+    const tabOffset = page.getByLabel('Tab offset');
+    await expect(tabOffset).toHaveValue('0');
+    const centeredPaths = await previewPaths(page);
+
+    await setRangeValue(tabOffset, '1');
+    await expect.poll(async () => previewPaths(page)).not.toEqual(centeredPaths);
+
+    const tabs = page.getByRole('checkbox', {name: 'Tabs', exact: true});
+    await tabs.uncheck();
+    await expect(tabOffset).toBeDisabled();
+    await expect(tabOffset).toHaveValue('1');
+    await tabs.check();
+    await expect(tabOffset).toBeEnabled();
+    await expect(tabOffset).toHaveValue('1');
+});
+
+test('keeps the tab offset control inside a mobile viewport', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/');
+
+    const bounds = await page.getByLabel('Tab offset').boundingBox();
+    expect(bounds).toBeTruthy();
+    expect(bounds?.x).toBeGreaterThanOrEqual(0);
+    expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(390);
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
 });
 
 async function setRangeValue(locator: Locator, value: string) {
@@ -33,4 +59,10 @@ async function setRangeValue(locator: Locator, value: string) {
     await locator.press('Home');
     for (let index = 0; index < keyPresses; index++) await locator.press('ArrowRight');
     await expect(locator).toHaveValue(value);
+}
+
+async function previewPaths(page: Page) {
+    return page.locator('.documentJigsawPreview path').evaluateAll((paths) =>
+        paths.map((path) => path.getAttribute('d')),
+    );
 }

@@ -33,7 +33,7 @@ type SharedEdge = {
 
 type TabSpec = {
     edge: SharedEdge;
-    center: Coord;
+    centerT: number;
     radius: number;
     outwardPiece: number;
     startScale: number;
@@ -80,6 +80,7 @@ function normalizedMonotileOptions(input: JigsawMonotileBoardOptions): JigsawMon
         monotileOrigin: isCoord(input.monotileOrigin) ? input.monotileOrigin : {x: 0.5, y: 0.5},
         clipToBoard: input.clipToBoard === true,
         tabs: input.tabs === true,
+        tabOffset: normalizedTabOffset(input.tabOffset),
         dropAreaRatio: finiteNumber(input.dropAreaRatio) ? input.dropAreaRatio : 0,
         suppressTabsBelowEdgeLengthRatio: finiteNumber(input.suppressTabsBelowEdgeLengthRatio)
             ? input.suppressTabsBelowEdgeLengthRatio
@@ -97,6 +98,7 @@ function normalizedVoronoiOptions(input: JigsawVoronoiBoardOptions): JigsawVoron
         shapesAcross,
         shapesDown: normalizedShapesAcross(input.shapesDown ?? shapesAcross),
         tabs: input.tabs === true,
+        tabOffset: normalizedTabOffset(input.tabOffset),
         seed: normalizedSeed(input.seed),
         margin: normalizedMargin(input.margin, input.surface),
         fundamentalShape: isJigsawVoronoiFundamentalShape(input.fundamentalShape) ? input.fundamentalShape : 'square',
@@ -153,6 +155,7 @@ function generateMonotileJigsawBoard(options: JigsawMonotileBoardOptions): Jigsa
         grid,
         imageSize,
         tabs: options.tabs,
+        tabOffset: options.tabOffset,
         suppressTabsBelowLength: referenceLength * options.suppressTabsBelowEdgeLengthRatio,
         random,
     });
@@ -263,6 +266,7 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
             grid: concreteGrid,
             imageSize,
             tabs: options.tabs,
+            tabOffset: options.tabOffset,
             suppressTabsBelowLength: Math.min(shapeScale.x, shapeScale.y) * options.suppressTabsBelowEdgeLengthRatio,
             pairedPieces: mobiusPairs,
             random,
@@ -350,6 +354,10 @@ function squareishGrid(pieceCount: number): JigsawGrid {
 
 function normalizedGenerationImageSize(input: unknown): JigsawBoard['imageSize'] {
     return isImageSize(input) ? {width: input.width, height: input.height} : {...JIGSAW_IMAGE_SIZE};
+}
+
+function normalizedTabOffset(input: unknown) {
+    return finiteNumber(input) ? clamp(input, 0, 1) : 0;
 }
 
 export function surfaceForBoard(board: Pick<JigsawBoard, 'surface'>): JigsawSurface {
@@ -1457,6 +1465,7 @@ function piecesFromPolygons({
     grid,
     imageSize,
     tabs,
+    tabOffset,
     suppressTabsBelowLength,
     pairedPieces,
     random,
@@ -1468,6 +1477,7 @@ function piecesFromPolygons({
     grid: {cols: number; rows: number};
     imageSize: {width: number; height: number};
     tabs: boolean;
+    tabOffset: number;
     suppressTabsBelowLength: number;
     pairedPieces?: Record<string, number>;
     random: RandomSource;
@@ -1482,6 +1492,7 @@ function piecesFromPolygons({
               grid,
               random,
               suppressTabsBelowLength,
+              tabOffset,
               pairedPieces,
           )
         : new Map<string, TabSpec>();
@@ -2201,6 +2212,7 @@ function tabSpecsForSharedEdges(
     grid: {cols: number; rows: number},
     random: RandomSource,
     suppressTabsBelowLength: number,
+    tabOffset: number,
     pairedPieces?: Record<string, number>,
 ) {
     const cellSize = Math.min(imageSize.width / grid.cols, imageSize.height / grid.rows);
@@ -2264,7 +2276,7 @@ function tabSpecsForSharedEdges(
         }
         specs.set(key, {
             edge,
-            center: centers[index],
+            centerT: 0.5,
             radius,
             outwardPiece: rootOutwardPiece,
             startScale: scale.start,
@@ -2277,7 +2289,7 @@ function tabSpecsForSharedEdges(
             const pairedOutward = pairedPieceIndex(pairedPieces, rootOutwardPiece);
             specs.set(pairedKey, {
                 edge: pairedEdge,
-                center: centers[pairedIndex],
+                centerT: 0.5,
                 radius,
                 outwardPiece: pairedOutward ?? (rootOutwardPiece === edge.a ? pairedEdge.a : pairedEdge.b),
                 startScale: scale.start,
@@ -2288,7 +2300,77 @@ function tabSpecsForSharedEdges(
             visited.add(pairedKey);
         }
     }
+    if (tabOffset > 0) offsetTabSpecs(specs, margin, tabOffset, random);
     return specs;
+}
+
+function offsetTabSpecs(tabSpecs: Map<string, TabSpec>, margin: number, tabOffset: number, random: RandomSource) {
+    const specs = [...tabSpecs.values()];
+    const processed = new Set<string>();
+    for (const tab of specs) {
+        const edgeId = tab.edge.id;
+        if (edgeId && processed.has(edgeId)) continue;
+        const paired = tab.pairedEdgeId ? tabSpecForEdgeId(tabSpecs, tab.pairedEdgeId) : undefined;
+        const unit = paired && paired !== tab ? [tab, paired] : [tab];
+        const unitIds = new Set(unit.flatMap((entry) => (entry.edge.id ? [entry.edge.id] : [])));
+        const direction = random() < 0.5 ? -1 : 1;
+        let maximum = maximumTabOffsetDistance(tab, direction, specs, unitIds, margin);
+        if (paired && paired !== tab) {
+            maximum = Math.min(
+                maximum,
+                maximumTabOffsetDistance(paired, -direction, specs, unitIds, margin),
+            );
+        }
+        const distanceAlongEdge = random() * Math.max(0, maximum) * tabOffset;
+        tab.centerT = offsetCenterT(tab, direction, distanceAlongEdge);
+        if (paired && paired !== tab) paired.centerT = offsetCenterT(paired, -direction, distanceAlongEdge);
+        for (const entry of unit) {
+            if (entry.edge.id) processed.add(entry.edge.id);
+        }
+    }
+}
+
+function maximumTabOffsetDistance(
+    tab: TabSpec,
+    direction: number,
+    allTabs: TabSpec[],
+    unitIds: Set<string>,
+    margin: number,
+) {
+    const edgeLength = distance(tab.edge.start, tab.edge.end);
+    let maximum = Math.max(0, edgeLength / 2 - tab.radius);
+    if (maximum <= 0) return 0;
+    const center = tabCenter(tab);
+    const ray = multiply(normalize(subtract(tab.edge.end, tab.edge.start)), direction);
+    const line = edgeLine(tab.edge.start, tab.edge.end);
+    for (const other of allTabs) {
+        if (other === tab || (other.edge.id && unitIds.has(other.edge.id))) continue;
+        const spacing = tabSpacingMargin(tab.edge, other.edge, line, edgeLine(other.edge.start, other.edge.end), margin);
+        const clearance = tab.radius + other.radius + spacing;
+        maximum = Math.min(maximum, firstRayCircleIntersection(center, ray, tabCenter(other), clearance));
+        if (maximum <= 0) return 0;
+    }
+    return maximum;
+}
+
+function firstRayCircleIntersection(origin: Coord, direction: Coord, center: Coord, radius: number) {
+    const delta = subtract(origin, center);
+    const projection = dot(delta, direction);
+    const constant = dot(delta, delta) - radius * radius;
+    const discriminant = projection * projection - constant;
+    if (discriminant < 0) return Infinity;
+    const root = -projection - Math.sqrt(Math.max(0, discriminant));
+    if (root >= -1e-9) return Math.max(0, root);
+    return constant < -1e-9 ? 0 : Infinity;
+}
+
+function offsetCenterT(tab: TabSpec, direction: number, offset: number) {
+    const edgeLength = distance(tab.edge.start, tab.edge.end);
+    return edgeLength <= 1e-9 ? 0.5 : clamp(0.5 + (direction * offset) / edgeLength, 0, 1);
+}
+
+function tabCenter(tab: TabSpec) {
+    return add(tab.edge.start, multiply(subtract(tab.edge.end, tab.edge.start), tab.centerT));
 }
 
 function pairedTabEndpointScale(edge: SharedEdge, pairedEdge: SharedEdge, polygons: Coord[][]) {
@@ -2650,7 +2732,7 @@ function pushTabSegments(
     const tangent = normalize(subtract(to, from));
     const normal = outwardNormal(tangent, clockwise);
     const bulge = tab.outwardPiece === piece ? normal : multiply(normal, -1);
-    const tabCenter = midpoint(from, to);
+    const tabCenter = pointAlongOrientedTabSpan(tab, piece, from, to);
     const scales = tabScalesForOrientedSpan(tab, piece, from, to);
     const centerScale = clamp((scales.left + scales.right) / 2, MIN_TAB_PROFILE_SCALE, 1);
     const leftTransitionScale = clamp((scales.left + centerScale) / 2, MIN_TAB_PROFILE_SCALE, 1);
@@ -2740,14 +2822,23 @@ function pushTabSegments(
 }
 
 function tabScalesForOrientedSpan(tab: TabSpec, piece: number, from: Coord, to: Coord) {
+    const startScale = scaledTabProfile(tab.startScale, tab.profileScale);
+    const endScale = scaledTabProfile(tab.endScale, tab.profileScale);
+    return tabSpanFollowsEdgeDirection(tab, piece, from, to)
+        ? {left: startScale, right: endScale}
+        : {left: endScale, right: startScale};
+}
+
+function pointAlongOrientedTabSpan(tab: TabSpec, piece: number, from: Coord, to: Coord) {
+    const centerT = tabSpanFollowsEdgeDirection(tab, piece, from, to) ? tab.centerT : 1 - tab.centerT;
+    return add(from, multiply(subtract(to, from), centerT));
+}
+
+function tabSpanFollowsEdgeDirection(tab: TabSpec, piece: number, from: Coord, to: Coord) {
     const endpoints = edgeEndpointsForPiece(tab.edge, piece);
     const sameDirection = distance(from, endpoints.start) + distance(to, endpoints.end);
     const reversedDirection = distance(from, endpoints.end) + distance(to, endpoints.start);
-    const startScale = scaledTabProfile(tab.startScale, tab.profileScale);
-    const endScale = scaledTabProfile(tab.endScale, tab.profileScale);
-    return sameDirection <= reversedDirection
-        ? {left: startScale, right: endScale}
-        : {left: endScale, right: startScale};
+    return sameDirection <= reversedDirection;
 }
 
 function scaledTabProfile(endpointScale: number, profileScale: number) {

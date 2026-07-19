@@ -41,6 +41,7 @@ const board = generateJigsawBoard({
     jitterRatio: 0.18,
     dropAreaRatio: 0,
     tabs: true,
+    tabOffset: 0.5,
     suppressTabsBelowEdgeLengthRatio: 0.2,
     seed: 'example',
     margin: {width: 0, color: '#000000'},
@@ -52,4 +53,4 @@ const svg = jigsawBoardToSvg(board, {
 });
 ```
 
-`shapesDown` is optional for Voronoi boards. When omitted, it follows `shapesAcross`.
+`shapesDown` is optional for Voronoi boards. When omitted, it follows `shapesAcross`. `tabOffset` ranges from `0` for centered tabs to `1` for the full safe random offset; legacy input may omit it and defaults to `0`.

@@ -23,6 +23,7 @@ describe('JigsawBoardCreator', () => {
         expect(options.shapesAcross).toBe(10);
         expect(options.jitterRatio).toBe(0.7);
         expect(options.suppressTabsBelowEdgeLengthRatio).toBe(0.3);
+        expect(options.tabOffset).toBe(0);
         expect(options.seed).toBe('i');
     });
 
@@ -36,7 +37,46 @@ describe('JigsawBoardCreator', () => {
         expect(view.container.querySelector('#jigsaw-deduplicated-edges')).toBeNull();
         expect(view.getByText(`${pieceCount.toLocaleString()} pieces`)).toBeTruthy();
         expect(view.getByLabelText('Tabs')).toHaveProperty('checked', true);
+        expect(view.getByLabelText('Tab offset')).toHaveProperty('value', '0');
         expect(view.getByRole('button', {name: 'Download'})).toBeTruthy();
+    });
+
+    it('updates and retains tab offset while tabs are toggled', () => {
+        const onChange = vi.fn();
+        const options = defaultVoronoiJigsawBoardOptions();
+        const view = render(<JigsawBoardCreator value={options} onChange={onChange} />);
+
+        fireEvent.change(view.getByLabelText('Tab offset'), {target: {value: '0.65'}});
+        const offsetOptions = onChange.mock.calls.at(-1)?.[0];
+        expect(offsetOptions).toMatchObject({tabs: true, tabOffset: 0.65});
+
+        view.rerender(<JigsawBoardCreator value={offsetOptions} onChange={onChange} />);
+        fireEvent.click(view.getByLabelText('Tabs'));
+        const tabsOff = onChange.mock.calls.at(-1)?.[0];
+        expect(tabsOff).toMatchObject({tabs: false, tabOffset: 0.65});
+
+        view.rerender(<JigsawBoardCreator value={tabsOff} onChange={onChange} />);
+        expect(view.getByLabelText('Tab offset')).toHaveProperty('disabled', true);
+        expect(view.getByLabelText('Tab offset')).toHaveProperty('value', '0.65');
+
+        view.rerender(
+            <JigsawBoardCreator
+                value={{...defaultMonotileJigsawBoardOptions(), tabOffset: 0.65}}
+                onChange={onChange}
+            />,
+        );
+        expect(view.getByLabelText('Tab offset')).toHaveProperty('disabled', false);
+        expect(view.getByLabelText('Tab offset')).toHaveProperty('value', '0.65');
+    });
+
+    it('updates preview geometry when tab offset changes', () => {
+        const options = {...defaultVoronoiJigsawBoardOptions(), jitterRatio: 0, seed: 'preview-offset'};
+        const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
+        const centered = previewPiecePaths(view.container);
+
+        view.rerender(<JigsawBoardCreator value={{...options, tabOffset: 1}} onChange={() => {}} />);
+
+        expect(previewPiecePaths(view.container)).not.toEqual(centered);
     });
 
     it('tracks shapes across until shapes down is changed explicitly', () => {
@@ -146,4 +186,8 @@ function previewSvgSize(container: HTMLElement) {
         width: Number(svg?.getAttribute('width')),
         height: Number(svg?.getAttribute('height')),
     };
+}
+
+function previewPiecePaths(container: HTMLElement) {
+    return [...container.querySelectorAll('.documentJigsawPreview path')].map((path) => path.getAttribute('d'));
 }

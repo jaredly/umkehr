@@ -30,6 +30,7 @@ function squareVoronoiOptions(
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
         ...overrides,
+        tabOffset: overrides.tabOffset ?? 0,
     };
     if (surface === 'mobius') {
         return {
@@ -66,10 +67,51 @@ function monotileOptions(overrides: Partial<JigsawMonotileBoardOptions> = {}): J
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
         ...overrides,
+        tabOffset: overrides.tabOffset ?? 0,
     };
 }
 
 describe('jigsaw board generation', () => {
+    it('keeps legacy missing and explicit zero tab offsets centered', () => {
+        const options = squareVoronoiOptions({tabs: true, seed: 'centered-tabs'});
+        const {tabOffset: _tabOffset, ...legacyOptions} = options;
+
+        expect(generateJigsawBoard(legacyOptions as JigsawVoronoiBoardOptions)).toEqual(
+            generateJigsawBoard({...options, tabOffset: 0}),
+        );
+    });
+
+    it('uses seeded deterministic nonzero tab offsets', () => {
+        const options = squareVoronoiOptions({tabs: true, tabOffset: 1, seed: 'offset-tabs'});
+        const centered = generateJigsawBoard({...options, tabOffset: 0});
+        const first = generateJigsawBoard(options);
+        const second = generateJigsawBoard(options);
+
+        expect(first).toEqual(second);
+        expect(first.pieces.map((piece) => piece.mask)).not.toEqual(centered.pieces.map((piece) => piece.mask));
+    });
+
+    it('keeps offset tabs clear of edge endpoints and other tabs', () => {
+        const board = generateJigsawBoard(
+            squareVoronoiOptions({tabs: true, tabOffset: 1, seed: 'offset-clearance'}),
+        );
+        const tabs = tabCirclesForRegularBoard(board);
+        const margin = Math.min(board.imageSize.width / board.grid.cols, board.imageSize.height / board.grid.rows) / 10;
+
+        expect(tabs.length).toBeGreaterThan(0);
+        for (const tab of tabs) {
+            expect(distancePoints(tab.center, tab.start)).toBeGreaterThanOrEqual(tab.radius - 1e-6);
+            expect(distancePoints(tab.center, tab.end)).toBeGreaterThanOrEqual(tab.radius - 1e-6);
+        }
+        for (let first = 0; first < tabs.length; first++) {
+            for (let second = first + 1; second < tabs.length; second++) {
+                expect(distancePoints(tabs[first].center, tabs[second].center)).toBeGreaterThanOrEqual(
+                    tabs[first].radius + tabs[second].radius + margin - 1e-6,
+                );
+            }
+        }
+    });
+
     it('defaults missing shapes down to shapes across', () => {
         const {shapesDown: _shapesDown, ...options} = squareVoronoiOptions();
         const board = generateJigsawBoard(options);
@@ -256,17 +298,26 @@ describe('jigsaw board generation', () => {
 
     it('keeps sampled tabbed board outlines from self-intersecting', () => {
         const boards = [
-            generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, tabs: true, seed: 'tabs'})),
-            generateJigsawBoard(hexVoronoiOptions({tabs: true, seed: 'hex-tabs'})),
-            generateJigsawBoard(triangleVoronoiOptions({shapesAcross: 8, jitterRatio: 0.9, tabs: true, seed: 14})),
-            generateJigsawBoard(monotileOptions({tabs: true, seed: 'monotile-tabs'})),
-            generateJigsawBoard(squareVoronoiOptions({surface: 'torus', tabs: true, seed: 'torus-tabs'})),
+            generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, tabs: true, tabOffset: 1, seed: 'tabs'})),
+            generateJigsawBoard(hexVoronoiOptions({tabs: true, tabOffset: 1, seed: 'hex-tabs'})),
+            generateJigsawBoard(triangleVoronoiOptions({shapesAcross: 8, jitterRatio: 0.9, tabs: true, tabOffset: 1, seed: 14})),
+            generateJigsawBoard(monotileOptions({tabs: true, tabOffset: 1, seed: 'monotile-tabs'})),
+            generateJigsawBoard(squareVoronoiOptions({surface: 'torus', tabs: true, tabOffset: 1, seed: 'torus-tabs'})),
             generateJigsawBoard(squareVoronoiOptions({
                 surface: 'mobius',
                 mobiusOrientation: 'vertical',
                 jitterRatio: 0.18,
                 tabs: true,
+                tabOffset: 1,
                 seed: 'mobius-tabs',
+            })),
+            generateJigsawBoard(squareVoronoiOptions({
+                surface: 'mobius',
+                mobiusOrientation: 'horizontal',
+                jitterRatio: 0.18,
+                tabs: true,
+                tabOffset: 1,
+                seed: 'horizontal-mobius-tabs',
             })),
         ];
 
@@ -863,15 +914,16 @@ function expectMirroredMobiusPairMasks(board: ReturnType<typeof generateJigsawBo
 }
 
 type DrawableSegment =
-    | {type: 'Line'; from: {x: number; y: number}; to: {x: number; y: number}}
+    | {type: 'Line'; from: {x: number; y: number}; to: {x: number; y: number}; edgeId?: string}
     | {
           type: 'Cubic';
           from: {x: number; y: number};
           control1: {x: number; y: number};
           control2: {x: number; y: number};
           to: {x: number; y: number};
+          edgeId?: string;
       }
-    | {type: 'Quadratic'; from: {x: number; y: number}; control: {x: number; y: number}; to: {x: number; y: number}};
+    | {type: 'Quadratic'; from: {x: number; y: number}; control: {x: number; y: number}; to: {x: number; y: number}; edgeId?: string};
 
 function drawableSegments(mask: PathSegment[], center: {x: number; y: number} = {x: 0, y: 0}): DrawableSegment[] {
     return mask.slice(1).map((segment, index) => {
@@ -888,6 +940,42 @@ function drawableSegments(mask: PathSegment[], center: {x: number; y: number} = 
               ? {...segment, from, control: addPoints(segment.control, center), to: addPoints(segment.to, center)}
               : {...segment, from, to: addPoints(segment.to, center)};
     });
+}
+
+function tabCirclesForRegularBoard(board: ReturnType<typeof generateJigsawBoard>) {
+    const tabs = new Map<
+        string,
+        {center: {x: number; y: number}; radius: number; start: {x: number; y: number}; end: {x: number; y: number}}
+    >();
+    for (const piece of board.pieces) {
+        const segments = drawableSegments(piece.mask, piece.center);
+        for (let index = 0; index < segments.length; index++) {
+            const first = segments[index];
+            if (first.type !== 'Cubic' || !first.edgeId || tabs.has(first.edgeId)) continue;
+            const group = segments.slice(index, index + 6);
+            if (group.length !== 6 || group.some((segment) => segment.type !== 'Cubic' || segment.edgeId !== first.edgeId)) {
+                continue;
+            }
+            const start = first.from;
+            const end = group[5].to;
+            const edge = subtractPoints(end, start);
+            const edgeLength = distancePoints(start, end);
+            if (edgeLength <= 1e-9) continue;
+            const tangent = {x: edge.x / edgeLength, y: edge.y / edgeLength};
+            const leftNeck = group[0].to;
+            const rightNeck = group[4].to;
+            const leftT = dotPoints(subtractPoints(leftNeck, start), tangent);
+            const rightT = dotPoints(subtractPoints(rightNeck, start), tangent);
+            const centerT = (leftT + rightT) / 2;
+            tabs.set(first.edgeId, {
+                center: {x: start.x + tangent.x * centerT, y: start.y + tangent.y * centerT},
+                radius: Math.abs(rightT - leftT) / 1.16,
+                start,
+                end,
+            });
+        }
+    }
+    return [...tabs.values()];
 }
 
 type SampledPathEdge = {

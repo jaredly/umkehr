@@ -449,6 +449,12 @@ function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null 
 }
 
 function normalizeCommonBoardOptions(input: Record<string, unknown>) {
+    const tabOffset =
+        input.tabOffset === undefined
+            ? 0
+            : isFiniteNumber(input.tabOffset) && input.tabOffset >= 0 && input.tabOffset <= 1
+              ? input.tabOffset
+              : null;
     const dropAreaRatio = isFiniteNumber(input.dropAreaRatio)
         ? input.dropAreaRatio
         : input.type === 'monotile'
@@ -466,6 +472,7 @@ function normalizeCommonBoardOptions(input: Record<string, unknown>) {
         typeof input.tabs !== 'boolean' ||
         !(typeof input.seed === 'string' || typeof input.seed === 'number') ||
         !isMargin(input.margin) ||
+        tabOffset === null ||
         dropAreaRatio === null ||
         suppressTabsBelowEdgeLengthRatio === null
     ) {
@@ -477,6 +484,7 @@ function normalizeCommonBoardOptions(input: Record<string, unknown>) {
         dropAreaRatio,
         suppressTabsBelowEdgeLengthRatio,
         tabs: input.tabs,
+        tabOffset,
         seed: input.seed,
         margin: input.margin,
         ...(typeof input.imageName === 'string' ? {imageName: input.imageName} : {}),

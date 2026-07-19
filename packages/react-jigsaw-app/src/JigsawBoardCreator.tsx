@@ -215,6 +215,16 @@ export function JigsawBoardCreator({
                     />
                 </label>
 
+                <SliderField
+                    label="Tab offset"
+                    value={value.tabOffset}
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    disabled={disabled || !value.tabs}
+                    onChange={(tabOffset) => updateCommon({tabOffset})}
+                />
+
                 {value.type === 'monotile' ? (
                     <label className="documentCreateField documentCreateFieldInline">
                         <span>Clip to board</span>
@@ -378,6 +388,7 @@ function commonBoardFields(value: JigsawBoardOptions) {
         imageSize: value.imageSize,
         shapesAcross: value.shapesAcross,
         tabs: value.tabs,
+        tabOffset: value.tabOffset,
         seed: value.seed,
         margin: value.margin,
         ...(value.imageName ? {imageName: value.imageName} : {}),

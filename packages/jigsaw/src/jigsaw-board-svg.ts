@@ -16,8 +16,8 @@ const usage = `Usage:
   jigsaw-board-svg '<options-json>' [output.svg]
 
 Examples:
-  jigsaw-board-svg '{"type":"voronoi","fundamentalShape":"square","surface":"plane","mobiusOrientation":null,"shapesAcross":6,"jitterRatio":0.2,"dropAreaRatio":0,"tabs":true,"suppressTabsBelowEdgeLengthRatio":0.2,"seed":"inspect","imageSize":{"width":720,"height":540},"margin":{"width":0,"color":"#000000"}}' > /tmp/jigsaw.svg
-  jigsaw-board-svg '{"type":"monotile","shapesAcross":5,"monotileOrigin":{"x":0.5,"y":0.5},"clipToBoard":true,"dropAreaRatio":0,"tabs":true,"suppressTabsBelowEdgeLengthRatio":0.08,"seed":"hat","imageSize":{"width":720,"height":540},"margin":{"width":0,"color":"#000000"}}' /tmp/monotile.svg
+  jigsaw-board-svg '{"type":"voronoi","fundamentalShape":"square","surface":"plane","mobiusOrientation":null,"shapesAcross":6,"jitterRatio":0.2,"dropAreaRatio":0,"tabs":true,"tabOffset":0.5,"suppressTabsBelowEdgeLengthRatio":0.2,"seed":"inspect","imageSize":{"width":720,"height":540},"margin":{"width":0,"color":"#000000"}}' > /tmp/jigsaw.svg
+  jigsaw-board-svg '{"type":"monotile","shapesAcross":5,"monotileOrigin":{"x":0.5,"y":0.5},"clipToBoard":true,"dropAreaRatio":0,"tabs":true,"tabOffset":0.5,"suppressTabsBelowEdgeLengthRatio":0.08,"seed":"hat","imageSize":{"width":720,"height":540},"margin":{"width":0,"color":"#000000"}}' /tmp/monotile.svg
 
 The JSON is the required JigsawBoardOptions tagged union plus optional script fields:
   stroke: SVG stroke color (default "#111827")
@@ -117,6 +117,12 @@ function assertCommonOptions(input: Record<string, unknown>) {
         throw new Error('Options field "type" must be "voronoi" or "monotile".');
     }
     if (typeof input.tabs !== 'boolean') throw new Error('Options require boolean field "tabs".');
+    if (input.tabOffset !== undefined) {
+        assertFiniteNumber(input.tabOffset, 'tabOffset');
+        if (input.tabOffset < 0 || input.tabOffset > 1) {
+            throw new Error('Options field "tabOffset" must be between 0 and 1.');
+        }
+    }
     if (typeof input.seed !== 'string' && typeof input.seed !== 'number') {
         throw new Error('Options require "seed" as a string or number.');
     }

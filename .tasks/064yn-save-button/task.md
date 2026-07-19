@@ -1,0 +1,1 @@
+examples/notes-with-auth: I'm confused why there's a save button in this app, where you have to do manual saves. It seems like this app did a bunch of reinventing of wheels, when I expected it to reuse or at least follow the conventions of react-crdt-architecture-server.

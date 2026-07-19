@@ -57,6 +57,7 @@ export type JigsawBoard = {
 
 export type JigsawCommonBoardOptions = {
     tabs: boolean;
+    tabOffset: number;
     seed: string | number;
     imageSize: {width: number; height: number};
     margin: {width: number; color: string};
