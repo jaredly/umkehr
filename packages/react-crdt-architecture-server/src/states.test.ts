@@ -10,7 +10,7 @@ describe('server migration user-facing states', () => {
         expect(
             serverMigrationStateForMessage({
                 kind: 'serverMigrationRequired',
-                version: 3,
+                version: 4,
                 docId: 'doc',
                 sourceSchemaVersion: 1,
                 sourceSchemaFingerprintHash: 'old-hash',
@@ -32,7 +32,7 @@ describe('server migration user-facing states', () => {
         expect(
             serverMigrationStateForMessage({
                 kind: 'waitForMigration',
-                version: 3,
+                version: 4,
                 docId: 'doc',
                 ownerActor: 'other:session',
                 targetSchemaVersion: 2,
@@ -50,7 +50,7 @@ describe('server migration user-facing states', () => {
         expect(
             serverMigrationStateForMessage({
                 kind: 'clientMigrationRequired',
-                version: 3,
+                version: 4,
                 docId: 'doc',
                 schemaVersion: 2,
                 schemaFingerprintHash: 'new-hash',
@@ -68,7 +68,7 @@ describe('server migration user-facing states', () => {
         expect(
             serverMigrationStateForMessage({
                 kind: 'migrationCancelled',
-                version: 3,
+                version: 4,
                 docId: 'doc',
                 reason: 'Migration lock expired.',
             }),

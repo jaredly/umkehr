@@ -34,6 +34,16 @@ test('renders and updates the jigsaw board creator at the package root', async (
     await tabs.check();
     await expect(tabOffset).toBeEnabled();
     await expect(tabOffset).toHaveValue('1');
+
+    await page.getByRole('button', {name: 'Show debug'}).click();
+    await expect(page.locator('[data-debug="voronoi-centers"] circle')).toHaveCount(112);
+    await expect(page.locator('[data-debug="tab-circles"] circle').first()).toBeVisible();
+    await page.getByRole('button', {name: 'Hide debug'}).click();
+    await expect(page.locator('#jigsaw-debug')).toHaveCount(0);
+
+    const configDownload = page.waitForEvent('download');
+    await page.getByRole('button', {name: 'Download config'}).click();
+    expect((await configDownload).suggestedFilename()).toBe('jigsaw-board-config.json');
 });
 
 test('keeps the tab offset control inside a mobile viewport', async ({page}) => {

@@ -267,6 +267,7 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
             imageSize,
             tabs: options.tabs,
             tabOffset: options.tabOffset,
+            tabRadiusScale: lowJitterTabRadiusScale(options.jitterRatio, options.tabOffset),
             suppressTabsBelowLength: Math.min(shapeScale.x, shapeScale.y) * options.suppressTabsBelowEdgeLengthRatio,
             pairedPieces: mobiusPairs,
             random,
@@ -358,6 +359,10 @@ function normalizedGenerationImageSize(input: unknown): JigsawBoard['imageSize']
 
 function normalizedTabOffset(input: unknown) {
     return finiteNumber(input) ? clamp(input, 0, 1) : 0;
+}
+
+function lowJitterTabRadiusScale(jitterRatio: number, tabOffset: number) {
+    return jitterRatio < 0.2 && tabOffset > 0 ? 1 - tabOffset * 0.15 : 1;
 }
 
 export function surfaceForBoard(board: Pick<JigsawBoard, 'surface'>): JigsawSurface {
@@ -1466,6 +1471,7 @@ function piecesFromPolygons({
     imageSize,
     tabs,
     tabOffset,
+    tabRadiusScale = 1,
     suppressTabsBelowLength,
     pairedPieces,
     random,
@@ -1478,6 +1484,7 @@ function piecesFromPolygons({
     imageSize: {width: number; height: number};
     tabs: boolean;
     tabOffset: number;
+    tabRadiusScale?: number;
     suppressTabsBelowLength: number;
     pairedPieces?: Record<string, number>;
     random: RandomSource;
@@ -1493,6 +1500,7 @@ function piecesFromPolygons({
               random,
               suppressTabsBelowLength,
               tabOffset,
+              tabRadiusScale,
               pairedPieces,
           )
         : new Map<string, TabSpec>();
@@ -2213,6 +2221,7 @@ function tabSpecsForSharedEdges(
     random: RandomSource,
     suppressTabsBelowLength: number,
     tabOffset: number,
+    tabRadiusScale: number,
     pairedPieces?: Record<string, number>,
 ) {
     const cellSize = Math.min(imageSize.width / grid.cols, imageSize.height / grid.rows);
@@ -2277,7 +2286,7 @@ function tabSpecsForSharedEdges(
         specs.set(key, {
             edge,
             centerT: 0.5,
-            radius,
+            radius: radius * tabRadiusScale,
             outwardPiece: rootOutwardPiece,
             startScale: scale.start,
             endScale: scale.end,
@@ -2290,7 +2299,7 @@ function tabSpecsForSharedEdges(
             specs.set(pairedKey, {
                 edge: pairedEdge,
                 centerT: 0.5,
-                radius,
+                radius: radius * tabRadiusScale,
                 outwardPiece: pairedOutward ?? (rootOutwardPiece === edge.a ? pairedEdge.a : pairedEdge.b),
                 startScale: scale.start,
                 endScale: scale.end,
@@ -2321,7 +2330,7 @@ function offsetTabSpecs(tabSpecs: Map<string, TabSpec>, margin: number, tabOffse
                 maximumTabOffsetDistance(paired, -direction, specs, unitIds, margin),
             );
         }
-        const distanceAlongEdge = random() * Math.max(0, maximum) * tabOffset;
+        const distanceAlongEdge = Math.sqrt(random()) * Math.max(0, maximum) * tabOffset;
         tab.centerT = offsetCenterT(tab, direction, distanceAlongEdge);
         if (paired && paired !== tab) paired.centerT = offsetCenterT(paired, -direction, distanceAlongEdge);
         for (const entry of unit) {

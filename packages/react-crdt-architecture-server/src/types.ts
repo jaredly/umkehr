@@ -125,7 +125,7 @@ export type PersistedServerReplica<TState> = {
     appId: string;
     title?: string;
     storageVersion: 4;
-    protocolVersion: 3;
+    protocolVersion: 4;
     schemaVersion: number;
     schemaFingerprint: string;
     schemaFingerprintHash: string;

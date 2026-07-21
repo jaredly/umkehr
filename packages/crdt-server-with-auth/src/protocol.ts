@@ -1,5 +1,10 @@
 import typia from 'typia';
 import {hlc, latestCrdtUpdateTimestamp, type CrdtUpdate, type HlcTimestamp} from '@umkehr/crdt';
+import {SERVER_PROTOCOL_VERSION} from '@umkehr/crdt-server-sync';
+import type {
+    ClientServerMessage as SharedClientServerMessage,
+    ServerClientMessage as SharedServerClientMessage,
+} from '@umkehr/crdt-server-sync';
 import type {
     ServerBranch,
     ServerBranchEvent,
@@ -9,7 +14,7 @@ import type {
     SerializedArtifact,
 } from './types';
 
-export const SERVER_PROTOCOL_VERSION = 4;
+export {SERVER_PROTOCOL_VERSION};
 const MAX_EPHEMERAL_BYTES = 16_384;
 
 export type EphemeralMessage<Data> = {
@@ -299,6 +304,11 @@ export type ServerClientMessage =
     | SchemaMismatchMessage
     | ServerMigrationDumpMessage
     | ServerMigrationCompleteMessage;
+
+type _ClientProtocolMatchesShared = ClientServerMessage extends SharedClientServerMessage ? true : never;
+type _SharedClientProtocolMatches = SharedClientServerMessage extends ClientServerMessage ? true : never;
+type _ServerProtocolMatchesShared = ServerClientMessage extends SharedServerClientMessage ? true : never;
+type _SharedServerProtocolMatches = SharedServerClientMessage extends ServerClientMessage ? true : never;
 
 const validateClientMessage = typia.createValidate<ClientServerMessage>();
 

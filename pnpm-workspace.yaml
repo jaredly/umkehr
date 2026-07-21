@@ -7,3 +7,5 @@ allowBuilds:
   workerd: true
 minimumReleaseAgeExclude:
   - dosido@1.1.1
+  - tesselations-studio@0.1.0
+  - tesselations@0.1.0

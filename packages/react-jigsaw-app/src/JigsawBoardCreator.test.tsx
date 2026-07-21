@@ -38,7 +38,30 @@ describe('JigsawBoardCreator', () => {
         expect(view.getByText(`${pieceCount.toLocaleString()} pieces`)).toBeTruthy();
         expect(view.getByLabelText('Tabs')).toHaveProperty('checked', true);
         expect(view.getByLabelText('Tab offset')).toHaveProperty('value', '0');
+        expect(view.getByRole('button', {name: 'Show debug'})).toHaveProperty('ariaPressed', 'false');
+        expect(view.getByRole('button', {name: 'Download config'})).toBeTruthy();
         expect(view.getByRole('button', {name: 'Download'})).toBeTruthy();
+    });
+
+    it('toggles Voronoi center and tab circle debug overlays', () => {
+        const options = {...defaultVoronoiJigsawBoardOptions(), jitterRatio: 0, seed: 'debug-overlay'};
+        const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
+
+        expect(view.container.querySelector('#jigsaw-debug')).toBeNull();
+        fireEvent.click(view.getByRole('button', {name: 'Show debug'}));
+
+        expect(view.getByRole('button', {name: 'Hide debug'})).toHaveProperty('ariaPressed', 'true');
+        expect(view.container.querySelectorAll('[data-debug="voronoi-centers"] circle')).toHaveLength(
+            generateJigsawBoard(options).pieces.length,
+        );
+        expect(view.container.querySelectorAll('[data-debug="tab-circles"] circle').length).toBeGreaterThan(0);
+
+        view.rerender(<JigsawBoardCreator value={defaultMonotileJigsawBoardOptions()} onChange={() => {}} />);
+        expect(view.container.querySelectorAll('[data-debug="voronoi-centers"] circle')).toHaveLength(0);
+        expect(view.container.querySelectorAll('[data-debug="tab-circles"] circle').length).toBeGreaterThan(0);
+
+        fireEvent.click(view.getByRole('button', {name: 'Hide debug'}));
+        expect(view.container.querySelector('#jigsaw-debug')).toBeNull();
     });
 
     it('updates and retains tab offset while tabs are toggled', () => {
@@ -172,6 +195,36 @@ describe('JigsawBoardCreator', () => {
             expect(clickedDownload).toBe(`jigsaw-board-${pieceCount}-pieces.svg`);
             expect(click).toHaveBeenCalledTimes(1);
             expect(revokeObjectURL).toHaveBeenCalledWith('blob:jigsaw-preview');
+        } finally {
+            Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: originalCreateObjectURL});
+            Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: originalRevokeObjectURL});
+        }
+    });
+
+    it('downloads the current config as reproducible JSON', async () => {
+        const options = {...defaultVoronoiJigsawBoardOptions(), tabOffset: 0.8, seed: 'reported-issue'};
+        const createObjectURL = vi.fn(() => 'blob:jigsaw-config');
+        const revokeObjectURL = vi.fn();
+        let clickedDownload = '';
+        vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+            this: HTMLAnchorElement,
+        ) {
+            clickedDownload = this.download;
+        });
+        const originalCreateObjectURL = URL.createObjectURL;
+        const originalRevokeObjectURL = URL.revokeObjectURL;
+        Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: createObjectURL});
+        Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: revokeObjectURL});
+
+        try {
+            const view = render(<JigsawBoardCreator value={options} onChange={() => {}} disabled />);
+            fireEvent.click(view.getByRole('button', {name: 'Download config'}));
+
+            const blob = createObjectURL.mock.calls[0]?.[0] as Blob;
+            expect(blob.type).toBe('application/json;charset=utf-8');
+            expect(JSON.parse(await blob.text())).toEqual(options);
+            expect(clickedDownload).toBe('jigsaw-board-config.json');
+            expect(revokeObjectURL).toHaveBeenCalledWith('blob:jigsaw-config');
         } finally {
             Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: originalCreateObjectURL});
             Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: originalRevokeObjectURL});

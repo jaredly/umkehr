@@ -164,7 +164,7 @@ describe('server client replica migration', () => {
             app: v2App,
             dump: {
                 kind: 'serverMigrationDump',
-                version: 3,
+                version: 4,
                 docId: 'doc',
                 sourceSchemaVersion: 1,
                 sourceSchemaFingerprint: oldFingerprint,
@@ -220,7 +220,7 @@ function sourceReplica(
     return {
         docId: 'doc',
         storageVersion: 3,
-        protocolVersion: 3,
+        protocolVersion: 4,
         schemaVersion: 1,
         schemaFingerprint: oldFingerprint,
         schemaFingerprintHash: oldFingerprintHash,

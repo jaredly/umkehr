@@ -6,6 +6,12 @@ export type JigsawBoardSvgOptions = {
     strokeWidth?: number;
     showBounds?: boolean;
     title?: string;
+    debug?: JigsawBoardSvgDebug;
+};
+
+export type JigsawBoardSvgDebug = {
+    centers?: Coord[];
+    tabCircles?: Array<{center: Coord; radius: number}>;
 };
 
 export type JigsawBoardSvgLayers = 'both' | 'pieces' | 'deduplicated-edges';
@@ -25,6 +31,7 @@ export function jigsawBoardToSvg(board: JigsawBoard, options: JigsawBoardSvgOpti
     const groups = [
         includeDeduplicatedEdges ? deduplicatedEdgesGroup(board, stroke, strokeWidth) : null,
         includePieces ? piecesGroup(board, stroke, strokeWidth, showBounds) : null,
+        options.debug ? debugGroup(board, options.debug, strokeWidth) : null,
     ]
         .filter((group): group is string => group !== null)
         .join('\n');
@@ -34,6 +41,30 @@ export function jigsawBoardToSvg(board: JigsawBoard, options: JigsawBoardSvgOpti
 ${groups}
 </svg>
 `;
+}
+
+function debugGroup(board: JigsawBoard, debug: JigsawBoardSvgDebug, strokeWidth: number) {
+    const markerRadius = Math.max(1.5, Math.min(board.imageSize.width, board.imageSize.height) / 240);
+    const centers = (debug.centers ?? [])
+        .map(
+            (center) =>
+                `    <circle cx="${format(center.x)}" cy="${format(center.y)}" r="${format(markerRadius)}" fill="#15803d" stroke="#ffffff" stroke-width="${format(strokeWidth)}" vector-effect="non-scaling-stroke" />`,
+        )
+        .join('\n');
+    const tabCircles = (debug.tabCircles ?? [])
+        .map(
+            (circle) =>
+                `    <circle cx="${format(circle.center.x)}" cy="${format(circle.center.y)}" r="${format(circle.radius)}" fill="none" stroke="#e11d48" stroke-width="${format(strokeWidth)}" stroke-dasharray="5 4" opacity="0.75" vector-effect="non-scaling-stroke" />`,
+        )
+        .join('\n');
+    return `  <g id="jigsaw-debug" data-layer="debug" pointer-events="none">
+  <g data-debug="tab-circles">
+${tabCircles}
+  </g>
+  <g data-debug="voronoi-centers">
+${centers}
+  </g>
+  </g>`;
 }
 
 function piecesGroup(board: JigsawBoard, stroke: string, strokeWidth: number, showBounds: boolean) {

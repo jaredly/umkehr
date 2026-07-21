@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@umkehr/crdt": "workspace:*",
+    "@umkehr/crdt-server-sync": "workspace:*",
     "@umkehr/example-migration-fixtures": "workspace:*",
     "bun-plugin-typia": "^0.1.0",
     "typia": "^12.1.1"

@@ -22,6 +22,7 @@
     "@umkehr/branches": "workspace:*",
     "@umkehr/crdt": "workspace:*",
     "@umkehr/crdt-app": "workspace:*",
+    "@umkehr/crdt-server-sync": "workspace:*",
     "better-auth": "1.6.11",
     "typia": "^12.1.1"
   },

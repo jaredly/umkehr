@@ -1,9 +1,13 @@
-import {useEffect, useRef, useState} from 'react';
-import {ArrowLeft, Cloud, CloudOff, Eye, Save} from 'lucide-react';
-import {saveLocalText, type LocalDocumentRecord} from './localDocuments';
-import {startNoteSync, type NoteSyncState} from './noteSync';
+import {useEffect, useMemo, useRef, useState} from 'react';
+import {ArrowLeft, Cloud, CloudOff, Eye} from 'lucide-react';
+import {createSyncedContext} from '@umkehr/react-crdt';
+import {useServerReplica} from '@umkehr/react-crdt-architecture-server';
+import {controllerForDocument, recordFromEntry, type LocalDocumentRecord} from './replicaDocuments';
+import {startNoteSync, type NoteSyncState} from './authenticatedNoteRemote';
 
 export type EditableDocument = LocalDocumentRecord;
+
+const [NoteProvider, useNoteEditor] = createSyncedContext<string>('type');
 
 export function NoteEditor({
     document,
@@ -16,17 +20,30 @@ export function NoteEditor({
     displayName?: string;
     onBack(): void;
 }) {
-    const writable = document.remoteState === 'revoked' || document.remoteState === 'local-only' ||
-        document.accessLevel === 'write' || document.accessLevel === 'admin';
     const sync = useRef<ReturnType<typeof startNoteSync> | null>(null);
-    const dirty = useRef(false);
-    const [current, setCurrent] = useState(document);
-    const [text, setText] = useState(document.history.doc.state);
-    const [savedLocally, setSavedLocally] = useState(true);
+    const [controller, setController] = useState<Awaited<ReturnType<typeof controllerForDocument>> | null>(null);
     const [syncState, setSyncState] = useState<NoteSyncState>(
         document.remoteState === 'local-only' || document.remoteState === 'revoked' ? 'offline' : 'connecting',
     );
     const [error, setError] = useState<string | null>(document.error ?? null);
+
+    useEffect(() => {
+        let alive = true;
+        let unsubscribe: (() => void) | undefined;
+        void controllerForDocument(document).then(controller => {
+            if (!alive) return;
+            setController(controller);
+            unsubscribe = controller.subscribe(() => {
+                const snapshot = controller.getSnapshot();
+                if (snapshot.durability === 'error' && snapshot.error) setError(snapshot.error);
+            });
+        });
+        return () => {
+            alive = false;
+            unsubscribe?.();
+            setController(null);
+        };
+    }, [document]);
 
     useEffect(() => {
         if (!userId || document.remoteState === 'local-only' || document.remoteState === 'revoked') return;
@@ -39,10 +56,6 @@ export function NoteEditor({
                 if (message) setError(message);
                 else if (state === 'connected') setError(null);
             },
-            onDocument(next) {
-                setCurrent(next);
-                if (!dirty.current) setText(next.history.doc.state);
-            },
         });
         sync.current = controller;
         return () => {
@@ -51,24 +64,72 @@ export function NoteEditor({
         };
     }, [displayName, document.docId, document.remoteState, userId]);
 
-    function updateText(next: string) {
-        dirty.current = true;
-        setText(next);
-        setSavedLocally(false);
-    }
+    if (!controller) return null;
 
-    async function save() {
-        if (!writable) return;
-        const next = await saveLocalText(document.docId, text);
-        setCurrent(next);
-        dirty.current = false;
-        setSavedLocally(true);
-        sync.current?.requestSync();
-    }
+    return <ConnectedNoteEditor
+        controller={controller}
+        sync={sync}
+        syncState={syncState}
+        error={error}
+        onBack={onBack}
+    />;
+}
 
+function ConnectedNoteEditor({
+    controller,
+    sync,
+    syncState,
+    error,
+    onBack,
+}: {
+    controller: Awaited<ReturnType<typeof controllerForDocument>>;
+    sync: React.RefObject<ReturnType<typeof startNoteSync> | null>;
+    syncState: NoteSyncState;
+    error: string | null;
+    onBack(): void;
+}) {
+    const live = useMemo(() => ({requestSync: () => sync.current?.requestSync()}), [sync]);
+    const {transport, snapshot} = useServerReplica(controller, {live});
+    const current = recordFromEntry(snapshot.entry);
+    const writable = current.remoteState === 'revoked' || current.remoteState === 'local-only' ||
+        current.accessLevel === 'write' || current.accessLevel === 'admin';
     const status = current.remoteState === 'revoked' ? 'Sync disabled' :
-        !savedLocally ? 'Unsaved' : current.pendingUpdates.length ? 'Saved locally - pending sync' :
-        current.remoteState === 'local-only' ? 'Saved locally' : syncState === 'connected' ? 'Synced' : 'Backend unavailable';
+        snapshot.durability === 'saving' ? 'Saving locally' : !writable ? 'Read only' :
+        current.remoteState === 'local-only' ? 'Saved locally' : current.pendingUpdates.length ?
+            (syncState === 'connected' ? 'Pending sync' : 'Backend unavailable') :
+        syncState === 'connected' ? 'Synced' : 'Backend unavailable';
+
+    return (
+        <NoteProvider initial={current.history} transport={transport}>
+            <NoteEditorSurface
+                current={current}
+                writable={writable}
+                syncState={syncState}
+                status={status}
+                error={error}
+                onBack={onBack}
+            />
+        </NoteProvider>
+    );
+}
+
+function NoteEditorSurface({
+    current,
+    writable,
+    syncState,
+    status,
+    error,
+    onBack,
+}: {
+    current: LocalDocumentRecord;
+    writable: boolean;
+    syncState: NoteSyncState;
+    status: string;
+    error: string | null;
+    onBack(): void;
+}) {
+    const editor = useNoteEditor();
+    const history = editor.useLocalHistory();
 
     return (
         <section className="editorPage" aria-labelledby="editor-title">
@@ -82,26 +143,17 @@ export function NoteEditor({
                     <ArrowLeft aria-hidden="true" />
                 </button>
                 <div className="editorTitle">
-                    <h1 id="editor-title">{document.title}</h1>
+                    <h1 id="editor-title">{current.title}</h1>
                     <span>
                         {syncState === 'connected' && !current.pendingUpdates.length ? <Cloud aria-hidden="true" /> : <CloudOff aria-hidden="true" />}
                         {status}
                     </span>
                 </div>
-                {writable ? (
-                    <button
-                        className="primaryButton"
-                        type="button"
-                        disabled={savedLocally}
-                        onClick={() => void save()}
-                    >
-                        <Save aria-hidden="true" /> Save
-                    </button>
-                ) : (
+                {!writable ? (
                     <span className="readOnlyLabel">
                         <Eye aria-hidden="true" /> Read only
                     </span>
-                )}
+                ) : null}
             </header>
             {error ? (
                 <p className="notice error" role="alert">
@@ -111,8 +163,8 @@ export function NoteEditor({
             <textarea
                 className="noteEditor"
                 aria-label="Document text"
-                value={text}
-                onChange={(event) => updateText(event.target.value)}
+                value={history.doc.state}
+                onChange={(event) => editor.dispatch({op: 'replace', path: [], value: event.target.value})}
                 readOnly={!writable}
                 placeholder={writable ? 'Start writing…' : 'This document is empty.'}
             />

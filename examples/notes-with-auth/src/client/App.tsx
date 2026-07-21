@@ -28,8 +28,8 @@ import {
     subscribeLocalDocuments,
     updateLocalDocument,
     type LocalDocumentRecord,
-} from './localDocuments';
-import {downloadRemoteDocument} from './noteSync';
+} from './replicaDocuments';
+import {downloadRemoteDocument, startNotePolling} from './authenticatedNoteRemote';
 
 type Notice = {tone: 'info' | 'error' | 'success'; message: string} | null;
 type PasskeyRecord = {id: string; name?: string; createdAt?: string};
@@ -262,6 +262,22 @@ function AccountWorkspace({
     const [activeDocument, setActiveDocument] = useState<EditableDocument | null>(null);
     const [sharingDocument, setSharingDocument] = useState<DocumentRecord | null>(null);
     const [pendingSignOutDocuments, setPendingSignOutDocuments] = useState<LocalDocumentRecord[] | null>(null);
+    const activeDocumentId = useRef<string | undefined>(undefined);
+    const polling = useRef<ReturnType<typeof startNotePolling> | null>(null);
+
+    activeDocumentId.current = activeDocument?.docId;
+
+    useEffect(() => {
+        const coordinator = startNotePolling({
+            userId: session.user.id,
+            activeDocumentId: () => activeDocumentId.current,
+        });
+        polling.current = coordinator;
+        return () => {
+            if (polling.current === coordinator) polling.current = null;
+            coordinator.dispose();
+        };
+    }, [session.user.id]);
 
     useEffect(() => {
         void saveLastAccount({userId: session.user.id, name: session.user.name, email: session.user.email});
@@ -333,6 +349,8 @@ function AccountWorkspace({
             setNotice({tone: 'error', message: result.error.message ?? 'Unable to sign out.'});
             return;
         }
+        polling.current?.dispose();
+        polling.current = null;
         await deleteAccountDocuments(session.user.id);
         await clearLastAccount();
         window.location.assign('/');

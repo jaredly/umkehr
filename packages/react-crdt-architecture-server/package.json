@@ -27,6 +27,7 @@
     "@umkehr/core": "workspace:*",
     "@umkehr/crdt": "workspace:*",
     "@umkehr/crdt-app": "workspace:*",
+    "@umkehr/crdt-server-sync": "workspace:*",
     "@umkehr/migration": "workspace:*",
     "@umkehr/react-crdt": "workspace:*",
     "@umkehr/react-crdt-app": "workspace:*",

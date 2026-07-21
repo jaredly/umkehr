@@ -13,7 +13,7 @@ import {
     mergeServerEvents,
     saveLocalText,
     updateLocalDocument,
-} from './localDocuments';
+} from './legacyNotesPersistenceMigration';
 
 describe('local document repository', () => {
     it('persists CRDT state and pending updates across reads', async () => {

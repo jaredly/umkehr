@@ -22,6 +22,23 @@ Local email defaults to the in-memory capture transport. After requesting a magi
 `http://localhost:5173/api/dev/emails` and open the most recent `url`. This endpoint exists only
 when capture mail is enabled and the API binds to a loopback host.
 
+## Client Persistence and Sync
+
+The editor has no manual Save boundary. Each accepted input is immediately represented as a CRDT
+update, applied in memory, and serialized through `@umkehr/crdt-server-sync` into the partitioned
+`umkehr-notes-with-auth-replicas` IndexedDB database. The UI reports `Saving locally` until that
+transaction commits, then distinguishes local durability from pending remote synchronization.
+
+Anonymous records use the `anonymous` partition. Authenticated records use
+`account:<userId>`, and sign-out deletes only that account partition. The active mirrored document
+owns one WebSocket; downloaded inactive documents use `POST /api/documents/poll` at startup, after
+returning online, and about every five minutes. Read-only and revoked capabilities are enforced in
+the shared sync layer as well as the UI.
+
+`legacyNotesPersistenceMigration.ts` is a restartable compatibility importer and backup codec for
+the previous `umkehr-notes-with-auth` database. New editing, persistence, and sync use the shared
+replica store/controller rather than that legacy implementation.
+
 ## Configuration
 
 `.env.example` lists every supported setting:

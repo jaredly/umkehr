@@ -3,6 +3,7 @@ import {
     componentOuterBorderPaths,
     generateJigsawBoard,
     isJigsawSurface,
+    jigsawBoardTabCircles,
     jigsawBoardToSvg,
     svgPathForMask,
     type JigsawMonotileBoardOptions,
@@ -91,17 +92,31 @@ describe('jigsaw board generation', () => {
         expect(first.pieces.map((piece) => piece.mask)).not.toEqual(centered.pieces.map((piece) => piece.mask));
     });
 
+    it('shrinks low-jitter tabs in proportion to tab offset', () => {
+        const options = squareVoronoiOptions({jitterRatio: 0.1, tabs: true, seed: 'tab-size'});
+        const centered = tabRadiiByEdge(generateJigsawBoard({...options, tabOffset: 0}));
+        const halfOffset = tabRadiiByEdge(generateJigsawBoard({...options, tabOffset: 0.5}));
+        const fullOffset = tabRadiiByEdge(generateJigsawBoard({...options, tabOffset: 1}));
+        const threshold = squareVoronoiOptions({jitterRatio: 0.2, tabs: true, seed: 'tab-size-threshold'});
+        const thresholdCentered = tabRadiiByEdge(generateJigsawBoard({...threshold, tabOffset: 0}));
+        const thresholdOffset = tabRadiiByEdge(generateJigsawBoard({...threshold, tabOffset: 1}));
+
+        expectTabRadiusScale(centered, halfOffset, 0.925);
+        expectTabRadiusScale(centered, fullOffset, 0.85);
+        expectTabRadiusScale(thresholdCentered, thresholdOffset, 1);
+    });
+
     it('keeps offset tabs clear of edge endpoints and other tabs', () => {
         const board = generateJigsawBoard(
             squareVoronoiOptions({tabs: true, tabOffset: 1, seed: 'offset-clearance'}),
         );
-        const tabs = tabCirclesForRegularBoard(board);
+        const tabs = jigsawBoardTabCircles(board);
         const margin = Math.min(board.imageSize.width / board.grid.cols, board.imageSize.height / board.grid.rows) / 10;
 
         expect(tabs.length).toBeGreaterThan(0);
         for (const tab of tabs) {
-            expect(distancePoints(tab.center, tab.start)).toBeGreaterThanOrEqual(tab.radius - 1e-6);
-            expect(distancePoints(tab.center, tab.end)).toBeGreaterThanOrEqual(tab.radius - 1e-6);
+            expect(distancePoints(tab.center, tab.edgeStart)).toBeGreaterThanOrEqual(tab.radius - 1e-6);
+            expect(distancePoints(tab.center, tab.edgeEnd)).toBeGreaterThanOrEqual(tab.radius - 1e-6);
         }
         for (let first = 0; first < tabs.length; first++) {
             for (let second = first + 1; second < tabs.length; second++) {
@@ -671,6 +686,21 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain('<rect');
     });
 
+    it('serializes optional center and tab circle debug layers', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({tabs: true, tabOffset: 1, seed: 'debug'}));
+        const tabCircles = jigsawBoardTabCircles(board);
+        const svg = jigsawBoardToSvg(board, {
+            layers: 'pieces',
+            debug: {centers: board.pieces.map((piece) => piece.center), tabCircles},
+        });
+
+        expect(tabCircles.length).toBeGreaterThan(0);
+        expect(svg).toContain('id="jigsaw-debug"');
+        expect([...svg.matchAll(/data-debug="voronoi-centers"/g)]).toHaveLength(1);
+        expect([...svg.matchAll(/data-debug="tab-circles"/g)]).toHaveLength(1);
+        expect([...svg.matchAll(/<circle /g)]).toHaveLength(board.pieceCount + tabCircles.length);
+    });
+
     it('serializes a deduplicated edge group for cutting', () => {
         const board = generateJigsawBoard(squareVoronoiOptions());
         const svg = jigsawBoardToSvg(board, {title: 'Deduplicated SVG test'});
@@ -942,40 +972,15 @@ function drawableSegments(mask: PathSegment[], center: {x: number; y: number} = 
     });
 }
 
-function tabCirclesForRegularBoard(board: ReturnType<typeof generateJigsawBoard>) {
-    const tabs = new Map<
-        string,
-        {center: {x: number; y: number}; radius: number; start: {x: number; y: number}; end: {x: number; y: number}}
-    >();
-    for (const piece of board.pieces) {
-        const segments = drawableSegments(piece.mask, piece.center);
-        for (let index = 0; index < segments.length; index++) {
-            const first = segments[index];
-            if (first.type !== 'Cubic' || !first.edgeId || tabs.has(first.edgeId)) continue;
-            const group = segments.slice(index, index + 6);
-            if (group.length !== 6 || group.some((segment) => segment.type !== 'Cubic' || segment.edgeId !== first.edgeId)) {
-                continue;
-            }
-            const start = first.from;
-            const end = group[5].to;
-            const edge = subtractPoints(end, start);
-            const edgeLength = distancePoints(start, end);
-            if (edgeLength <= 1e-9) continue;
-            const tangent = {x: edge.x / edgeLength, y: edge.y / edgeLength};
-            const leftNeck = group[0].to;
-            const rightNeck = group[4].to;
-            const leftT = dotPoints(subtractPoints(leftNeck, start), tangent);
-            const rightT = dotPoints(subtractPoints(rightNeck, start), tangent);
-            const centerT = (leftT + rightT) / 2;
-            tabs.set(first.edgeId, {
-                center: {x: start.x + tangent.x * centerT, y: start.y + tangent.y * centerT},
-                radius: Math.abs(rightT - leftT) / 1.16,
-                start,
-                end,
-            });
-        }
+function tabRadiiByEdge(board: ReturnType<typeof generateJigsawBoard>) {
+    return new Map(jigsawBoardTabCircles(board).map((circle) => [circle.edgeId, circle.radius]));
+}
+
+function expectTabRadiusScale(base: Map<string, number>, scaled: Map<string, number>, expectedScale: number) {
+    expect(scaled.size).toBe(base.size);
+    for (const [edgeId, radius] of scaled) {
+        expect(radius).toBeCloseTo((base.get(edgeId) ?? Number.NaN) * expectedScale, 8);
     }
-    return [...tabs.values()];
 }
 
 type SampledPathEdge = {

@@ -44,3 +44,25 @@
 - Browser-tool issue: the in-app browser runtime failed to initialize with `Cannot redefine property: process`. Used the repository's Playwright standalone suite for browser verification instead; no product workaround was needed.
 - Issue: running the workspace formatter introduced broad pre-existing style churn. Rebuilt the semantic patch on the original file formatting and reverified it to keep the change narrowly scoped.
 - Known limitation from the agreed scope: collision placement uses circle clearance plus sampled outline self-intersection checks, not exact Bezier intersection. The tested maximum-offset board matrix produced no sampled self-intersections.
+
+## Follow-up: Creator Debug Overlay
+
+- Added a local `Show debug` / `Hide debug` toggle to the creator preview.
+- Green points show Voronoi sites; dashed red circles show the tab clearance circles reconstructed from generated shared-edge cubic runs.
+- Kept debug geometry out of persisted board artifacts and downloaded SVGs.
+- Issue: the standalone browser initially loaded the previous workspace package build, so the debug button was absent. Rebuilt `@umkehr/react-jigsaw-app` before the creator and the Playwright flow passed.
+
+## Follow-up: Offset Bias
+
+- Changed the offset fraction from uniform `rand()` to `sqrt(rand())`, raising the average movement from 50% to about 67% of the sequentially safe maximum while retaining the same seeded stream and safety bounds.
+
+## Follow-up: Config Download
+
+- Added a `Download config` preview action that saves the exact controlled board options as pretty-printed `jigsaw-board-config.json` for issue reproduction.
+- The action remains available when creator controls are disabled, matching SVG download behavior.
+- Issue: the first Playwright assertion treated `suggestedFilename()` as a property; corrected it to call the download API method.
+
+## Follow-up: Low-jitter Tab Size
+
+- For Voronoi boards with `jitterRatio < 0.2` and nonzero offset, tab radii now scale by `1 - 0.15 * tabOffset`.
+- This preserves current size at offset `0`, shrinks tabs by at most 15%, and gives sequential placement more interior clearance. Monotile and Voronoi boards at jitter `0.2` or above are unchanged.

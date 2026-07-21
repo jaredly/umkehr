@@ -52,7 +52,6 @@ test('magic-link account can edit and publish a synchronized document', async ({
     await expect(page.getByText('Unable to connect to document sync.')).toHaveCount(0);
     expect(editorSyncWebSockets).toBe(1);
     await page.getByLabel('Document text').fill('Authenticated sync is working.');
-    await page.getByRole('button', {name: 'Save'}).click();
     await expect(page.getByText('Synced')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Document text')).toHaveValue('Authenticated sync is working.');
@@ -65,14 +64,16 @@ test('magic-link account can edit and publish a synchronized document', async ({
         return body.documents.find((item: {title: string}) => item.title === title).docId as string;
     }, {title});
     await page.evaluate(async docId => {
+        const session = await fetch('/api/me').then(response => response.json()) as {user: {id: string}};
         const database = await new Promise<IDBDatabase>((resolve, reject) => {
-            const request = indexedDB.open('umkehr-notes-with-auth');
+            const request = indexedDB.open('umkehr-notes-with-auth-replicas');
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
         });
         await new Promise<void>((resolve, reject) => {
-            const transaction = database.transaction('documents', 'readwrite');
-            transaction.objectStore('documents').delete(docId);
+            const transaction = database.transaction('entries', 'readwrite');
+            const key = `${encodeURIComponent(`account:${session.user.id}`)}\u0000${encodeURIComponent(docId)}`;
+            transaction.objectStore('entries').delete(key);
             transaction.oncomplete = () => resolve();
             transaction.onerror = () => reject(transaction.error);
         });
@@ -132,8 +133,7 @@ test('anonymous note persists locally while the backend is unavailable', async (
     await page.getByLabel('Document title').fill(title);
     await page.getByRole('button', {name: 'Create'}).click();
     await page.getByLabel('Document text').fill('Saved without the backend.');
-    await page.getByRole('button', {name: 'Save'}).click();
-    await expect(page.getByText('Saved locally - pending sync')).toBeVisible();
+    await expect(page.getByText('Saved locally')).toBeVisible();
 
     await page.reload();
     await expect(page.getByLabel('Document text')).toHaveValue('Saved without the backend.');
@@ -148,7 +148,7 @@ test('user explicitly adopts an anonymous local note after login', async ({page}
     await page.getByLabel('Document title').fill(title);
     await page.getByRole('button', {name: 'Create'}).click();
     await page.getByLabel('Document text').fill('Created before login.');
-    await page.getByRole('button', {name: 'Save'}).click();
+    await expect(page.getByText('Saved locally')).toBeVisible();
     await page.getByTitle('Back to documents').click();
 
     await page.getByRole('button', {name: 'Sign in'}).click();
@@ -196,8 +196,6 @@ test('revoked writer retains an editable local copy with export available', asyn
     await owner.getByLabel('Document title').fill(title);
     await owner.getByRole('button', {name: 'Create'}).click();
     await owner.getByLabel('Document text').fill('Shared server content.');
-    await expect(owner.getByText('Unsaved')).toBeVisible();
-    await owner.getByRole('button', {name: 'Save'}).click();
     await expect(owner.getByText('Synced')).toBeVisible();
     await owner.getByTitle('Back to documents').click();
     await owner.locator('.documentRow').filter({hasText: title}).getByTitle('Manage access').click();
@@ -234,7 +232,7 @@ test('revoked writer retains an editable local copy with export available', asyn
     await expect(writer.getByText('Sync disabled')).toBeVisible();
 
     await writer.getByLabel('Document text').fill('Retained after revocation.');
-    await writer.getByRole('button', {name: 'Save'}).click();
+    await expect(writer.getByText('Sync disabled')).toBeVisible();
     await writer.reload();
     await expect(writer.getByLabel('Document text')).toHaveValue('Retained after revocation.');
     await expect(writer.getByText('Sync disabled')).toBeVisible();

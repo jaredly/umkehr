@@ -22,7 +22,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'branchUpdate',
-                    version: 3,
+                    version: 4,
                     docId: 'doc',
                     branch: {
                         docId: 'doc',
@@ -43,7 +43,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'ack',
-                    version: 3,
+                    version: 4,
                     docId: 'doc',
                     branchId: 'main',
                     mergeId: 'merge-1',
@@ -59,7 +59,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'branchUpdate',
-                    version: 3,
+                    version: 4,
                     docId: 'other',
                     branch: {
                         docId: 'other',
@@ -78,7 +78,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'branchUpdate',
-                    version: 3,
+                    version: 4,
                     docId: 'doc',
                     branch: {
                         docId: 'doc',
@@ -99,7 +99,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'presenceEvent',
-                    version: 3,
+                    version: 4,
                     docId: 'doc',
                     branchId: 'main',
                     event: {
@@ -124,7 +124,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'presenceEvent',
-                    version: 3,
+                    version: 4,
                     docId: 'doc',
                     branchId: 'main',
                     event: {
@@ -142,7 +142,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'presenceEvent',
-                    version: 3,
+                    version: 4,
                     docId: 'doc',
                     branchId: 'main',
                     event: {
@@ -161,7 +161,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'presenceEvent',
-                    version: 3,
+                    version: 4,
                     docId: 'doc',
                     branchId: 'main',
                     event: {
@@ -180,7 +180,7 @@ describe('parseServerMessage', () => {
             parseServerMessage(
                 {
                     kind: 'presenceEvent',
-                    version: 3,
+                    version: 4,
                     docId: 'other',
                     branchId: 'main',
                     event: {

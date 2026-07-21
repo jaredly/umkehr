@@ -160,7 +160,7 @@ export function migrateServerDump<TState>({
         docId: dump.docId,
         appId: dump.appId ?? '',
         storageVersion: 4,
-        protocolVersion: 3,
+        protocolVersion: 4,
         schemaVersion: dump.sourceSchemaVersion,
         schemaFingerprint: dump.sourceSchemaFingerprint,
         schemaFingerprintHash: dump.sourceSchemaFingerprintHash,
@@ -179,7 +179,7 @@ export function migrateServerDump<TState>({
     });
     return {
         kind: 'serverMigrationUpload',
-        version: 3,
+        version: 4,
         actor: '',
         userId: '',
         docId: dump.docId,

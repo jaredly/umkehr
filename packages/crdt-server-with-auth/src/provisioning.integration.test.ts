@@ -49,6 +49,30 @@ describe('local document provisioning', () => {
             expect(database.query<{count: number}, []>('select count(*) as count from documents').get()?.count).toBe(1);
             expect(database.query<{count: number}, []>('select count(*) as count from branch_events').get()?.count).toBe(1);
 
+            const nextTimestamp = `${String(Date.now() + 1).padStart(15, '0')}:00000:${actor}`;
+            const pollPayload = {
+                version: 1, docId: payload.docId, actor,
+                appId: authenticatedNotesApp.id,
+                schemaVersion: authenticatedNotesApp.schemaVersion,
+                schemaFingerprint: schemaFingerprint(authenticatedNotesApp),
+                schemaFingerprintHash: schemaFingerprintHash(authenticatedNotesApp),
+                cursors: [{branchId: 'main', lastSeenEventIndex: 1}],
+                pendingEvents: [{
+                    kind: 'update', docId: payload.docId, branchId: 'main', eventIndex: 2,
+                    origin: actor, hlcTimestamp: nextTimestamp, receivedAt: new Date().toISOString(),
+                    update: {op: 'set', path: [], value: 'Polled', ts: nextTimestamp},
+                }],
+            } as const;
+            const firstPoll = await poll(runtime, adaCookie, pollPayload);
+            expect(firstPoll.status).toBe(200);
+            expect(await firstPoll.json()).toEqual(expect.objectContaining({
+                kind: 'success',
+                acknowledgements: [expect.objectContaining({hlcTimestamp: nextTimestamp, eventIndex: 2})],
+            }));
+            const duplicatePoll = await poll(runtime, adaCookie, pollPayload);
+            expect(duplicatePoll.status).toBe(200);
+            expect(database.query<{count: number}, []>('select count(*) as count from branch_events').get()?.count).toBe(2);
+
             const benCookie = await signIn(runtime, email, 'ben@example.com');
             const conflict = await provision(runtime, benCookie, {
                 ...provisionPayload(actor),
@@ -77,6 +101,18 @@ async function signIn(
         redirect: 'manual', headers: {origin: 'http://localhost:5173'},
     }));
     return verified.headers.getSetCookie().map(value => value.split(';', 1)[0]).join('; ');
+}
+
+function poll(
+    runtime: ReturnType<typeof createAuthenticatedCrdtRuntime>,
+    cookie: string,
+    payload: object,
+) {
+    return runtime.handleRequest(new Request('http://localhost:8790/api/documents/poll', {
+        method: 'POST',
+        headers: {'content-type': 'application/json', origin: 'http://localhost:5173', cookie},
+        body: JSON.stringify(payload),
+    }));
 }
 
 function provision(

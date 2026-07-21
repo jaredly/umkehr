@@ -11,6 +11,7 @@ import {DocumentRepository} from './documents';
 import {CapturedEmailSender, type EmailSender} from './email';
 import {corsHeaders, isTrustedOrigin, withCors} from './http';
 import {handlePublicDocumentApi} from './publicDocumentApi';
+import {handleReplicaPollApi} from './pollApi';
 import type {ServerCrypto} from './serverCrypto';
 import {BranchSnapshotService} from './snapshots';
 import type {SqliteDatabase} from './sqlite';
@@ -102,6 +103,15 @@ export function createAuthenticatedCrdtRuntime(options: AuthenticatedCrdtRuntime
                 sync.revalidateSessions();
                 return withCors(response, request, config);
             }
+            const pollResponse = await handleReplicaPollApi(
+                request,
+                auth,
+                access,
+                store,
+                appRegistry,
+                crdtSessions,
+            );
+            if (pollResponse) return withCors(pollResponse, request, config);
             const documentResponse = await handleDocumentApi(
                 request,
                 auth,

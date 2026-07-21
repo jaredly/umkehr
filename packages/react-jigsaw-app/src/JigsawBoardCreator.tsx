@@ -1,4 +1,4 @@
-import {useId, useMemo, type ReactNode} from 'react';
+import {useId, useMemo, useState, type ReactNode} from 'react';
 import {
     defaultMonotileJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
@@ -7,7 +7,7 @@ import {
     type JigsawMobiusOrientation,
     type JigsawVoronoiFundamentalShape,
 } from './model.js';
-import {jigsawBoardToSvg, type JigsawBoard} from '@umkehr/jigsaw';
+import {jigsawBoardTabCircles, jigsawBoardToSvg, type JigsawBoard} from '@umkehr/jigsaw';
 
 export function JigsawBoardCreator({
     value,
@@ -20,23 +20,33 @@ export function JigsawBoardCreator({
     imageControl?: ReactNode;
     disabled?: boolean;
 }) {
+    const [showDebug, setShowDebug] = useState(false);
     const preview = useMemo(() => {
         try {
             const board = generateJigsawBoard(value);
+            const coreBoard = board as unknown as JigsawBoard;
             return {
-                board: board as unknown as JigsawBoard,
+                board: coreBoard,
                 pieceCount: board.pieceCount,
-                svg: jigsawBoardToSvg(board as unknown as JigsawBoard, {
+                svg: jigsawBoardToSvg(coreBoard, {
                     layers: 'pieces',
                     stroke: '#0f172a',
                     strokeWidth: 1.25,
                     title: 'Jigsaw board preview',
+                    ...(showDebug
+                        ? {
+                              debug: {
+                                  centers: value.type === 'voronoi' ? coreBoard.pieces.map((piece) => piece.center) : [],
+                                  tabCircles: jigsawBoardTabCircles(coreBoard),
+                              },
+                          }
+                        : {}),
                 }),
             };
         } catch {
             return null;
         }
-    }, [value]);
+    }, [showDebug, value]);
     const surface = value.type === 'voronoi' ? value.surface : 'plane';
     const seedInputId = useId();
     const updateCommon = (patch: Partial<JigsawBoardOptions>) =>
@@ -292,6 +302,21 @@ export function JigsawBoardCreator({
                             <button
                                 type="button"
                                 className="documentJigsawPreviewDownload"
+                                aria-pressed={showDebug}
+                                onClick={() => setShowDebug((visible) => !visible)}
+                            >
+                                {showDebug ? 'Hide debug' : 'Show debug'}
+                            </button>
+                            <button
+                                type="button"
+                                className="documentJigsawPreviewDownload"
+                                onClick={() => downloadJigsawConfig(value)}
+                            >
+                                Download config
+                            </button>
+                            <button
+                                type="button"
+                                className="documentJigsawPreviewDownload"
                                 onClick={() => downloadJigsawSvgPreview(preview.board, preview.pieceCount)}
                             >
                                 Download
@@ -417,6 +442,26 @@ function downloadJigsawSvgPreview(board: JigsawBoard, pieceCount: number) {
     const link = document.createElement('a');
     link.href = url;
     link.download = `jigsaw-board-${pieceCount}-pieces.svg`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
+function downloadJigsawConfig(value: JigsawBoardOptions) {
+    downloadTextFile(
+        JSON.stringify(value, null, 2) + '\n',
+        'application/json;charset=utf-8',
+        'jigsaw-board-config.json',
+    );
+}
+
+function downloadTextFile(content: string, type: string, filename: string) {
+    const blob = new Blob([content], {type});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();

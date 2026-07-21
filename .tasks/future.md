@@ -1,4 +1,53 @@
 
+
+tessera:
+
+OOI
+OIO
+OII
+IOO
+IOI
+III
+
+IIO
+OOO
+
+Hex, symmetrical.
+1 edge contour, not symmetrical.
+
+
+Tessera is a tiling game
+
+A hexagon tile consists of
+6 sides
+
+Each side has a direction (arrow pointing from one point to the other, or the reverse)
+and color (red or blue)
+
+In order for two hexagon tiles to 'pair', the touching sides must match color and arrow direction.
+
+Each hexagon tile, with points A,B,C,D,E,F
+has the following directional sides:
+
+AB BC CD
+AF FE FD
+
+The colors are also symmetrical, so if AB is red, then AF is as well.
+There are eight possible such tiles (corresponding to the eight 3-bit binary numbers).
+
+
+
+reds pair with reds, blues with blues. arrows must be going in the same direction to pair.
+
+
+
+
+
+
+--
+
+
+
 block-rich-text ...
 ... what about compaction?
 our server should have configurable compaction.

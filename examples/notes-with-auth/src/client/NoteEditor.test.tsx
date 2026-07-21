@@ -2,27 +2,43 @@ import '@umkehr/integration-tests/test-dom';
 
 import {createInitialCrdtHistory} from '@umkehr/crdt-app';
 import {hlc} from '@umkehr/crdt';
-import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {cleanup, fireEvent, render, waitFor} from '@testing-library/react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {authenticatedNotesApp} from '../app/authenticatedNotes';
 import {NoteEditor} from './NoteEditor';
-import type {LocalDocumentRecord} from './localDocuments';
+import type {LocalDocumentRecord} from './replicaDocuments';
 
 const mocks = vi.hoisted(() => ({
-    saveLocalText: vi.fn(),
+    controllerForDocument: vi.fn(),
+    recordFromEntry: vi.fn(),
+    applyUpdates: vi.fn(),
+    whenDurable: vi.fn().mockResolvedValue(undefined),
+    subscribe: vi.fn(() => () => {}),
+    getSnapshot: vi.fn(),
     startNoteSync: vi.fn(),
     requestSync: vi.fn(),
     dispose: vi.fn(),
 }));
 
-vi.mock('./localDocuments', async importOriginal => ({
-    ...await importOriginal<typeof import('./localDocuments')>(),
-    saveLocalText: mocks.saveLocalText,
+vi.mock('./replicaDocuments', async importOriginal => ({
+    ...await importOriginal<typeof import('./replicaDocuments')>(),
+    controllerForDocument: mocks.controllerForDocument,
+    recordFromEntry: mocks.recordFromEntry,
 }));
 
-vi.mock('./noteSync', () => ({
-    startNoteSync: mocks.startNoteSync,
-}));
+vi.mock('./authenticatedNoteRemote', () => ({startNoteSync: mocks.startNoteSync}));
+
+beforeEach(() => {
+    const document = testDocument();
+    mocks.getSnapshot.mockReturnValue({entry: testEntry(document), durability: 'durable'});
+    mocks.recordFromEntry.mockReturnValue(document);
+    mocks.controllerForDocument.mockResolvedValue({
+        applyUpdates: mocks.applyUpdates,
+        whenDurable: mocks.whenDurable,
+        subscribe: mocks.subscribe,
+        getSnapshot: mocks.getSnapshot,
+    });
+});
 
 afterEach(() => {
     cleanup();
@@ -30,48 +46,42 @@ afterEach(() => {
 });
 
 describe('NoteEditor local-first behavior', () => {
-    it('saves locally while no authenticated sync is available', async () => {
+    it('commits each input through the shared replica controller without a Save button', async () => {
         const document = testDocument();
-        const saved = {...document, pendingUpdates: [{op: 'set', path: [], value: 'Offline draft', ts: timestamp(document.actorId)}]};
-        mocks.saveLocalText.mockResolvedValue(saved);
         const view = render(<NoteEditor document={document} onBack={vi.fn()} />);
 
-        fireEvent.change(view.getByLabelText('Document text'), {target: {value: 'Offline draft'}});
-        fireEvent.click(view.getByRole('button', {name: 'Save'}));
+        fireEvent.change(await view.findByLabelText('Document text'), {target: {value: 'Offline draft'}});
 
-        await waitFor(() => expect(mocks.saveLocalText).toHaveBeenCalledWith('doc-test', 'Offline draft'));
-        expect(view.getByText('Saved locally - pending sync')).toBeTruthy();
+        await waitFor(() => expect(mocks.applyUpdates).toHaveBeenCalledWith([
+            expect.objectContaining({op: 'set', path: [], value: 'Offline draft'}),
+        ]));
+        expect(view.queryByRole('button', {name: 'Save'})).toBeNull();
         expect(mocks.startNoteSync).not.toHaveBeenCalled();
     });
 
-    it('starts authenticated sync and requests a flush after the local commit', async () => {
+    it('requests authenticated sync automatically after the local update', async () => {
         const document = testDocument({remoteState: 'synced', scope: {kind: 'account', userId: 'user-test'}});
-        const saved = {...document, pendingUpdates: [{op: 'set', path: [], value: 'Changed', ts: timestamp(document.actorId)}]};
-        mocks.saveLocalText.mockResolvedValue(saved);
+        mocks.getSnapshot.mockReturnValue({entry: testEntry(document), durability: 'durable'});
+        mocks.recordFromEntry.mockReturnValue(document);
         mocks.startNoteSync.mockReturnValue({requestSync: mocks.requestSync, dispose: mocks.dispose});
         const view = render(<NoteEditor document={document} userId="user-test" displayName="Test User" onBack={vi.fn()} />);
 
         expect(mocks.startNoteSync).toHaveBeenCalledWith(expect.objectContaining({docId: 'doc-test', userId: 'user-test'}));
-        fireEvent.change(view.getByLabelText('Document text'), {target: {value: 'Changed'}});
-        fireEvent.click(view.getByRole('button', {name: 'Save'}));
+        fireEvent.change(await view.findByLabelText('Document text'), {target: {value: 'Changed'}});
 
-        await waitFor(() => expect(mocks.requestSync).toHaveBeenCalled());
+        await waitFor(() => expect(mocks.applyUpdates).toHaveBeenCalledWith([
+            expect.objectContaining({op: 'set', path: [], value: 'Changed'}),
+        ]));
+        expect(mocks.requestSync).toHaveBeenCalled();
     });
 
-    it('does not replace unsaved text when catch-up finishes late', async () => {
-        const document = testDocument({remoteState: 'synced', scope: {kind: 'account', userId: 'user-test'}});
-        let onDocument: ((document: LocalDocumentRecord) => void) | undefined;
-        mocks.startNoteSync.mockImplementation((options: {onDocument?(next: LocalDocumentRecord): void}) => {
-            onDocument = options.onDocument;
-            return {requestSync: mocks.requestSync, dispose: mocks.dispose};
-        });
-        const view = render(<NoteEditor document={document} userId="user-test" displayName="Test User" onBack={vi.fn()} />);
+    it('shows local durability in progress while the controller is saving', async () => {
+        const document = testDocument();
+        mocks.getSnapshot.mockReturnValue({entry: testEntry(document), durability: 'saving'});
+        mocks.recordFromEntry.mockReturnValue(document);
+        const view = render(<NoteEditor document={document} onBack={vi.fn()} />);
 
-        fireEvent.change(view.getByLabelText('Document text'), {target: {value: 'Unsaved local draft'}});
-        act(() => onDocument?.(document));
-
-        expect((view.getByLabelText('Document text') as HTMLTextAreaElement).value).toBe('Unsaved local draft');
-        expect(view.getByText('Unsaved')).toBeTruthy();
+        await waitFor(() => expect(view.getByText('Saving locally')).toBeTruthy());
     });
 });
 
@@ -100,6 +110,12 @@ function testDocument(overrides: Partial<LocalDocumentRecord> = {}): LocalDocume
     };
 }
 
-function timestamp(actor: string) {
-    return `${String(Date.now()).padStart(15, '0')}:00000:${actor}`;
+function testEntry(document: LocalDocumentRecord) {
+    return {
+        localIdentity: {actor: document.actorId, clock: document.clock},
+        replica: {
+            activeBranchId: 'main',
+            branches: {main: {history: document.history, events: []}},
+        },
+    };
 }
