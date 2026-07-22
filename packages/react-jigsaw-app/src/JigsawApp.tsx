@@ -21,6 +21,8 @@ import {
     type JigsawEphemeralData,
     type JigsawImageArtifact,
     type JigsawState,
+    type JigsawTessellatedShape,
+    type JigsawTessellationPaths,
     type JigsawVoronoiFundamentalShape,
 } from './model.js';
 import {JigsawPanel} from './JigsawPanel.js';
@@ -32,6 +34,7 @@ import {
     boardOptionsForStockImage,
     processPuzzleCatalogImage,
 } from './catalogImageProcessing.js';
+import {isJigsawTessellationPreset} from './tessellationPresets.js';
 import {
     isFile,
     maxJigsawUploadBytes,
@@ -393,7 +396,33 @@ function boardOptionsFromParams(params: JigsawDocumentInitParams): JigsawBoardOp
 
 function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null {
     if (!isRecord(input)) return null;
-    const common = normalizeCommonBoardOptions(input);
+    const base = normalizeBaseBoardOptions(input);
+    if (!base) return null;
+    if (input.type === 'tessellated') {
+        if (
+            !isJigsawTessellatedShape(input.tileShape) ||
+            !isNormalizedCoord(input.initialPosition) ||
+            !isFiniteNumber(input.rotationDegrees) ||
+            !isFiniteNumber(input.rhombusAngleDegrees) ||
+            input.rhombusAngleDegrees < 1 ||
+            input.rhombusAngleDegrees > 179 ||
+            !isJigsawTessellationPaths(input.paths) ||
+            !isJigsawTessellationPreset(input.tileShape, input.preset)
+        ) {
+            return null;
+        }
+        return {
+            ...base,
+            type: 'tessellated',
+            tileShape: input.tileShape,
+            initialPosition: input.initialPosition,
+            rotationDegrees: input.rotationDegrees,
+            rhombusAngleDegrees: input.rhombusAngleDegrees,
+            paths: input.paths,
+            preset: input.preset,
+        };
+    }
+    const common = normalizeTabbedBoardOptions(input, base);
     if (!common) return null;
     if (input.type === 'monotile') {
         if (!isCoord(input.monotileOrigin) || typeof input.clipToBoard !== 'boolean') return null;
@@ -448,7 +477,29 @@ function normalizeJigsawBoardOptions(input: unknown): JigsawBoardOptions | null 
     };
 }
 
-function normalizeCommonBoardOptions(input: Record<string, unknown>) {
+function normalizeBaseBoardOptions(input: Record<string, unknown>) {
+    if (
+        !isImageSize(input.imageSize) ||
+        !isFiniteNumber(input.shapesAcross) ||
+        input.shapesAcross <= 0 ||
+        !(typeof input.seed === 'string' || typeof input.seed === 'number') ||
+        !isMargin(input.margin)
+    ) {
+        return null;
+    }
+    return {
+        imageSize: input.imageSize,
+        shapesAcross: input.shapesAcross,
+        seed: input.seed,
+        margin: input.margin,
+        ...(typeof input.imageName === 'string' ? {imageName: input.imageName} : {}),
+    };
+}
+
+function normalizeTabbedBoardOptions(
+    input: Record<string, unknown>,
+    base: NonNullable<ReturnType<typeof normalizeBaseBoardOptions>>,
+) {
     const tabOffset =
         input.tabOffset === undefined
             ? 0
@@ -466,12 +517,7 @@ function normalizeCommonBoardOptions(input: Record<string, unknown>) {
           ? 0.08
           : null;
     if (
-        !isImageSize(input.imageSize) ||
-        !isFiniteNumber(input.shapesAcross) ||
-        input.shapesAcross <= 0 ||
         typeof input.tabs !== 'boolean' ||
-        !(typeof input.seed === 'string' || typeof input.seed === 'number') ||
-        !isMargin(input.margin) ||
         tabOffset === null ||
         dropAreaRatio === null ||
         suppressTabsBelowEdgeLengthRatio === null
@@ -479,20 +525,30 @@ function normalizeCommonBoardOptions(input: Record<string, unknown>) {
         return null;
     }
     return {
-        imageSize: input.imageSize,
-        shapesAcross: input.shapesAcross,
+        ...base,
         dropAreaRatio,
         suppressTabsBelowEdgeLengthRatio,
         tabs: input.tabs,
         tabOffset,
-        seed: input.seed,
-        margin: input.margin,
-        ...(typeof input.imageName === 'string' ? {imageName: input.imageName} : {}),
     };
 }
 
 function isJigsawVoronoiFundamentalShape(input: unknown): input is JigsawVoronoiFundamentalShape {
     return input === 'square' || input === 'hex' || input === 'triangle';
+}
+
+function isJigsawTessellatedShape(input: unknown): input is JigsawTessellatedShape {
+    return input === 'hex' || input === 'square' || input === 'rhombus';
+}
+
+function isJigsawTessellationPaths(input: unknown): input is JigsawTessellationPaths {
+    return (
+        isRecord(input) &&
+        typeof input.red === 'string' &&
+        input.red.trim().length > 0 &&
+        (input.blue === undefined ||
+            (typeof input.blue === 'string' && input.blue.trim().length > 0))
+    );
 }
 
 function isJigsawImageStatus(input: unknown): input is JigsawImageStatus {
@@ -525,6 +581,10 @@ function isMargin(input: unknown): input is {width: number; color: string} {
 
 function isCoord(input: unknown): input is Coord {
     return isRecord(input) && isFiniteNumber(input.x) && isFiniteNumber(input.y);
+}
+
+function isNormalizedCoord(input: unknown): input is Coord {
+    return isCoord(input) && input.x >= 0 && input.x <= 1 && input.y >= 0 && input.y <= 1;
 }
 
 function isFiniteNumber(input: unknown): input is number {

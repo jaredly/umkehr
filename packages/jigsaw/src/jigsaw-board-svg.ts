@@ -1,10 +1,6 @@
 #!/usr/bin/env bun
 import {writeFileSync} from 'node:fs';
-import {
-    generateJigsawBoard,
-    jigsawBoardToSvg,
-    type JigsawBoardOptions,
-} from './index.js';
+import {generateJigsawBoard, jigsawBoardToSvg, type JigsawBoardOptions} from './index.js';
 
 type SvgOptions = JigsawBoardOptions & {
     stroke?: string;
@@ -38,7 +34,9 @@ function main() {
         const svg = jigsawBoardToSvg(board, {
             stroke: typeof options.stroke === 'string' ? options.stroke : '#111827',
             strokeWidth:
-                typeof options.strokeWidth === 'number' && Number.isFinite(options.strokeWidth) && options.strokeWidth > 0
+                typeof options.strokeWidth === 'number' &&
+                Number.isFinite(options.strokeWidth) &&
+                options.strokeWidth > 0
                     ? options.strokeWidth
                     : 1,
             showBounds: options.showBounds === true,
@@ -51,7 +49,9 @@ function main() {
             process.stdout.write(svg);
         }
     } catch (error) {
-        process.stderr.write(`${error instanceof Error ? error.message : 'Could not generate jigsaw SVG.'}\n`);
+        process.stderr.write(
+            `${error instanceof Error ? error.message : 'Could not generate jigsaw SVG.'}\n`,
+        );
         process.exit(1);
     }
 }
@@ -76,11 +76,39 @@ function assertSvgOptions(input: Record<string, unknown>): asserts input is SvgO
     assertJigsawBoardOptions(input);
 }
 
-function assertJigsawBoardOptions(input: Record<string, unknown>): asserts input is JigsawBoardOptions {
-    assertCommonOptions(input);
+function assertJigsawBoardOptions(
+    input: Record<string, unknown>,
+): asserts input is JigsawBoardOptions {
+    assertBaseOptions(input);
+    if (input.type === 'tessellated') {
+        if (!isTessellatedShape(input.tileShape)) {
+            throw new Error(
+                'Tessellated options require "tileShape" of "hex", "square", or "rhombus".',
+            );
+        }
+        if (!isCoord(input.initialPosition)) {
+            throw new Error(
+                'Tessellated options require "initialPosition" with numeric x and y fields.',
+            );
+        }
+        assertFiniteNumber(input.rotationDegrees, 'rotationDegrees');
+        assertFiniteNumber(input.rhombusAngleDegrees, 'rhombusAngleDegrees');
+        if (!isTessellationPaths(input.paths)) {
+            throw new Error(
+                'Tessellated options require paths with non-empty red and optional blue path data.',
+            );
+        }
+        if (!isTessellationPreset(input.preset)) {
+            throw new Error('Tessellated options require a valid "preset".');
+        }
+        return;
+    }
+    assertTabbedOptions(input);
     if (input.type === 'monotile') {
         if (!isCoord(input.monotileOrigin)) {
-            throw new Error('Monotile options require "monotileOrigin" with numeric x and y fields.');
+            throw new Error(
+                'Monotile options require "monotileOrigin" with numeric x and y fields.',
+            );
         }
         if (typeof input.clipToBoard !== 'boolean') {
             throw new Error('Monotile options require boolean "clipToBoard".');
@@ -88,10 +116,12 @@ function assertJigsawBoardOptions(input: Record<string, unknown>): asserts input
         return;
     }
     if (input.type !== 'voronoi') {
-        throw new Error('Options field "type" must be "voronoi" or "monotile".');
+        throw new Error('Options field "type" must be "voronoi", "monotile", or "tessellated".');
     }
     if (!isVoronoiFundamentalShape(input.fundamentalShape)) {
-        throw new Error('Voronoi options require "fundamentalShape" of "square", "hex", or "triangle".');
+        throw new Error(
+            'Voronoi options require "fundamentalShape" of "square", "hex", or "triangle".',
+        );
     }
     if (input.shapesDown !== undefined) assertFiniteNumber(input.shapesDown, 'shapesDown');
     assertFiniteNumber(input.jitterRatio, 'jitterRatio');
@@ -105,23 +135,18 @@ function assertJigsawBoardOptions(input: Record<string, unknown>): asserts input
     }
     if (input.surface === 'mobius') {
         if (!isMobiusOrientation(input.mobiusOrientation)) {
-            throw new Error('Mobius Voronoi options require "mobiusOrientation" of "vertical" or "horizontal".');
+            throw new Error(
+                'Mobius Voronoi options require "mobiusOrientation" of "vertical" or "horizontal".',
+            );
         }
         return;
     }
     throw new Error('Voronoi options require "surface" of "plane", "torus", or "mobius".');
 }
 
-function assertCommonOptions(input: Record<string, unknown>) {
-    if (input.type !== 'voronoi' && input.type !== 'monotile') {
-        throw new Error('Options field "type" must be "voronoi" or "monotile".');
-    }
-    if (typeof input.tabs !== 'boolean') throw new Error('Options require boolean field "tabs".');
-    if (input.tabOffset !== undefined) {
-        assertFiniteNumber(input.tabOffset, 'tabOffset');
-        if (input.tabOffset < 0 || input.tabOffset > 1) {
-            throw new Error('Options field "tabOffset" must be between 0 and 1.');
-        }
+function assertBaseOptions(input: Record<string, unknown>) {
+    if (input.type !== 'voronoi' && input.type !== 'monotile' && input.type !== 'tessellated') {
+        throw new Error('Options field "type" must be "voronoi", "monotile", or "tessellated".');
     }
     if (typeof input.seed !== 'string' && typeof input.seed !== 'number') {
         throw new Error('Options require "seed" as a string or number.');
@@ -135,13 +160,26 @@ function assertCommonOptions(input: Record<string, unknown>) {
     assertFiniteNumber(input.shapesAcross, 'shapesAcross');
 }
 
+function assertTabbedOptions(input: Record<string, unknown>) {
+    if (typeof input.tabs !== 'boolean') throw new Error('Options require boolean field "tabs".');
+    if (input.tabOffset !== undefined) {
+        assertFiniteNumber(input.tabOffset, 'tabOffset');
+        if (input.tabOffset < 0 || input.tabOffset > 1) {
+            throw new Error('Options field "tabOffset" must be between 0 and 1.');
+        }
+    }
+}
+
 function titleForBoard(pieceCount: number, options: SvgOptions) {
-    const tabs = options.tabs ? 'tabbed ' : '';
-    const surface = options.type === 'voronoi' && options.surface !== 'plane' ? `${options.surface} ` : '';
+    const tabs = options.type !== 'tessellated' && options.tabs ? 'tabbed ' : '';
+    const surface =
+        options.type === 'voronoi' && options.surface !== 'plane' ? `${options.surface} ` : '';
     const shape =
         options.type === 'voronoi'
             ? `${options.fundamentalShape} Voronoi `
-            : 'Monotile ';
+            : options.type === 'tessellated'
+              ? `Tessellated ${options.tileShape} `
+              : 'Monotile ';
     return `${pieceCount} piece ${tabs}${surface}${shape}jigsaw puzzle`;
 }
 
@@ -165,11 +203,37 @@ function isMargin(value: unknown): value is {width: number; color: string} {
 }
 
 function isCoord(value: unknown): value is {x: number; y: number} {
-    return isRecord(value) && typeof value.x === 'number' && Number.isFinite(value.x) && typeof value.y === 'number' && Number.isFinite(value.y);
+    return (
+        isRecord(value) &&
+        typeof value.x === 'number' &&
+        Number.isFinite(value.x) &&
+        typeof value.y === 'number' &&
+        Number.isFinite(value.y)
+    );
 }
 
 function isVoronoiFundamentalShape(value: unknown) {
     return value === 'square' || value === 'hex' || value === 'triangle';
+}
+
+function isTessellatedShape(value: unknown) {
+    return value === 'hex' || value === 'square' || value === 'rhombus';
+}
+
+function isTessellationPaths(value: unknown) {
+    return (
+        isRecord(value) &&
+        typeof value.red === 'string' &&
+        value.red.trim().length > 0 &&
+        (value.blue === undefined ||
+            (typeof value.blue === 'string' && value.blue.trim().length > 0))
+    );
+}
+
+function isTessellationPreset(value: unknown) {
+    return (
+        value === 'beetles' || value === 'snowflakes' || value === 'leaves' || value === 'custom'
+    );
 }
 
 function isMobiusOrientation(value: unknown) {

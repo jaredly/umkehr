@@ -125,7 +125,7 @@ export function publicLobbyMetadataForJigsawSettings(
             pieces: String(pieceCount),
             board: boardShapeTitle(boardOptions),
             surface: surfaceTitle(boardOptions),
-            tabs: boardOptions.tabs ? 'On' : 'Off',
+            tabs: boardOptions.type === 'tessellated' ? 'Off' : boardOptions.tabs ? 'On' : 'Off',
         },
     };
 }
@@ -144,6 +144,7 @@ function boardOptionsForSettings(settings: JigsawGameSettings): JigsawBoardOptio
 
 function boardShapeTitle(settings: JigsawBoardOptions) {
     if (settings.type === 'monotile') return 'Hat monotile';
+    if (settings.type === 'tessellated') return `Tessellated ${settings.tileShape}`;
     if (
         settings.fundamentalShape === 'hex' &&
         settings.jitterRatio === 0 &&

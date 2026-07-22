@@ -1,7 +1,21 @@
 import {describe, expect, it} from 'vitest';
-import {JIGSAW_BOARD_ARTIFACT_ID, JIGSAW_IMAGE_ARTIFACT_ID, jigsawArtifactStore} from '@umkehr/react-jigsaw-app';
-import {defaultVoronoiJigsawBoardOptions, initialJigsawState, type JigsawBoardOptions, type JigsawImageArtifact} from '@umkehr/react-jigsaw-app';
-import {createPrivateJigsawGameSession, defaultPrivateJigsawGameSettings} from './privateGame';
+import {
+    JIGSAW_BOARD_ARTIFACT_ID,
+    JIGSAW_IMAGE_ARTIFACT_ID,
+    jigsawArtifactStore,
+} from '@umkehr/react-jigsaw-app';
+import {
+    defaultTessellatedJigsawBoardOptions,
+    defaultVoronoiJigsawBoardOptions,
+    initialJigsawState,
+    type JigsawBoardOptions,
+    type JigsawImageArtifact,
+} from '@umkehr/react-jigsaw-app';
+import {
+    createPrivateJigsawGameSession,
+    defaultPrivateJigsawGameSettings,
+    publicLobbyMetadataForJigsawSettings,
+} from './privateGame';
 
 describe('createPrivateJigsawGameSession', () => {
     it('creates a deterministic private game session without an image', () => {
@@ -19,7 +33,10 @@ describe('createPrivateJigsawGameSession', () => {
         expect(session.history.doc.state).toEqual(initialJigsawState);
         expect(() => structuredClone(session)).not.toThrow();
         expect(session.artifacts).toHaveLength(1);
-        expect(session.artifacts[0]).toMatchObject({id: JIGSAW_BOARD_ARTIFACT_ID, kind: 'jigsaw-board'});
+        expect(session.artifacts[0]).toMatchObject({
+            id: JIGSAW_BOARD_ARTIFACT_ID,
+            kind: 'jigsaw-board',
+        });
     });
 
     it('uses supplied settings to create board artifacts', () => {
@@ -37,6 +54,32 @@ describe('createPrivateJigsawGameSession', () => {
             pieceCount: 60,
             surface: 'torus',
             title: '60 piece tabbed torus Voronoi hue puzzle',
+        });
+    });
+
+    it('creates tessellated artifacts and lobby metadata without tabs', () => {
+        const options = {
+            ...defaultTessellatedJigsawBoardOptions('hex'),
+            seed: 'private-tessellated',
+        };
+        const session = createPrivateJigsawGameSession(options, {
+            gameId: 'game-tessellated',
+            now: '2026-07-04T12:00:00.000Z',
+        });
+        const pieceCount = generatePieceCount(session.artifacts[0].data);
+
+        expect(session.title).toBe(`${pieceCount} piece Tessellated hex puzzle`);
+        expect(session.artifacts[0].data).toMatchObject({
+            title: `${pieceCount} piece Tessellated hex hue puzzle`,
+        });
+        expect(publicLobbyMetadataForJigsawSettings(options)).toEqual({
+            kind: 'jigsaw',
+            metadata: {
+                pieces: String(pieceCount),
+                board: 'Tessellated hex',
+                surface: 'Plane',
+                tabs: 'Off',
+            },
         });
     });
 
@@ -76,7 +119,10 @@ describe('createPrivateJigsawGameSession', () => {
     });
 });
 
-function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {
+function testVoronoiOptions(
+    pieceCount: number,
+    overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {},
+) {
     const grid = gridForTestPieceCount(pieceCount);
     const edgeLength = 720 / grid.cols;
     return {
@@ -96,4 +142,8 @@ function gridForTestPieceCount(pieceCount: number) {
         default:
             return {cols: 4, rows: 3};
     }
+}
+
+function generatePieceCount(board: unknown) {
+    return (board as {pieceCount: number}).pieceCount;
 }

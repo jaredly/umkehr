@@ -17,6 +17,7 @@ export {componentOuterBorderPaths} from './borders.js';
 export {jigsawBoardTabCircles, type JigsawTabCircle} from './debug.js';
 export type {
     Coord,
+    JigsawBaseBoardOptions,
     JigsawBoard,
     JigsawBoardOptions,
     JigsawCommonBoardOptions,
@@ -28,6 +29,9 @@ export type {
     JigsawMonotileBoardOptions,
     JigsawPiece,
     JigsawSurface,
+    JigsawTessellatedBoardOptions,
+    JigsawTessellatedShape,
+    JigsawTessellationPaths,
     JigsawVoronoiBoardOptions,
     JigsawVoronoiCommonBoardOptions,
     JigsawVoronoiFundamentalShape,

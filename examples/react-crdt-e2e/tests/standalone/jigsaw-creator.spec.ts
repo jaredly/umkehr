@@ -1,4 +1,5 @@
 import {expect, test, type Locator, type Page} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 
 test('renders and updates the jigsaw board creator at the package root', async ({page}) => {
     await page.goto('/');
@@ -57,6 +58,89 @@ test('keeps the tab offset control inside a mobile viewport', async ({page}) => 
     await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
 });
 
+test('creates reproducible tessellated boards and applies Studio edits', async ({page}) => {
+    await page.goto('/');
+    const boardType = page.getByLabel('Board type');
+
+    await boardType.selectOption('tessellated-hex');
+    await expect(page.locator('.documentJigsawPreview path').first()).toBeVisible();
+    await expect(page.getByLabel('Tabs')).toHaveCount(0);
+    await expect(page.getByLabel('Jitter')).toHaveCount(0);
+    await expect(page.getByRole('button', {name: 'Beetles'})).toHaveAttribute(
+        'aria-pressed',
+        'true',
+    );
+
+    await setRangeValue(page.getByLabel('Initial X (%)'), '25');
+    await setRangeValue(page.getByLabel('Initial Y (%)'), '75');
+    await setRangeValue(page.getByLabel('Rotation angle'), '30');
+    await setRangeValue(page.getByRole('slider', {name: 'Margin', exact: true}), '12');
+    await page.getByRole('textbox', {name: 'Seed', exact: true}).fill('e2e-tessellated');
+    await page.getByRole('button', {name: 'Snowflakes'}).click();
+    await expect(page.getByRole('button', {name: 'Snowflakes'})).toHaveAttribute(
+        'aria-pressed',
+        'true',
+    );
+
+    await boardType.selectOption('tessellated-square');
+    await expect(page.getByRole('textbox', {name: 'Seed', exact: true})).toHaveValue(
+        'e2e-tessellated',
+    );
+    await boardType.selectOption('tessellated-rhombus');
+    await setRangeValue(page.getByLabel('Rhombus angle'), '72');
+
+    const editButton = page.getByRole('button', {name: 'Edit custom tile'});
+    await editButton.click();
+    const dialog = page.getByRole('dialog', {name: 'Custom tessellated tile'});
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', {name: 'Cancel'}).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(editButton).toBeFocused();
+
+    await editButton.click();
+    const reopened = page.getByRole('dialog', {name: 'Custom tessellated tile'});
+    await reopened
+        .getByRole('group', {name: 'Tile shape'})
+        .getByRole('button', {name: 'Square'})
+        .click();
+    await reopened.getByRole('button', {name: 'Apply'}).click();
+    await expect(boardType).toHaveValue('tessellated-square');
+    await expect(editButton).toBeFocused();
+
+    const configDownload = page.waitForEvent('download');
+    await page.getByRole('button', {name: 'Download config'}).click();
+    const download = await configDownload;
+    const downloadPath = await download.path();
+    expect(downloadPath).toBeTruthy();
+    const config = JSON.parse(await readFile(downloadPath!, 'utf8')) as Record<string, unknown>;
+    expect(config).toMatchObject({
+        type: 'tessellated',
+        tileShape: 'square',
+        initialPosition: {x: 0.25, y: 0.75},
+        rotationDegrees: 30,
+        rhombusAngleDegrees: 72,
+        preset: 'custom',
+        seed: 'e2e-tessellated',
+        margin: {width: 12},
+    });
+    expect(config.paths).toMatchObject({red: expect.any(String)});
+});
+
+test('keeps the tessellation editor inside a mobile viewport', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/');
+    await page.getByLabel('Board type').selectOption('tessellated-hex');
+
+    await page.getByRole('button', {name: 'Edit custom tile'}).click();
+    const dialog = page.getByRole('dialog', {name: 'Custom tessellated tile'});
+    await expect(dialog).toBeVisible();
+    const bounds = await dialog.boundingBox();
+    expect(bounds).toBeTruthy();
+    expect(bounds?.x).toBeGreaterThanOrEqual(0);
+    expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(390);
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
+});
+
 async function setRangeValue(locator: Locator, value: string) {
     const target = Number(value);
     const {min, step} = await locator.evaluate((element) => {
@@ -72,7 +156,7 @@ async function setRangeValue(locator: Locator, value: string) {
 }
 
 async function previewPaths(page: Page) {
-    return page.locator('.documentJigsawPreview path').evaluateAll((paths) =>
-        paths.map((path) => path.getAttribute('d')),
-    );
+    return page
+        .locator('.documentJigsawPreview path')
+        .evaluateAll((paths) => paths.map((path) => path.getAttribute('d')));
 }

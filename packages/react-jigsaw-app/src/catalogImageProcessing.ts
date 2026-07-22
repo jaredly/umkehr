@@ -1,5 +1,6 @@
 import {
     defaultMonotileJigsawBoardOptions,
+    defaultTessellatedJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
     jigsawContentImageSizeForArtifact,
     jigsawImageTargetMaxEdgeForBoard,
@@ -9,10 +10,7 @@ import {
     type JigsawBoardOptions,
     type JigsawImageArtifact,
 } from './model.js';
-import {
-    errorMessage,
-    processJigsawImageDataUrl,
-} from './jigsawImageProcessing.js';
+import {errorMessage, processJigsawImageDataUrl} from './jigsawImageProcessing.js';
 import type {PuzzleCatalogImage, PuzzleCatalogImageVariant} from './catalogImages.js';
 
 export async function processPuzzleCatalogImage(
@@ -74,7 +72,9 @@ export function boardOptionsForStockImage(options: JigsawBoardOptions): JigsawBo
         imageSize:
             options.type === 'monotile'
                 ? defaultMonotileJigsawBoardOptions().imageSize
-                : defaultVoronoiJigsawBoardOptions().imageSize,
+                : options.type === 'tessellated'
+                  ? defaultTessellatedJigsawBoardOptions(options.tileShape).imageSize
+                  : defaultVoronoiJigsawBoardOptions().imageSize,
     } as JigsawBoardOptions;
 }
 
@@ -84,12 +84,15 @@ export function catalogImageVariantForTargetMaxEdge(
 ): PuzzleCatalogImageVariant {
     const target = normalizedJigsawImageTargetMaxEdge(targetMaxEdge);
     const sorted = [...image.variants].sort((a, b) => a.targetMaxEdge - b.targetMaxEdge);
-    return sorted.find((variant) => variant.targetMaxEdge >= target) ?? sorted[sorted.length - 1] ?? {
-        targetMaxEdge: target,
-        url: image.thumbnailUrl,
-        width: image.thumbnailWidth,
-        height: image.thumbnailHeight,
-    };
+    return (
+        sorted.find((variant) => variant.targetMaxEdge >= target) ??
+        sorted[sorted.length - 1] ?? {
+            targetMaxEdge: target,
+            url: image.thumbnailUrl,
+            width: image.thumbnailWidth,
+            height: image.thumbnailHeight,
+        }
+    );
 }
 
 export function catalogImageErrorMessage(error: unknown) {
@@ -106,7 +109,8 @@ function boardOptionsForCatalogImageOnce(
             ? {
                   ...options,
                   mobiusOrientation:
-                      jigsawMobiusOrientationForImageArtifact(processed, options) ?? options.mobiusOrientation,
+                      jigsawMobiusOrientationForImageArtifact(processed, options) ??
+                      options.mobiusOrientation,
               }
             : options;
     return {
@@ -132,7 +136,9 @@ function sameCatalogBoardImageOptions(a: JigsawBoardOptions, b: JigsawBoardOptio
     return (
         a.imageSize.width === b.imageSize.width &&
         a.imageSize.height === b.imageSize.height &&
-        (a.type !== 'voronoi' || b.type !== 'voronoi' || a.mobiusOrientation === b.mobiusOrientation)
+        (a.type !== 'voronoi' ||
+            b.type !== 'voronoi' ||
+            a.mobiusOrientation === b.mobiusOrientation)
     );
 }
 
@@ -146,7 +152,8 @@ function blobToDataUrl(blob: Blob): Promise<string> {
             }
             reject(new Error('Could not read the catalog image.'));
         };
-        reader.onerror = () => reject(reader.error ?? new Error('Could not read the catalog image.'));
+        reader.onerror = () =>
+            reject(reader.error ?? new Error('Could not read the catalog image.'));
         reader.readAsDataURL(blob);
     });
 }

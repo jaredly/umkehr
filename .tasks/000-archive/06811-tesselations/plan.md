@@ -22,35 +22,32 @@ Date: 2026-07-21
 - Continue using board artifact version 2 because persisted artifacts contain concrete piece
   geometry and their schema does not need to change.
 
-## Phase 0: Complete upstream prerequisites
+## Phase 0: Upstream prerequisites (completed)
 
-Use `.tasks/06811-tesselations/tesselations-task.md` as the task brief for the upstream
-`tesselations` repository.
+Version 0.2.0 of the correctly named packages is published, installed, and recorded in
+`examples/app-jigsaw-creator/package.json` and `pnpm-lock.yaml`:
 
-1. Extend `TesselationsStudio` with backwards-compatible controlled shape and rhombus-angle props.
-2. Raise/remove the solver's current 20-by-20 per-axis limit while retaining explicit resource
-   validation and useful errors for impractically large boards.
-3. Add upstream component/API tests and publish new package versions.
-4. Update `examples/app-jigsaw-creator/package.json` and `pnpm-lock.yaml` to the released versions.
-5. Verify the new package declarations and runtime exports before starting host integration.
+- `tessellations@0.2.0` replaces the old 20-per-axis solver cap with a configurable total-cell
+  budget. `solveBoard` now accepts `maxCellCount`; the package default is 2,000 cells and its error
+  reports the requested dimensions and active limit.
+- `tessellations-studio@0.2.0` exports `TessellationsStudio` and controlled `shape`,
+  `onShapeChange`, `rhombusAngleDegrees`, and `onRhombusAngleDegreesChange` props.
+- `TileShape` is exported from both package roots.
 
-Completion criteria:
+No additional upstream work or package publication is required for the remaining phases.
 
-- The host can render Studio for a selected hex/square/rhombus shape and 60-degree rhombus without
-  Studio reverting to independent defaults.
-- `solveBoard` accepts every source-grid dimension needed by normal creator settings, and failures
-  identify the supported resource limit rather than the old hard-coded per-axis cap.
-
-## Phase 1: Add the core option model and preset data
+## Phase 1: Add the core option model and preset data (completed)
 
 ### Package placement
 
-1. Move/add the `tesselations` runtime dependency to `packages/jigsaw/package.json`, where concrete
+1. Move/add the `tessellations` runtime dependency to `packages/jigsaw/package.json`, where concrete
    board generation belongs.
-2. Move/add `tesselations-studio` to `packages/react-jigsaw-app/package.json`, where the shared
+2. Move/add `tessellations-studio` to `packages/react-jigsaw-app/package.json`, where the shared
    creator UI lives.
 3. Keep the standalone example dependent on the shared packages instead of importing either
    tessellation package directly once integration is complete.
+4. Remove obsolete misspelled 0.1.0 package entries from `pnpm-workspace.yaml` while retaining the
+   installed 0.2.0 minimum-release-age exclusions.
 
 ### Types and defaults
 
@@ -82,7 +79,7 @@ Completion criteria:
 - Defaults serialize to complete reproducible JSON.
 - Preset IDs can change later without changing geometry in an already saved config.
 
-## Phase 2: Implement tessellated board generation
+## Phase 2: Implement tessellated board generation (completed)
 
 Create a focused generator module such as `packages/jigsaw/src/tessellated.ts` and dispatch to it
 from `packages/jigsaw/src/generate.ts`.
@@ -101,8 +98,10 @@ from `packages/jigsaw/src/generate.ts`.
    rectangle is generated.
 6. Translate the finite solver grid so the requested lattice origin, not necessarily source cell
    zero, lands at `initialPosition * boardSize`.
-7. Check a host-side maximum total cell/piece budget before solving. Report a preview validation
-   error for extreme aspect ratios/settings rather than freezing the UI or silently leaving gaps.
+7. Define and document a host-side maximum total source-cell budget. Pass it to `solveBoard` as
+   `maxCellCount` rather than relying implicitly on the package's 2,000-cell default. Report a
+   preview validation error for extreme aspect ratios/settings rather than freezing the UI or
+   silently leaving gaps.
 
 ### Solve, convert, and transform
 
@@ -152,7 +151,7 @@ Completion criteria:
 - No retained mask is geometrically modified by boundary culling.
 - Unit coverage demonstrates deterministic generation and a valid neighbor graph.
 
-## Phase 3: Integrate the new option branch across shared consumers
+## Phase 3: Integrate the new option branch across shared consumers (completed)
 
 1. Update `packages/react-jigsaw-app/src/artifacts.ts` to:
    - delegate tessellated options to core generation;
@@ -179,7 +178,7 @@ Completion criteria:
   flows accept the new union member without casts that erase its invariants.
 - A downloaded tessellated config regenerates the same board with the same package version.
 
-## Phase 4: Build the shared creator controls and Studio modal
+## Phase 4: Build the shared creator controls and Studio modal (completed)
 
 ### Board controls
 
@@ -211,8 +210,8 @@ Completion criteria:
 2. Selecting a preset copies its current path data into options and immediately regenerates the
    preview.
 3. Add an Edit custom tile command that opens an accessible, responsive host `<dialog>` containing
-   `TesselationsStudio`.
-4. Import `tesselations-studio/styles.css` through the shared package stylesheet/build.
+   `TessellationsStudio`.
+4. Import `tessellations-studio/styles.css` through the shared package stylesheet/build.
 5. Pass controlled shape and rhombus angle from the current board options to Studio. If Studio
    allows shape/angle changes, reflect them in the modal draft and commit them with the paths.
 6. Keep modal edits in draft state. Apply commits normalized paths and marks the preset `custom`;
@@ -242,7 +241,7 @@ Completion criteria:
 - Modal edits are transactional and keyboard accessible.
 - The creator remains usable without horizontal overflow on mobile.
 
-## Phase 5: End-to-end verification and cleanup
+## Phase 5: End-to-end verification and cleanup (completed)
 
 1. Extend `examples/react-crdt-e2e/tests/standalone/jigsaw-creator.spec.ts` to:
    - select and preview all three shapes;

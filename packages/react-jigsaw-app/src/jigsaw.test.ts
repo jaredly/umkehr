@@ -11,6 +11,7 @@ import {
     JIGSAW_IMAGE_VERSION,
     currentJigsawBoard,
     currentJigsawImage,
+    defaultTessellatedJigsawBoardOptions,
     generateJigsawBoard,
     initialJigsawArtifacts,
     isJigsawImageArtifact,
@@ -796,16 +797,37 @@ describe('jigsaw board artifacts', () => {
         expect(jigsawApp.documentInit?.validate({...options, type: 'spiral'}).success).toBe(false);
         expect(jigsawApp.documentInit?.validate({...options, shapesDown: 4}).success).toBe(true);
         expect(jigsawApp.documentInit?.validate({...options, shapesDown: 0}).success).toBe(false);
-        expect(jigsawApp.documentInit?.validate({...options, shapesDown: Number.NaN}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, shapesDown: Number.NaN}).success).toBe(
+            false,
+        );
         const {tabOffset: _tabOffset, ...legacyOptions} = options;
         expect(jigsawApp.documentInit?.validate(legacyOptions).success).toBe(true);
         expect(jigsawApp.documentInit?.validate({...options, tabOffset: 0}).success).toBe(true);
         expect(jigsawApp.documentInit?.validate({...options, tabOffset: 0.5}).success).toBe(true);
         expect(jigsawApp.documentInit?.validate({...options, tabOffset: 1}).success).toBe(true);
-        expect(jigsawApp.documentInit?.validate({...options, tabOffset: -0.01}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, tabOffset: -0.01}).success).toBe(
+            false,
+        );
         expect(jigsawApp.documentInit?.validate({...options, tabOffset: 1.01}).success).toBe(false);
-        expect(jigsawApp.documentInit?.validate({...options, tabOffset: Number.NaN}).success).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...options, tabOffset: Number.NaN}).success).toBe(
+            false,
+        );
         expect(jigsawApp.documentInit?.validate({...options, surface: 'sphere'}).success).toBe(
+            false,
+        );
+        const tessellated = defaultTessellatedJigsawBoardOptions('rhombus');
+        expect(jigsawApp.documentInit?.validate(tessellated).success).toBe(true);
+        expect(
+            jigsawApp.documentInit?.validate({...tessellated, initialPosition: {x: -0.01, y: 0.5}})
+                .success,
+        ).toBe(false);
+        expect(
+            jigsawApp.documentInit?.validate({...tessellated, rhombusAngleDegrees: 180}).success,
+        ).toBe(false);
+        expect(jigsawApp.documentInit?.validate({...tessellated, paths: {red: ''}}).success).toBe(
+            false,
+        );
+        expect(jigsawApp.documentInit?.validate({...tessellated, preset: 'missing'}).success).toBe(
             false,
         );
         expect(testInitialJigsawArtifacts(60)[0].data).toMatchObject({pieceCount: 60});

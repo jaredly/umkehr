@@ -7,6 +7,7 @@ import {
     deleteLocalDocument,
     openDocument,
     openDocumentByDocId,
+    openDocumentManager,
 } from '../helpers/documents';
 import {addTodoInPanel, expectTodoOrder, todoPanel} from '../helpers/todos';
 import {
@@ -56,4 +57,26 @@ test('creates todo and whiteboard seed fixtures from the document manager', asyn
     await closeDocumentManager(page);
     await openDocumentByDocId(page, 'whiteboard-element-editing');
     await expectVisibleElementCount(whiteboardPanel(page, 'Replica A'), 3);
+});
+
+test('creates and opens a tessellated jigsaw document', async ({page}, testInfo) => {
+    const title = `Tessellated jigsaw ${Date.now()}`;
+    await openApp(page, {
+        mode: 'local',
+        appId: 'jigsaw',
+        docId: uniqueTestDocId(testInfo, 'tessellated-jigsaw'),
+    });
+
+    const modal = await openDocumentManager(page);
+    await modal.getByLabel('New document title').fill(title);
+    await modal.getByLabel('Board type').selectOption('tessellated-square');
+    await modal.getByRole('button', {name: 'Leaves'}).click();
+    await modal.getByRole('button', {name: 'New document'}).click();
+    await expect(modal.getByText('Document created')).toBeVisible();
+
+    await openDocument(page, title);
+    await expect(page.getByTestId('jigsaw-viewport').first()).toBeVisible();
+    expect(
+        await page.getByTestId('jigsaw-viewport').first().locator('.jigsawPiece').count(),
+    ).toBeGreaterThan(0);
 });

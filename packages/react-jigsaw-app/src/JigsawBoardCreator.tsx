@@ -1,13 +1,26 @@
-import {useId, useMemo, useState, type ReactNode} from 'react';
+import {useEffect, useId, useMemo, useRef, useState, type ReactNode} from 'react';
+import {
+    TessellationsStudio,
+    type TessellationsStudioPaths,
+    type TileShape,
+} from 'tessellations-studio';
 import {
     defaultMonotileJigsawBoardOptions,
+    defaultTessellatedJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
     generateJigsawBoard,
     type JigsawBoardOptions,
     type JigsawMobiusOrientation,
+    type JigsawTessellatedShape,
     type JigsawVoronoiFundamentalShape,
 } from './model.js';
 import {jigsawBoardTabCircles, jigsawBoardToSvg, type JigsawBoard} from '@umkehr/jigsaw';
+import {
+    copyJigsawTessellationPaths,
+    defaultJigsawTessellationPreset,
+    jigsawTessellationPreset,
+    jigsawTessellationPresetsForShape,
+} from './tessellationPresets.js';
 
 export function JigsawBoardCreator({
     value,
@@ -21,6 +34,7 @@ export function JigsawBoardCreator({
     disabled?: boolean;
 }) {
     const [showDebug, setShowDebug] = useState(false);
+    const [studioDraft, setStudioDraft] = useState<TessellationStudioDraft | null>(null);
     const preview = useMemo(() => {
         try {
             const board = generateJigsawBoard(value);
@@ -36,15 +50,24 @@ export function JigsawBoardCreator({
                     ...(showDebug
                         ? {
                               debug: {
-                                  centers: value.type === 'voronoi' ? coreBoard.pieces.map((piece) => piece.center) : [],
+                                  centers:
+                                      value.type === 'voronoi'
+                                          ? coreBoard.pieces.map((piece) => piece.center)
+                                          : [],
                                   tabCircles: jigsawBoardTabCircles(coreBoard),
                               },
                           }
                         : {}),
                 }),
+                error: null,
             };
-        } catch {
-            return null;
+        } catch (error) {
+            return {
+                board: null,
+                pieceCount: 0,
+                svg: '',
+                error: error instanceof Error ? error.message : 'Preview unavailable.',
+            };
         }
     }, [showDebug, value]);
     const surface = value.type === 'voronoi' ? value.surface : 'plane';
@@ -61,11 +84,16 @@ export function JigsawBoardCreator({
                     <span>Board type</span>
                     <select
                         disabled={disabled}
-                        value={value.type}
-                        onChange={(event) => onChange(switchJigsawBoardType(value, event.currentTarget.value))}
+                        value={creatorBoardTypeValue(value)}
+                        onChange={(event) =>
+                            onChange(switchJigsawBoardType(value, event.currentTarget.value))
+                        }
                     >
                         <option value="voronoi">Voronoi</option>
                         <option value="monotile">Monotile</option>
+                        <option value="tessellated-hex">Tessellated hex</option>
+                        <option value="tessellated-square">Tessellated square</option>
+                        <option value="tessellated-rhombus">Tessellated rhombus</option>
                     </select>
                 </label>
 
@@ -76,7 +104,9 @@ export function JigsawBoardCreator({
                             <select
                                 disabled={disabled}
                                 value={value.surface}
-                                onChange={(event) => onChange(changeVoronoiSurface(value, event.currentTarget.value))}
+                                onChange={(event) =>
+                                    onChange(changeVoronoiSurface(value, event.currentTarget.value))
+                                }
                             >
                                 <option value="plane">Plane</option>
                                 <option value="torus">Torus</option>
@@ -91,7 +121,8 @@ export function JigsawBoardCreator({
                                 onChange={(event) =>
                                     onChange({
                                         ...value,
-                                        fundamentalShape: event.currentTarget.value as JigsawVoronoiFundamentalShape,
+                                        fundamentalShape: event.currentTarget
+                                            .value as JigsawVoronoiFundamentalShape,
                                     })
                                 }
                             >
@@ -109,7 +140,8 @@ export function JigsawBoardCreator({
                                     onChange={(event) =>
                                         onChange({
                                             ...value,
-                                            mobiusOrientation: event.currentTarget.value as JigsawMobiusOrientation,
+                                            mobiusOrientation: event.currentTarget
+                                                .value as JigsawMobiusOrientation,
                                         })
                                     }
                                 >
@@ -172,7 +204,7 @@ export function JigsawBoardCreator({
                             }
                         />
                     </>
-                ) : (
+                ) : value.type === 'monotile' ? (
                     <>
                         <SliderField
                             label="Origin X"
@@ -181,7 +213,9 @@ export function JigsawBoardCreator({
                             max={1}
                             step={0.01}
                             disabled={disabled}
-                            onChange={(x) => onChange({...value, monotileOrigin: {...value.monotileOrigin, x}})}
+                            onChange={(x) =>
+                                onChange({...value, monotileOrigin: {...value.monotileOrigin, x}})
+                            }
                         />
                         <SliderField
                             label="Origin Y"
@@ -190,7 +224,9 @@ export function JigsawBoardCreator({
                             max={1}
                             step={0.01}
                             disabled={disabled}
-                            onChange={(y) => onChange({...value, monotileOrigin: {...value.monotileOrigin, y}})}
+                            onChange={(y) =>
+                                onChange({...value, monotileOrigin: {...value.monotileOrigin, y}})
+                            }
                         />
                         <SliderField
                             label="Drop small pieces"
@@ -213,27 +249,98 @@ export function JigsawBoardCreator({
                             }
                         />
                     </>
+                ) : (
+                    <>
+                        <SliderField
+                            label="Initial X (%)"
+                            value={value.initialPosition.x * 100}
+                            min={0}
+                            max={100}
+                            step={1}
+                            disabled={disabled}
+                            onChange={(x) =>
+                                onChange({
+                                    ...value,
+                                    initialPosition: {...value.initialPosition, x: x / 100},
+                                })
+                            }
+                        />
+                        <SliderField
+                            label="Initial Y (%)"
+                            value={value.initialPosition.y * 100}
+                            min={0}
+                            max={100}
+                            step={1}
+                            disabled={disabled}
+                            onChange={(y) =>
+                                onChange({
+                                    ...value,
+                                    initialPosition: {...value.initialPosition, y: y / 100},
+                                })
+                            }
+                        />
+                        <SliderField
+                            label="Rotation angle"
+                            value={value.rotationDegrees}
+                            min={-180}
+                            max={180}
+                            step={1}
+                            disabled={disabled}
+                            onChange={(rotationDegrees) => onChange({...value, rotationDegrees})}
+                        />
+                        {value.tileShape === 'rhombus' ? (
+                            <SliderField
+                                label="Rhombus angle"
+                                value={value.rhombusAngleDegrees}
+                                min={1}
+                                max={179}
+                                step={1}
+                                disabled={disabled}
+                                onChange={(rhombusAngleDegrees) =>
+                                    onChange({...value, rhombusAngleDegrees})
+                                }
+                            />
+                        ) : null}
+                        <TessellationPresetControl
+                            value={value}
+                            disabled={disabled}
+                            onChange={onChange}
+                            onEdit={() =>
+                                setStudioDraft({
+                                    paths: copyJigsawTessellationPaths(value.paths),
+                                    shape: value.tileShape,
+                                    rhombusAngleDegrees: value.rhombusAngleDegrees,
+                                })
+                            }
+                        />
+                    </>
                 )}
 
-                <label className="documentCreateField documentCreateFieldInline">
-                    <span>Tabs</span>
-                    <input
-                        type="checkbox"
-                        checked={value.tabs}
-                        disabled={disabled}
-                        onChange={(event) => updateCommon({tabs: event.currentTarget.checked})}
-                    />
-                </label>
+                {value.type !== 'tessellated' ? (
+                    <>
+                        <label className="documentCreateField documentCreateFieldInline">
+                            <span>Tabs</span>
+                            <input
+                                type="checkbox"
+                                checked={value.tabs}
+                                disabled={disabled}
+                                onChange={(event) =>
+                                    updateCommon({tabs: event.currentTarget.checked})
+                                }
+                            />
+                        </label>
 
-                <SliderField
-                    label="Tab offset"
-                    value={value.tabOffset}
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    disabled={disabled || !value.tabs}
-                    onChange={(tabOffset) => updateCommon({tabOffset})}
-                />
+                        <SliderField
+                            label="Tab offset"
+                            value={value.tabOffset}
+                            min={0}
+                            max={1}
+                            step={0.01}
+                            disabled={disabled || !value.tabs}
+                            onChange={(tabOffset) => updateCommon({tabOffset})}
+                        />
+                    </>
+                ) : null}
 
                 {value.type === 'monotile' ? (
                     <label className="documentCreateField documentCreateFieldInline">
@@ -242,7 +349,9 @@ export function JigsawBoardCreator({
                             type="checkbox"
                             checked={value.clipToBoard}
                             disabled={disabled}
-                            onChange={(event) => onChange({...value, clipToBoard: event.currentTarget.checked})}
+                            onChange={(event) =>
+                                onChange({...value, clipToBoard: event.currentTarget.checked})
+                            }
                         />
                     </label>
                 ) : null}
@@ -261,7 +370,9 @@ export function JigsawBoardCreator({
                             type="button"
                             className="documentCreateSeedRefresh"
                             disabled={disabled}
-                            onClick={() => updateCommon({seed: Math.random().toString(36).slice(2)})}
+                            onClick={() =>
+                                updateCommon({seed: Math.random().toString(36).slice(2)})
+                            }
                             aria-label="Randomize seed"
                             title="Randomize seed"
                         >
@@ -286,13 +397,17 @@ export function JigsawBoardCreator({
                         type="color"
                         value={normalizeHexColor(value.margin.color)}
                         disabled={disabled || surface === 'torus'}
-                        onChange={(event) => updateCommon({margin: {...value.margin, color: event.currentTarget.value}})}
+                        onChange={(event) =>
+                            updateCommon({
+                                margin: {...value.margin, color: event.currentTarget.value},
+                            })
+                        }
                     />
                 </label>
             </div>
 
             <div className="documentJigsawPreview" aria-label="Jigsaw board outline preview">
-                {preview ? (
+                {!preview.error && preview.board ? (
                     <>
                         <div dangerouslySetInnerHTML={{__html: preview.svg}} />
                         <div className="documentJigsawPreviewFooter">
@@ -317,17 +432,166 @@ export function JigsawBoardCreator({
                             <button
                                 type="button"
                                 className="documentJigsawPreviewDownload"
-                                onClick={() => downloadJigsawSvgPreview(preview.board, preview.pieceCount)}
+                                onClick={() =>
+                                    downloadJigsawSvgPreview(preview.board!, preview.pieceCount)
+                                }
                             >
                                 Download
                             </button>
                         </div>
                     </>
                 ) : (
-                    <div className="documentJigsawPreviewFallback">Preview unavailable</div>
+                    <div className="documentJigsawPreviewFallback" role="alert">
+                        {preview.error}
+                    </div>
                 )}
             </div>
+            <TessellationStudioDialog
+                draft={studioDraft}
+                onChange={setStudioDraft}
+                onCancel={() => setStudioDraft(null)}
+                onApply={() => {
+                    if (value.type !== 'tessellated' || !studioDraft) return;
+                    onChange({
+                        ...value,
+                        tileShape: studioDraft.shape,
+                        rhombusAngleDegrees: studioDraft.rhombusAngleDegrees,
+                        paths: copyJigsawTessellationPaths(studioDraft.paths),
+                        preset: 'custom',
+                    });
+                    setStudioDraft(null);
+                }}
+            />
         </div>
+    );
+}
+
+type TessellatedOptions = Extract<JigsawBoardOptions, {type: 'tessellated'}>;
+
+type TessellationStudioDraft = {
+    paths: TessellationsStudioPaths;
+    shape: TileShape;
+    rhombusAngleDegrees: number;
+};
+
+function TessellationPresetControl({
+    value,
+    disabled,
+    onChange,
+    onEdit,
+}: {
+    value: TessellatedOptions;
+    disabled: boolean;
+    onChange(value: JigsawBoardOptions): void;
+    onEdit(): void;
+}) {
+    return (
+        <fieldset className="documentCreateField documentCreateFieldWide documentTessellationPresets">
+            <legend>Tile preset</legend>
+            <div className="documentTessellationPresetOptions">
+                {jigsawTessellationPresetsForShape(value.tileShape).map((preset) => (
+                    <button
+                        key={preset.id}
+                        type="button"
+                        className="documentTessellationPreset"
+                        aria-pressed={value.preset === preset.id}
+                        disabled={disabled}
+                        onClick={() =>
+                            onChange({
+                                ...value,
+                                preset: preset.id,
+                                paths: copyJigsawTessellationPaths(preset.paths),
+                            })
+                        }
+                    >
+                        <svg viewBox="0 -0.5 1 1" aria-hidden="true" focusable="false">
+                            <path d={preset.paths.red} />
+                        </svg>
+                        <span>{preset.label}</span>
+                    </button>
+                ))}
+            </div>
+            <button
+                type="button"
+                className="documentTessellationEdit"
+                disabled={disabled}
+                onClick={onEdit}
+            >
+                Edit custom tile
+            </button>
+        </fieldset>
+    );
+}
+
+function TessellationStudioDialog({
+    draft,
+    onChange,
+    onCancel,
+    onApply,
+}: {
+    draft: TessellationStudioDraft | null;
+    onChange(value: TessellationStudioDraft): void;
+    onCancel(): void;
+    onApply(): void;
+}) {
+    const dialogRef = useRef<HTMLDialogElement>(null);
+    const isOpen = draft !== null;
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+        if (!dialog || !isOpen) return;
+        const opener =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
+        return () => opener?.focus();
+    }, [isOpen]);
+
+    if (!draft) return null;
+    return (
+        <dialog
+            ref={dialogRef}
+            className="documentTessellationStudioDialog"
+            aria-labelledby="tessellation-studio-title"
+            onCancel={(event) => {
+                event.preventDefault();
+                onCancel();
+            }}
+            onClose={onCancel}
+            onClick={(event) => {
+                if (event.target === event.currentTarget) onCancel();
+            }}
+        >
+            <div className="documentTessellationStudioFrame">
+                <header className="documentTessellationStudioHeader">
+                    <h2 id="tessellation-studio-title">Custom tessellated tile</h2>
+                    <button type="button" aria-label="Close custom tile editor" onClick={onCancel}>
+                        <CloseIcon />
+                    </button>
+                </header>
+                <TessellationsStudio
+                    value={draft.paths}
+                    onChange={(paths) => onChange({...draft, paths})}
+                    shape={draft.shape}
+                    onShapeChange={(shape) => onChange({...draft, shape})}
+                    rhombusAngleDegrees={draft.rhombusAngleDegrees}
+                    onRhombusAngleDegreesChange={(rhombusAngleDegrees) =>
+                        onChange({...draft, rhombusAngleDegrees})
+                    }
+                />
+                <footer className="documentTessellationStudioActions">
+                    <button type="button" onClick={onCancel}>
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        className="documentTessellationStudioApply"
+                        onClick={onApply}
+                    >
+                        Apply
+                    </button>
+                </footer>
+            </div>
+        </dialog>
     );
 }
 
@@ -380,12 +644,44 @@ function RefreshIcon() {
     );
 }
 
+function CloseIcon() {
+    return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+    );
+}
+
 function switchJigsawBoardType(value: JigsawBoardOptions, nextType: string): JigsawBoardOptions {
     const common = commonBoardFields(value);
+    if (nextType.startsWith('tessellated-')) {
+        const tileShape = nextType.slice('tessellated-'.length) as JigsawTessellatedShape;
+        if (value.type === 'tessellated') {
+            if (tileShape === value.tileShape || value.preset === 'custom') {
+                return {...value, tileShape};
+            }
+            const preset =
+                jigsawTessellationPreset(tileShape, value.preset) ??
+                defaultJigsawTessellationPreset(tileShape);
+            return {
+                ...value,
+                tileShape,
+                preset: preset.id,
+                paths: copyJigsawTessellationPaths(preset.paths),
+            };
+        }
+        return {
+            ...defaultTessellatedJigsawBoardOptions(tileShape, value.imageSize),
+            ...common,
+            type: 'tessellated',
+            tileShape,
+        };
+    }
     if (nextType === 'monotile') {
         return {
             ...defaultMonotileJigsawBoardOptions(value.imageSize),
             ...common,
+            ...commonTabbedBoardFields(value),
             type: 'monotile',
             monotileOrigin: value.type === 'monotile' ? value.monotileOrigin : {x: 0.5, y: 0.5},
             clipToBoard: value.type === 'monotile' ? value.clipToBoard : true,
@@ -394,6 +690,7 @@ function switchJigsawBoardType(value: JigsawBoardOptions, nextType: string): Jig
     return {
         ...defaultVoronoiJigsawBoardOptions(value.imageSize),
         ...common,
+        ...commonTabbedBoardFields(value),
         type: 'voronoi',
         fundamentalShape: value.type === 'voronoi' ? value.fundamentalShape : 'square',
         surface: 'plane',
@@ -403,8 +700,10 @@ function switchJigsawBoardType(value: JigsawBoardOptions, nextType: string): Jig
 
 function changeVoronoiSurface(value: JigsawBoardOptions, nextSurface: string): JigsawBoardOptions {
     if (value.type !== 'voronoi') return value;
-    if (nextSurface === 'mobius') return {...value, surface: 'mobius', mobiusOrientation: 'vertical'} as JigsawBoardOptions;
-    if (nextSurface === 'torus') return {...value, surface: 'torus', mobiusOrientation: null} as JigsawBoardOptions;
+    if (nextSurface === 'mobius')
+        return {...value, surface: 'mobius', mobiusOrientation: 'vertical'} as JigsawBoardOptions;
+    if (nextSurface === 'torus')
+        return {...value, surface: 'torus', mobiusOrientation: null} as JigsawBoardOptions;
     return {...value, surface: 'plane', mobiusOrientation: null} as JigsawBoardOptions;
 }
 
@@ -412,12 +711,18 @@ function commonBoardFields(value: JigsawBoardOptions) {
     return {
         imageSize: value.imageSize,
         shapesAcross: value.shapesAcross,
-        tabs: value.tabs,
-        tabOffset: value.tabOffset,
         seed: value.seed,
         margin: value.margin,
         ...(value.imageName ? {imageName: value.imageName} : {}),
     };
+}
+
+function commonTabbedBoardFields(value: JigsawBoardOptions) {
+    return value.type === 'tessellated' ? {} : {tabs: value.tabs, tabOffset: value.tabOffset};
+}
+
+function creatorBoardTypeValue(value: JigsawBoardOptions) {
+    return value.type === 'tessellated' ? `tessellated-${value.tileShape}` : value.type;
 }
 
 function normalizeHexColor(input: string) {

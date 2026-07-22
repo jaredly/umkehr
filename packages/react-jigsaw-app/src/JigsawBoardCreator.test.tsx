@@ -3,8 +3,10 @@ import '@umkehr/integration-tests/test-dom';
 import {cleanup, fireEvent, render} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {JigsawBoardCreator} from './JigsawBoardCreator.js';
+import {defaultJigsawTessellationPreset} from './tessellationPresets.js';
 import {
     defaultMonotileJigsawBoardOptions,
+    defaultTessellatedJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
     generateJigsawBoard,
 } from './model.js';
@@ -38,27 +40,45 @@ describe('JigsawBoardCreator', () => {
         expect(view.getByText(`${pieceCount.toLocaleString()} pieces`)).toBeTruthy();
         expect(view.getByLabelText('Tabs')).toHaveProperty('checked', true);
         expect(view.getByLabelText('Tab offset')).toHaveProperty('value', '0');
-        expect(view.getByRole('button', {name: 'Show debug'})).toHaveProperty('ariaPressed', 'false');
+        expect(view.getByRole('button', {name: 'Show debug'})).toHaveProperty(
+            'ariaPressed',
+            'false',
+        );
         expect(view.getByRole('button', {name: 'Download config'})).toBeTruthy();
         expect(view.getByRole('button', {name: 'Download'})).toBeTruthy();
     });
 
     it('toggles Voronoi center and tab circle debug overlays', () => {
-        const options = {...defaultVoronoiJigsawBoardOptions(), jitterRatio: 0, seed: 'debug-overlay'};
+        const options = {
+            ...defaultVoronoiJigsawBoardOptions(),
+            jitterRatio: 0,
+            seed: 'debug-overlay',
+        };
         const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
 
         expect(view.container.querySelector('#jigsaw-debug')).toBeNull();
         fireEvent.click(view.getByRole('button', {name: 'Show debug'}));
 
-        expect(view.getByRole('button', {name: 'Hide debug'})).toHaveProperty('ariaPressed', 'true');
-        expect(view.container.querySelectorAll('[data-debug="voronoi-centers"] circle')).toHaveLength(
-            generateJigsawBoard(options).pieces.length,
+        expect(view.getByRole('button', {name: 'Hide debug'})).toHaveProperty(
+            'ariaPressed',
+            'true',
         );
-        expect(view.container.querySelectorAll('[data-debug="tab-circles"] circle').length).toBeGreaterThan(0);
+        expect(
+            view.container.querySelectorAll('[data-debug="voronoi-centers"] circle'),
+        ).toHaveLength(generateJigsawBoard(options).pieces.length);
+        expect(
+            view.container.querySelectorAll('[data-debug="tab-circles"] circle').length,
+        ).toBeGreaterThan(0);
 
-        view.rerender(<JigsawBoardCreator value={defaultMonotileJigsawBoardOptions()} onChange={() => {}} />);
-        expect(view.container.querySelectorAll('[data-debug="voronoi-centers"] circle')).toHaveLength(0);
-        expect(view.container.querySelectorAll('[data-debug="tab-circles"] circle').length).toBeGreaterThan(0);
+        view.rerender(
+            <JigsawBoardCreator value={defaultMonotileJigsawBoardOptions()} onChange={() => {}} />,
+        );
+        expect(
+            view.container.querySelectorAll('[data-debug="voronoi-centers"] circle'),
+        ).toHaveLength(0);
+        expect(
+            view.container.querySelectorAll('[data-debug="tab-circles"] circle').length,
+        ).toBeGreaterThan(0);
 
         fireEvent.click(view.getByRole('button', {name: 'Hide debug'}));
         expect(view.container.querySelector('#jigsaw-debug')).toBeNull();
@@ -93,11 +113,17 @@ describe('JigsawBoardCreator', () => {
     });
 
     it('updates preview geometry when tab offset changes', () => {
-        const options = {...defaultVoronoiJigsawBoardOptions(), jitterRatio: 0, seed: 'preview-offset'};
+        const options = {
+            ...defaultVoronoiJigsawBoardOptions(),
+            jitterRatio: 0,
+            seed: 'preview-offset',
+        };
         const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
         const centered = previewPiecePaths(view.container);
 
-        view.rerender(<JigsawBoardCreator value={{...options, tabOffset: 1}} onChange={() => {}} />);
+        view.rerender(
+            <JigsawBoardCreator value={{...options, tabOffset: 1}} onChange={() => {}} />,
+        );
 
         expect(previewPiecePaths(view.container)).not.toEqual(centered);
     });
@@ -163,24 +189,167 @@ describe('JigsawBoardCreator', () => {
         expect(view.getByLabelText(/Suppress small tabs/)).toHaveProperty('disabled', false);
     });
 
+    it('renders tessellated controls without tab or jitter controls', () => {
+        const options = defaultTessellatedJigsawBoardOptions('rhombus');
+        const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
+
+        expect(view.getByLabelText('Board type')).toHaveProperty('value', 'tessellated-rhombus');
+        expect(view.getByLabelText('Initial X (%)')).toHaveProperty('value', '50');
+        expect(view.getByLabelText('Initial Y (%)')).toHaveProperty('value', '50');
+        expect(view.getByLabelText('Rotation angle')).toBeTruthy();
+        expect(view.getByLabelText('Rhombus angle')).toHaveProperty('value', '60');
+        expect(view.getByRole('button', {name: 'Beetles'})).toHaveProperty('ariaPressed', 'true');
+        expect(view.queryByLabelText('Tabs')).toBeNull();
+        expect(view.queryByLabelText('Tab offset')).toBeNull();
+        expect(view.queryByLabelText('Jitter')).toBeNull();
+        expect(view.queryByLabelText('Drop small pieces')).toBeNull();
+    });
+
+    it('updates tessellated placement and presets', () => {
+        const onChange = vi.fn();
+        const options = defaultTessellatedJigsawBoardOptions('hex');
+        const view = render(<JigsawBoardCreator value={options} onChange={onChange} />);
+
+        fireEvent.change(view.getByLabelText('Initial X (%)'), {target: {value: '25'}});
+        expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({initialPosition: {x: 0.25, y: 0.5}});
+
+        fireEvent.click(view.getByRole('button', {name: 'Snowflakes'}));
+        expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({
+            type: 'tessellated',
+            preset: 'snowflakes',
+        });
+    });
+
+    it('preserves common settings when switching tessellated shapes and board types', () => {
+        const onChange = vi.fn();
+        const options = {
+            ...defaultVoronoiJigsawBoardOptions({width: 960, height: 540}),
+            shapesAcross: 14,
+            seed: 'keep-me',
+            margin: {width: 24, color: '#123456'},
+        };
+        const view = render(<JigsawBoardCreator value={options} onChange={onChange} />);
+
+        fireEvent.change(view.getByLabelText('Board type'), {
+            target: {value: 'tessellated-square'},
+        });
+        const square = onChange.mock.calls.at(-1)?.[0];
+        expect(square).toMatchObject({
+            type: 'tessellated',
+            tileShape: 'square',
+            imageSize: {width: 960, height: 540},
+            shapesAcross: 14,
+            seed: 'keep-me',
+            margin: {width: 24, color: '#123456'},
+        });
+
+        view.rerender(<JigsawBoardCreator value={square} onChange={onChange} />);
+        fireEvent.change(view.getByLabelText('Board type'), {
+            target: {value: 'tessellated-rhombus'},
+        });
+        expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({
+            type: 'tessellated',
+            tileShape: 'rhombus',
+            seed: 'keep-me',
+        });
+    });
+
+    it('loads shape-specific preset paths when switching tessellated shapes', () => {
+        const onChange = vi.fn();
+        const hex = defaultTessellatedJigsawBoardOptions('hex');
+        const view = render(<JigsawBoardCreator value={hex} onChange={onChange} />);
+
+        fireEvent.change(view.getByLabelText('Board type'), {
+            target: {value: 'tessellated-square'},
+        });
+
+        expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({
+            type: 'tessellated',
+            tileShape: 'square',
+            preset: defaultJigsawTessellationPreset('square').id,
+            paths: defaultJigsawTessellationPreset('square').paths,
+        });
+        expect(onChange.mock.calls.at(-1)?.[0].paths).not.toEqual(hex.paths);
+    });
+
+    it('edits custom tiles transactionally in Tessellations Studio', () => {
+        const onChange = vi.fn();
+        const options = defaultTessellatedJigsawBoardOptions('hex');
+        const view = render(<JigsawBoardCreator value={options} onChange={onChange} />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Edit custom tile'}));
+        expect(view.getByText('Custom tessellated tile')).toBeTruthy();
+        fireEvent.click(view.getByText('Cancel'));
+        expect(view.queryByText('Custom tessellated tile')).toBeNull();
+        expect(onChange).not.toHaveBeenCalled();
+
+        fireEvent.click(view.getByRole('button', {name: 'Edit custom tile'}));
+        fireEvent.click(view.getByText('Apply'));
+        expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({
+            type: 'tessellated',
+            preset: 'custom',
+        });
+    });
+
+    it('shows tessellation resource errors while leaving controls editable', () => {
+        const options = {
+            ...defaultTessellatedJigsawBoardOptions('square', {width: 1, height: 4096}),
+            shapesAcross: 80,
+        };
+        const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
+
+        expect(view.getByRole('alert').textContent).toMatch(/source cells; the limit is 4,096/);
+        expect(view.getByLabelText('Shapes across')).toHaveProperty('disabled', false);
+    });
+
+    it('disables all tessellation editing controls when requested', () => {
+        const options = defaultTessellatedJigsawBoardOptions('rhombus');
+        const view = render(<JigsawBoardCreator value={options} onChange={() => {}} disabled />);
+
+        for (const label of [
+            'Board type',
+            'Shapes across',
+            'Initial X (%)',
+            'Initial Y (%)',
+            'Rotation angle',
+            'Rhombus angle',
+            'Seed',
+            'Margin',
+            'Margin color',
+        ]) {
+            expect(view.getByLabelText(label)).toHaveProperty('disabled', true);
+        }
+        for (const name of [
+            'Beetles',
+            'Snowflakes',
+            'Leaves',
+            'Edit custom tile',
+            'Randomize seed',
+        ]) {
+            expect(view.getByRole('button', {name})).toHaveProperty('disabled', true);
+        }
+    });
+
     it('downloads the current SVG preview while controls are disabled', async () => {
         const options = defaultVoronoiJigsawBoardOptions();
         const pieceCount = generateJigsawBoard(options).pieceCount;
         const createObjectURL = vi.fn(() => 'blob:jigsaw-preview');
         const revokeObjectURL = vi.fn();
         let clickedDownload = '';
-        const click = vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-            this: HTMLAnchorElement,
-        ) {
-            clickedDownload = this.download;
-        });
+        const click = vi
+            .spyOn(window.HTMLAnchorElement.prototype, 'click')
+            .mockImplementation(function (this: HTMLAnchorElement) {
+                clickedDownload = this.download;
+            });
         const originalCreateObjectURL = URL.createObjectURL;
         const originalRevokeObjectURL = URL.revokeObjectURL;
         Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: createObjectURL});
         Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: revokeObjectURL});
 
         try {
-            const view = render(<JigsawBoardCreator value={options} onChange={() => {}} disabled />);
+            const view = render(
+                <JigsawBoardCreator value={options} onChange={() => {}} disabled />,
+            );
             const button = view.getByRole('button', {name: 'Download'}) as HTMLButtonElement;
 
             expect(button.disabled).toBe(false);
@@ -196,28 +365,40 @@ describe('JigsawBoardCreator', () => {
             expect(click).toHaveBeenCalledTimes(1);
             expect(revokeObjectURL).toHaveBeenCalledWith('blob:jigsaw-preview');
         } finally {
-            Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: originalCreateObjectURL});
-            Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: originalRevokeObjectURL});
+            Object.defineProperty(URL, 'createObjectURL', {
+                configurable: true,
+                value: originalCreateObjectURL,
+            });
+            Object.defineProperty(URL, 'revokeObjectURL', {
+                configurable: true,
+                value: originalRevokeObjectURL,
+            });
         }
     });
 
     it('downloads the current config as reproducible JSON', async () => {
-        const options = {...defaultVoronoiJigsawBoardOptions(), tabOffset: 0.8, seed: 'reported-issue'};
+        const options = {
+            ...defaultVoronoiJigsawBoardOptions(),
+            tabOffset: 0.8,
+            seed: 'reported-issue',
+        };
         const createObjectURL = vi.fn(() => 'blob:jigsaw-config');
         const revokeObjectURL = vi.fn();
         let clickedDownload = '';
-        vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-            this: HTMLAnchorElement,
-        ) {
-            clickedDownload = this.download;
-        });
+        vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(
+            function (this: HTMLAnchorElement) {
+                clickedDownload = this.download;
+            },
+        );
         const originalCreateObjectURL = URL.createObjectURL;
         const originalRevokeObjectURL = URL.revokeObjectURL;
         Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: createObjectURL});
         Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: revokeObjectURL});
 
         try {
-            const view = render(<JigsawBoardCreator value={options} onChange={() => {}} disabled />);
+            const view = render(
+                <JigsawBoardCreator value={options} onChange={() => {}} disabled />,
+            );
             fireEvent.click(view.getByRole('button', {name: 'Download config'}));
 
             const blob = createObjectURL.mock.calls[0]?.[0] as Blob;
@@ -226,8 +407,14 @@ describe('JigsawBoardCreator', () => {
             expect(clickedDownload).toBe('jigsaw-board-config.json');
             expect(revokeObjectURL).toHaveBeenCalledWith('blob:jigsaw-config');
         } finally {
-            Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: originalCreateObjectURL});
-            Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: originalRevokeObjectURL});
+            Object.defineProperty(URL, 'createObjectURL', {
+                configurable: true,
+                value: originalCreateObjectURL,
+            });
+            Object.defineProperty(URL, 'revokeObjectURL', {
+                configurable: true,
+                value: originalRevokeObjectURL,
+            });
         }
     });
 });
@@ -242,5 +429,7 @@ function previewSvgSize(container: HTMLElement) {
 }
 
 function previewPiecePaths(container: HTMLElement) {
-    return [...container.querySelectorAll('.documentJigsawPreview path')].map((path) => path.getAttribute('d'));
+    return [...container.querySelectorAll('.documentJigsawPreview path')].map((path) =>
+        path.getAttribute('d'),
+    );
 }

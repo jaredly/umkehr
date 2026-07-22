@@ -12,6 +12,7 @@ import {
 } from './schema.js';
 import {
     defaultMonotileJigsawBoardOptions,
+    defaultTessellatedJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
     generateJigsawBoard,
     initialJigsawArtifacts,
@@ -33,6 +34,10 @@ import {
     type JigsawMobiusOrientation,
     type JigsawPiece,
     type JigsawSurface,
+    type JigsawTessellatedBoardOptions,
+    type JigsawTessellatedShape,
+    type JigsawTessellationPaths,
+    type JigsawTessellationPreset,
     type JigsawVoronoiFundamentalShape,
     type PathSegment,
 } from './artifacts.js';
@@ -44,6 +49,7 @@ export {
     jigsawSchema,
     validateJigsawState,
     defaultMonotileJigsawBoardOptions,
+    defaultTessellatedJigsawBoardOptions,
     defaultVoronoiJigsawBoardOptions,
     generateJigsawBoard,
     initialJigsawArtifacts,
@@ -66,6 +72,10 @@ export {
     type JigsawImageRef,
     type JigsawMobiusOrientation,
     type JigsawSurface,
+    type JigsawTessellatedBoardOptions,
+    type JigsawTessellatedShape,
+    type JigsawTessellationPaths,
+    type JigsawTessellationPreset,
     type JigsawVoronoiFundamentalShape,
     type JigsawPiece,
     type JigsawState,
@@ -87,14 +97,10 @@ export const [ProvideJigsaw, useJigsaw] = createSyncedContext<
     JigsawState,
     'type',
     JigsawEphemeralData
->(
-    'type',
-    undefined,
-    {
-        validateEphemeralData: isJigsawEphemeralData,
-        maxEphemeralBytes: 2048,
-    },
-);
+>('type', undefined, {
+    validateEphemeralData: isJigsawEphemeralData,
+    maxEphemeralBytes: 2048,
+});
 
 function isJigsawEphemeralData(input: unknown): input is JigsawEphemeralData {
     return (

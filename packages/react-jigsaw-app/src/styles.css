@@ -1,3 +1,5 @@
+@import 'tessellations-studio/styles.css';
+
 /* jigsaw feature styles. */
 
 .jigsawPanel {
@@ -996,6 +998,143 @@
     font-weight: 800;
 }
 
+.documentTessellationPresets {
+    min-width: min(100%, 360px);
+    margin: 0;
+    border: 1px solid #d7e0ea;
+    border-radius: 6px;
+    padding: 8px;
+}
+
+.documentTessellationPresetOptions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.documentTessellationPreset {
+    display: grid;
+    min-width: 0;
+    min-height: 62px;
+    grid-template-rows: 30px auto;
+    gap: 3px;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 5px;
+    background: #fff;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.documentTessellationPreset[aria-pressed='true'] {
+    border-color: #2563eb;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.documentTessellationPreset svg {
+    display: block;
+    width: 100%;
+    height: 30px;
+    overflow: visible;
+}
+
+.documentTessellationPreset path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 0.055;
+    stroke-linecap: round;
+}
+
+.documentTessellationEdit {
+    width: 100%;
+    min-height: 34px;
+    margin-top: 7px;
+}
+
+.documentTessellationStudioDialog {
+    width: min(1220px, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    border: 1px solid #aeb8c4;
+    border-radius: 8px;
+    padding: 0;
+    background: #f8fafc;
+    color: #17202a;
+}
+
+.documentTessellationStudioDialog::backdrop {
+    background: rgb(15 23 42 / 52%);
+}
+
+.documentTessellationStudioFrame {
+    display: grid;
+    min-width: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.documentTessellationStudioHeader,
+.documentTessellationStudioActions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    background: #fff;
+}
+
+.documentTessellationStudioHeader {
+    border-bottom: 1px solid #d7e0ea;
+}
+
+.documentTessellationStudioHeader h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.documentTessellationStudioHeader button {
+    width: 36px;
+    min-height: 36px;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    background: #fff;
+    font-weight: 800;
+}
+
+.documentTessellationStudioHeader button svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.documentTessellationStudioActions {
+    justify-content: flex-end;
+    border-top: 1px solid #d7e0ea;
+}
+
+.documentTessellationStudioActions button {
+    min-height: 38px;
+    border: 1px solid #b8c3cf;
+    border-radius: 5px;
+    padding: 6px 16px;
+    background: #fff;
+    color: #17202a;
+    font-weight: 800;
+}
+
+.documentTessellationStudioActions .documentTessellationStudioApply {
+    border-color: #24684f;
+    background: #24684f;
+    color: #fff;
+}
+
 .jigsawBoardCreatorPage {
     min-height: 100vh;
     padding: 24px;
@@ -1022,6 +1161,16 @@
 
     .jigsawBoardCreatorPage {
         padding: 12px;
+    }
+
+    .documentTessellationStudioDialog {
+        width: calc(100vw - 12px);
+        max-height: calc(100dvh - 12px);
+    }
+
+    .documentTessellationStudioHeader,
+    .documentTessellationStudioActions {
+        padding: 10px;
     }
 }
 

@@ -14,6 +14,7 @@ import {
     type PieceBounds,
 } from './types.js';
 import {buildHatPatch} from './hat.js';
+import {generateTessellatedJigsawBoard} from './tessellated.js';
 
 type RandomSource = () => number;
 
@@ -66,7 +67,11 @@ const DEFAULT_SEED = 'jigsaw';
 export {JIGSAW_IMAGE_SIZE} from './types.js';
 
 export function generateJigsawBoard(options: JigsawBoardOptions): JigsawBoard {
-    const normalized = options.type === 'monotile' ? normalizedMonotileOptions(options) : normalizedVoronoiOptions(options);
+    if (options.type === 'tessellated') return generateTessellatedJigsawBoard(options);
+    const normalized =
+        options.type === 'monotile'
+            ? normalizedMonotileOptions(options)
+            : normalizedVoronoiOptions(options);
     return normalized.type === 'monotile'
         ? generateMonotileJigsawBoard(normalized)
         : generateVoronoiJigsawBoard(normalized);
@@ -101,7 +106,9 @@ function normalizedVoronoiOptions(input: JigsawVoronoiBoardOptions): JigsawVoron
         tabOffset: normalizedTabOffset(input.tabOffset),
         seed: normalizedSeed(input.seed),
         margin: normalizedMargin(input.margin, input.surface),
-        fundamentalShape: isJigsawVoronoiFundamentalShape(input.fundamentalShape) ? input.fundamentalShape : 'square',
+        fundamentalShape: isJigsawVoronoiFundamentalShape(input.fundamentalShape)
+            ? input.fundamentalShape
+            : 'square',
         jitterRatio: finiteNumber(input.jitterRatio) ? input.jitterRatio : 0,
         dropAreaRatio: finiteNumber(input.dropAreaRatio) ? input.dropAreaRatio : 0,
         suppressTabsBelowEdgeLengthRatio: finiteNumber(input.suppressTabsBelowEdgeLengthRatio)
@@ -112,7 +119,9 @@ function normalizedVoronoiOptions(input: JigsawVoronoiBoardOptions): JigsawVoron
         return {
             ...common,
             surface: 'mobius',
-            mobiusOrientation: isJigsawMobiusOrientation(input.mobiusOrientation) ? input.mobiusOrientation : 'horizontal',
+            mobiusOrientation: isJigsawMobiusOrientation(input.mobiusOrientation)
+                ? input.mobiusOrientation
+                : 'horizontal',
         };
     }
     return {
@@ -137,8 +146,16 @@ function generateMonotileJigsawBoard(options: JigsawMonotileBoardOptions): Jigsa
         polygons = polygons
             .map((polygon) => clipPolygonToRect(polygon, imageSize))
             .map(simplifyCollinearPolygon)
-            .filter((polygon) => polygon.length >= 3 && Math.abs(signedPolygonArea(polygon)) > 1e-6);
-        polygons = joinSmallMonotilePolygons(polygons, imageSize, options.dropAreaRatio, options.shapesAcross, random);
+            .filter(
+                (polygon) => polygon.length >= 3 && Math.abs(signedPolygonArea(polygon)) > 1e-6,
+            );
+        polygons = joinSmallMonotilePolygons(
+            polygons,
+            imageSize,
+            options.dropAreaRatio,
+            options.shapesAcross,
+            random,
+        );
     } else {
         polygons = polygons.map(simplifyCollinearPolygon);
     }
@@ -179,15 +196,13 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
     const mobiusOrientation = options.surface === 'mobius' ? options.mobiusOrientation : undefined;
     if (options.surface === 'mobius' && mobiusOrientation === 'horizontal') {
         return transposeHorizontalMobiusVoronoiBoard(
-            generateVoronoiJigsawBoard(
-                {
-                    ...options,
-                    mobiusOrientation: 'vertical',
-                    imageSize: {width: surfaceSize.height, height: surfaceSize.width},
-                    shapesAcross: shapesDown,
-                    shapesDown: shapesAcross,
-                },
-            ),
+            generateVoronoiJigsawBoard({
+                ...options,
+                mobiusOrientation: 'vertical',
+                imageSize: {width: surfaceSize.height, height: surfaceSize.width},
+                shapesAcross: shapesDown,
+                shapesDown: shapesAcross,
+            }),
             surfaceSize,
         );
     }
@@ -201,14 +216,30 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
         width: surfaceSize.width / shapeScale.x,
         height: surfaceSize.height / shapeScale.y,
     };
-    let sourceCells = sourceCellsForFundamentalShape(options.fundamentalShape, logicalSurfaceSize, 1, random);
+    let sourceCells = sourceCellsForFundamentalShape(
+        options.fundamentalShape,
+        logicalSurfaceSize,
+        1,
+        random,
+    );
     if (options.surface !== 'plane') {
-        const surfaceRect = {left: 0, top: 0, right: logicalSurfaceSize.width, bottom: logicalSurfaceSize.height};
+        const surfaceRect = {
+            left: 0,
+            top: 0,
+            right: logicalSurfaceSize.width,
+            bottom: logicalSurfaceSize.height,
+        };
         sourceCells = sourceCells.filter((cell) => pointInRect(cell.center, surfaceRect));
     }
     let baseSites = sourceCells.map((cell) =>
         scaleCoord(
-            jitterSite(cell.center, options.jitterRatio, logicalSurfaceSize, options.surface, random),
+            jitterSite(
+                cell.center,
+                options.jitterRatio,
+                logicalSurfaceSize,
+                options.surface,
+                random,
+            ),
             shapeScale,
         ),
     );
@@ -217,7 +248,11 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
         center: scaleCoord(cell.center, shapeScale),
         polygon: cell.polygon.map((point) => scaleCoord(point, shapeScale)),
     }));
-    const effectiveDropAreaRatio = scaledDropAreaRatio(options.dropAreaRatio, shapesAcross, shapesDown);
+    const effectiveDropAreaRatio = scaledDropAreaRatio(
+        options.dropAreaRatio,
+        shapesAcross,
+        shapesDown,
+    );
     const directPolygons =
         options.surface === 'plane' && options.jitterRatio === 0 && effectiveDropAreaRatio === 0
             ? sourceCells.map((cell) => cell.polygon)
@@ -237,11 +272,18 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
         }
     }
 
-    const concreteGrid = squareishGrid(options.surface === 'mobius' ? baseSites.length * 2 : baseSites.length);
+    const concreteGrid = squareishGrid(
+        options.surface === 'mobius' ? baseSites.length * 2 : baseSites.length,
+    );
     const polygons = directPolygons ?? baseVoronoiPolygons(baseSites, surfaceSize, options.surface);
     const geometry =
         options.surface === 'mobius'
-            ? mobiusVoronoiGeometryAll(baseSites, surfaceSize, imageSize, mirrorOrderForSourceCells(sourceCells))
+            ? mobiusVoronoiGeometryAll(
+                  baseSites,
+                  surfaceSize,
+                  imageSize,
+                  mirrorOrderForSourceCells(sourceCells),
+              )
             : {
                   sites: baseSites,
                   polygons,
@@ -268,7 +310,8 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
             tabs: options.tabs,
             tabOffset: options.tabOffset,
             tabRadiusScale: lowJitterTabRadiusScale(options.jitterRatio, options.tabOffset),
-            suppressTabsBelowLength: Math.min(shapeScale.x, shapeScale.y) * options.suppressTabsBelowEdgeLengthRatio,
+            suppressTabsBelowLength:
+                Math.min(shapeScale.x, shapeScale.y) * options.suppressTabsBelowEdgeLengthRatio,
             pairedPieces: mobiusPairs,
             random,
         }),
@@ -282,7 +325,9 @@ function generateVoronoiJigsawBoard(options: JigsawVoronoiBoardOptions): JigsawB
         surfaceSize,
         pieceCount: pieces.length,
         grid: concreteGrid,
-        ...(margin.width > 0 || options.fundamentalShape === 'hex' ? {backgroundColor: margin.color} : {}),
+        ...(margin.width > 0 || options.fundamentalShape === 'hex'
+            ? {backgroundColor: margin.color}
+            : {}),
         ...(options.surface !== 'plane' ? {surface: options.surface} : {}),
         ...(options.surface === 'mobius' && mobiusOrientation ? {mobiusOrientation} : {}),
         ...(mobiusPairs ? {mobiusPairs} : {}),
@@ -393,17 +438,18 @@ function normalizedShapesAcross(input: unknown) {
     return typeof input === 'number' && Number.isFinite(input) ? clamp(input, 1, 80) : 4;
 }
 
-function scaledDropAreaRatio(dropAreaRatio: number, shapesAcross: number, shapesDown = shapesAcross) {
+function scaledDropAreaRatio(
+    dropAreaRatio: number,
+    shapesAcross: number,
+    shapesDown = shapesAcross,
+) {
     if (!Number.isFinite(dropAreaRatio) || dropAreaRatio <= 0) return 0;
     const normalizedAcross = normalizedShapesAcross(shapesAcross);
     const normalizedDown = normalizedShapesAcross(shapesDown);
     return dropAreaRatio / (normalizedAcross * normalizedDown);
 }
 
-function normalizedMargin(
-    margin: JigsawBoardOptions['margin'],
-    surface: JigsawSurface = 'plane',
-) {
+function normalizedMargin(margin: JigsawBoardOptions['margin'], surface: JigsawSurface = 'plane') {
     if (surface === 'torus') return {width: 0, color: margin.color};
     return {
         width: Number.isFinite(margin.width) ? Math.max(0, Math.round(margin.width)) : 0,
@@ -459,7 +505,10 @@ function mirrorOrderForSourceCells(sourceCells: VoronoiSourceCell[]) {
         .flatMap(([_row, row]) => row.sort((a, b) => b.col - a.col).map((entry) => entry.index));
 }
 
-function squareSourceCells(size: {width: number; height: number}, edgeLength: number): VoronoiSourceCell[] {
+function squareSourceCells(
+    size: {width: number; height: number},
+    edgeLength: number,
+): VoronoiSourceCell[] {
     const cols = Math.max(1, Math.ceil(size.width / edgeLength));
     const rows = Math.max(1, Math.ceil(size.height / edgeLength));
     const cells: VoronoiSourceCell[] = [];
@@ -484,14 +533,28 @@ function squareSourceCells(size: {width: number; height: number}, edgeLength: nu
     return cells;
 }
 
-function hexSourceCells(size: {width: number; height: number}, edgeLength: number, random: RandomSource): VoronoiSourceCell[] {
+function hexSourceCells(
+    size: {width: number; height: number},
+    edgeLength: number,
+    random: RandomSource,
+): VoronoiSourceCell[] {
     return hexCellsForImage(size, edgeLength, {x: random(), y: random()}).flatMap((cell) => {
         if (Math.abs(signedPolygonArea(cell.polygon)) <= 1e-6) return [];
-        return [{center: centerOfBounds(boundsForPolygon(cell.polygon)), polygon: cell.polygon, row: cell.row, col: cell.col}];
+        return [
+            {
+                center: centerOfBounds(boundsForPolygon(cell.polygon)),
+                polygon: cell.polygon,
+                row: cell.row,
+                col: cell.col,
+            },
+        ];
     });
 }
 
-function triangleSourceCells(size: {width: number; height: number}, edgeLength: number): VoronoiSourceCell[] {
+function triangleSourceCells(
+    size: {width: number; height: number},
+    edgeLength: number,
+): VoronoiSourceCell[] {
     const height = (Math.sqrt(3) / 2) * edgeLength;
     const cells: VoronoiSourceCell[] = [];
     let index = 0;
@@ -543,7 +606,8 @@ function jitterSite(
         x: site.x + Math.cos(angle) * distance,
         y: site.y + Math.sin(angle) * distance,
     };
-    if (surface === 'torus') return {x: modulo(jittered.x, size.width), y: modulo(jittered.y, size.height)};
+    if (surface === 'torus')
+        return {x: modulo(jittered.x, size.width), y: modulo(jittered.y, size.height)};
     return {x: clamp(jittered.x, 0, size.width), y: clamp(jittered.y, 0, size.height)};
 }
 
@@ -556,7 +620,12 @@ function baseVoronoiPolygons(
         return sites.map((site, index) => periodicVoronoiCellAll(site, index, sites, size));
     }
     return sites.map((site, index) =>
-        voronoiCellAll(site, index, sites, {left: 0, top: 0, right: size.width, bottom: size.height}),
+        voronoiCellAll(site, index, sites, {
+            left: 0,
+            top: 0,
+            right: size.width,
+            bottom: size.height,
+        }),
     );
 }
 
@@ -612,7 +681,12 @@ function mobiusVoronoiGeometryAll(
     surfaceSize: {width: number; height: number},
     imageSize: {width: number; height: number},
     mirrorOrder: number[] = baseSites.map((_site, index) => index),
-): {sites: Coord[]; polygons: Coord[][]; sharedEdges: SharedEdge[]; mobiusPairs: Record<string, number>} {
+): {
+    sites: Coord[];
+    polygons: Coord[][];
+    sharedEdges: SharedEdge[];
+    mobiusPairs: Record<string, number>;
+} {
     const coverBands = [-1, 0, 1, 2];
     const coverSites: Array<{site: Coord; source: number; band: number}> = [];
     for (const band of coverBands) {
@@ -637,7 +711,12 @@ function mobiusVoronoiGeometryAll(
         bottom: surfaceSize.height * 3,
     };
     const coverPolygons = coverSites.map((site, index) =>
-        voronoiCellAll(site.site, index, coverSites.map((entry) => entry.site), coverRect),
+        voronoiCellAll(
+            site.site,
+            index,
+            coverSites.map((entry) => entry.site),
+            coverRect,
+        ),
     );
     const band0Offset = coverBands.indexOf(0) * baseSites.length;
     const previousBandOffset = coverBands.indexOf(-1) * baseSites.length;
@@ -714,7 +793,12 @@ function sharedEdgesForPeriodicPolygonsAll(
                     const shift = {x: col * imageSize.width, y: row * imageSize.height};
                     const key = periodicEdgeKey(a, b, shift, imageSize);
                     if (seen.has(key)) continue;
-                    const edge = sharedEdgeForPolygons(a, polygons[a], b, shiftPolygon(polygons[b], shift));
+                    const edge = sharedEdgeForPolygons(
+                        a,
+                        polygons[a],
+                        b,
+                        shiftPolygon(polygons[b], shift),
+                    );
                     if (!edge) continue;
                     seen.add(key);
                     edges.push({
@@ -745,7 +829,12 @@ function sharedEdgesForVerticalPeriodicPolygonsAll(
             ]) {
                 const key = periodicEdgeKey(a, b, shift, imageSize);
                 if (seen.has(key)) continue;
-                const edge = sharedEdgeForPolygons(a, polygons[a], b, shiftPolygon(polygons[b], shift));
+                const edge = sharedEdgeForPolygons(
+                    a,
+                    polygons[a],
+                    b,
+                    shiftPolygon(polygons[b], shift),
+                );
                 if (!edge || !edgeIsOnVerticalPeriodBoundary(edge, imageSize.height)) continue;
                 seen.add(key);
                 edges.push({
@@ -761,10 +850,7 @@ function sharedEdgesForVerticalPeriodicPolygonsAll(
 }
 
 function clipPolygonToRect(polygon: Coord[], size: {width: number; height: number}) {
-    return clipRight(
-        clipBottom(clipLeft(clipTop(polygon, 0), 0), size.height),
-        size.width,
-    );
+    return clipRight(clipBottom(clipLeft(clipTop(polygon, 0), 0), size.height), size.width);
 }
 
 function joinSmallMonotilePolygons(
@@ -792,7 +878,9 @@ function joinSmallMonotilePolygons(
             .filter(
                 (candidate) =>
                     candidate.area < minArea &&
-                    candidate.neighbors.some((neighbor) => !failedPairs.has(edgeKey(candidate.index, neighbor))),
+                    candidate.neighbors.some(
+                        (neighbor) => !failedPairs.has(edgeKey(candidate.index, neighbor)),
+                    ),
             );
         if (!candidates.length) break;
 
@@ -848,19 +936,31 @@ function mergeAdjacentPolygons(a: Coord[], b: Coord[]) {
     return stitchBoundaryFragments(boundary);
 }
 
-function splitPolygonBoundaryFragments(polygon: Coord[], other: Coord[], source: number): BoundaryFragment[] {
+function splitPolygonBoundaryFragments(
+    polygon: Coord[],
+    other: Coord[],
+    source: number,
+): BoundaryFragment[] {
     const fragments: BoundaryFragment[] = [];
     for (let index = 0; index < polygon.length; index++) {
         const from = polygon[index];
         const to = polygon[(index + 1) % polygon.length];
         const points = [from, to];
         for (let otherIndex = 0; otherIndex < other.length; otherIndex++) {
-            const overlap = segmentOverlap(from, to, other[otherIndex], other[(otherIndex + 1) % other.length]);
+            const overlap = segmentOverlap(
+                from,
+                to,
+                other[otherIndex],
+                other[(otherIndex + 1) % other.length],
+            );
             if (!overlap) continue;
             points.push(overlap.start, overlap.end);
         }
         const sorted = dedupePolygon(
-            points.sort((left, right) => segmentParameter(from, to, left) - segmentParameter(from, to, right)),
+            points.sort(
+                (left, right) =>
+                    segmentParameter(from, to, left) - segmentParameter(from, to, right),
+            ),
         );
         for (let pointIndex = 0; pointIndex < sorted.length - 1; pointIndex++) {
             const fragment = {from: sorted[pointIndex], to: sorted[pointIndex + 1], source};
@@ -884,7 +984,9 @@ function stitchBoundaryFragments(fragments: BoundaryFragment[]) {
         let currentKey = coordKey(first.to);
 
         for (let guard = 0; guard < fragments.length && currentKey !== startKey; guard++) {
-            const nextIndex = [...unused].find((index) => coordKey(fragments[index].from) === currentKey);
+            const nextIndex = [...unused].find(
+                (index) => coordKey(fragments[index].from) === currentKey,
+            );
             if (nextIndex === undefined) break;
             unused.delete(nextIndex);
             const next = fragments[nextIndex];
@@ -895,7 +997,8 @@ function stitchBoundaryFragments(fragments: BoundaryFragment[]) {
         if (currentKey !== startKey) return null;
         ring.pop();
         const simplified = simplifyCollinearPolygon(dedupePolygon(ring));
-        if (simplified.length >= 3 && Math.abs(signedPolygonArea(simplified)) > 1e-6) rings.push(simplified);
+        if (simplified.length >= 3 && Math.abs(signedPolygonArea(simplified)) > 1e-6)
+            rings.push(simplified);
     }
 
     if (!rings.length) return null;
@@ -919,31 +1022,47 @@ function undirectedFragmentKey(fragment: BoundaryFragment) {
 }
 
 function clipTop(polygon: Coord[], top: number) {
-    return clipToBoundary(polygon, (point) => point.y >= top, (a, b) => {
-        const t = (top - a.y) / (b.y - a.y);
-        return {x: a.x + (b.x - a.x) * t, y: top};
-    });
+    return clipToBoundary(
+        polygon,
+        (point) => point.y >= top,
+        (a, b) => {
+            const t = (top - a.y) / (b.y - a.y);
+            return {x: a.x + (b.x - a.x) * t, y: top};
+        },
+    );
 }
 
 function clipBottom(polygon: Coord[], bottom: number) {
-    return clipToBoundary(polygon, (point) => point.y <= bottom, (a, b) => {
-        const t = (bottom - a.y) / (b.y - a.y);
-        return {x: a.x + (b.x - a.x) * t, y: bottom};
-    });
+    return clipToBoundary(
+        polygon,
+        (point) => point.y <= bottom,
+        (a, b) => {
+            const t = (bottom - a.y) / (b.y - a.y);
+            return {x: a.x + (b.x - a.x) * t, y: bottom};
+        },
+    );
 }
 
 function clipLeft(polygon: Coord[], left: number) {
-    return clipToBoundary(polygon, (point) => point.x >= left, (a, b) => {
-        const t = (left - a.x) / (b.x - a.x);
-        return {x: left, y: a.y + (b.y - a.y) * t};
-    });
+    return clipToBoundary(
+        polygon,
+        (point) => point.x >= left,
+        (a, b) => {
+            const t = (left - a.x) / (b.x - a.x);
+            return {x: left, y: a.y + (b.y - a.y) * t};
+        },
+    );
 }
 
 function clipRight(polygon: Coord[], right: number) {
-    return clipToBoundary(polygon, (point) => point.x <= right, (a, b) => {
-        const t = (right - a.x) / (b.x - a.x);
-        return {x: right, y: a.y + (b.y - a.y) * t};
-    });
+    return clipToBoundary(
+        polygon,
+        (point) => point.x <= right,
+        (a, b) => {
+            const t = (right - a.x) / (b.x - a.x);
+            return {x: right, y: a.y + (b.y - a.y) * t};
+        },
+    );
 }
 
 function clipToBoundary(
@@ -1038,7 +1157,10 @@ function polygonIntersectsRect(
     return false;
 }
 
-function pointInRect(point: Coord, rect: {left: number; top: number; right: number; bottom: number}) {
+function pointInRect(
+    point: Coord,
+    rect: {left: number; top: number; right: number; bottom: number},
+) {
     const epsilon = 1e-7;
     return (
         point.x >= rect.left - epsilon &&
@@ -1172,7 +1294,15 @@ function mobiusVoronoiGeometry(
         for (let row = 0; row < grid.rows; row++) {
             for (let col = 0; col < grid.cols; col++) {
                 coverSites.push(
-                    mobiusCoverSite(baseSites, grid, row, col, band, imageSize.width, surfaceSize.height),
+                    mobiusCoverSite(
+                        baseSites,
+                        grid,
+                        row,
+                        col,
+                        band,
+                        imageSize.width,
+                        surfaceSize.height,
+                    ),
                 );
             }
         }
@@ -1344,7 +1474,10 @@ function pointIsCollinearBetween(previous: Coord, point: Coord, following: Coord
     const lengthProduct = Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y);
     if (lengthProduct <= 1e-10) return true;
     if (Math.abs(cross(a, b)) > 1e-7 * lengthProduct) return false;
-    return distance(previous, point) + distance(point, following) - distance(previous, following) <= 1e-5;
+    return (
+        distance(previous, point) + distance(point, following) - distance(previous, following) <=
+        1e-5
+    );
 }
 
 function boundsForPolygon(polygon: Coord[]): {
@@ -1387,11 +1520,18 @@ function polygonToMask(
     piece: number,
     edgeSpansBySide: Map<string, SharedEdgeSpan[]>,
 ): PathSegment[] {
-    const mask: PathSegment[] = polygon.map((point) => ({type: 'Line', to: subtract(point, center)}));
+    const mask: PathSegment[] = polygon.map((point) => ({
+        type: 'Line',
+        to: subtract(point, center),
+    }));
     for (let index = 0; index < polygon.length; index++) {
         const from = polygon[index];
         const to = polygon[(index + 1) % polygon.length];
-        const spans = orientedEdgeSpansForSide(edgeSpansBySide.get(pieceSideKey(piece, index)) ?? [], from, to);
+        const spans = orientedEdgeSpansForSide(
+            edgeSpansBySide.get(pieceSideKey(piece, index)) ?? [],
+            from,
+            to,
+        );
         if (spans.length !== 1 || spans[0].startT > 1e-6 || spans[0].endT < 1 - 1e-6) {
             continue;
         }
@@ -1447,17 +1587,33 @@ function pieceSideKey(piece: number, side: number) {
     return `${piece}:${side}`;
 }
 
-function orientedEdgeSpansForSide(spans: SharedEdgeSpan[], from: Coord, to: Coord): OrientedEdgeSpan[] {
+function orientedEdgeSpansForSide(
+    spans: SharedEdgeSpan[],
+    from: Coord,
+    to: Coord,
+): OrientedEdgeSpan[] {
     return spans
         .flatMap((span) => {
             const startT = segmentParameter(from, to, span.start);
             const endT = segmentParameter(from, to, span.end);
-            if (!Number.isFinite(startT) || !Number.isFinite(endT) || Math.abs(startT - endT) <= 1e-6) {
+            if (
+                !Number.isFinite(startT) ||
+                !Number.isFinite(endT) ||
+                Math.abs(startT - endT) <= 1e-6
+            ) {
                 return [];
             }
             return startT <= endT
                 ? [{...span, startT, endT}]
-                : [{edgeId: span.edgeId, start: span.end, end: span.start, startT: endT, endT: startT}];
+                : [
+                      {
+                          edgeId: span.edgeId,
+                          start: span.end,
+                          end: span.start,
+                          startT: endT,
+                          endT: startT,
+                      },
+                  ];
         })
         .sort((a, b) => a.startT - b.startT || a.endT - b.endT || a.edgeId.localeCompare(b.edgeId));
 }
@@ -1506,7 +1662,9 @@ function piecesFromPolygons({
         : new Map<string, TabSpec>();
     const masks = tabs
         ? tabbedMasksForPolygons(polygons, centers, tabSpecs, edgeSpansBySide)
-        : polygons.map((polygon, index) => polygonToMask(polygon, centers[index], index, edgeSpansBySide));
+        : polygons.map((polygon, index) =>
+              polygonToMask(polygon, centers[index], index, edgeSpansBySide),
+          );
     return polygons.map((polygon, index): JigsawPiece => {
         const center = centers[index];
         const mask = masks[index];
@@ -1532,7 +1690,11 @@ function mirrorMobiusPieces(
     surfaceSize: {width: number; height: number},
 ) {
     if (!mobiusPairs) return pieces;
-    const result = pieces.map((piece) => ({...piece, mask: [...piece.mask], bounds: {...piece.bounds}}));
+    const result = pieces.map((piece) => ({
+        ...piece,
+        mask: [...piece.mask],
+        bounds: {...piece.bounds},
+    }));
     for (const [pieceKey, paired] of Object.entries(mobiusPairs)) {
         const pieceIndex = Number(pieceKey);
         if (!Number.isInteger(pieceIndex) || pieceIndex > paired) continue;
@@ -1660,7 +1822,10 @@ function reverseDrawableSegment(segment: DrawablePathSegment): DrawablePathSegme
     return {type: 'Line', from: segment.to, to: segment.from, ...edgeIdField(segment.edgeId)};
 }
 
-function pathSegmentsFromDrawableSegments(segments: DrawablePathSegment[], center: Coord): PathSegment[] {
+function pathSegmentsFromDrawableSegments(
+    segments: DrawablePathSegment[],
+    center: Coord,
+): PathSegment[] {
     const first = segments[0];
     if (!first) return [];
     return [
@@ -1726,7 +1891,10 @@ function pathSegmentWithoutEdgeId(segment: PathSegment): PathSegment {
 function drawablePathEdges(mask: PathSegment[], center: Coord): IndexedDrawablePathSegment[] {
     const [first] = mask;
     if (!first) return [];
-    const edges = drawablePathSegments(mask, center).map((edge, offset) => ({...edge, index: offset + 1}));
+    const edges = drawablePathSegments(mask, center).map((edge, offset) => ({
+        ...edge,
+        index: offset + 1,
+    }));
     const last = mask[mask.length - 1];
     if (last && !pointsClose(last.to, first.to)) {
         edges.push({
@@ -1770,7 +1938,10 @@ function neighborsFromSharedEdges(
     imageSize: {width: number; height: number},
     surface: JigsawSurface,
 ) {
-    const neighbors = new Map<number, Array<{piece: number; offset: Coord; flip?: {x: boolean; y: boolean}}>>();
+    const neighbors = new Map<
+        number,
+        Array<{piece: number; offset: Coord; flip?: {x: boolean; y: boolean}}>
+    >();
     for (let index = 0; index < centers.length; index++) neighbors.set(index, []);
     const seen = new Set<string>();
     for (const edge of sharedEdges) {
@@ -1782,10 +1953,15 @@ function neighborsFromSharedEdges(
             surface === 'torus'
                 ? shortestWrappedDelta(centers[edge.a], centers[edge.b], imageSize)
                 : flip.x || flip.y || edge.wrap
-                  ? subtract(transformedEdgePoint(centers[edge.b], edge, imageSize), centers[edge.a])
+                  ? subtract(
+                        transformedEdgePoint(centers[edge.b], edge, imageSize),
+                        centers[edge.a],
+                    )
                   : subtract(centers[edge.b], centers[edge.a]);
         neighbors.get(edge.a)?.push(neighborEntry(edge.b, offset, flip));
-        neighbors.get(edge.b)?.push(neighborEntry(edge.a, reverseOffsetForFlip(offset, flip), flip));
+        neighbors
+            .get(edge.b)
+            ?.push(neighborEntry(edge.a, reverseOffsetForFlip(offset, flip), flip));
     }
     return neighbors;
 }
@@ -1809,7 +1985,11 @@ function edgeIdField(edgeId: string | undefined): {edgeId?: string} {
     return edgeId ? {edgeId} : {};
 }
 
-function transformedEdgePoint(point: Coord, edge: SharedEdge, imageSize: {width: number; height: number}) {
+function transformedEdgePoint(
+    point: Coord,
+    edge: SharedEdge,
+    imageSize: {width: number; height: number},
+) {
     const flip = normalizedFlip(edge.flip);
     return add(
         {
@@ -1940,7 +2120,12 @@ function edgeIsOnVerticalPeriodBoundary(edge: SharedEdge, height: number) {
     );
 }
 
-function periodicEdgeKey(a: number, b: number, shift: Coord, imageSize: {width: number; height: number}) {
+function periodicEdgeKey(
+    a: number,
+    b: number,
+    shift: Coord,
+    imageSize: {width: number; height: number},
+) {
     const shiftX = Math.round(shift.x / imageSize.width);
     const shiftY = Math.round(shift.y / imageSize.height);
     if (a < b) return `${a}:${b}:${shiftX}:${shiftY}`;
@@ -1988,7 +2173,10 @@ function sharedEdgesForPolygonPair(
 function mergeSharedEdges(edges: SharedEdge[]) {
     if (edges.length < 2) return edges;
 
-    const groups = new Map<string, Array<{edge: SharedEdge; line: EdgeLine; min: number; max: number}>>();
+    const groups = new Map<
+        string,
+        Array<{edge: SharedEdge; line: EdgeLine; min: number; max: number}>
+    >();
     const passthrough: SharedEdge[] = [];
     for (const edge of edges) {
         const line = edgeLine(edge.start, edge.end);
@@ -2257,7 +2445,10 @@ function tabSpecsForSharedEdges(
                 edgeLines[other],
                 margin,
             );
-            radius = Math.min(radius, (distance(centers[index], centers[other]) - spacingMargin) / 2);
+            radius = Math.min(
+                radius,
+                (distance(centers[index], centers[other]) - spacingMargin) / 2,
+            );
         }
         return radius;
     };
@@ -2300,7 +2491,8 @@ function tabSpecsForSharedEdges(
                 edge: pairedEdge,
                 centerT: 0.5,
                 radius: radius * tabRadiusScale,
-                outwardPiece: pairedOutward ?? (rootOutwardPiece === edge.a ? pairedEdge.a : pairedEdge.b),
+                outwardPiece:
+                    pairedOutward ?? (rootOutwardPiece === edge.a ? pairedEdge.a : pairedEdge.b),
                 startScale: scale.start,
                 endScale: scale.end,
                 profileScale: 1,
@@ -2313,7 +2505,12 @@ function tabSpecsForSharedEdges(
     return specs;
 }
 
-function offsetTabSpecs(tabSpecs: Map<string, TabSpec>, margin: number, tabOffset: number, random: RandomSource) {
+function offsetTabSpecs(
+    tabSpecs: Map<string, TabSpec>,
+    margin: number,
+    tabOffset: number,
+    random: RandomSource,
+) {
     const specs = [...tabSpecs.values()];
     const processed = new Set<string>();
     for (const tab of specs) {
@@ -2332,7 +2529,8 @@ function offsetTabSpecs(tabSpecs: Map<string, TabSpec>, margin: number, tabOffse
         }
         const distanceAlongEdge = Math.sqrt(random()) * Math.max(0, maximum) * tabOffset;
         tab.centerT = offsetCenterT(tab, direction, distanceAlongEdge);
-        if (paired && paired !== tab) paired.centerT = offsetCenterT(paired, -direction, distanceAlongEdge);
+        if (paired && paired !== tab)
+            paired.centerT = offsetCenterT(paired, -direction, distanceAlongEdge);
         for (const entry of unit) {
             if (entry.edge.id) processed.add(entry.edge.id);
         }
@@ -2354,15 +2552,29 @@ function maximumTabOffsetDistance(
     const line = edgeLine(tab.edge.start, tab.edge.end);
     for (const other of allTabs) {
         if (other === tab || (other.edge.id && unitIds.has(other.edge.id))) continue;
-        const spacing = tabSpacingMargin(tab.edge, other.edge, line, edgeLine(other.edge.start, other.edge.end), margin);
+        const spacing = tabSpacingMargin(
+            tab.edge,
+            other.edge,
+            line,
+            edgeLine(other.edge.start, other.edge.end),
+            margin,
+        );
         const clearance = tab.radius + other.radius + spacing;
-        maximum = Math.min(maximum, firstRayCircleIntersection(center, ray, tabCenter(other), clearance));
+        maximum = Math.min(
+            maximum,
+            firstRayCircleIntersection(center, ray, tabCenter(other), clearance),
+        );
         if (maximum <= 0) return 0;
     }
     return maximum;
 }
 
-function firstRayCircleIntersection(origin: Coord, direction: Coord, center: Coord, radius: number) {
+function firstRayCircleIntersection(
+    origin: Coord,
+    direction: Coord,
+    center: Coord,
+    radius: number,
+) {
     const delta = subtract(origin, center);
     const projection = dot(delta, direction);
     const constant = dot(delta, delta) - radius * radius;
@@ -2392,7 +2604,12 @@ function pairedTabEndpointScale(edge: SharedEdge, pairedEdge: SharedEdge, polygo
 function tabEndpointScale(edge: SharedEdge, polygons: Coord[][]) {
     const aScale = tabEndpointScaleForPiece(polygons[edge.a], edge.aSide, edge.start, edge.end);
     const bEndpoints = edgeEndpointsForPiece(edge, edge.b);
-    const bScale = tabEndpointScaleForPiece(polygons[edge.b], edge.bSide, bEndpoints.start, bEndpoints.end);
+    const bScale = tabEndpointScaleForPiece(
+        polygons[edge.b],
+        edge.bSide,
+        bEndpoints.start,
+        bEndpoints.end,
+    );
     return {
         start: Math.min(aScale.start, bScale.start),
         end: Math.min(aScale.end, bScale.end),
@@ -2529,7 +2746,11 @@ function tabbedMasksForPolygons(
     return masks;
 }
 
-function unsafeTabbedEdgeIds(masks: PathSegment[][], centers: Coord[], tabSpecs: Map<string, TabSpec>) {
+function unsafeTabbedEdgeIds(
+    masks: PathSegment[][],
+    centers: Coord[],
+    tabSpecs: Map<string, TabSpec>,
+) {
     const specsByEdgeId = tabSpecsByEdgeId(tabSpecs);
     const result = new Set<string>();
     masks.forEach((mask, piece) => {
@@ -2561,7 +2782,11 @@ function tabbedEdgeIdsForMask(mask: PathSegment[], specsByEdgeId: Map<string, Ta
     return result;
 }
 
-function shallowTabSpec(tabSpecs: Map<string, TabSpec>, edgeId: string, visited = new Set<string>()): boolean {
+function shallowTabSpec(
+    tabSpecs: Map<string, TabSpec>,
+    edgeId: string,
+    visited = new Set<string>(),
+): boolean {
     if (visited.has(edgeId)) return false;
     visited.add(edgeId);
     const tab = tabSpecForEdgeId(tabSpecs, edgeId);
@@ -2569,7 +2794,9 @@ function shallowTabSpec(tabSpecs: Map<string, TabSpec>, edgeId: string, visited 
     const nextScale = Math.max(MIN_TAB_PROFILE_SCALE, tab.profileScale * TAB_SAFETY_SHALLOW_FACTOR);
     const changed = nextScale < tab.profileScale - 1e-9;
     if (changed) tab.profileScale = nextScale;
-    const pairedChanged = tab.pairedEdgeId ? shallowTabSpec(tabSpecs, tab.pairedEdgeId, visited) : false;
+    const pairedChanged = tab.pairedEdgeId
+        ? shallowTabSpec(tabSpecs, tab.pairedEdgeId, visited)
+        : false;
     return changed || pairedChanged;
 }
 
@@ -2593,7 +2820,14 @@ function sampledMaskSelfIntersection(
     for (let first = 0; first < edges.length; first++) {
         for (let second = first + 1; second < edges.length; second++) {
             if (sampledMaskEdgesAreAdjacent(first, second, edges.length)) continue;
-            if (!strictMaskSegmentIntersection(edges[first].from, edges[first].to, edges[second].from, edges[second].to)) {
+            if (
+                !strictMaskSegmentIntersection(
+                    edges[first].from,
+                    edges[first].to,
+                    edges[second].from,
+                    edges[second].to,
+                )
+            ) {
                 continue;
             }
             return {
@@ -2623,7 +2857,12 @@ function sampledMaskEdges(mask: PathSegment[], center: Coord, samplesPerCurve: n
     return result;
 }
 
-function sampledMaskSegmentPoints(from: Coord, segment: PathSegment, center: Coord, samplesPerCurve: number) {
+function sampledMaskSegmentPoints(
+    from: Coord,
+    segment: PathSegment,
+    center: Coord,
+    samplesPerCurve: number,
+) {
     if (segment.type === 'Line') return [add(segment.to, center)];
     const result: Coord[] = [];
     const count = Math.max(1, Math.floor(samplesPerCurve));
@@ -2644,7 +2883,12 @@ function sampledMaskSegmentPoints(from: Coord, segment: PathSegment, center: Coo
     return result;
 }
 
-function pushSampledMaskEdge(result: SampledMaskEdge[], from: Coord, to: Coord, maskSegment: number) {
+function pushSampledMaskEdge(
+    result: SampledMaskEdge[],
+    from: Coord,
+    to: Coord,
+    maskSegment: number,
+) {
     if (distance(from, to) <= 1e-7) return;
     result.push({from, to, maskSegment});
 }
@@ -2700,12 +2944,25 @@ function tabbedPolygonToMask(
     for (let index = 0; index < polygon.length; index++) {
         const from = polygon[index];
         const to = polygon[(index + 1) % polygon.length];
-        const spans = orientedEdgeSpansForSide(edgeSpansBySide.get(pieceSideKey(piece, index)) ?? [], from, to);
+        const spans = orientedEdgeSpansForSide(
+            edgeSpansBySide.get(pieceSideKey(piece, index)) ?? [],
+            from,
+            to,
+        );
         for (const span of spans) {
             pushLineTo(mask, span.start, center);
             const tab = tabSpecForEdgeId(tabSpecs, span.edgeId);
             if (tab) {
-                pushTabSegments(mask, span.start, span.end, center, piece, tab, clockwise, span.edgeId);
+                pushTabSegments(
+                    mask,
+                    span.start,
+                    span.end,
+                    center,
+                    piece,
+                    tab,
+                    clockwise,
+                    span.edgeId,
+                );
             } else {
                 pushLineTo(mask, span.end, center, span.edgeId);
             }
@@ -2760,7 +3017,10 @@ function pushTabSegments(
     const leftBulgeOffset = tab.radius * 0.4 * leftTransitionScale;
     const rightBulgeOffset = tab.radius * 0.4 * rightTransitionScale;
 
-    const leftNeck = add(tabCenter, add(multiply(tangent, -neckOffset), multiply(bulge, -leftNeckDepth)));
+    const leftNeck = add(
+        tabCenter,
+        add(multiply(tangent, -neckOffset), multiply(bulge, -leftNeckDepth)),
+    );
     const leftShoulder = add(
         tabCenter,
         add(multiply(tangent, -shoulderOffset), multiply(bulge, leftShoulderDepth)),
@@ -2770,7 +3030,10 @@ function pushTabSegments(
         tabCenter,
         add(multiply(tangent, shoulderOffset), multiply(bulge, rightShoulderDepth)),
     );
-    const rightNeck = add(tabCenter, add(multiply(tangent, neckOffset), multiply(bulge, -rightNeckDepth)));
+    const rightNeck = add(
+        tabCenter,
+        add(multiply(tangent, neckOffset), multiply(bulge, -rightNeckDepth)),
+    );
     const leftDipHandle = tab.radius * (0.05 + 0.17 * scales.left);
     const rightDipHandle = tab.radius * (0.05 + 0.17 * scales.right);
 
@@ -2785,7 +3048,10 @@ function pushTabSegments(
         type: 'Cubic',
         control1: subtract(add(leftNeck, multiply(tangent, leftTabHandle)), center),
         control2: subtract(
-            add(add(leftShoulder, multiply(tangent, leftBulgeSize)), multiply(bulge, -leftBulgeOffset)),
+            add(
+                add(leftShoulder, multiply(tangent, leftBulgeSize)),
+                multiply(bulge, -leftBulgeOffset),
+            ),
             center,
         ),
         to: subtract(leftShoulder, center),
@@ -2794,7 +3060,10 @@ function pushTabSegments(
     mask.push({
         type: 'Cubic',
         control1: subtract(
-            add(add(leftShoulder, multiply(tangent, -leftBulgeSize)), multiply(bulge, leftBulgeOffset)),
+            add(
+                add(leftShoulder, multiply(tangent, -leftBulgeSize)),
+                multiply(bulge, leftBulgeOffset),
+            ),
             center,
         ),
         control2: subtract(add(apex, multiply(tangent, -leftBulgeSize)), center),
@@ -2805,7 +3074,10 @@ function pushTabSegments(
         type: 'Cubic',
         control1: subtract(add(apex, multiply(tangent, rightBulgeSize)), center),
         control2: subtract(
-            add(add(rightShoulder, multiply(tangent, rightBulgeSize)), multiply(bulge, rightBulgeOffset)),
+            add(
+                add(rightShoulder, multiply(tangent, rightBulgeSize)),
+                multiply(bulge, rightBulgeOffset),
+            ),
             center,
         ),
         to: subtract(rightShoulder, center),
@@ -2814,7 +3086,10 @@ function pushTabSegments(
     mask.push({
         type: 'Cubic',
         control1: subtract(
-            add(add(rightShoulder, multiply(tangent, -rightBulgeSize)), multiply(bulge, -rightBulgeOffset)),
+            add(
+                add(rightShoulder, multiply(tangent, -rightBulgeSize)),
+                multiply(bulge, -rightBulgeOffset),
+            ),
             center,
         ),
         control2: subtract(add(rightNeck, multiply(tangent, -rightTabHandle)), center),
@@ -2839,7 +3114,9 @@ function tabScalesForOrientedSpan(tab: TabSpec, piece: number, from: Coord, to: 
 }
 
 function pointAlongOrientedTabSpan(tab: TabSpec, piece: number, from: Coord, to: Coord) {
-    const centerT = tabSpanFollowsEdgeDirection(tab, piece, from, to) ? tab.centerT : 1 - tab.centerT;
+    const centerT = tabSpanFollowsEdgeDirection(tab, piece, from, to)
+        ? tab.centerT
+        : 1 - tab.centerT;
     return add(from, multiply(subtract(to, from), centerT));
 }
 

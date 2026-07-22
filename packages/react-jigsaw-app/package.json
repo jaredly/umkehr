@@ -50,6 +50,7 @@
     "@umkehr/react": "workspace:*",
     "@umkehr/react-crdt": "workspace:*",
     "@umkehr/react-crdt-app": "workspace:*",
+    "tessellations-studio": "^0.2.0",
     "typia": "^12.1.1"
   },
   "peerDependencies": {

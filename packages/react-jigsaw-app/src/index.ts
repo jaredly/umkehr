@@ -8,6 +8,7 @@ export * from './catalogImages.js';
 export * from './catalogImageProcessing.js';
 export * from './jigsawImageProcessing.js';
 export * from './performance.js';
+export * from './tessellationPresets.js';
 export * from './stockImages.js';
 export * from './syncDefinition.js';
 export * from './wikimediaCatalogGenerator.js';

@@ -16,9 +16,7 @@
     "@umkehr/react-crdt-app": "workspace:*",
     "@umkehr/react-jigsaw-app": "workspace:*",
     "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "tesselations": "^0.1.0",
-    "tesselations-studio": "^0.1.0"
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
