@@ -40,9 +40,12 @@ export function JigsawStrangersHome({setRoute}: {setRoute(route: JigsawStrangers
     const [privateActivityRefresh, setPrivateActivityRefresh] = useState(0);
     const [busyGame, setBusyGame] = useState<BusyGame>(null);
     const [createOpen, setCreateOpen] = useState(false);
+    const [accountOpen, setAccountOpen] = useState(false);
     const [canPersist, setCanPersist] = useState(false);
     const activityProbeAbortRef = useRef<AbortController | null>(null);
     const lastPrivateActivityRefreshRef = useRef(0);
+    const accountTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const restoreAccountFocusRef = useRef(false);
 
     const publicGames = itemsForState(publicState);
     const allSavedGames = itemsForState(savedState);
@@ -155,6 +158,12 @@ export function JigsawStrangersHome({setRoute}: {setRoute(route: JigsawStrangers
         };
     }, []);
 
+    useEffect(() => {
+        if (accountOpen || !restoreAccountFocusRef.current) return;
+        restoreAccountFocusRef.current = false;
+        accountTriggerRef.current?.focus();
+    }, [accountOpen]);
+
     const activeRows = publicGames.map((game) => ({
         publicGame: game,
         savedGame: savedByGameId.get(game.gameId),
@@ -256,6 +265,18 @@ export function JigsawStrangersHome({setRoute}: {setRoute(route: JigsawStrangers
                         <button type="button" onClick={() => setCreateOpen(true)}>
                             Create new game
                         </button>
+                        <button
+                            ref={accountTriggerRef}
+                            type="button"
+                            className="jigsawStrangersAccountButton"
+                            aria-label="Account"
+                            aria-haspopup="dialog"
+                            aria-expanded={accountOpen}
+                            title="Account"
+                            onClick={() => setAccountOpen(true)}
+                        >
+                            <AccountCogIcon />
+                        </button>
                     </div>
                 </div>
 
@@ -264,6 +285,11 @@ export function JigsawStrangersHome({setRoute}: {setRoute(route: JigsawStrangers
                 <JigsawStrangersPersistedDirectory
                     setRoute={setRoute}
                     onOwnerChange={setCanPersist}
+                    accountOpen={accountOpen}
+                    onAccountClose={() => {
+                        restoreAccountFocusRef.current = true;
+                        setAccountOpen(false);
+                    }}
                 />
 
                 <section
@@ -388,6 +414,15 @@ export function JigsawStrangersHome({setRoute}: {setRoute(route: JigsawStrangers
                 />
             ) : null}
         </main>
+    );
+}
+
+function AccountCogIcon() {
+    return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M9.6 3.4 10.2 2h3.6l.6 1.4 1.3.6 1.5-.5 2.5 2.5-.5 1.5.6 1.3 1.4.6V13l-1.4.6-.6 1.3.5 1.5-2.5 2.5-1.5-.5-1.3.6-.6 1.4h-3.6L9.6 19l-1.3-.6-1.5.5-2.5-2.5.5-1.5-.6-1.3-1.4-.6V9.4l1.4-.6.6-1.3L4.3 6l2.5-2.5 1.5.5 1.3-.6Z" />
+            <circle cx="12" cy="11.2" r="3.1" />
+        </svg>
     );
 }
 

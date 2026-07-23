@@ -75,11 +75,132 @@ describe('JigsawStrangersApp', () => {
         expect(view.queryByText('Host')).toBeNull();
         expect(view.queryByText('Disconnect')).toBeNull();
         expect(view.getByRole('button', {name: 'Create new game'})).toBeTruthy();
+        expect(view.getByRole('button', {name: 'Account'})).toBeTruthy();
+        expect(view.queryByLabelText('Username')).toBeNull();
+        expect(view.queryByLabelText('Password')).toBeNull();
         expect(view.queryByRole('button', {name: 'Create public game'})).toBeNull();
         expect(view.queryByRole('button', {name: 'Create private game'})).toBeNull();
         expect(view.queryByRole('button', {name: 'Public lobby'})).toBeNull();
         expect(await view.findByText('No active games are open.')).toBeTruthy();
         expect(await view.findByText('No inactive saved games yet.')).toBeTruthy();
+    });
+
+    it('opens the account modal, preserves username, and restores focus on close', async () => {
+        installPersistedFetchFixture();
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
+        const accountButton = view.getByRole('button', {name: 'Account'});
+
+        fireEvent.click(accountButton);
+        const dialog = await view.findByRole('dialog', {name: 'Log in'});
+        const username = within(dialog).getByLabelText('Username');
+        const password = within(dialog).getByLabelText('Password');
+        await waitFor(() => expect(document.activeElement).toBe(username));
+
+        fireEvent.change(username, {target: {value: 'Ada'}});
+        fireEvent.change(password, {target: {value: 'incorrect'}});
+        fireEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+
+        await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+        expect(document.activeElement).toBe(accountButton);
+
+        fireEvent.click(accountButton);
+        const reopened = await view.findByRole('dialog', {name: 'Log in'});
+        expect(within(reopened).getByLabelText('Username')).toHaveProperty('value', 'Ada');
+        expect(within(reopened).getByLabelText('Password')).toHaveProperty('value', '');
+
+        const close = within(reopened).getByRole('button', {name: 'Close'});
+        const login = within(reopened).getByRole('button', {name: 'Log in'});
+        fireEvent.change(within(reopened).getByLabelText('Password'), {
+            target: {value: 'secret'},
+        });
+        login.focus();
+        fireEvent.keyDown(document, {key: 'Tab'});
+        expect(document.activeElement).toBe(close);
+        fireEvent.keyDown(document, {key: 'Tab', shiftKey: true});
+        expect(document.activeElement).toBe(login);
+
+        fireEvent.keyDown(document, {key: 'Escape'});
+        await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+        expect(document.activeElement).toBe(accountButton);
+    });
+
+    it('logs in and out through the account modal and updates persisted creation', async () => {
+        const persisted = installPersistedFetchFixture();
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Account'}));
+        const loginDialog = await view.findByRole('dialog', {name: 'Log in'});
+        fireEvent.change(within(loginDialog).getByLabelText('Username'), {
+            target: {value: 'Ada'},
+        });
+        fireEvent.change(within(loginDialog).getByLabelText('Password'), {
+            target: {value: 'secret'},
+        });
+        fireEvent.click(within(loginDialog).getByRole('button', {name: 'Log in'}));
+
+        expect(await view.findByRole('heading', {name: 'Persisted games'})).toBeTruthy();
+        expect(view.queryByRole('dialog')).toBeNull();
+        expect(persisted.loggedIn()).toBe(true);
+
+        const newGameDialog = openNewGameModal(view);
+        fireEvent.click(within(newGameDialog).getByLabelText('Private'));
+        expect(within(newGameDialog).getByLabelText('Persist game')).toBeTruthy();
+        fireEvent.click(within(newGameDialog).getByRole('button', {name: 'Close'}));
+
+        fireEvent.click(view.getByRole('button', {name: 'Account'}));
+        const accountDialog = await view.findByRole('dialog', {name: 'Account'});
+        expect(within(accountDialog).getByText(/Logged in as/).textContent).toContain('Ada');
+        expect(within(accountDialog).queryByLabelText('Password')).toBeNull();
+        fireEvent.click(within(accountDialog).getByRole('button', {name: 'Log out'}));
+
+        await waitFor(() =>
+            expect(view.queryByRole('heading', {name: 'Persisted games'})).toBeNull(),
+        );
+        expect(view.queryByRole('dialog')).toBeNull();
+        expect(persisted.loggedIn()).toBe(false);
+
+        const anonymousNewGameDialog = openNewGameModal(view);
+        fireEvent.click(within(anonymousNewGameDialog).getByLabelText('Private'));
+        expect(within(anonymousNewGameDialog).queryByLabelText('Persist game')).toBeNull();
+    });
+
+    it('keeps failed login actionable and clears the error when closed', async () => {
+        installPersistedFetchFixture({loginError: 'Wrong username or password.'});
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Account'}));
+        const dialog = await view.findByRole('dialog', {name: 'Log in'});
+        fireEvent.change(within(dialog).getByLabelText('Username'), {target: {value: 'Ada'}});
+        fireEvent.change(within(dialog).getByLabelText('Password'), {
+            target: {value: 'incorrect'},
+        });
+        fireEvent.click(within(dialog).getByRole('button', {name: 'Log in'}));
+
+        expect((await within(dialog).findByRole('alert')).textContent).toContain(
+            'Wrong username or password.',
+        );
+        expect(view.getByRole('dialog', {name: 'Log in'})).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+
+        fireEvent.click(view.getByRole('button', {name: 'Account'}));
+        const reopened = await view.findByRole('dialog', {name: 'Log in'});
+        expect(within(reopened).queryByRole('alert')).toBeNull();
+        expect(within(reopened).getByLabelText('Username')).toHaveProperty('value', 'Ada');
+        expect(within(reopened).getByLabelText('Password')).toHaveProperty('value', '');
+    });
+
+    it('shows service errors in the account modal and retries the session check', async () => {
+        installPersistedFetchFixture({sessionFailures: 1});
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
+
+        fireEvent.click(view.getByRole('button', {name: 'Account'}));
+        const dialog = await view.findByRole('dialog', {name: 'Account'});
+        expect(await within(dialog).findByText('Persisted games are currently unavailable.')).toBeTruthy();
+        expect(within(dialog).queryByLabelText('Username')).toBeNull();
+        fireEvent.click(within(dialog).getByRole('button', {name: 'Retry'}));
+
+        expect(await view.findByRole('dialog', {name: 'Log in'})).toBeTruthy();
+        expect(view.getByLabelText('Username')).toBeTruthy();
     });
 
     it('opens and closes the simplified create modal', () => {
@@ -919,6 +1040,62 @@ function publicLobbyClientFixture(overrides: Partial<PublicLobbyClient> = {}): P
         },
         ...overrides,
     };
+}
+
+function installPersistedFetchFixture({
+    loginError,
+    logoutError,
+    sessionFailures = 0,
+}: {
+    loginError?: string;
+    logoutError?: string;
+    sessionFailures?: number;
+} = {}) {
+    let isLoggedIn = false;
+    let remainingSessionFailures = sessionFailures;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = new URL(
+            typeof input === 'string'
+                ? input
+                : input instanceof URL
+                  ? input
+                  : input.url,
+        );
+        if (url.pathname === '/api/auth/session') {
+            if (remainingSessionFailures > 0) {
+                remainingSessionFailures -= 1;
+                return persistedJsonResponse({error: 'Persisted service unavailable.'}, 503);
+            }
+            return persistedJsonResponse({
+                user: isLoggedIn ? {id: 'owner-ada', username: 'Ada'} : null,
+            });
+        }
+        if (url.pathname === '/api/auth/login' && init?.method === 'POST') {
+            if (loginError) return persistedJsonResponse({error: loginError}, 401);
+            isLoggedIn = true;
+            return persistedJsonResponse({
+                user: {id: 'owner-ada', username: 'Ada'},
+                expiresAt: '2030-01-01T00:00:00.000Z',
+            });
+        }
+        if (url.pathname === '/api/auth/logout' && init?.method === 'POST') {
+            if (logoutError) return persistedJsonResponse({error: logoutError}, 503);
+            isLoggedIn = false;
+            return persistedJsonResponse({});
+        }
+        if (url.pathname === '/api/persisted-games') {
+            return persistedJsonResponse({games: [], limit: 5, remaining: 5});
+        }
+        throw new Error(`Unexpected persisted request: ${init?.method ?? 'GET'} ${url.pathname}`);
+    });
+    return {loggedIn: () => isLoggedIn};
+}
+
+function persistedJsonResponse(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: {'content-type': 'application/json'},
+    });
 }
 
 function randomValueForCatalogIndex(index: number) {

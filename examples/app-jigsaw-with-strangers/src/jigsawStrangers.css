@@ -59,6 +59,25 @@
     margin-top: 0;
 }
 
+.jigsawStrangersActions button.jigsawStrangersAccountButton {
+    display: grid;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    padding: 0;
+}
+
+.jigsawStrangersAccountButton svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 .jigsawStrangersActions button,
 .jigsawStrangersHeaderActions button,
 .jigsawStrangersPresence button,
@@ -156,6 +175,79 @@
     border-radius: 8px;
     background: #fdfefe;
     box-shadow: 0 24px 60px rgb(15 23 42 / 28%);
+}
+
+.jigsawStrangersAccountModal {
+    width: min(400px, 100%);
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fdfefe;
+    box-shadow: 0 24px 60px rgb(15 23 42 / 28%);
+}
+
+.jigsawStrangersAccountModalBody {
+    display: grid;
+    gap: 14px;
+    padding: 16px;
+}
+
+.jigsawStrangersAccountModalBody > p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.jigsawStrangersAccountForm {
+    display: grid;
+    gap: 12px;
+}
+
+.jigsawStrangersAccountForm label {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+.jigsawStrangersAccountForm label span {
+    color: #475467;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.jigsawStrangersAccountForm input {
+    min-width: 0;
+    width: 100%;
+    border: 1px solid #aebdce;
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: #17202a;
+    background: #ffffff;
+    font: inherit;
+}
+
+.jigsawStrangersAccountForm button,
+.jigsawStrangersAccountModalBody > button {
+    justify-self: start;
+    border: 1px solid #0f766e;
+    border-radius: 6px;
+    padding: 8px 12px;
+    color: #ffffff;
+    background: #0f766e;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.jigsawStrangersAccountForm button:disabled,
+.jigsawStrangersAccountModalBody > button:disabled {
+    cursor: not-allowed;
+    border-color: #98a8bb;
+    color: #667085;
+    background: #eef2f6;
+}
+
+.jigsawStrangersAccountIdentity {
+    color: #344054;
 }
 
 .jigsawStrangersModalHeader {
@@ -997,35 +1089,6 @@
     white-space: nowrap;
 }
 
-.jigsawStrangersInlineLogin {
-    display: grid;
-    grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) auto;
-    gap: 10px;
-    align-items: end;
-}
-
-.jigsawStrangersInlineLogin label {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-}
-
-.jigsawStrangersInlineLogin label span {
-    color: #475467;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.jigsawStrangersInlineLogin input {
-    min-width: 0;
-    border: 1px solid #aebdce;
-    border-radius: 6px;
-    padding: 8px 10px;
-    color: #17202a;
-    background: #ffffff;
-    font: inherit;
-}
-
 .jigsawStrangersCheckboxOption {
     display: flex;
     gap: 8px;
@@ -1148,10 +1211,6 @@
 
     .jigsawStrangersSavedActions button {
         flex: 1 1 120px;
-    }
-
-    .jigsawStrangersInlineLogin {
-        grid-template-columns: 1fr;
     }
 
     .jigsawStrangersAttribution {
