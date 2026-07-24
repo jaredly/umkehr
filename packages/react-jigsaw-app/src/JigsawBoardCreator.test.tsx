@@ -1,6 +1,6 @@
 import '@umkehr/integration-tests/test-dom';
 
-import {cleanup, fireEvent, render} from '@testing-library/react';
+import {cleanup, fireEvent, render, within} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {JigsawBoardCreator} from './JigsawBoardCreator.js';
 import {defaultJigsawTessellationPreset} from './tessellationPresets.js';
@@ -76,9 +76,7 @@ describe('JigsawBoardCreator', () => {
         expect(
             view.container.querySelectorAll('[data-debug="voronoi-centers"] circle'),
         ).toHaveLength(0);
-        expect(
-            view.container.querySelectorAll('[data-debug="tab-circles"] circle').length,
-        ).toBeGreaterThan(0);
+        expect(view.container.querySelectorAll('[data-debug="tab-circles"] circle').length).toBe(0);
 
         fireEvent.click(view.getByRole('button', {name: 'Hide debug'}));
         expect(view.container.querySelector('#jigsaw-debug')).toBeNull();
@@ -100,15 +98,6 @@ describe('JigsawBoardCreator', () => {
 
         view.rerender(<JigsawBoardCreator value={tabsOff} onChange={onChange} />);
         expect(view.getByLabelText('Tab offset')).toHaveProperty('disabled', true);
-        expect(view.getByLabelText('Tab offset')).toHaveProperty('value', '0.65');
-
-        view.rerender(
-            <JigsawBoardCreator
-                value={{...defaultMonotileJigsawBoardOptions(), tabOffset: 0.65}}
-                onChange={onChange}
-            />,
-        );
-        expect(view.getByLabelText('Tab offset')).toHaveProperty('disabled', false);
         expect(view.getByLabelText('Tab offset')).toHaveProperty('value', '0.65');
     });
 
@@ -174,31 +163,64 @@ describe('JigsawBoardCreator', () => {
         expect(previewSvgSize(view.container)).toEqual({width: 960, height: 1440});
     });
 
-    it('renders monotile small-piece sliders', () => {
+    it('renders monotile controls without tab settings', () => {
         const options = defaultMonotileJigsawBoardOptions();
         const unclippedOptions = {...options, clipToBoard: false};
         const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
 
+        expect(options.tabs).toBe(false);
         expect(view.getByLabelText(/Drop small pieces/)).toHaveProperty('disabled', false);
-        expect(view.getByLabelText(/Suppress small tabs/)).toHaveProperty('disabled', false);
+        expect(view.queryByLabelText('Tabs')).toBeNull();
+        expect(view.queryByLabelText('Tab offset')).toBeNull();
+        expect(view.queryByLabelText(/Suppress small tabs/)).toBeNull();
         expect(view.queryByLabelText('Shapes down')).toBeNull();
 
         view.rerender(<JigsawBoardCreator value={unclippedOptions} onChange={() => {}} />);
 
         expect(view.getByLabelText(/Drop small pieces/)).toHaveProperty('disabled', true);
-        expect(view.getByLabelText(/Suppress small tabs/)).toHaveProperty('disabled', false);
+    });
+
+    it('does not carry tab settings between Voronoi and monotile boards', () => {
+        const onChange = vi.fn();
+        const options = {
+            ...defaultVoronoiJigsawBoardOptions(),
+            tabs: true,
+            tabOffset: 0.65,
+        };
+        const view = render(<JigsawBoardCreator value={options} onChange={onChange} />);
+        const boardTypes = within(view.getByRole('group', {name: 'Board type'}));
+
+        fireEvent.click(boardTypes.getByRole('button', {name: 'Monotile'}));
+        const monotile = onChange.mock.calls.at(-1)?.[0];
+        expect(monotile).toMatchObject({type: 'monotile', tabs: false, tabOffset: 0});
+
+        view.rerender(<JigsawBoardCreator value={monotile} onChange={onChange} />);
+        fireEvent.click(
+            within(view.getByRole('group', {name: 'Board type'})).getByRole('button', {
+                name: 'Voronoi',
+            }),
+        );
+        expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({
+            type: 'voronoi',
+            tabs: true,
+            tabOffset: 0,
+        });
     });
 
     it('renders tessellated controls without tab or jitter controls', () => {
         const options = defaultTessellatedJigsawBoardOptions('rhombus');
         const view = render(<JigsawBoardCreator value={options} onChange={() => {}} />);
 
-        expect(view.getByLabelText('Board type')).toHaveProperty('value', 'tessellated-rhombus');
+        expect(
+            within(view.getByRole('group', {name: 'Board type'})).getByRole('button', {
+                name: 'Tessellated rhombus',
+            }),
+        ).toHaveProperty('ariaPressed', 'true');
         expect(view.getByLabelText('Initial X (%)')).toHaveProperty('value', '50');
         expect(view.getByLabelText('Initial Y (%)')).toHaveProperty('value', '50');
         expect(view.getByLabelText('Rotation angle')).toBeTruthy();
         expect(view.getByLabelText('Rhombus angle')).toHaveProperty('value', '60');
-        expect(view.getByRole('button', {name: 'Beetles'})).toHaveProperty('ariaPressed', 'true');
+        expect(view.getByRole('button', {name: 'Rags'})).toHaveProperty('ariaPressed', 'true');
         expect(view.queryByLabelText('Tabs')).toBeNull();
         expect(view.queryByLabelText('Tab offset')).toBeNull();
         expect(view.queryByLabelText('Jitter')).toBeNull();
@@ -213,10 +235,10 @@ describe('JigsawBoardCreator', () => {
         fireEvent.change(view.getByLabelText('Initial X (%)'), {target: {value: '25'}});
         expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({initialPosition: {x: 0.25, y: 0.5}});
 
-        fireEvent.click(view.getByRole('button', {name: 'Snowflakes'}));
+        fireEvent.click(view.getByRole('button', {name: 'Sea Creatures'}));
         expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({
             type: 'tessellated',
-            preset: 'snowflakes',
+            preset: 'sea-creatures',
         });
     });
 
@@ -230,9 +252,11 @@ describe('JigsawBoardCreator', () => {
         };
         const view = render(<JigsawBoardCreator value={options} onChange={onChange} />);
 
-        fireEvent.change(view.getByLabelText('Board type'), {
-            target: {value: 'tessellated-square'},
-        });
+        fireEvent.click(
+            within(view.getByRole('group', {name: 'Board type'})).getByRole('button', {
+                name: 'Tessellated square',
+            }),
+        );
         const square = onChange.mock.calls.at(-1)?.[0];
         expect(square).toMatchObject({
             type: 'tessellated',
@@ -244,9 +268,11 @@ describe('JigsawBoardCreator', () => {
         });
 
         view.rerender(<JigsawBoardCreator value={square} onChange={onChange} />);
-        fireEvent.change(view.getByLabelText('Board type'), {
-            target: {value: 'tessellated-rhombus'},
-        });
+        fireEvent.click(
+            within(view.getByRole('group', {name: 'Board type'})).getByRole('button', {
+                name: 'Tessellated rhombus',
+            }),
+        );
         expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({
             type: 'tessellated',
             tileShape: 'rhombus',
@@ -259,9 +285,11 @@ describe('JigsawBoardCreator', () => {
         const hex = defaultTessellatedJigsawBoardOptions('hex');
         const view = render(<JigsawBoardCreator value={hex} onChange={onChange} />);
 
-        fireEvent.change(view.getByLabelText('Board type'), {
-            target: {value: 'tessellated-square'},
-        });
+        fireEvent.click(
+            within(view.getByRole('group', {name: 'Board type'})).getByRole('button', {
+                name: 'Tessellated square',
+            }),
+        );
 
         expect(onChange.mock.calls.at(-1)?.[0]).toMatchObject({
             type: 'tessellated',
@@ -307,7 +335,6 @@ describe('JigsawBoardCreator', () => {
         const view = render(<JigsawBoardCreator value={options} onChange={() => {}} disabled />);
 
         for (const label of [
-            'Board type',
             'Shapes across',
             'Initial X (%)',
             'Initial Y (%)',
@@ -319,14 +346,13 @@ describe('JigsawBoardCreator', () => {
         ]) {
             expect(view.getByLabelText(label)).toHaveProperty('disabled', true);
         }
-        for (const name of [
-            'Beetles',
-            'Snowflakes',
-            'Leaves',
-            'Edit custom tile',
-            'Randomize seed',
-        ]) {
+        for (const name of ['Rags', 'Edit custom tile', 'Randomize seed']) {
             expect(view.getByRole('button', {name})).toHaveProperty('disabled', true);
+        }
+        for (const button of within(view.getByRole('group', {name: 'Board type'})).getAllByRole(
+            'button',
+        )) {
+            expect(button).toHaveProperty('disabled', true);
         }
     });
 

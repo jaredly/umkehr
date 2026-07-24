@@ -948,6 +948,67 @@
     min-width: 0;
 }
 
+.documentCreateButtonField {
+    min-width: min(100%, 240px);
+    margin: 0;
+    border: 0;
+    padding: 0;
+}
+
+.documentCreateButtonField.documentCreateFieldWide {
+    flex-basis: 100%;
+}
+
+.documentCreateButtonField legend {
+    padding: 0;
+}
+
+.documentCreateButtonSet {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    min-width: 0;
+}
+
+.documentCreateButtonSet button {
+    min-height: 38px;
+    border: 1px solid #98a8bb;
+    border-radius: 0;
+    margin: 0 -1px -1px 0;
+    padding: 7px 10px;
+    background: #ffffff;
+    color: #17202a;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.documentCreateButtonSet button:first-child {
+    border-radius: 6px 0 0 6px;
+}
+
+.documentCreateButtonSet button:last-child {
+    border-radius: 0 6px 6px 0;
+}
+
+.documentCreateButtonSet button[aria-pressed='true'] {
+    position: relative;
+    z-index: 1;
+    border-color: #0f766e;
+    background: #ccfbf1;
+    color: #134e4a;
+}
+
+.documentCreateButtonSet button:disabled {
+    cursor: not-allowed;
+    color: #667085;
+    background: #eef2f6;
+}
+
+.documentCreateButtonSet button[aria-pressed='true']:disabled {
+    border-color: #98a8bb;
+    background: #dbe4ec;
+}
+
 .documentJigsawPreview {
     min-height: 220px;
     border: 1px solid #d7e0ea;

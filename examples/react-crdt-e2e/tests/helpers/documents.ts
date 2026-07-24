@@ -42,15 +42,31 @@ export async function createDocument(
         if ((await pieceCountSelect.count()) > 0) {
             await pieceCountSelect.selectOption(options.pieceCount);
         } else {
-            await setRangeValue(modal.getByLabel('Shapes across'), shapesAcrossForPieceCount(options.pieceCount));
-            await expect(modal.getByText(`${Number(options.pieceCount).toLocaleString()} pieces`)).toBeVisible();
+            await setRangeValue(
+                modal.getByLabel('Shapes across'),
+                shapesAcrossForPieceCount(options.pieceCount),
+            );
+            await expect(
+                modal.getByText(`${Number(options.pieceCount).toLocaleString()} pieces`),
+            ).toBeVisible();
         }
     }
     if (options.boardType) {
-        await modal.getByLabel('Board type').selectOption(options.boardType);
+        const label = options.boardType === 'voronoi' ? 'Voronoi' : 'Rectangular';
+        await modal
+            .getByRole('group', {name: 'Board type'})
+            .getByRole('button', {name: label})
+            .click();
     }
     if (options.surface) {
-        await modal.getByLabel('Surface').selectOption(options.surface);
+        const label =
+            options.surface === 'mobius'
+                ? 'Mobius strip'
+                : options.surface[0].toUpperCase() + options.surface.slice(1);
+        await modal
+            .getByRole('group', {name: 'Surface'})
+            .getByRole('button', {name: label})
+            .click();
     }
     await modal.getByRole('button', {name: 'New document'}).click();
     await expect(modal.getByText('Document created')).toBeVisible();
@@ -127,7 +143,9 @@ export async function createSeedDocument(page: Page, docId: string) {
     const row = modal.locator(`[data-testid="seed-document-row"][data-doc-id="${docId}"]`);
     await row.getByRole('button', {name: 'Create'}).click();
     await expect(modal.getByText(/Created /)).toBeVisible();
-    await expect(modal.locator(`[data-testid="document-row"][data-doc-id="${docId}"]`)).toBeVisible();
+    await expect(
+        modal.locator(`[data-testid="document-row"][data-doc-id="${docId}"]`),
+    ).toBeVisible();
     return modal;
 }
 

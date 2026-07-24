@@ -1,5 +1,9 @@
 
 
+for tessellations, let's make it so that we can adjust the coordinates of things a bit, including
+control points. So that each tile isn't quite exactly the same.
+could be interesting with the monotile too.
+
 tessera:
 
 OOI

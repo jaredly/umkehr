@@ -368,6 +368,15 @@ export function JigsawStrangersNewGameModal({
                             label="Irregular"
                             icon={<IrregularTileIcon />}
                         />
+                        <RadioOption
+                            name="jigsaw-new-tile-shape"
+                            value="beetles"
+                            checked={tileShape === 'beetles'}
+                            disabled={isSaving}
+                            onChange={() => setTileShape('beetles')}
+                            label="Beetles"
+                            icon={<BeetlesTileIcon />}
+                        />
                     </fieldset>
 
                     {formError ? (
@@ -686,6 +695,23 @@ function IrregularTileIcon() {
                     id="path348"
                 />
             </g>
+        </svg>
+    );
+}
+
+function BeetlesTileIcon() {
+    return (
+        <svg
+            className="jigsawStrangersTileIcon"
+            viewBox="0 0 40 40"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <path d="M20 9c-4.5 0-8 4.8-8 10.8V25c0 4 3.6 7 8 7s8-3 8-7v-5.2C28 13.8 24.5 9 20 9Z" />
+            <path
+                d="M20 9V32M12 18 7 15M28 18l5-3M12 24l-5 3M28 24l5 3M16 9l-3-4M24 9l3-4"
+                fill="none"
+            />
         </svg>
     );
 }

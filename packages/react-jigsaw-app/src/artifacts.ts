@@ -127,7 +127,7 @@ export function defaultMonotileJigsawBoardOptions(
         shapesAcross: 5,
         monotileOrigin: {x: 0.5, y: 0.5},
         clipToBoard: true,
-        tabs: true,
+        tabs: false,
         tabOffset: 0,
         dropAreaRatio: 0,
         suppressTabsBelowEdgeLengthRatio: 0.08,

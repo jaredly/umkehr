@@ -60,9 +60,9 @@ test('keeps the tab offset control inside a mobile viewport', async ({page}) => 
 
 test('creates reproducible tessellated boards and applies Studio edits', async ({page}) => {
     await page.goto('/');
-    const boardType = page.getByLabel('Board type');
+    const boardType = page.getByRole('group', {name: 'Board type'});
 
-    await boardType.selectOption('tessellated-hex');
+    await boardType.getByRole('button', {name: 'Tessellated hex'}).click();
     await expect(page.locator('.documentJigsawPreview path').first()).toBeVisible();
     await expect(page.getByLabel('Tabs')).toHaveCount(0);
     await expect(page.getByLabel('Jitter')).toHaveCount(0);
@@ -76,17 +76,17 @@ test('creates reproducible tessellated boards and applies Studio edits', async (
     await setRangeValue(page.getByLabel('Rotation angle'), '30');
     await setRangeValue(page.getByRole('slider', {name: 'Margin', exact: true}), '12');
     await page.getByRole('textbox', {name: 'Seed', exact: true}).fill('e2e-tessellated');
-    await page.getByRole('button', {name: 'Snowflakes'}).click();
-    await expect(page.getByRole('button', {name: 'Snowflakes'})).toHaveAttribute(
+    await page.getByRole('button', {name: 'Sea Creatures'}).click();
+    await expect(page.getByRole('button', {name: 'Sea Creatures'})).toHaveAttribute(
         'aria-pressed',
         'true',
     );
 
-    await boardType.selectOption('tessellated-square');
+    await boardType.getByRole('button', {name: 'Tessellated square'}).click();
     await expect(page.getByRole('textbox', {name: 'Seed', exact: true})).toHaveValue(
         'e2e-tessellated',
     );
-    await boardType.selectOption('tessellated-rhombus');
+    await boardType.getByRole('button', {name: 'Tessellated rhombus'}).click();
     await setRangeValue(page.getByLabel('Rhombus angle'), '72');
 
     const editButton = page.getByRole('button', {name: 'Edit custom tile'});
@@ -104,7 +104,9 @@ test('creates reproducible tessellated boards and applies Studio edits', async (
         .getByRole('button', {name: 'Square'})
         .click();
     await reopened.getByRole('button', {name: 'Apply'}).click();
-    await expect(boardType).toHaveValue('tessellated-square');
+    await expect(
+        boardType.getByRole('button', {name: 'Tessellated square'}),
+    ).toHaveAttribute('aria-pressed', 'true');
     await expect(editButton).toBeFocused();
 
     const configDownload = page.waitForEvent('download');
@@ -129,7 +131,10 @@ test('creates reproducible tessellated boards and applies Studio edits', async (
 test('keeps the tessellation editor inside a mobile viewport', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
     await page.goto('/');
-    await page.getByLabel('Board type').selectOption('tessellated-hex');
+    await page
+        .getByRole('group', {name: 'Board type'})
+        .getByRole('button', {name: 'Tessellated hex'})
+        .click();
 
     await page.getByRole('button', {name: 'Edit custom tile'}).click();
     const dialog = page.getByRole('dialog', {name: 'Custom tessellated tile'});

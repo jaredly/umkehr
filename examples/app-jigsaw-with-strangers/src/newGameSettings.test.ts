@@ -24,7 +24,9 @@ describe('jigsaw strangers new game settings', () => {
             });
             const board = generateJigsawBoard(options);
 
-            expect(Math.abs(board.pieceCount - jigsawStrangersPuzzleSizeTargets[size])).toBeLessThanOrEqual(tolerance);
+            expect(
+                Math.abs(board.pieceCount - jigsawStrangersPuzzleSizeTargets[size]),
+            ).toBeLessThanOrEqual(tolerance);
         },
     );
 
@@ -63,4 +65,34 @@ describe('jigsaw strangers new game settings', () => {
         expect(square).toMatchObject({type: 'voronoi', jitterRatio: 0, tabs: true});
         expect(irregular).toMatchObject({type: 'voronoi', jitterRatio: 0.5, tabs: true});
     });
+
+    it.each([
+        ['small', 2],
+        ['medium', 3],
+        ['large', 5],
+        ['huge', 10],
+    ] satisfies Array<[JigsawStrangersPuzzleSize, number]>)(
+        'creates a beetles tessellation close to the %s target',
+        (size, tolerance) => {
+            const options = simplifiedJigsawBoardOptions({
+                imageSize: stockJigsawImageSize(),
+                size,
+                tileShape: 'beetles',
+                seed: 'beetles-target',
+            });
+
+            expect(options).toMatchObject({
+                type: 'tessellated',
+                tileShape: 'hex',
+                preset: 'beetles',
+                seed: 'beetles-target',
+            });
+            expect(
+                Math.abs(
+                    generateJigsawBoard(options).pieceCount -
+                        jigsawStrangersPuzzleSizeTargets[size],
+                ),
+            ).toBeLessThanOrEqual(tolerance);
+        },
+    );
 });

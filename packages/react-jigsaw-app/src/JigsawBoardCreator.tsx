@@ -80,57 +80,53 @@ export function JigsawBoardCreator({
             <div className="documentJigsawControls">
                 {imageControl}
 
-                <label className="documentCreateField">
-                    <span>Board type</span>
-                    <select
-                        disabled={disabled}
-                        value={creatorBoardTypeValue(value)}
-                        onChange={(event) =>
-                            onChange(switchJigsawBoardType(value, event.currentTarget.value))
-                        }
-                    >
-                        <option value="voronoi">Voronoi</option>
-                        <option value="monotile">Monotile</option>
-                        <option value="tessellated-hex">Tessellated hex</option>
-                        <option value="tessellated-square">Tessellated square</option>
-                        <option value="tessellated-rhombus">Tessellated rhombus</option>
-                    </select>
-                </label>
+                <ButtonSet
+                    label="Board type"
+                    value={creatorBoardTypeValue(value)}
+                    options={[
+                        {value: 'voronoi', label: 'Voronoi'},
+                        {value: 'monotile', label: 'Monotile'},
+                        {value: 'tessellated-hex', label: 'Tessellated hex'},
+                        {value: 'tessellated-square', label: 'Tessellated square'},
+                        {value: 'tessellated-rhombus', label: 'Tessellated rhombus'},
+                    ]}
+                    disabled={disabled}
+                    onChange={(nextType) => onChange(switchJigsawBoardType(value, nextType))}
+                    wide
+                />
 
                 {value.type === 'voronoi' ? (
                     <>
-                        <label className="documentCreateField">
-                            <span>Surface</span>
-                            <select
-                                disabled={disabled}
-                                value={value.surface}
-                                onChange={(event) =>
-                                    onChange(changeVoronoiSurface(value, event.currentTarget.value))
-                                }
-                            >
-                                <option value="plane">Plane</option>
-                                <option value="torus">Torus</option>
-                                <option value="mobius">Mobius strip</option>
-                            </select>
-                        </label>
-                        <label className="documentCreateField">
-                            <span>Shape</span>
-                            <select
-                                disabled={disabled}
-                                value={value.fundamentalShape}
-                                onChange={(event) =>
-                                    onChange({
-                                        ...value,
-                                        fundamentalShape: event.currentTarget
-                                            .value as JigsawVoronoiFundamentalShape,
-                                    })
-                                }
-                            >
-                                <option value="square">Square</option>
-                                <option value="hex">Hex</option>
-                                <option value="triangle">Triangle</option>
-                            </select>
-                        </label>
+                        <ButtonSet
+                            label="Surface"
+                            value={value.surface}
+                            options={[
+                                {value: 'plane', label: 'Plane'},
+                                {value: 'torus', label: 'Torus'},
+                                {value: 'mobius', label: 'Mobius strip'},
+                            ]}
+                            disabled={disabled}
+                            onChange={(nextSurface) =>
+                                onChange(changeVoronoiSurface(value, nextSurface))
+                            }
+                        />
+                        <ButtonSet
+                            label="Shape"
+                            value={value.fundamentalShape}
+                            options={[
+                                {value: 'square', label: 'Square'},
+                                {value: 'hex', label: 'Hex'},
+                                {value: 'triangle', label: 'Triangle'},
+                            ]}
+                            disabled={disabled}
+                            onChange={(fundamentalShape) =>
+                                onChange({
+                                    ...value,
+                                    fundamentalShape:
+                                        fundamentalShape as JigsawVoronoiFundamentalShape,
+                                })
+                            }
+                        />
                         {value.surface === 'mobius' ? (
                             <label className="documentCreateField">
                                 <span>Mobius axis</span>
@@ -237,17 +233,6 @@ export function JigsawBoardCreator({
                             disabled={disabled || !value.clipToBoard}
                             onChange={(dropAreaRatio) => onChange({...value, dropAreaRatio})}
                         />
-                        <SliderField
-                            label="Suppress small tabs"
-                            value={value.suppressTabsBelowEdgeLengthRatio}
-                            min={0}
-                            max={1}
-                            step={0.01}
-                            disabled={disabled}
-                            onChange={(suppressTabsBelowEdgeLengthRatio) =>
-                                onChange({...value, suppressTabsBelowEdgeLengthRatio})
-                            }
-                        />
                     </>
                 ) : (
                     <>
@@ -316,7 +301,7 @@ export function JigsawBoardCreator({
                     </>
                 )}
 
-                {value.type !== 'tessellated' ? (
+                {value.type === 'voronoi' ? (
                     <>
                         <label className="documentCreateField documentCreateFieldInline">
                             <span>Tabs</span>
@@ -633,6 +618,43 @@ function SliderField({
     );
 }
 
+function ButtonSet({
+    label,
+    value,
+    options,
+    disabled,
+    onChange,
+    wide = false,
+}: {
+    label: string;
+    value: string;
+    options: readonly {value: string; label: string}[];
+    disabled?: boolean;
+    onChange(value: string): void;
+    wide?: boolean;
+}) {
+    return (
+        <fieldset
+            className={`documentCreateField documentCreateButtonField${wide ? ' documentCreateFieldWide' : ''}`}
+        >
+            <legend>{label}</legend>
+            <div className="documentCreateButtonSet">
+                {options.map((option) => (
+                    <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={value === option.value}
+                        disabled={disabled}
+                        onClick={() => onChange(option.value)}
+                    >
+                        {option.label}
+                    </button>
+                ))}
+            </div>
+        </fieldset>
+    );
+}
+
 function RefreshIcon() {
     return (
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -681,16 +703,16 @@ function switchJigsawBoardType(value: JigsawBoardOptions, nextType: string): Jig
         return {
             ...defaultMonotileJigsawBoardOptions(value.imageSize),
             ...common,
-            ...commonTabbedBoardFields(value),
             type: 'monotile',
             monotileOrigin: value.type === 'monotile' ? value.monotileOrigin : {x: 0.5, y: 0.5},
             clipToBoard: value.type === 'monotile' ? value.clipToBoard : true,
+            tabs: false
         };
     }
     return {
         ...defaultVoronoiJigsawBoardOptions(value.imageSize),
         ...common,
-        ...commonTabbedBoardFields(value),
+        ...(value.type === 'voronoi' ? commonTabbedBoardFields(value) : {}),
         type: 'voronoi',
         fundamentalShape: value.type === 'voronoi' ? value.fundamentalShape : 'square',
         surface: 'plane',

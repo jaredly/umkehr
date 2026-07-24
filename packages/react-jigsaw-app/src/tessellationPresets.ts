@@ -6,8 +6,6 @@ type JigsawTessellationPresetConfig = {
     paths: JigsawTessellationPaths;
 };
 
-const straightPaths = (): JigsawTessellationPaths => ({red: 'M 0 0 L 1 0'});
-
 export const jigsawTessellationPresets = {
     hex: [
         {
@@ -47,8 +45,17 @@ export const jigsawTessellationPresets = {
             },
         },
     ],
-    rhombus: [],
     square: [
+        {
+            id: 'rags',
+            label: 'Rags',
+            paths: {
+                red: 'M 0 0 C 0.465475 -0.209155 0.627092 -0.744924 0.557199 -0.0504 C 0.987467 -0.625117 0.579877 0.17252 1 0',
+                blue: 'M 0 0 C 0.524042 0.658638 0.17435 -0.802254 0.557199 0.0504 C 0.776068 -0.950659 0.642879 0.001572 1 0',
+            },
+        },
+    ],
+    rhombus: [
         {
             id: 'rags',
             label: 'Rags',

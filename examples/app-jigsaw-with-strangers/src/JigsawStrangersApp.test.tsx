@@ -195,7 +195,9 @@ describe('JigsawStrangersApp', () => {
 
         fireEvent.click(view.getByRole('button', {name: 'Account'}));
         const dialog = await view.findByRole('dialog', {name: 'Account'});
-        expect(await within(dialog).findByText('Persisted games are currently unavailable.')).toBeTruthy();
+        expect(
+            await within(dialog).findByText('Persisted games are currently unavailable.'),
+        ).toBeTruthy();
         expect(within(dialog).queryByLabelText('Username')).toBeNull();
         fireEvent.click(within(dialog).getByRole('button', {name: 'Retry'}));
 
@@ -210,6 +212,7 @@ describe('JigsawStrangersApp', () => {
         expect(within(dialog).getByText('Preset image')).toBeTruthy();
         expect(within(dialog).getByText('Swirling colors')).toBeTruthy();
         expect(within(dialog).getByText('Custom image')).toBeTruthy();
+        expect(within(dialog).getByLabelText('Beetles')).toBeTruthy();
 
         fireEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
         expect(view.queryByRole('dialog', {name: 'Create New Game'})).toBeNull();
@@ -221,7 +224,7 @@ describe('JigsawStrangersApp', () => {
         openAdvancedCreate(view, 'private');
 
         expect(view.getByRole('heading', {name: 'Create Private Game'})).toBeTruthy();
-        expect(view.getByLabelText('Board type')).toBeTruthy();
+        expect(view.getByRole('group', {name: 'Board type'})).toBeTruthy();
     });
 
     it('starts a simplified private stock-color game', async () => {
@@ -242,15 +245,22 @@ describe('JigsawStrangersApp', () => {
 
     it('forces custom-image games to private in the simplified modal', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
-        const oversized = new File([new Uint8Array(maxJigsawUploadBytes + 1)], 'huge.png', {type: 'image/png'});
+        const oversized = new File([new Uint8Array(maxJigsawUploadBytes + 1)], 'huge.png', {
+            type: 'image/png',
+        });
 
         const dialog = openNewGameModal(view);
         fireEvent.click(within(dialog).getByLabelText('Custom image'));
 
         expect(within(dialog).getByLabelText('Private')).toHaveProperty('checked', true);
         expect(within(dialog).getByLabelText('Public')).toHaveProperty('disabled', true);
-        expect(within(dialog).getByLabelText('Custom images are only available for private games.')).toBeTruthy();
-        expect(within(dialog).getByRole('button', {name: 'Create game'})).toHaveProperty('disabled', true);
+        expect(
+            within(dialog).getByLabelText('Custom images are only available for private games.'),
+        ).toBeTruthy();
+        expect(within(dialog).getByRole('button', {name: 'Create game'})).toHaveProperty(
+            'disabled',
+            true,
+        );
 
         const fileInput = dialog.querySelector('input[type="file"]');
         expect(fileInput).toBeTruthy();
@@ -270,9 +280,7 @@ describe('JigsawStrangersApp', () => {
     });
 
     it('shows an error for partial invite urls and recovers home', () => {
-        const view = render(
-            <JigsawStrangersApp initialUrl="https://example.test/?peer=peer-1" />,
-        );
+        const view = render(<JigsawStrangersApp initialUrl="https://example.test/?peer=peer-1" />);
 
         expect(view.getByRole('heading', {name: 'Unable To Open Game'})).toBeTruthy();
         fireEvent.click(view.getByRole('button', {name: 'Continue'}));
@@ -285,7 +293,11 @@ describe('JigsawStrangersApp', () => {
         openAdvancedCreate(view, 'private');
         expect(view.getByRole('heading', {name: 'Create Private Game'})).toBeTruthy();
 
-        fireEvent.change(view.getByLabelText('Surface'), {target: {value: 'torus'}});
+        fireEvent.click(
+            within(view.getByRole('group', {name: 'Surface'})).getByRole('button', {
+                name: 'Torus',
+            }),
+        );
         fireEvent.change(view.getByLabelText('Jitter'), {target: {value: '0.18'}});
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         const viewport = await view.findByTestId('jigsaw-viewport');
@@ -298,13 +310,17 @@ describe('JigsawStrangersApp', () => {
         expect(backgroundToggle.getAttribute('aria-pressed')).toBe('false');
         expect(viewport.classList.contains('darkBoardBackground')).toBe(false);
         fireEvent.click(backgroundToggle);
-        const lightBackgroundToggle = view.getByRole('button', {name: 'Use light board background'});
+        const lightBackgroundToggle = view.getByRole('button', {
+            name: 'Use light board background',
+        });
         expect(lightBackgroundToggle.getAttribute('aria-pressed')).toBe('true');
         expect(viewport.classList.contains('darkBoardBackground')).toBe(true);
         fireEvent.click(lightBackgroundToggle);
-        expect(view.getByRole('button', {name: 'Use dark board background'}).getAttribute('aria-pressed')).toBe(
-            'false',
-        );
+        expect(
+            view
+                .getByRole('button', {name: 'Use dark board background'})
+                .getAttribute('aria-pressed'),
+        ).toBe('false');
         expect(viewport.classList.contains('darkBoardBackground')).toBe(false);
         expect(view.getByRole('button', {name: 'Copy invite'})).toHaveProperty('disabled', true);
         expect(view.queryByRole('button', {name: 'Undo'})).toBeNull();
@@ -317,9 +333,13 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
 
         openAdvancedCreate(view, 'private');
-        fireEvent.change(view.getByLabelText('Board type'), {target: {value: 'monotile'}});
+        fireEvent.click(
+            within(view.getByRole('group', {name: 'Board type'})).getByRole('button', {
+                name: 'Monotile',
+            }),
+        );
 
-        expect(view.queryByLabelText('Surface')).toBeNull();
+        expect(view.queryByRole('group', {name: 'Surface'})).toBeNull();
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         expect(await view.findByText(/piece Hat monotile puzzle/)).toBeTruthy();
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
@@ -329,9 +349,17 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
 
         openAdvancedCreate(view, 'private');
-        fireEvent.change(view.getByLabelText('Shape'), {target: {value: 'hex'}});
+        fireEvent.click(
+            within(view.getByRole('group', {name: 'Shape'})).getByRole('button', {
+                name: 'Hex',
+            }),
+        );
 
-        expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
+        expect(
+            within(view.getByRole('group', {name: 'Surface'})).getByRole('button', {
+                name: 'Plane',
+            }),
+        ).toHaveProperty('ariaPressed', 'true');
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
 
         expect(await view.findByText(/piece Voronoi puzzle/)).toBeTruthy();
@@ -340,7 +368,9 @@ describe('JigsawStrangersApp', () => {
 
     it('shows a validation error for oversized images', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
-        const oversized = new File([new Uint8Array(maxJigsawUploadBytes + 1)], 'huge.png', {type: 'image/png'});
+        const oversized = new File([new Uint8Array(maxJigsawUploadBytes + 1)], 'huge.png', {
+            type: 'image/png',
+        });
 
         openAdvancedCreate(view, 'private');
         const fileInput = view.container.querySelector('input[type="file"]');
@@ -416,7 +446,9 @@ describe('JigsawStrangersApp', () => {
         const alert = await view.findByRole('alert');
         expect(alert.textContent).toContain('Peer-to-peer connection test failed');
         expect(alert.textContent).toContain('Local Network');
-        expect(alert.textContent).toContain('Find and communicate with devices on your local network');
+        expect(alert.textContent).toContain(
+            'Find and communicate with devices on your local network',
+        );
     });
 
     it('shows empty public lobby state', async () => {
@@ -429,7 +461,14 @@ describe('JigsawStrangersApp', () => {
             joinGame: async () => ({
                 game: publicLobbyGame('public-game-one', {activePeerCount: 1}),
                 admissionToken: 'token-join',
-                bootstrapPeers: [{peerId: 'peer-one', actor: 'actor-one', firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString()}],
+                bootstrapPeers: [
+                    {
+                        peerId: 'peer-one',
+                        actor: 'actor-one',
+                        firstSeenAt: new Date().toISOString(),
+                        lastSeenAt: new Date().toISOString(),
+                    },
+                ],
             }),
             resumeGame: async () => {
                 throw new Error('unused');
@@ -460,7 +499,10 @@ describe('JigsawStrangersApp', () => {
                 throw new Error('unused');
             },
             joinGame: async () => ({
-                game: publicLobbyGame('public-game-one', {activePeerCount: 1, metadata: {tabs: 'On'}}),
+                game: publicLobbyGame('public-game-one', {
+                    activePeerCount: 1,
+                    metadata: {tabs: 'On'},
+                }),
                 admissionToken: 'token-join',
                 bootstrapPeers: [
                     {
@@ -487,7 +529,9 @@ describe('JigsawStrangersApp', () => {
         expect(view.getByText('1')).toBeTruthy();
         expect(view.getByText('1/10')).toBeTruthy();
         expect(view.getByText('70%')).toBeTruthy();
-        expect(view.queryByText(/upload\.wikimedia|commons\.wikimedia|dataUrl|attribution/i)).toBeNull();
+        expect(
+            view.queryByText(/upload\.wikimedia|commons\.wikimedia|dataUrl|attribution/i),
+        ).toBeNull();
         fireEvent.click(view.getByRole('button', {name: 'Join'}));
         expect(await view.findByRole('heading', {name: 'Joining Public Game'})).toBeTruthy();
         expect(await view.findByText('Opening peer connection')).toBeTruthy();
@@ -573,10 +617,10 @@ describe('JigsawStrangersApp', () => {
             }),
         );
         await savePrivateJigsawGameSession(
-            createPrivateJigsawGameSession(
-                testVoronoiOptions(60, {jitterRatio: 0.18}),
-                {gameId: 'game-newer', now: '2026-07-05T12:00:00.000Z'},
-            ),
+            createPrivateJigsawGameSession(testVoronoiOptions(60, {jitterRatio: 0.18}), {
+                gameId: 'game-newer',
+                now: '2026-07-05T12:00:00.000Z',
+            }),
         );
 
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
@@ -680,15 +724,12 @@ describe('JigsawStrangersApp', () => {
 
     it('lists and resumes a saved public game as a local saved game', async () => {
         await saveJigsawGameSession(
-            createPublicJigsawGameSession(
-                testVoronoiOptions(60),
-                {
-                    gameId: 'game-public-saved',
-                    now: '2026-07-05T12:00:00.000Z',
-                    publicCreatedAt: '2026-07-05T12:00:10.000Z',
-                    publicExpiresAt: '2026-07-05T12:20:10.000Z',
-                },
-            ),
+            createPublicJigsawGameSession(testVoronoiOptions(60), {
+                gameId: 'game-public-saved',
+                now: '2026-07-05T12:00:00.000Z',
+                publicCreatedAt: '2026-07-05T12:00:10.000Z',
+                publicExpiresAt: '2026-07-05T12:20:10.000Z',
+            }),
         );
 
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
@@ -786,15 +827,33 @@ describe('JigsawStrangersApp', () => {
         ]);
         expect(view.container.querySelector('input[type="file"]')).toBeNull();
 
-        fireEvent.change(view.getByLabelText('Shape'), {target: {value: 'hex'}});
-        expect(view.getByLabelText('Shape')).toHaveProperty('value', 'hex');
-        expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
+        fireEvent.click(
+            within(view.getByRole('group', {name: 'Shape'})).getByRole('button', {
+                name: 'Hex',
+            }),
+        );
+        expect(
+            within(view.getByRole('group', {name: 'Shape'})).getByRole('button', {name: 'Hex'}),
+        ).toHaveProperty('ariaPressed', 'true');
+        expect(
+            within(view.getByRole('group', {name: 'Surface'})).getByRole('button', {
+                name: 'Plane',
+            }),
+        ).toHaveProperty('ariaPressed', 'true');
 
         fireEvent.change(view.getByLabelText('Image source'), {target: {value: 'catalog'}});
         expect(view.getByText(puzzleCatalogImages[0].title)).toBeTruthy();
-        fireEvent.click(view.getByRole('button', {name: new RegExp(escapeRegExp(puzzleCatalogImages[0].title))}));
+        fireEvent.click(
+            view.getByRole('button', {
+                name: new RegExp(escapeRegExp(puzzleCatalogImages[0].title)),
+            }),
+        );
         const dialog = view.getByRole('dialog', {name: 'Choose preset'});
-        fireEvent.click(within(dialog).getByRole('button', {name: new RegExp(escapeRegExp(puzzleCatalogImages[1].title))}));
+        fireEvent.click(
+            within(dialog).getByRole('button', {
+                name: new RegExp(escapeRegExp(puzzleCatalogImages[1].title)),
+            }),
+        );
         expect(view.queryByRole('dialog')).toBeNull();
         expect(view.getByText(puzzleCatalogImages[1].title)).toBeTruthy();
     });
@@ -821,9 +880,17 @@ describe('JigsawStrangersApp', () => {
         fireEvent.click(view.getByLabelText('Tabs'));
         expect(previewSvgSize(view.container)).toEqual(expectedCatalogPreviewSize(0));
 
-        fireEvent.click(view.getByRole('button', {name: new RegExp(escapeRegExp(puzzleCatalogImages[0].title))}));
+        fireEvent.click(
+            view.getByRole('button', {
+                name: new RegExp(escapeRegExp(puzzleCatalogImages[0].title)),
+            }),
+        );
         const dialog = view.getByRole('dialog', {name: 'Choose preset'});
-        fireEvent.click(within(dialog).getByRole('button', {name: new RegExp(escapeRegExp(puzzleCatalogImages[1].title))}));
+        fireEvent.click(
+            within(dialog).getByRole('button', {
+                name: new RegExp(escapeRegExp(puzzleCatalogImages[1].title)),
+            }),
+        );
 
         expect(view.queryByRole('dialog')).toBeNull();
         expect(previewSvgSize(view.container)).toEqual(expectedCatalogPreviewSize(1));
@@ -842,7 +909,9 @@ describe('JigsawStrangersApp', () => {
 
     it('confirms before switching private uploaded images to public', async () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/" />);
-        const oversized = new File([new Uint8Array(maxJigsawUploadBytes + 1)], 'huge.png', {type: 'image/png'});
+        const oversized = new File([new Uint8Array(maxJigsawUploadBytes + 1)], 'huge.png', {
+            type: 'image/png',
+        });
 
         openAdvancedCreate(view, 'private');
         const fileInput = view.container.querySelector('input[type="file"]');
@@ -901,7 +970,9 @@ describe('JigsawStrangersApp', () => {
         const before = await loadPrivateJigsawGameSession(summary!.gameId);
         const beforeUpdates = before?.history.updates.length ?? 0;
 
-        await waitFor(() => expect(view.getByRole('button', {name: 'Clue'})).toHaveProperty('disabled', false));
+        await waitFor(() =>
+            expect(view.getByRole('button', {name: 'Clue'})).toHaveProperty('disabled', false),
+        );
         fireEvent.click(view.getByRole('button', {name: 'Clue'}));
 
         await waitFor(async () => {
@@ -954,7 +1025,9 @@ describe('JigsawStrangersApp', () => {
         );
 
         expect(view.getByRole('heading', {name: 'Joining Game'})).toBeTruthy();
-        await waitFor(() => expect(view.queryByRole('heading', {name: 'Puzzles With Strangers'})).toBeNull());
+        await waitFor(() =>
+            expect(view.queryByRole('heading', {name: 'Puzzles With Strangers'})).toBeNull(),
+        );
     });
 
     it('hard-fails an invite that points at this browser session', async () => {
@@ -970,14 +1043,20 @@ describe('JigsawStrangersApp', () => {
             <JigsawStrangersApp initialUrl="https://example.test/?game=game-self-invite&peer=peer-self" />,
         );
 
-        expect((await view.findByRole('alert')).textContent).toContain('This invite points at this browser session.');
+        expect((await view.findByRole('alert')).textContent).toContain(
+            'This invite points at this browser session.',
+        );
         expect(view.queryByTestId('jigsaw-viewport')).toBeNull();
     });
 });
 
 function publicLobbyGame(
     gameId: string,
-    overrides: {activePeerCount?: number; completionPercent?: number; metadata?: Partial<Record<string, string>>} = {},
+    overrides: {
+        activePeerCount?: number;
+        completionPercent?: number;
+        metadata?: Partial<Record<string, string>>;
+    } = {},
 ) {
     return {
         gameId,
@@ -1055,11 +1134,7 @@ function installPersistedFetchFixture({
     let remainingSessionFailures = sessionFailures;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
         const url = new URL(
-            typeof input === 'string'
-                ? input
-                : input instanceof URL
-                  ? input
-                  : input.url,
+            typeof input === 'string' ? input : input instanceof URL ? input : input.url,
         );
         if (url.pathname === '/api/auth/session') {
             if (remainingSessionFailures > 0) {
@@ -1140,7 +1215,10 @@ function spanningTreeConnectionsForBoard(board: JigsawBoardArtifact) {
     return connections;
 }
 
-function testVoronoiOptions(pieceCount: number, overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {}) {
+function testVoronoiOptions(
+    pieceCount: number,
+    overrides: Partial<Extract<JigsawBoardOptions, {type: 'voronoi'}>> = {},
+) {
     const grid = gridForTestPieceCount(pieceCount);
     const edgeLength = 720 / grid.cols;
     return {

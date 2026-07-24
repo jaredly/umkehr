@@ -69,8 +69,11 @@ test('creates and opens a tessellated jigsaw document', async ({page}, testInfo)
 
     const modal = await openDocumentManager(page);
     await modal.getByLabel('New document title').fill(title);
-    await modal.getByLabel('Board type').selectOption('tessellated-square');
-    await modal.getByRole('button', {name: 'Leaves'}).click();
+    await modal
+        .getByRole('group', {name: 'Board type'})
+        .getByRole('button', {name: 'Tessellated square'})
+        .click();
+    await modal.getByRole('button', {name: 'Rags'}).click();
     await modal.getByRole('button', {name: 'New document'}).click();
     await expect(modal.getByText('Document created')).toBeVisible();
 
