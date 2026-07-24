@@ -32,10 +32,11 @@ export const jigsawTessellationPresets = {
             },
         },
         {
-            id: 'snowflakes',
-            label: 'Snowflakes',
+            id: 'rags',
+            label: 'Rags',
             paths: {
-                red: 'M 0 0 C 0 0 0.080962 0.005701 0.169816 0.005701 C 0.169816 0.005701 0.541715 -0.581055 0.541715 -0.581055 C 0.541715 -0.581055 0.624363 -0.431412 0.624363 -0.431412 C 0.624363 -0.431412 0.249237 0.16367 0.249237 0.16367 C 0.249237 0.16367 0.347428 0.31411 0.347428 0.31411 C 0.347428 0.31411 0.720709 -0.264963 0.720709 -0.264963 C 0.720709 -0.264963 0.807471 -0.125238 0.807471 -0.125238 C 0.807471 -0.125238 0.42284 0.466277 0.42284 0.466277 C 0.433154 0.472822 0.503253 0.620406 0.503253 0.620406 C 0.503253 0.620406 0.898594 -0.001433 0.898594 -0.001433 C 0.898594 -0.001433 1 0 1 0',
+                red: 'M 0 0 C 0.465475 -0.209155 0.627092 -0.744924 0.557199 -0.0504 C 0.987467 -0.625117 0.579877 0.17252 1 0',
+                blue: 'M 0 0 C 0.524042 0.658638 0.17435 -0.802254 0.557199 0.0504 C 0.776068 -0.950659 0.642879 0.001572 1 0',
             },
         },
         {
@@ -46,15 +47,16 @@ export const jigsawTessellationPresets = {
             },
         },
     ],
+    rhombus: [],
     square: [
-        {id: 'beetles', label: 'Beetles', paths: straightPaths()},
-        {id: 'snowflakes', label: 'Snowflakes', paths: straightPaths()},
-        {id: 'leaves', label: 'Leaves', paths: straightPaths()},
-    ],
-    rhombus: [
-        {id: 'beetles', label: 'Beetles', paths: straightPaths()},
-        {id: 'snowflakes', label: 'Snowflakes', paths: straightPaths()},
-        {id: 'leaves', label: 'Leaves', paths: straightPaths()},
+        {
+            id: 'rags',
+            label: 'Rags',
+            paths: {
+                red: 'M 0 0 C 0.465475 -0.209155 0.627092 -0.744924 0.557199 -0.0504 C 0.987467 -0.625117 0.579877 0.17252 1 0',
+                blue: 'M 0 0 C 0.524042 0.658638 0.17435 -0.802254 0.557199 0.0504 C 0.776068 -0.950659 0.642879 0.001572 1 0',
+            },
+        },
     ],
 } as const satisfies Record<JigsawTessellatedShape, readonly JigsawTessellationPresetConfig[]>;
 
