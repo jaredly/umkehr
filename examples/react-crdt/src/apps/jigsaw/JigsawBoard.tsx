@@ -396,7 +396,7 @@ function latestMetaTimestamp(meta: CrdtMeta | undefined): string | undefined {
                 ...Object.values(meta.items).map((item) =>
                     item.kind === 'live'
                         ? maxTimestamp([item.order.ts, latestMetaTimestamp(item.value)])
-                        : item.deleted,
+                        : maxTimestamp([item.deleted, item.order?.ts]),
                 ),
             ]);
         case 'tagged':

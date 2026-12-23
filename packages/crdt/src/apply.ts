@@ -324,6 +324,8 @@ function resolveTarget(root: CrdtMeta, path: CrdtPathSegment[], ts: HlcTimestamp
     }
     if (!target) return {status: 'pending', reason: 'missing-parent'};
     const version = versionOf(target);
+    // Leaf plugins order their own operations, and documents may be seeded ahead of their editors.
+    if (target.kind === 'leaf') return {status: 'ready', target};
     if (version && newer(version, ts)) return {status: 'discard'};
     if (target.kind === 'tombstone' || target.kind === 'primitive') {
         return version && newer(ts, version)

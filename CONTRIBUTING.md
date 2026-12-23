@@ -138,7 +138,8 @@ Important behavior to preserve:
 - CRDT updates are timestamped and last-writer-wins at each metadata node.
 - Deletions leave tombstones so older or out-of-order updates can be discarded correctly.
 - Array inserts use a dedicated `insert` update with a stable item id and fractional order value instead of a numeric index.
-- Array item tombstones store deletion timestamps, not order values.
+- Array item tombstones store the deletion timestamp and the item's last position. A newer `insert` or whole-item `set` restores the item there, and `setOrder` updates the position even while the item is deleted.
+- An update to a recreated parent waits in `pending` until the recreate arrives; an update to an older version of the parent is discarded.
 - Array `move` translates to a narrow `setOrder` update for the moved item.
 - Remote updates apply to the CRDT document but do not enter local undo/redo history.
 - Undo and redo use optional update `command` info to group local edit/undo/redo commands, then generate fresh CRDT updates only when the recorded local effects are still applicable.

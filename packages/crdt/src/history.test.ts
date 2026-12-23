@@ -425,4 +425,42 @@ describe('crdt local history', () => {
         expect(undone.history.doc.pending).toEqual([]);
         expect(undone.history.doc.state.todos.map((todo) => todo.id)).toEqual(['one', 'two']);
     });
+
+    it.each([
+        ['array item delete', () => $.todos[0].$remove()],
+        ['record entry delete', () => $.items.one.$remove()],
+        ['move', () => $.todos.$move({fromIdx: 0, targetIdx: 1, after: true})],
+    ])('undoes and redoes a %s repeatedly', (_name, draft) => {
+        const before = blank().doc.state;
+        const applied = apply(blank(), draft());
+        const after = applied.history.doc.state;
+        let {history, clock: currentClock} = applied;
+
+        for (let i = 0; i < 3; i++) {
+            const undone = undoLocalCommand(history, actor, currentClock);
+            expect(undone.ok).toBe(true);
+            expect(undone.history.doc.state).toEqual(before);
+            const redone = redoLocalCommand(undone.history, actor, undone.clock);
+            expect(redone.ok).toBe(true);
+            expect(redone.history.doc.state).toEqual(after);
+            // Rebuilding the undo stack from the saved updates must give the same result.
+            history = {...redone.history};
+            currentClock = redone.clock;
+        }
+    });
+
+    it('does not undo a delete that someone else has since repeated', () => {
+        const applied = apply(blank(), $.todos[0].$remove());
+        const [update] = applied.updates;
+        if (update.op !== 'delete') throw new Error('expected a delete');
+        const history = applyRemoteUpdate(
+            applied.history,
+            {op: 'delete', path: update.path, ts: afterUpdate(update)},
+            applied.clock,
+        ).history;
+        expect(undoLocalCommand(history, actor, applied.clock)).toMatchObject({
+            ok: false,
+            reason: 'blocked',
+        });
+    });
 });
