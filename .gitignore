@@ -6,3 +6,5 @@ dist
 .env
 .env.*
 !.env.example
+!examples/app-jigsaw-with-strangers/.env.development
+!examples/app-jigsaw-with-strangers/.env.production
