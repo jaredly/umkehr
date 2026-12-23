@@ -47,7 +47,7 @@ const updateFor = (doc: CrdtDocument<State>, draft: DraftPatch<State>, timestamp
 
 // The builder has no array insert, so insert through a realized patch.
 const insertAt = (doc: CrdtDocument<State>, index: number, value: string, timestamp: string) => {
-    const [update] = createCrdtUpdates(
+    return createCrdtUpdates(
         doc,
         {
             op: 'add',
@@ -59,7 +59,6 @@ const insertAt = (doc: CrdtDocument<State>, index: number, value: string, timest
         },
         timestamp,
     );
-    return update;
 };
 
 describe('array convergence', () => {
@@ -365,33 +364,32 @@ describe('edits that arrive before the entry they belong to', () => {
     });
 });
 
-// Known bugs: each `.fails` test passes only while its bug exists. Remove `.fails` when fixed.
 describe('array ordering', () => {
-    it.fails('keeps repeated prepends in order', () => {
+    it('keeps repeated prepends in order', () => {
         let doc = createDoc([]);
         const expected: string[] = [];
         for (let i = 0; i < 20; i++) {
             expected.unshift(`p${i}`);
-            doc = applyCrdtUpdate(doc, insertAt(doc, 0, `p${i}`, ts(i)));
+            doc = applyAll(doc, insertAt(doc, 0, `p${i}`, ts(i)));
         }
 
         expect(doc.state.items).toEqual(expected);
     });
 
-    it.fails('inserts between items that concurrent inserts gave the same order', () => {
+    it('inserts between items that concurrent inserts gave the same order', () => {
         let doc = createDoc(['x', 'y']);
         doc = applyAll(doc, [
-            insertAt(doc, 1, 'A', ts(1, 'a')),
-            insertAt(doc, 1, 'B', ts(1, 'b')),
+            ...insertAt(doc, 1, 'A', ts(1, 'a')),
+            ...insertAt(doc, 1, 'B', ts(1, 'b')),
         ]);
         expect(doc.state.items).toEqual(['x', 'A', 'B', 'y']);
 
-        doc = applyCrdtUpdate(doc, insertAt(doc, 2, 'middle', ts(2)));
+        doc = applyAll(doc, insertAt(doc, 2, 'middle', ts(2)));
 
         expect(doc.state.items).toEqual(['x', 'A', 'middle', 'B', 'y']);
     });
 
-    it.fails('allocates an index strictly before the smallest generated index', () => {
+    it('allocates an index strictly before the smallest generated index', () => {
         let first = fractionalIndexBetween();
         for (let i = 0; i < 20; i++) {
             const next = fractionalIndexBetween(undefined, first);

@@ -32,6 +32,11 @@ parent incarnation timestamps, but not order values. Deleted array item metadata
 timestamp and the item's last position. The position is its own last-writer-wins register, so moves
 keep updating it while the item is deleted, and a newer `set` or `insert` can restore the item there.
 
+When no order key fits between two neighbours, for example because concurrent inserts gave them equal
+keys, an insert or move also gives new keys to the fewest neighbours needed. If two replicas re-space
+different neighbours in the same range at once, they still converge, but those neighbours can change
+relative order.
+
 An `insert` or `setOrder` names its array by path, without the array's own incarnation. If a whole
 array is replaced, inserts into the new array that arrive before the replacement are applied to the
 old one and lost with it.

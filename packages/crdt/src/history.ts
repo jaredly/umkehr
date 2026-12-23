@@ -427,36 +427,33 @@ function appendUpdateToCache<T>(
             };
         }
     }
-    if (command.intent === 'redo') refreshRedoneEffect(next, command.targetCommandId, effect);
+    if (command.intent === 'redo' && effect.kind === 'delete') {
+        refreshRedoneDelete(next, command.targetCommandId, effect);
+    }
     return next;
 }
 
 /**
- * Undo checks that a delete or move is still the latest one by its timestamp. A redo repeats it with
- * a new timestamp, so the original command has to follow or it could not be undone again.
+ * Undo checks that a delete is still the latest one by its timestamp. A redo repeats it with a new
+ * timestamp, so the original command has to follow or it could not be undone again.
  */
-function refreshRedoneEffect<T>(
+function refreshRedoneDelete<T>(
     cache: DerivedUndoCache<T>,
     targetId: HlcTimestamp | undefined,
-    redone: LocalEffect,
+    redone: Extract<LocalEffect, {kind: 'delete'}>,
 ) {
-    if (redone.kind !== 'delete' && redone.kind !== 'setOrder') return;
-    const at = cache.undoStack.findIndex((candidate) => candidate.id === targetId);
-    if (at === -1) return;
-    const target = cache.undoStack[at];
-    cache.undoStack[at] = {
-        ...target,
-        effects: target.effects.map((effect) => {
-            const same =
-                effect.kind === 'delete'
-                    ? redone.kind === 'delete' && sameCrdtPath(effect.path, redone.path)
-                    : effect.kind === 'setOrder' &&
-                      redone.kind === 'setOrder' &&
-                      sameCrdtPath(effect.arrayPath, redone.arrayPath) &&
-                      equal(Object.keys(effect.after), Object.keys(redone.after));
-            return same ? {...effect, localTs: redone.localTs} : effect;
-        }),
-    };
+    cache.undoStack = cache.undoStack.map((command) =>
+        command.id !== targetId
+            ? command
+            : {
+                  ...command,
+                  effects: command.effects.map((effect) =>
+                      effect.kind === 'delete' && sameCrdtPath(effect.path, redone.path)
+                          ? {...effect, localTs: redone.localTs}
+                          : effect,
+                  ),
+              },
+    );
 }
 
 function applyCommandTransition<T>(cache: DerivedUndoCache<T>, command: DerivedCommand) {
@@ -846,11 +843,11 @@ function checkEffect<T>(
         const array = getMetaAtPath(doc.meta, effect.arrayPath);
         if (!array) return {command, effect, reason: 'missing-target'};
         if (array.kind !== 'array') return {command, effect, reason: 'wrong-incarnation'};
-        for (const id of Object.keys(effect.after)) {
+        for (const [id, order] of Object.entries(effect.after)) {
             const item = array.items[id];
             if (!item) return {command, effect, reason: 'missing-target'};
             if (item.kind === 'deleted') return {command, effect, reason: 'deleted'};
-            if (item.order.ts !== effect.localTs) return {command, effect, reason: 'superseded'};
+            if (item.order.value !== order.value) return {command, effect, reason: 'superseded'};
         }
         return null;
     }
