@@ -8,6 +8,7 @@ import {
     insertionAfterIdForIndex,
     materializeRichTextState,
     plainText,
+    sortChars,
 } from './index.js';
 import type {RichTextOperation} from './types.js';
 
@@ -157,5 +158,20 @@ describe('peritext sequence', () => {
             '1@alice:main',
             '3@alice:main',
         ]);
+    });
+
+    it('sorts long runs of typed text without overflowing the stack', () => {
+        const chars = Array.from({length: 50_000}, (_, index) => ({
+            opId: `${index + 1}@alice:main` as const,
+            afterId: index ? (`${index}@alice:main` as const) : null,
+            char: 'x',
+            deleted: false,
+        }));
+
+        const sorted = sortChars(chars.toReversed());
+
+        expect(sorted[0]).toBe(chars[0]);
+        expect(sorted.at(-1)).toBe(chars.at(-1));
+        expect(sorted).toHaveLength(chars.length);
     });
 });

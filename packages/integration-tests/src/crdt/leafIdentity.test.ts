@@ -418,10 +418,7 @@ describe('merging documents', () => {
             mergeCrdtDocuments(left.doc, right.doc),
             mergeCrdtDocuments(right.doc, left.doc),
         ]) {
-            // `merge` stores characters by id, so compare them without their text order.
-            expect(notes(merged).map((text) => [...text].sort().join(''))).toEqual(
-                ['B:<beta', 'A:>alpha', 'C:gamma'].map((text) => [...text].sort().join('')),
-            );
+            expect(notes(merged)).toEqual(['B:<beta', 'A:>alpha', 'C:gamma']);
         }
     });
 
