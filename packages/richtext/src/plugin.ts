@@ -130,12 +130,14 @@ export const richTextLeafPlugin: LeafCrdtPlugin<
         return isRichTextState(value);
     },
     init({value}) {
-        return {
-            value: isRichTextState(value)
-                ? (value as JsonValue)
-                : ({kind: 'rich-text', version: 1, ...emptyRichTextState()} as JsonValue),
-            meta: {maxOpCounter: 0},
-        };
+        if (!isRichTextState(value)) {
+            return {
+                value: {kind: 'rich-text', version: 1, ...emptyRichTextState()} as JsonValue,
+                meta: {maxOpCounter: 0},
+            };
+        }
+        // Continue after the ids the text already uses, or new characters would collide with them.
+        return {value: value as JsonValue, meta: {maxOpCounter: maxOpCounterForState(value)}};
     },
     createOperations({value, meta, change, ts, context}) {
         return createRichTextOperations(

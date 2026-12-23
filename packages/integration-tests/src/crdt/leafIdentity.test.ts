@@ -298,10 +298,9 @@ describe('undo restores leaf content', () => {
     });
 });
 
-// Each `.fails` test passes only while its bug exists. Remove `.fails` when fixed.
 describe('known leaf bugs outside of materialization', () => {
     // history.ts compares and restores metadata without leaf values.
-    it.fails('redoes the delete of an item with text', () => {
+    it('redoes the delete of an item with text', () => {
         const removed = run(filled(), $.notes[0].$remove());
         const undone = undoLocalCommand(removed.history, 'local', removed.clock);
         if (!undone.ok) throw new Error(undone.reason);
@@ -309,21 +308,56 @@ describe('known leaf bugs outside of materialization', () => {
         expect(redone.ok).toBe(true);
     });
 
-    it.fails('undoes the insert of an item with text', () => {
+    it('undoes the insert of an item with text', () => {
         const added = run(filled(), $.notes.$push({id: 'N', body: richText()}));
         const undone = undoLocalCommand(added.history, 'local', added.clock);
         expect(undone.ok).toBe(true);
     });
 
-    it.fails('restores text when a replace is undone', () => {
+    it('undoes typing in a new item, then the item, and redoes both', () => {
+        const base = filled();
+        const added = run(base, $.notes.$push({id: 'N', body: richText()}));
+        const typedIn = run(added.history, $.notes[3].body.$text.insert(typed('hi')));
+        let {history, clock: at} = typedIn;
+        const step = (change: typeof undoLocalCommand, expected: string[]) => {
+            const result = change(history, 'local', at);
+            if (!result.ok) throw new Error(result.reason);
+            ({history, clock: at} = result);
+            expect(notes(history.doc)).toEqual(expected);
+        };
+        const before = notes(base.doc);
+        step(undoLocalCommand, [...before, 'N:']);
+        step(undoLocalCommand, before);
+        step(redoLocalCommand, [...before, 'N:']);
+    });
+
+    it('undoes and redoes replacing the text itself', () => {
+        const replaced = run(filled(), $.notes[0].body.$replace(richText()));
+        expect(notes(replaced.history.doc)[0]).toBe('A:');
+        const undone = undoLocalCommand(replaced.history, 'local', replaced.clock);
+        if (!undone.ok) throw new Error(undone.reason);
+        expect(notes(undone.history.doc)[0]).toBe('A:alpha');
+        const redone = redoLocalCommand(undone.history, 'local', undone.clock);
+        if (!redone.ok) throw new Error(redone.reason);
+        expect(notes(redone.history.doc)[0]).toBe('A:');
+    });
+
+    it('types into text restored by undo', () => {
+        const removed = run(filled(), $.notes[0].$remove());
+        const undone = undoLocalCommand(removed.history, 'local', removed.clock);
+        if (!undone.ok) throw new Error(undone.reason);
+        const typedIn = apply(undone.history, $.notes[0].body.$text.insert(typed('>')));
+        expect(notes(typedIn.doc)[0]).toBe('A:>alpha');
+    });
+
+    it('restores text when a replace is undone', () => {
         const replaced = run(filled(), $.byId.x.$replace({id: 'X2', body: richText()}));
         const undone = undoLocalCommand(replaced.history, 'local', replaced.clock);
         if (!undone.ok) throw new Error(undone.reason);
         expect(undone.history.doc.state.byId.x.body).toBeDefined();
     });
 
-    // The rich text plugin's `init` starts counting operations at 0, whatever the value holds.
-    it.fails('gives typing in written text new character ids', () => {
+    it('gives typing in written text new character ids', () => {
         const from = filled();
         let history = apply(from, $.notes.$push({id: 'N', body: bodyOf(from.doc, 'alpha')}));
         history = apply(history, $.notes[3].body.$text.insert(typed('>')));

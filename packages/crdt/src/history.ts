@@ -54,6 +54,9 @@ export type LocalEffect =
           localTs: HlcTimestamp;
           before: CrdtMeta | undefined;
           after: CrdtMeta;
+          /** The values, including leaf content that `before` and `after` do not hold. */
+          beforeValue?: JsonValue;
+          afterValue?: JsonValue;
       }
     | {
           kind: 'delete';
@@ -626,6 +629,8 @@ function captureEffect<T>(
         localTs: update.ts,
         before: before as CrdtMeta | undefined,
         after,
+        beforeValue: cloneLeafValueAtCrdtPath(beforeDoc, update.path),
+        afterValue: cloneLeafValueAtCrdtPath(afterDoc, update.path),
     };
 }
 
@@ -644,7 +649,7 @@ function createUndoUpdates<T>(
                 updates.push({op: 'delete', path: effect.path, ts: nextTs()});
                 break;
             case 'set':
-                updates.push(metaToUpdate(effect.path, effect.before, nextTs()));
+                updates.push(metaToUpdate(effect.path, effect.before, effect.beforeValue, nextTs()));
                 break;
             case 'delete':
                 if (effect.before && effect.before.kind !== 'tombstone') {
@@ -717,7 +722,7 @@ function createRedoUpdates<T>(
                 });
                 break;
             case 'set':
-                updates.push(metaToUpdate(effect.path, effect.after, nextTs()));
+                updates.push(metaToUpdate(effect.path, effect.after, effect.afterValue, nextTs()));
                 break;
             case 'delete':
                 updates.push({op: 'delete', path: effect.path, ts: nextTs()});
@@ -801,25 +806,26 @@ function restoreUpdate<T>(
     effect: Extract<LocalEffect, {kind: 'delete'}>,
     ts: HlcTimestamp,
 ): CrdtUpdate {
-    const value = effect.value ?? (effect.before && materialize(effect.before));
-    if (value === undefined) return {op: 'delete', path: effect.path, ts};
+    const update = metaToUpdate(effect.path, effect.before, effect.value, ts);
+    if (update.op !== 'set') return update;
     const segment = effect.path.at(-1);
     if (segment?.type === 'arrayItem') {
         const arrayPath = effect.path.slice(0, -1);
         const array = getMetaAtPath(doc.meta, arrayPath);
         const order = array?.kind === 'array' ? array.items[segment.id]?.order : undefined;
-        if (order) return {op: 'insert', arrayPath, id: segment.id, order: {...order}, value, ts};
+        if (order) return {op: 'insert', arrayPath, id: segment.id, order: {...order}, value: update.value, ts};
     }
-    return {op: 'set', path: effect.path, value, ts};
+    return update;
 }
 
 function metaToUpdate(
     path: CrdtPathSegment[],
     meta: CrdtMeta | undefined,
+    capturedValue: JsonValue | undefined,
     ts: HlcTimestamp,
 ): CrdtUpdate {
     if (!meta || meta.kind === 'tombstone') return {op: 'delete', path, ts};
-    const value = materialize(meta);
+    const value = capturedValue ?? materialize(meta);
     if (value === undefined) return {op: 'delete', path, ts};
     return {op: 'set', path, value, ts};
 }
@@ -856,7 +862,8 @@ function checkEffect<T>(
         const target = getMetaAtPath(doc.meta, effect.path);
         if (!target) return {command, effect, reason: 'missing-target'};
         if (target.kind === 'tombstone') return {command, effect, reason: 'deleted'};
-        if (!equal(materialize(target), effect.value)) {
+        // Without leaf content, as for `set` below: text keeps traces of edits that were undone.
+        if (!equal(materialize(target), materialize(effect.after))) {
             return {command, effect, reason: 'superseded'};
         }
         return null;

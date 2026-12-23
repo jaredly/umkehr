@@ -39,4 +39,5 @@ relative order.
 
 An `insert` or `setOrder` names its array by path, without the array's own incarnation. If a whole
 array is replaced, inserts into the new array that arrive before the replacement are applied to the
-old one and lost with it.
+old one and lost with it. The same goes for edits to a leaf, such as rich text, that is replaced as a
+whole: edits that arrive before the replacement are lost, and later ones apply to the new content.
