@@ -29,6 +29,7 @@ import {
     notifyAllPaths,
     notifyPaths,
     recordPreviewPaths,
+    runAll,
     scheduleTask,
     useValue,
     useStatuses,
@@ -616,9 +617,26 @@ function applyLocalDraft<
 
     const result = applyLocalCommand(ctx.history, v, ctx.transport.tick(), extra, tag, equalFn);
     ctx.history = result.history;
-    ctx.save(ctx.history);
-    notifyChanged(ctx, [...previewPaths, ...changedPaths(changes)]);
-    ctx.transport.publish(result.updates);
+    commitLocal(ctx, result.updates, () =>
+        notifyChanged(ctx, [...previewPaths, ...changedPaths(changes)]),
+    );
+}
+
+/**
+ * Publish before notifying: listeners can dispatch, and those updates must be published after
+ * the ones they react to. `ctx.history` must already be set, as publishing can deliver remote
+ * updates synchronously.
+ */
+function commitLocal<T, Tag extends string, Extensions extends readonly LeafBuilderExtensionAny[]>(
+    ctx: SyncedContextBase<T, Tag, any, Extensions>,
+    updates: CrdtUpdate[],
+    notify: () => void,
+) {
+    runAll(
+        () => ctx.save(ctx.history),
+        () => ctx.transport.publish(updates),
+        notify,
+    );
 }
 
 function receiveRemoteUpdate<
@@ -629,22 +647,32 @@ function receiveRemoteUpdate<
     const before = ctx.history.doc;
     const history = applyRemoteHistoryUpdate(ctx.history, update);
     ctx.history = history;
-    ctx.save(ctx.history);
 
-    const paths = changedNormalPathsForCrdtUpdate(before, history.doc, update);
-    const extra = makeContextForPath(() => visibleState(ctx), ctx.listenersByPath);
-    if (ctx.activePreviewChanges.length || ctx.queuedChanges.length) {
-        if (ctx.scheduled != null) {
-            cancelScheduledTask(ctx.scheduled);
-            ctx.scheduled = undefined;
-            ctx.activePreviewChanges.push(...ctx.queuedChanges);
-            ctx.queuedChanges = [];
-        }
-        recomputePreview(ctx, extra, ctx.tag, ctx.equalFn);
+    runAll(
+        () => ctx.save(ctx.history),
+        () => refreshPreview(ctx),
+        () => {
+            const paths = changedNormalPathsForCrdtUpdate(before, history.doc, update);
+            if (paths) notifyChanged(ctx, paths);
+            else notifyAll(ctx);
+        },
+    );
+}
+
+function refreshPreview<
+    T,
+    Tag extends string,
+    Extensions extends readonly LeafBuilderExtensionAny[],
+>(ctx: SyncedContextBase<T, Tag, any, Extensions>) {
+    if (!ctx.activePreviewChanges.length && !ctx.queuedChanges.length) return;
+    if (ctx.scheduled != null) {
+        cancelScheduledTask(ctx.scheduled);
+        ctx.scheduled = undefined;
+        ctx.activePreviewChanges.push(...ctx.queuedChanges);
+        ctx.queuedChanges = [];
     }
-
-    if (paths) notifyChanged(ctx, paths);
-    else notifyAll(ctx);
+    const extra = makeContextForPath(() => visibleState(ctx), ctx.listenersByPath);
+    recomputePreview(ctx, extra, ctx.tag, ctx.equalFn);
 }
 
 function replaceRemoteDocument<
@@ -658,8 +686,10 @@ function replaceRemoteDocument<
         ...ctx.history,
         doc: document,
     };
-    ctx.save(ctx.history);
-    notifyAll(ctx);
+    runAll(
+        () => ctx.save(ctx.history),
+        () => notifyAll(ctx),
+    );
 }
 
 function receiveRemoteEphemeral<
@@ -705,9 +735,9 @@ function applyUndo<T, Tag extends string, Extensions extends readonly LeafBuilde
     const result = undoLocalCommand(ctx.history, ctx.transport.actor, ctx.transport.tick());
     if (!result.ok) return;
     ctx.history = result.history;
-    ctx.save(ctx.history);
-    notifyCrdtUpdates(ctx, before, result.history.doc, result.updates);
-    ctx.transport.publish(result.updates);
+    commitLocal(ctx, result.updates, () =>
+        notifyCrdtUpdates(ctx, before, result.history.doc, result.updates),
+    );
 }
 
 function applyRedo<T, Tag extends string, Extensions extends readonly LeafBuilderExtensionAny[]>(
@@ -719,9 +749,9 @@ function applyRedo<T, Tag extends string, Extensions extends readonly LeafBuilde
     const result = redoLocalCommand(ctx.history, ctx.transport.actor, ctx.transport.tick());
     if (!result.ok) return;
     ctx.history = result.history;
-    ctx.save(ctx.history);
-    notifyCrdtUpdates(ctx, before, result.history.doc, result.updates);
-    ctx.transport.publish(result.updates);
+    commitLocal(ctx, result.updates, () =>
+        notifyCrdtUpdates(ctx, before, result.history.doc, result.updates),
+    );
 }
 
 function notifyCrdtUpdates<

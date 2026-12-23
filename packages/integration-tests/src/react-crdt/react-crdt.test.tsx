@@ -11,7 +11,7 @@ import {
     type SyncedTransport,
 } from '@umkehr/react-crdt';
 import {RichTextEditor} from '@umkehr/react-rich-text';
-import {createStatusStore} from '@umkehr/core';
+import {createStatusStore, getExtra, getPath} from '@umkehr/core';
 import type {EphemeralMessage} from '@umkehr/core';
 import {type Updater} from '@umkehr/react';
 import {createContext, useContext} from 'react';
@@ -245,6 +245,22 @@ const [EphemeralProvider, useEphemeralCtx] = createSyncedContext<State, 'type', 
 );
 
 afterEach(() => cleanup());
+
+/** Errors reported to the window while `run` executes, as React does for event handlers. */
+const captureErrors = (run: () => void) => {
+    const reported: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+        event.preventDefault();
+        reported.push(event.error);
+    };
+    window.addEventListener('error', onError);
+    try {
+        run();
+    } finally {
+        window.removeEventListener('error', onError);
+    }
+    return reported;
+};
 
 describe('createSyncedContext', () => {
     it('renders and edits rich text through the synced contenteditable helper', async () => {
@@ -1168,8 +1184,27 @@ describe('deleting an array item with a mounted field subscriber', () => {
         );
     }
 
-    // Known bug: the listener throws before publish. Remove `.fails` when fixed.
-    it.fails('publishes the delete and removes the row', () => {
+    function mount(transport = new TestTransport('local')) {
+        let ctx!: ReturnType<typeof useListCtx>;
+        function Capture() {
+            ctx = useListCtx();
+            return <List />;
+        }
+        const view = render(
+            <ListProvider initial={createInitialListHistory()} transport={transport}>
+                <Capture />
+            </ListProvider>,
+        );
+        return {
+            transport,
+            ctx,
+            view,
+            titles: () =>
+                [...view.container.querySelectorAll('li')].map((item) => item.textContent),
+        };
+    }
+
+    it('publishes the delete and removes the row', () => {
         const transport = new TestTransport('local');
         const view = render(
             <ListProvider initial={createInitialListHistory()} transport={transport}>
@@ -1178,20 +1213,171 @@ describe('deleting an array item with a mounted field subscriber', () => {
         );
 
         // Call through the context button; React reports handler errors instead of throwing here.
-        const reported: unknown[] = [];
-        const onError = (event: ErrorEvent) => {
-            event.preventDefault();
-            reported.push(event.error);
-        };
-        window.addEventListener('error', onError);
-        try {
+        const reported = captureErrors(() => {
             fireEvent.click(view.getByText('delete last'));
-        } finally {
-            window.removeEventListener('error', onError);
-        }
+        });
 
         expect(reported).toEqual([]);
         expect(transport.published).toHaveLength(1);
         expect(view.getByTestId('titles').textContent).toBe('A');
+    });
+
+    it('deletes a row that is not last', () => {
+        const {transport, ctx, titles} = mount();
+
+        const reported = captureErrors(() => act(() => ctx.$.todos[0].$remove()));
+
+        expect(reported).toEqual([]);
+        expect(transport.published).toHaveLength(1);
+        expect(titles()).toEqual(['B']);
+    });
+
+    it('publishes undo and redo of the delete', () => {
+        const {transport, ctx, titles} = mount();
+
+        const reported = captureErrors(() => {
+            act(() => ctx.$.todos[1].$remove());
+            act(() => ctx.undo());
+            expect(titles()).toEqual(['A', 'B']);
+            act(() => ctx.redo());
+        });
+
+        expect(reported).toEqual([]);
+        expect(titles()).toEqual(['A']);
+        expect(transport.published).toHaveLength(3);
+        expect(transport.published.every((updates) => updates.length > 0)).toBe(true);
+    });
+
+    it('removes the row for a remote delete, and restores it for a remote undo', () => {
+        const left = mount(new TestTransport('left'));
+        const right = mount(new TestTransport('right'));
+        const sync = () => {
+            for (const update of left.transport.published.splice(0).flat()) {
+                right.transport.emit(update);
+            }
+        };
+
+        const reported = captureErrors(() => {
+            act(() => left.ctx.$.todos[1].$remove());
+            act(sync);
+            expect(right.titles()).toEqual(['A']);
+            act(() => left.ctx.undo());
+            act(sync);
+        });
+
+        expect(reported).toEqual([]);
+        expect(right.titles()).toEqual(['A', 'B']);
+        expect(right.ctx.latest()).toEqual(left.ctx.latest());
+        expect(right.transport.published).toEqual([]);
+    });
+
+    it('publishes and notifies the rest when a listener throws', () => {
+        const transport = new TestTransport('local');
+        const failure = new Error('listener failed');
+        let ctx!: ReturnType<typeof useListCtx>;
+
+        function Broken() {
+            ctx = useListCtx();
+            useValue(
+                ctx.$.todos[0].title,
+                (title) => title,
+                true,
+                () => {
+                    throw failure;
+                },
+            );
+            return null;
+        }
+        const view = render(
+            <ListProvider initial={createInitialListHistory()} transport={transport}>
+                <>
+                    <Broken />
+                    <List />
+                </>
+            </ListProvider>,
+        );
+
+        const run = (f: () => void) => captureErrors(() => act(f));
+        expect(run(() => ctx.$.todos[0].title('A2'))).toEqual([failure]);
+        expect(transport.published).toHaveLength(1);
+        expect(view.getByTestId('titles').textContent).toBe('A2B');
+
+        expect(run(() => ctx.undo())).toEqual([failure]);
+        expect(transport.published).toHaveLength(2);
+        expect(view.getByTestId('titles').textContent).toBe('AB');
+
+        expect(run(() => ctx.redo())).toEqual([failure]);
+        expect(transport.published).toHaveLength(3);
+        expect(view.getByTestId('titles').textContent).toBe('A2B');
+    });
+
+    it('still throws publish and save failures, after notifying', () => {
+        class FailingTransport extends TestTransport {
+            publish(updates: CrdtUpdate[]) {
+                super.publish(updates);
+                throw new Error('publish failed');
+            }
+        }
+        const {ctx, titles} = mount(new FailingTransport('local'));
+        act(() => {
+            expect(() => ctx.$.todos[1].$remove()).toThrow('publish failed');
+        });
+        expect(titles()).toEqual(['A']);
+        cleanup();
+
+        const transport = new TestTransport('local');
+        let saveCtx!: ReturnType<typeof useListCtx>;
+        function Capture() {
+            saveCtx = useListCtx();
+            return <List />;
+        }
+        const view = render(
+            <ListProvider
+                initial={createInitialListHistory()}
+                transport={transport}
+                save={() => {
+                    throw new Error('save failed');
+                }}
+            >
+                <Capture />
+            </ListProvider>,
+        );
+        act(() => {
+            expect(() => saveCtx.$.todos[1].$remove()).toThrow('save failed');
+        });
+        expect(transport.published).toHaveLength(1);
+        expect(view.getByTestId('titles').textContent).toBe('A');
+    });
+
+    it('keeps updates that arrive synchronously while publishing', () => {
+        const remote = mount(new TestTransport('remote'));
+        act(() => remote.ctx.$.todos[0].title('Remote'));
+        const [remoteUpdates] = remote.transport.published;
+
+        class EchoTransport extends TestTransport {
+            publish(updates: CrdtUpdate[]) {
+                super.publish(updates);
+                for (const update of [...updates, ...remoteUpdates]) this.emit(update);
+            }
+        }
+        const {ctx, titles} = mount(new EchoTransport('local'));
+
+        const reported = captureErrors(() => act(() => ctx.$.todos[1].$remove()));
+
+        expect(reported).toEqual([]);
+        expect(titles()).toEqual(['Remote']);
+        expect(ctx.latest().todos).toEqual([{id: 'a', title: 'Remote', done: false}]);
+    });
+
+    it('publishes a dispatch made by a listener after the update it reacts to', () => {
+        const {transport, ctx} = mount();
+        const stop = getExtra(ctx.$.todos).listenToPath(getPath(ctx.$.todos), () => {
+            stop();
+            ctx.$.todos[0].title('Reaction');
+        });
+
+        act(() => ctx.$.todos[1].$remove());
+
+        expect(transport.published.map((updates) => updates[0].op)).toEqual(['delete', 'set']);
     });
 });

@@ -1,8 +1,9 @@
 import '../test-support/test-dom';
 
 import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react';
+import {Component, memo, type ReactNode} from 'react';
 import {afterEach, describe, expect, it} from 'vitest';
-import {blankHistory} from '@umkehr/core';
+import {blankHistory, getExtra, getPath} from '@umkehr/core';
 import {createHistoryContext, createStateContext, useValue} from '@umkehr/react';
 
 type State = {
@@ -13,6 +14,22 @@ type State = {
 afterEach(() => {
     cleanup();
 });
+
+/** Errors reported to the window while `run` executes, as React does for event handlers. */
+const captureErrors = (run: () => void) => {
+    const reported: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+        event.preventDefault();
+        reported.push(event.error);
+    };
+    window.addEventListener('error', onError);
+    try {
+        run();
+    } finally {
+        window.removeEventListener('error', onError);
+    }
+    return reported;
+};
 
 describe('createStateContext', () => {
     it('renders subscribed values and dispatches committed updates', () => {
@@ -730,5 +747,230 @@ describe('createHistoryContext', () => {
 
         expect(view.getByTestId('title').textContent).toBe('External');
         expect(view.getByTestId('tip').textContent).toBe('root');
+    });
+});
+
+type ListState = {
+    todos: {id: string; title: string}[];
+};
+
+const listState = (...ids: string[]): ListState => ({
+    todos: ids.map((id) => ({id, title: id.toUpperCase()})),
+});
+
+const [ListStateProvider, useListState] = createStateContext<ListState>('type');
+const [ListHistoryProvider, useListHistory] = createHistoryContext<ListState, string>('type');
+
+describe.each([
+    {
+        name: 'createStateContext',
+        useList: useListState as () => Pick<ReturnType<typeof useListState>, '$' | 'latest'>,
+        Provide: ({children, save}: {children: React.ReactElement; save?(): void}) => (
+            <ListStateProvider initial={listState('a', 'b')} save={save}>
+                {children}
+            </ListStateProvider>
+        ),
+    },
+    {
+        name: 'createHistoryContext',
+        useList: useListHistory as () => Pick<ReturnType<typeof useListState>, '$' | 'latest'>,
+        Provide: ({children, save}: {children: React.ReactElement; save?(): void}) => (
+            <ListHistoryProvider
+                initial={blankHistory<ListState, string>(listState('a', 'b'))}
+                save={save}
+            >
+                {children}
+            </ListHistoryProvider>
+        ),
+    },
+])('$name: deleting an array item with a mounted field subscriber', ({useList, Provide}) => {
+    function mount({row, save}: {row?: (index: number) => string; save?(): void} = {}) {
+        let ctx!: ReturnType<typeof useList>;
+        const useRow =
+            row ?? ((index: number) => useValue(useList().$.todos[index].title));
+        function Title({index}: {index: number}) {
+            return <li>{useRow(index)}</li>;
+        }
+        function List() {
+            ctx = useList();
+            const ids = useValue(ctx.$.todos, (todos) => todos.map((todo) => todo.id));
+            return ids.map((id, index) => <Title key={id} index={index} />);
+        }
+        const view = render(
+            <Provide save={save}>
+                <List />
+            </Provide>,
+        );
+        return {
+            ctx,
+            titles: () =>
+                [...view.container.querySelectorAll('li')].map((item) => item.textContent),
+        };
+    }
+
+    it.each([
+        {index: 0, left: ['B']},
+        {index: 1, left: ['A']},
+    ])('removes row $index', ({index, left}) => {
+        const {ctx, titles} = mount();
+
+        const reported = captureErrors(() => act(() => ctx.$.todos[index].$remove()));
+
+        expect(reported).toEqual([]);
+        expect(titles()).toEqual(left);
+    });
+
+    it('removes a row whose selector throws once the item is gone', () => {
+        const {ctx, titles} = mount({
+            row: (index) => useValue(useList().$.todos, (todos) => todos[index].title),
+        });
+
+        const reported = captureErrors(() => act(() => ctx.$.todos[1].$remove()));
+
+        expect(reported).toEqual([]);
+        expect(titles()).toEqual(['A']);
+    });
+
+    it('shows the new value when the path comes back before the row re-renders', () => {
+        const {ctx, titles} = mount();
+
+        const reported = captureErrors(() =>
+            act(() => {
+                ctx.$.todos[1].$remove();
+                ctx.$.todos.$push({id: 'b', title: 'B2'});
+            }),
+        );
+
+        expect(reported).toEqual([]);
+        expect(titles()).toEqual(['A', 'B2']);
+
+        act(() => ctx.$.todos[1].title('B3'));
+        expect(titles()).toEqual(['A', 'B3']);
+    });
+
+    it('throws during render when a missing path is still rendered', () => {
+        let ctx!: ReturnType<typeof useList>;
+        const caught: string[] = [];
+        class Boundary extends Component<{children: ReactNode}, {failed: boolean}> {
+            state = {failed: false};
+            static getDerivedStateFromError() {
+                return {failed: true};
+            }
+            componentDidCatch(error: Error) {
+                caught.push(error.message);
+            }
+            render() {
+                return this.state.failed ? null : this.props.children;
+            }
+        }
+        const Last = memo(() => {
+            ctx = useList();
+            return <li>{useValue(ctx.$.todos[1].title)}</li>;
+        });
+        render(
+            <Provide>
+                <Boundary>
+                    <Last />
+                </Boundary>
+            </Provide>,
+            {onCaughtError: () => {}},
+        );
+
+        act(() => ctx.$.todos[1].$remove());
+
+        expect(caught).toEqual([
+            'Cannot read path "todos/1/title": missing value at "todos/1".',
+        ]);
+    });
+
+    it('notifies the rest and reports the error when a listener throws', () => {
+        const {ctx, titles} = mount();
+        const failure = new Error('listener failed');
+        const path = getPath(ctx.$.todos);
+        const calls: string[] = [];
+        // Registered on an ancestor path, so it runs before the mounted rows.
+        const stop = getExtra(ctx.$).listenToPath([], () => {
+            throw failure;
+        });
+        getExtra(ctx.$.todos).listenToPath(path, () => calls.push('todos'));
+
+        expect(captureErrors(() => act(() => ctx.$.todos[1].$remove()))).toEqual([failure]);
+        expect(titles()).toEqual(['A']);
+        expect(calls).toEqual(['todos']);
+
+        stop();
+        expect(captureErrors(() => act(() => ctx.$.todos[0].title('A2')))).toEqual([]);
+        expect(titles()).toEqual(['A2']);
+    });
+
+    it('notifies listeners when save throws, then rethrows', () => {
+        const {ctx, titles} = mount({
+            save: () => {
+                throw new Error('save failed');
+            },
+        });
+
+        act(() => {
+            expect(() => ctx.$.todos[1].$remove()).toThrow('save failed');
+        });
+
+        expect(titles()).toEqual(['A']);
+    });
+});
+
+describe('createHistoryContext array item deletes', () => {
+    function mount() {
+        let ctx!: ReturnType<typeof useListHistory>;
+        function Title({index}: {index: number}) {
+            return <li>{useValue(useListHistory().$.todos[index].title)}</li>;
+        }
+        function List() {
+            ctx = useListHistory();
+            const ids = useValue(ctx.$.todos, (todos) => todos.map((todo) => todo.id));
+            return ids.map((id, index) => <Title key={id} index={index} />);
+        }
+        const view = render(
+            <ListHistoryProvider initial={blankHistory<ListState, string>(listState('a', 'b'))}>
+                <List />
+            </ListHistoryProvider>,
+        );
+        return {
+            ctx,
+            titles: () =>
+                [...view.container.querySelectorAll('li')].map((item) => item.textContent),
+        };
+    }
+
+    it('undoes and redoes the delete', () => {
+        const {ctx, titles} = mount();
+
+        const reported = captureErrors(() => {
+            act(() => ctx.$.todos[1].$remove());
+            act(() => ctx.undo());
+            expect(titles()).toEqual(['A', 'B']);
+            act(() => ctx.redo());
+            expect(titles()).toEqual(['A']);
+        });
+
+        expect(reported).toEqual([]);
+    });
+
+    it('keeps notifying when a history listener throws', () => {
+        const {ctx, titles} = mount();
+        const failure = new Error('listener failed');
+        let calls = 0;
+        const stop = ctx.onHistoryChange(() => {
+            throw failure;
+        });
+        ctx.onHistoryChange(() => {
+            calls++;
+        });
+
+        expect(captureErrors(() => act(() => ctx.$.todos[1].$remove()))).toEqual([failure]);
+        expect(calls).toBe(1);
+        stop();
+        expect(captureErrors(() => act(() => ctx.$.todos[0].title('A2')))).toEqual([]);
+        expect(calls).toBe(2);
+        expect(titles()).toEqual(['A2']);
     });
 });

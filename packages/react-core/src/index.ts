@@ -9,6 +9,7 @@ import type {LeafBuilderExtensionAny} from '@umkehr/core';
 import type {Status, StatusQuery, StatusStore} from '@umkehr/core';
 
 export {useLatest} from './useLatest.js';
+export {guardListener, makeContextForPath, runAll} from './guard.js';
 
 export {
     addPathListener,
@@ -16,7 +17,6 @@ export {
     changedPaths,
     clearPreviewState,
     collectAllPathListeners,
-    makeContextForPath,
     makePathListenerNode,
     notifyAllPaths,
     notifyPaths,
@@ -34,7 +34,11 @@ export {
 
 export const useResettingState = <T>(f: () => T, r: unknown[]) => {
     const [_t, setT] = useState(0);
-    const v = useMemo(() => ({current: f()}), r);
+    const v = useMemo(() => ({current: f(), stale: false}), r);
+    if (v.stale) {
+        v.current = f();
+        v.stale = false;
+    }
     const setV = useCallback(
         (nv: T) => {
             if (!equal(v.current, nv)) {
@@ -44,7 +48,12 @@ export const useResettingState = <T>(f: () => T, r: unknown[]) => {
         },
         [v],
     );
-    return [v.current, setV] as const;
+    /** Recompute the value on the next render, where a throw reaches React. */
+    const invalidate = useCallback(() => {
+        v.stale = true;
+        setT((t) => t + 1);
+    }, [v]);
+    return [v.current, setV, invalidate] as const;
 };
 
 export function useValue<
@@ -76,19 +85,27 @@ export function useValue<
 ) {
     const path = getPath(node);
     const extra = getExtra(node);
-    const [v, setV] = useResettingState(() => mod(extra.getForPath<Current>(path)), [path]);
+    const [v, setV, invalidate] = useResettingState(() => mod(extra.getForPath<Current>(path)), [path]);
     const lv = useLatest(v);
     const lmod = useLatest(mod);
     useEffect(
         () =>
             extra.listenToPath(path, () => {
-                const nw = lmod.current(extra.getForPath<Current>(path));
+                let nw: Return;
+                try {
+                    nw = lmod.current(extra.getForPath<Current>(path));
+                } catch {
+                    // The path may be gone because our parent is about to unmount us. If it
+                    // doesn't, the read throws again during render.
+                    invalidate();
+                    return;
+                }
                 if (exact ? !equalFn(lv.current, nw) : lv.current !== nw) {
                     lv.current = nw;
                     setV(nw);
                 }
             }),
-        [extra, path, lv, lmod, exact, equalFn, setV],
+        [extra, path, lv, lmod, exact, equalFn, setV, invalidate],
     );
     return v;
 }
