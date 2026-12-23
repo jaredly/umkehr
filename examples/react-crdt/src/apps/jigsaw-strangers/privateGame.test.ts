@@ -12,7 +12,7 @@ describe('createPrivateJigsawGameSession', () => {
 
         expect(session).toMatchObject({
             gameId: 'game-test',
-            title: '12 piece Rectangular puzzle',
+            title: '80 piece Voronoi puzzle',
             createdAt: '2026-07-04T12:00:00.000Z',
             updatedAt: '2026-07-04T12:00:00.000Z',
         });
@@ -71,7 +71,7 @@ describe('createPrivateJigsawGameSession', () => {
         expect(jigsawArtifactStore.serialize(JIGSAW_IMAGE_ARTIFACT_ID)?.data).toEqual(image);
         expect(jigsawArtifactStore.serialize(JIGSAW_BOARD_ARTIFACT_ID)?.data).toMatchObject({
             image: 'artifact:image',
-            title: '30 piece tabbed private.webp puzzle',
+            title: '30 piece tabbed Voronoi private.webp puzzle',
         });
     });
 });

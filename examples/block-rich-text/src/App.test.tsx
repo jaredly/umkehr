@@ -2,6 +2,7 @@ import '@umkehr/integration-tests/test-dom';
 
 import {act, cleanup, fireEvent, render, waitFor, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {expectWithinBudget} from './perfBudget';
 
 const mermaidMock = vi.hoisted(() => ({
     initialize: vi.fn(),
@@ -758,7 +759,7 @@ describe('Block rich text example UI', () => {
         const elapsed = performance.now() - started;
 
         expect(targetRow.classList.contains('blockSelected')).toBe(true);
-        expect(elapsed).toBeLessThan(50);
+        expectWithinBudget(elapsed, 50);
     });
 
     it('loads generated fixture images and leaves missing images visible', async () => {
@@ -5058,7 +5059,7 @@ describe('Block rich text example UI', () => {
             const elapsed = performance.now() - started;
 
             expect(replaceChildren).not.toHaveBeenCalled();
-            expect(elapsed).toBeLessThan(20);
+            expectWithinBudget(elapsed, 20);
         } finally {
             Object.defineProperty(document, 'caretRangeFromPoint', {
                 value: previousCaretRangeFromPoint,
@@ -5121,7 +5122,7 @@ describe('Block rich text example UI', () => {
         typeText(blocks(left)[0], 'a');
 
         await waitForBlockTexts(left, ['a']);
-        expect(await latestKeyPerfBarMs(view, 'Render a')).toBeLessThan(5);
+        expectWithinBudget(await latestKeyPerfBarMs(view, 'Render a'), 5);
     });
 
     it('records handled keydown input in the keypress performance monitor', async () => {
@@ -5192,7 +5193,7 @@ describe('Block rich text example UI', () => {
         const plainRenderMs = await measureRenderAfterTyping(false);
         const markedRenderMs = await measureRenderAfterTyping(true);
 
-        expect(markedRenderMs).toBeLessThan(Math.max(1, plainRenderMs * 8));
+        expectWithinBudget(markedRenderMs, Math.max(1, plainRenderMs * 8));
     }, 30_000);
 
     it('toggles rainbow Lamport ID backgrounds per visible character', async () => {
@@ -6511,7 +6512,7 @@ describe('Block rich text example UI', () => {
         const elapsed = performance.now() - started;
 
         await waitFor(() => expect(blockText(commentBody)).toBe(commentText));
-        expect(elapsed).toBeLessThan(50);
+        expectWithinBudget(elapsed, 50);
     });
 
     it('shows one gutter dot per annotation and refocuses the most recently edited body', async () => {
@@ -7251,7 +7252,7 @@ describe('Block rich text example UI', () => {
         const elapsed = performance.now() - started;
 
         await waitForBlockTexts(left, [text]);
-        expect(elapsed).toBeLessThan(100);
+        expectWithinBudget(elapsed, 100);
     });
 
     it('handles Enter at the end of the second 400 character pasted block in less than 50ms', async () => {
@@ -7269,7 +7270,7 @@ describe('Block rich text example UI', () => {
         const elapsed = performance.now() - started;
 
         await waitForBlockTexts(left, [...lines, '']);
-        expect(elapsed).toBeLessThan(50);
+        expectWithinBudget(elapsed, 50);
     });
 
     it('adds a second cursor with Cmd-click and types at both cursors', async () => {

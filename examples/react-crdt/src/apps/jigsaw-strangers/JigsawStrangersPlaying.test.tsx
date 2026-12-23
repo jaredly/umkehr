@@ -245,7 +245,7 @@ describe('JigsawStrangersPlaying host flow', () => {
             expect(copy).toHaveProperty('disabled', true);
         });
         expect(copy.classList.contains('jigsawStrangersInviteBlocked')).toBe(true);
-        expect(copy.getAttribute('title')).toContain('Default public and private interfaces');
+        expect(copy.getAttribute('title')).toContain('Privacy & Security > Local Network');
         expect(view.getByRole('alert').textContent).toBe('1 error');
         expect(view.getByRole('alert').getAttribute('aria-label')).toContain('Peer-to-peer unavailable');
     });

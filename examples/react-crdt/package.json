@@ -17,6 +17,8 @@
     "jigsaw:catalog:difficulty": "bun scripts/categorize-wikimedia-difficulty.ts",
     "jigsaw:svg": "jigsaw-board-svg",
     "jigsaw:pack-benchmark": "bun scripts/jigsaw-pack-benchmark.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
     "test:e2e": "playwright test -c playwright.config.ts",
     "test:e2e:smoke": "playwright test -c playwright.config.ts tests/smoke tests/server/server-history-preview.spec.ts",
     "test:e2e:server": "playwright test -c playwright.config.ts tests/server",

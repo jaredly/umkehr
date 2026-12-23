@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.json --noEmit && vite build"
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:perf": "PERF_BUDGETS=1 vitest run src/App.test.tsx src/typingPerf.test.ts"
   },
   "dependencies": {
     "@umkehr/block-crdt": "workspace:*",

@@ -69,7 +69,7 @@ describe('privateJigsawSessionFromRemoteSnapshot', () => {
             now: '2026-07-05T13:00:00.000Z',
         });
 
-        expect(joined.title).toBe('9 piece tabbed hue puzzle');
+        expect(joined.title).toBe('9 piece tabbed Voronoi hue puzzle');
     });
 
     it('uses custom image artifact names for fallback title when board title is unavailable', () => {

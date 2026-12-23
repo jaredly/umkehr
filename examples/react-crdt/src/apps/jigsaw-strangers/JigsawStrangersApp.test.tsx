@@ -112,7 +112,7 @@ describe('JigsawStrangersApp', () => {
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         const viewport = await view.findByTestId('jigsaw-viewport');
         expect(viewport).toBeTruthy();
-        expect(view.getByText('12 piece Voronoi puzzle')).toBeTruthy();
+        expect(view.getByText(/^\d+ piece Voronoi puzzle$/)).toBeTruthy();
         expect(view.getByText('Created locally')).toBeTruthy();
         expect(view.getByRole('button', {name: 'Show preview'})).toBeTruthy();
         expect(view.getByRole('button', {name: 'Reshuffle'})).toBeTruthy();
@@ -142,16 +142,20 @@ describe('JigsawStrangersApp', () => {
         fireEvent.change(view.getByLabelText('Board type'), {target: {value: 'monotile'}});
 
         expect(view.queryByLabelText('Surface')).toBeNull();
+        // The board is regenerated several times; a small one keeps this test fast.
+        fireEvent.change(view.getByLabelText('Shapes across'), {target: {value: '2'}});
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
         expect(await view.findByText(/piece Hat monotile puzzle/)).toBeTruthy();
         expect(view.getByTestId('jigsaw-viewport')).toBeTruthy();
-    });
+    }, 30_000);
 
     it('creates private hexagonal Voronoi boards through the Strangers create form', async () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         fireEvent.click(view.getByRole('button', {name: 'Create private game'}));
         fireEvent.change(view.getByLabelText('Shape'), {target: {value: 'hex'}});
+        // Only an unjittered hex board is titled "Hexagons"; the default jitter makes it "Voronoi".
+        fireEvent.change(view.getByLabelText('Jitter'), {target: {value: '0'}});
 
         expect(view.getByLabelText('Surface')).toHaveProperty('value', 'plane');
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
@@ -237,8 +241,8 @@ describe('JigsawStrangersApp', () => {
 
         const alert = await view.findByRole('alert');
         expect(alert.textContent).toContain('Peer-to-peer connection test failed');
-        expect(alert.textContent).toContain('WebRTC IP handling');
-        expect(alert.textContent).toContain('Default public and private interfaces');
+        expect(alert.textContent).toContain('only exposed mDNS WebRTC candidates');
+        expect(alert.textContent).toContain('Privacy & Security > Local Network');
     });
 
     it('shows empty public lobby state', async () => {
@@ -380,7 +384,7 @@ describe('JigsawStrangersApp', () => {
         expect(await view.findByText('Created locally')).toBeTruthy();
 
         fireEvent.click(view.getByRole('button', {name: 'Home'}));
-        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('80 piece Voronoi puzzle')).toBeTruthy();
 
         fireEvent.click(view.getByRole('button', {name: 'Resume'}));
         expect(await view.findByText('Resumed locally')).toBeTruthy();
@@ -405,12 +409,12 @@ describe('JigsawStrangersApp', () => {
 
         expect(await view.findByRole('heading', {name: 'Puzzles With Strangers'})).toBeTruthy();
         expect(await view.findByText('60 piece Voronoi puzzle')).toBeTruthy();
-        expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(view.getByText('80 piece Voronoi puzzle')).toBeTruthy();
 
         fireEvent.click(view.getAllByRole('button', {name: 'Resume'})[1]);
 
         expect(await view.findByText('Resumed locally')).toBeTruthy();
-        expect(view.getByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(view.getByText('80 piece Voronoi puzzle')).toBeTruthy();
     });
 
     it('shows reachable private saved games as active before resume', async () => {
@@ -432,7 +436,7 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         const activeList = await view.findByRole('list', {name: 'Active games'});
-        expect(within(activeList).getByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(within(activeList).getByText('80 piece Voronoi puzzle')).toBeTruthy();
         expect(within(activeList).getByText('Private saved game')).toBeTruthy();
         expect(within(activeList).getByText('2')).toBeTruthy();
         expect(view.getByText('No inactive saved games yet.')).toBeTruthy();
@@ -457,8 +461,8 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         const inactiveList = await view.findByRole('list', {name: 'Inactive saved games'});
-        expect(within(inactiveList).getByText('12 piece Rectangular puzzle')).toBeTruthy();
-        expect(within(inactiveList).getByText('Unknown')).toBeTruthy();
+        expect(within(inactiveList).getByText('80 piece Voronoi puzzle')).toBeTruthy();
+        expect(await within(inactiveList).findByText('Unknown')).toBeTruthy();
     });
 
     it('does not probe completed private saved games', async () => {
@@ -478,7 +482,7 @@ describe('JigsawStrangersApp', () => {
 
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
-        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('80 piece Voronoi puzzle')).toBeTruthy();
         expect(view.getByText('Completed')).toBeTruthy();
         await waitFor(() => expect(probeCalls).toBe(0));
     });
@@ -495,7 +499,7 @@ describe('JigsawStrangersApp', () => {
 
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
-        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('80 piece Voronoi puzzle')).toBeTruthy();
         expect(view.getByText('Completed')).toBeTruthy();
         expect(view.getByText('100%')).toBeTruthy();
     });
@@ -741,7 +745,7 @@ describe('JigsawStrangersApp', () => {
         );
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
         expect(await view.findByRole('heading', {name: 'Puzzles With Strangers'})).toBeTruthy();
-        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('80 piece Voronoi puzzle')).toBeTruthy();
 
         fireEvent.click(view.getByRole('button', {name: 'Delete'}));
 
@@ -760,7 +764,7 @@ describe('JigsawStrangersApp', () => {
         const view = render(<JigsawStrangersApp initialUrl="https://example.test/jigsaw-strangers.html" />);
 
         expect(await view.findByRole('heading', {name: 'Puzzles With Strangers'})).toBeTruthy();
-        expect(await view.findByText('12 piece Rectangular puzzle')).toBeTruthy();
+        expect(await view.findByText('80 piece Voronoi puzzle')).toBeTruthy();
     });
 
     it('keeps a valid invite in joining even when saved games exist', async () => {

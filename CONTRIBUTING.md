@@ -44,7 +44,7 @@ Most of the type-level API lives in `src/types.ts`.
 
 The realized `Patch<T>` type intentionally stores payloads as `unknown`. The type safety story for trusted in-process usage comes from constructing patches through the builder, not from the serialized patch object carrying a fully precise TypeScript type.
 
-When changing builder types, update `type-tests/patch-builder.ts`. Those tests are the quickest way to confirm the intended compile-time behavior.
+When changing builder types, update `packages/umkehr/type-tests/patch-builder.ts`. Those tests are the quickest way to confirm the intended compile-time behavior.
 
 ## Patch Builders
 
@@ -210,11 +210,18 @@ Because validation depends on typia types, `typia` is an optional peer dependenc
 Common commands:
 
 ```sh
-npm run typecheck
-npm test
-npm run typecheck:tests
-npm run typecheck:examples
+pnpm run build
+pnpm run typecheck
+pnpm run typecheck:tests
+pnpm run typecheck:examples
+pnpm test
 ```
+
+Run `build` first: packages resolve each other through `dist`. `peer-mesh-lobby` and
+`react-crdt-server` run their tests with [Bun](https://bun.sh).
+
+Wall-clock limits in the block rich text example are not enforced by `pnpm test`, because they depend
+on the machine. Run `pnpm --filter @umkehr/example-block-rich-text test:perf` to check them.
 
 Use focused tests while developing, but run `npm test` before considering a change complete. The package smoke test checks that root, React, and validation entry points stay separated.
 It also checks the separate CRDT and React CRDT entry points.

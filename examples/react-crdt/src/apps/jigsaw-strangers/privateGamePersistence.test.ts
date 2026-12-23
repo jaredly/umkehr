@@ -48,11 +48,12 @@ describe('private game persistence', () => {
         expect(await listSavedPrivateJigsawGames()).toEqual([
             {
                 gameId: 'game-one',
-                title: '12 piece Rectangular puzzle',
+                title: '80 piece Voronoi puzzle',
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
                 artifactCount: 1,
                 completed: false,
+                completionPercent: 0,
             },
         ]);
     });
@@ -118,7 +119,7 @@ describe('private game persistence', () => {
         expect(await listSavedJigsawGames()).toEqual([
             {
                 gameId: 'public-game',
-                title: '60 piece Rectangular puzzle',
+                title: '60 piece Voronoi puzzle',
                 visibility: 'public',
                 createdAt: '2026-07-04T12:00:00.000Z',
                 updatedAt: '2026-07-04T12:00:00.000Z',
@@ -126,6 +127,7 @@ describe('private game persistence', () => {
                 publicExpiresAt: '2026-07-04T12:21:00.000Z',
                 artifactCount: 1,
                 completed: false,
+                completionPercent: 0,
             },
         ]);
         expect(await listSavedPrivateJigsawGames()).toEqual([]);

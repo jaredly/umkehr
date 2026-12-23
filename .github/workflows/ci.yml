@@ -17,7 +17,11 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # peer-mesh-lobby and react-crdt-server run their tests with Bun.
+      - uses: oven-sh/setup-bun@v2
       - run: pnpm install --frozen-lockfile
+      # Packages resolve each other through dist, so build before typechecking.
+      - run: pnpm run build
       - run: pnpm run typecheck
       - run: pnpm run typecheck:tests
       - run: pnpm run typecheck:examples

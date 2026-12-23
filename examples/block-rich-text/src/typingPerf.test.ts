@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+import {expectWithinBudget} from './perfBudget';
 import {applyMany, blockContents, insertBlockOps, materializeFormattedBlocks, rootBlockIds, type Op} from '@umkehr/block-crdt';
 import {insertText, pastePlainText, splitBlock, toggleMark} from './editorInternals';
 import {deriveActiveInlineMarks} from './editorInternals';
@@ -114,7 +115,7 @@ describe('block rich text typing performance', () => {
 
         expect(blockContents(demo.left.state, blockId)).toBe(text);
         expect(blockContents(demo.right.state, blockId)).toBe(text);
-        expect(elapsed).toBeLessThan(250); // TODO move back to 120
+        expectWithinBudget(elapsed, 250); // TODO move back to 120
     });
 
     it.skip('inserts one character into a 20 by 200 character document in less than 5ms', () => {
@@ -128,7 +129,7 @@ describe('block rich text typing performance', () => {
 
         expect(blockContents(result.state, targetBlockId)).toHaveLength(201);
         expect(blockContents(result.state, targetBlockId)[100]).toBe('Z');
-        expect(elapsed).toBeLessThan(5);
+        expectWithinBudget(elapsed, 5);
     }, 30_000);
 
     it('pastes 4000 characters as plain text in less than 20ms', () => {
@@ -147,7 +148,7 @@ describe('block rich text typing performance', () => {
 
         expect(rootBlockIds(result.state)).toHaveLength(20);
         expect(rootBlockIds(result.state).map((id) => blockContents(result.state, id))).toEqual(lines);
-        expect(elapsed).toBeLessThan(20);
+        expectWithinBudget(elapsed, 20);
     }, 30_000);
 
     it('pastes 2000 characters into a single block in less than 100ms', () => {
@@ -166,7 +167,7 @@ describe('block rich text typing performance', () => {
 
         expect(rootBlockIds(result.state)).toHaveLength(1);
         expect(blockContents(result.state, blockId)).toBe(text);
-        expect(elapsed).toBeLessThan(100);
+        expectWithinBudget(elapsed, 100);
     });
 
     it('calculates toolbar active marks at the end of a 2000 character block with an early bold mark in less than 10ms', () => {
@@ -192,7 +193,7 @@ describe('block rich text typing performance', () => {
         const elapsed = performance.now() - started;
 
         expect(activeMarks.bold).toBe(false);
-        expect(elapsed).toBeLessThan(10);
+        expectWithinBudget(elapsed, 10);
     });
 
     it('keeps command latency for a 70 word block with every fifth word bolded close to plain text', () => {
@@ -246,7 +247,7 @@ describe('block rich text typing performance', () => {
         const plainElapsed = timeInsert(false);
         const markedElapsed = timeInsert(true);
 
-        expect(markedElapsed).toBeLessThan(Math.max(1, plainElapsed * 4));
+        expectWithinBudget(markedElapsed, Math.max(1, plainElapsed * 4));
     }, 30_000);
 
     it('splits at the end of the second 400 character pasted block in less than 50ms', () => {
@@ -271,7 +272,7 @@ describe('block rich text typing performance', () => {
             lines[1],
             '',
         ]);
-        expect(elapsed).toBeLessThan(50);
+        expectWithinBudget(elapsed, 50);
     });
 
     it('splits everywhere at the end of the second 400 character pasted block in less than 50ms', () => {
@@ -296,6 +297,6 @@ describe('block rich text typing performance', () => {
         const elapsed = performance.now() - started;
 
         expect(rootBlockIds(result.state)).toHaveLength(3);
-        expect(elapsed).toBeLessThan(50);
+        expectWithinBudget(elapsed, 50);
     });
 });

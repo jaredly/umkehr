@@ -537,7 +537,7 @@ describe('jigsaw board artifacts', () => {
         const serialized = jigsawArtifactStore.serialize(JIGSAW_BOARD_ARTIFACT_ID);
         expect(serialized?.data).toEqual(currentJigsawBoard());
         expect(jigsawArtifactStore.createInitial?.()[0].data).toMatchObject({
-            pieceCount: 12,
+            pieceCount: 80,
         });
         if (serialized) jigsawArtifactStore.load(serialized);
         expect(currentJigsawBoard()).toEqual(serialized?.data);

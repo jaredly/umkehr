@@ -13,7 +13,7 @@ import {catalogImageVariantForTargetMaxEdge} from './catalogImageProcessing';
 describe('jigsaw puzzle catalog images', () => {
     it('contains valid generated Wikimedia Commons metadata', () => {
         expect(validatePuzzleCatalogImages()).toBe(true);
-        expect(puzzleCatalogImages).toHaveLength(98);
+        expect(puzzleCatalogImages).toHaveLength(139);
         expect(puzzleCatalogImages.every((image) => isPuzzleCatalogDifficulty(image.difficulty))).toBe(true);
         expect(puzzleCatalogImages.every((image) => image.sourceUrl.startsWith('https://commons.wikimedia.org/wiki/File:'))).toBe(true);
         expect(puzzleCatalogImages.every((image) => image.thumbnailUrl.startsWith('https://upload.wikimedia.org/'))).toBe(true);
