@@ -1143,3 +1143,55 @@ describe('createSyncedContext', () => {
         expect(renders).toBe(2);
     });
 });
+
+describe('deleting an array item with a mounted field subscriber', () => {
+    const [ListProvider, useListCtx] = createSyncedContext<ListState>('type');
+
+    function Title({index}: {index: number}) {
+        return <li>{useValue(useListCtx().$.todos[index].title)}</li>;
+    }
+
+    function List() {
+        const ctx = useListCtx();
+        const ids = useValue(ctx.$.todos, (todos) => todos.map((todo) => todo.id));
+        return (
+            <>
+                <button type="button" onClick={() => ctx.$.todos[1].$remove()}>
+                    delete last
+                </button>
+                <ul data-testid="titles">
+                    {ids.map((id, index) => (
+                        <Title key={id} index={index} />
+                    ))}
+                </ul>
+            </>
+        );
+    }
+
+    // Known bug: the listener throws before publish. Remove `.fails` when fixed.
+    it.fails('publishes the delete and removes the row', () => {
+        const transport = new TestTransport('local');
+        const view = render(
+            <ListProvider initial={createInitialListHistory()} transport={transport}>
+                <List />
+            </ListProvider>,
+        );
+
+        // Call through the context button; React reports handler errors instead of throwing here.
+        const reported: unknown[] = [];
+        const onError = (event: ErrorEvent) => {
+            event.preventDefault();
+            reported.push(event.error);
+        };
+        window.addEventListener('error', onError);
+        try {
+            fireEvent.click(view.getByText('delete last'));
+        } finally {
+            window.removeEventListener('error', onError);
+        }
+
+        expect(reported).toEqual([]);
+        expect(transport.published).toHaveLength(1);
+        expect(view.getByTestId('titles').textContent).toBe('A');
+    });
+});

@@ -415,4 +415,15 @@ describe('crdt local history', () => {
         if (!redone.ok) return;
         expect(redone.history.doc.state.title).toBe('Local');
     });
+
+    // Known bug: remove `.fails` when fixed.
+    it.fails('undoes a local array item delete', () => {
+        const applied = apply(blank(), $.todos[0].$remove());
+        expect(applied.history.doc.state.todos.map((todo) => todo.id)).toEqual(['two']);
+
+        const undone = undoLocalCommand(applied.history, actor, applied.clock);
+
+        expect(undone.history.doc.pending).toEqual([]);
+        expect(undone.history.doc.state.todos.map((todo) => todo.id)).toEqual(['one', 'two']);
+    });
 });
