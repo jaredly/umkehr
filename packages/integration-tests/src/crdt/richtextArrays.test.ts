@@ -63,8 +63,7 @@ describe('rich text inside array items', () => {
         expect(notes(twoNotes())).toEqual(['A:alpha', 'B:beta']);
     });
 
-    // Known bugs: each `.fails` test passes only while its bug exists. Remove `.fails` when fixed.
-    it.fails('keeps text with its item after a move', () => {
+    it('keeps text with its item after a move', () => {
         const history = apply(
             twoNotes(),
             $.notes.$move({fromIdx: 0, targetIdx: 1, after: true}),
@@ -72,11 +71,11 @@ describe('rich text inside array items', () => {
         expect(notes(history)).toEqual(['B:beta', 'A:alpha']);
     });
 
-    it.fails('keeps text with its item after an earlier item is deleted', () => {
+    it('keeps text with its item after an earlier item is deleted', () => {
         expect(notes(apply(twoNotes(), $.notes[0].$remove()))).toEqual(['B:beta']);
     });
 
-    it.fails('keeps the text an item was inserted with', () => {
+    it('keeps the text an item was inserted with', () => {
         const before = twoNotes();
         const copy = {id: 'C', body: before.doc.state.notes[0].body};
         const history = apply(before, $.notes.$push(copy));

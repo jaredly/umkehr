@@ -1,5 +1,5 @@
 import {compareTimestamps, newer} from './clock.js';
-import {materialize} from './materialize.js';
+import {materialize, type LeafValues} from './materialize.js';
 import {buildMeta, newerOrder, versionOf} from './metadata.js';
 import {getChild, getMetaAtPath, normalPathForCrdtPath} from './path.js';
 import {arrayItemSchema, resolveRef, schemaAtCrdtPath} from './schema.js';
@@ -14,15 +14,14 @@ import type {
     HlcTimestamp,
     PendingUpdate,
 } from './types.js';
-import type {Path} from '@umkehr/core';
 
 type WalkResult =
     | {status: 'ready'; parent: CrdtMeta; target?: CrdtMeta; segment?: CrdtPathSegment}
     | {status: 'pending'; reason: PendingUpdate['reason']}
     | {status: 'discard'};
 
-type ApplyResult<T> =
-    | {status: 'applied'; meta: CrdtMeta; state?: T}
+type ApplyResult =
+    | {status: 'applied'; meta: CrdtMeta}
     | {status: 'pending'; reason: PendingUpdate['reason']}
     | {status: 'discarded'};
 
@@ -41,8 +40,18 @@ type CloneTargetResult =
     | {status: 'pending'; reason: PendingUpdate['reason']}
     | {status: 'discard'};
 
+/**
+ * State is only materialized once all updates are applied. Until then the current value of a leaf is
+ * in `leafValues`, or in the state of `base` if no update has touched it.
+ */
+type LeafContext = {
+    base: CrdtDocument<unknown>;
+    leafValues: LeafValues;
+};
+
 export function applyCrdtUpdate<T>(doc: CrdtDocument<T>, update: CrdtUpdate): CrdtDocument<T> {
-    const result = applyOne(doc, update);
+    const leaves: LeafContext = {base: doc, leafValues: new Map()};
+    const result = applyOne(doc, update, leaves);
     if (result.status === 'discarded') return doc;
     if (result.status === 'pending') {
         return {
@@ -58,28 +67,31 @@ export function applyCrdtUpdate<T>(doc: CrdtDocument<T>, update: CrdtUpdate): Cr
         };
     }
 
-    const retried = retryPending({
-        ...doc,
-        meta: result.meta,
-        state: (result.state ?? doc.state) as T,
-    });
+    const retried = retryPending({...doc, meta: result.meta}, leaves);
     return {
         ...retried,
-        state: materialize(retried.meta, retried.state, retried.schema) as T,
+        state: materialize(
+            retried.meta,
+            doc.state,
+            doc.schema,
+            doc.meta,
+            leaves.leafValues,
+        ) as T,
     };
 }
 
-function pendingResult(reason: PendingUpdate['reason']): ApplyResult<never> {
+function pendingResult(reason: PendingUpdate['reason']): ApplyResult {
     return {status: 'pending', reason};
 }
 
 function applyOne<T>(
     doc: CrdtDocument<T>,
     update: CrdtUpdate,
-): ApplyResult<T> {
-    if (update.op === 'insert') return applyInsert(doc, update);
+    leaves: LeafContext,
+): ApplyResult {
+    if (update.op === 'insert') return applyInsert(doc, update, leaves);
     if (update.op === 'setOrder') return applySetOrder(doc, update);
-    if (update.op === 'leaf') return applyLeaf(doc, update);
+    if (update.op === 'leaf') return applyLeaf(doc, update, leaves);
     if (!update.path.length) {
         if (update.op === 'delete') {
             const version = versionOf(doc.meta);
@@ -90,7 +102,13 @@ function applyOne<T>(
         if (version && !newer(update.ts, version)) return {status: 'discarded'};
         return {
             status: 'applied',
-            meta: buildMeta(update.value, doc.schema.root, doc.schema, update.ts),
+            meta: buildMeta(
+                update.value,
+                doc.schema.root,
+                doc.schema,
+                update.ts,
+                leaves.leafValues,
+            ),
         };
     }
 
@@ -122,24 +140,24 @@ function applyOne<T>(
     const cloned = clonePathToLeaf(doc.meta, update.path);
     if (cloned.status === 'pending') return pendingResult(cloned.reason);
     if (cloned.status === 'discard') return {status: 'discarded'};
-    setChild(cloned.parent, cloned.segment, buildMeta(update.value, schema, doc.schema, update.ts));
+    setChild(
+        cloned.parent,
+        cloned.segment,
+        buildMeta(update.value, schema, doc.schema, update.ts, leaves.leafValues),
+    );
     return {status: 'applied', meta: cloned.root};
 }
 
-function retryPending<T>(doc: CrdtDocument<T>) {
+function retryPending<T>(doc: CrdtDocument<T>, leaves: LeafContext) {
     let current: CrdtDocument<T> = {...doc};
     let changed = true;
     while (changed) {
         changed = false;
         const remaining: PendingUpdate[] = [];
         for (const pending of current.pending) {
-            const result = applyOne(current, pending.update);
+            const result = applyOne(current, pending.update, leaves);
             if (result.status === 'applied') {
-                current = {
-                    ...current,
-                    meta: result.meta,
-                    state: (result.state ?? current.state) as T,
-                };
+                current = {...current, meta: result.meta};
                 changed = true;
             } else if (result.status === 'pending') {
                 remaining.push({
@@ -159,7 +177,8 @@ function retryPending<T>(doc: CrdtDocument<T>) {
 function applyLeaf<T>(
     doc: CrdtDocument<T>,
     update: Extract<CrdtUpdate, {op: 'leaf'}>,
-): ApplyResult<T> {
+    leaves: LeafContext,
+): ApplyResult {
     const resolved = resolveTarget(doc.meta, update.path, update.ts);
     if (resolved.status === 'pending') return pendingResult(resolved.reason);
     if (resolved.status === 'discard') return {status: 'discarded'};
@@ -168,12 +187,10 @@ function applyLeaf<T>(
     if (meta.plugin !== update.plugin) return {status: 'discarded'};
     const plugin = doc.schema.leafPlugins[update.plugin];
     if (!plugin) return {status: 'discarded'};
-    const path = normalPathForCrdtPath(doc, update.path);
-    if (!path) return pendingResult('missing-parent');
-    const state = valueAtPath(doc.state, path);
-    if (!plugin.isValue(state)) return {status: 'discarded'};
+    const value = leaves.leafValues.get(meta) ?? valueAtCrdtPath(leaves.base, update.path);
+    if (!plugin.isValue(value)) return {status: 'discarded'};
     const next = plugin.applyOperation({
-        value: state,
+        value,
         meta,
         operation: update.change,
         ts: update.ts,
@@ -184,17 +201,15 @@ function applyLeaf<T>(
     if (cloned.status === 'discard') return {status: 'discarded'};
     if (cloned.target.kind !== 'leaf') return {status: 'discarded'};
     cloned.target.data = next.meta;
-    return {
-        status: 'applied',
-        meta: cloned.root,
-        state: setValueAtPath(doc.state, path, next.value) as T,
-    };
+    leaves.leafValues.set(cloned.target, next.value);
+    return {status: 'applied', meta: cloned.root};
 }
 
 function applyInsert<T>(
     doc: CrdtDocument<T>,
     update: CrdtInsertUpdate,
-): ApplyResult<T> {
+    leaves: LeafContext,
+): ApplyResult {
     const resolved = resolveTarget(doc.meta, update.arrayPath, update.ts);
     if (resolved.status === 'pending') return pendingResult(resolved.reason);
     if (resolved.status === 'discard') return {status: 'discarded'};
@@ -230,6 +245,7 @@ function applyInsert<T>(
             arrayItemSchema(resolveRef(doc.schema, arraySchema)),
             doc.schema,
             update.ts,
+            leaves.leafValues,
         ),
     };
     return {status: 'applied', meta: cloned.root};
@@ -239,7 +255,7 @@ function applyArrayItemDelete(
     root: CrdtMeta,
     path: CrdtPathSegment[],
     ts: string,
-): ApplyResult<never> {
+): ApplyResult {
     const parentPath = path.slice(0, -1);
     const segment = path.at(-1);
     if (!segment || segment.type !== 'arrayItem') return {status: 'discarded'};
@@ -265,7 +281,7 @@ function applyArrayItemDelete(
 function applySetOrder<T>(
     doc: CrdtDocument<T>,
     update: CrdtSetOrderUpdate,
-): ApplyResult<T> {
+): ApplyResult {
     const resolved = resolveTarget(doc.meta, update.arrayPath, updateTimestamp(update));
     if (resolved.status === 'pending') return pendingResult(resolved.reason);
     if (resolved.status === 'discard') return {status: 'discarded'};
@@ -438,29 +454,15 @@ function setChild(parent: CrdtMeta, segment: CrdtPathSegment, value: CrdtMeta) {
     }
 }
 
-function valueAtPath(root: unknown, path: Path) {
-    let current = root;
-    for (const segment of path) {
+function valueAtCrdtPath(doc: CrdtDocument<unknown>, path: CrdtPathSegment[]) {
+    const normalPath = normalPathForCrdtPath(doc, path);
+    if (!normalPath) return undefined;
+    let current = doc.state;
+    for (const segment of normalPath) {
         if (!current || typeof current !== 'object') return undefined;
         current = (current as Record<string | number, unknown>)[segment.key];
     }
     return current;
-}
-
-function setValueAtPath(root: unknown, path: Path, value: unknown): unknown {
-    if (!path.length) return value;
-    if (!root || typeof root !== 'object') {
-        throw new Error('Cannot set rich text state on non-object root.');
-    }
-    const [head, ...tail] = path;
-    if (!head) return value;
-    const clone = Array.isArray(root) ? root.slice() : {...(root as Record<string, unknown>)};
-    (clone as Record<string | number, unknown>)[head.key] = setValueAtPath(
-        (root as Record<string | number, unknown>)[head.key],
-        tail,
-        value,
-    );
-    return clone;
 }
 
 function updateTimestamp(update: CrdtUpdate) {

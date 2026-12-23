@@ -10,6 +10,7 @@ import {
     resolveRef,
     taggedBranchSchema,
 } from './schema.js';
+import type {LeafValues} from './materialize.js';
 import type {
     ArrayItemMeta,
     ArrayItemOrder,
@@ -22,11 +23,13 @@ import type {
     Schema,
 } from './types.js';
 
+/** Leaf content in `value` is not part of the metadata; it is recorded in `leafValues`. */
 export function buildMeta(
     value: JsonValue | undefined,
     inputSchema: Schema,
     ctx: CrdtSchemaContext,
     ts: HlcTimestamp,
+    leafValues?: LeafValues,
 ): CrdtMeta {
     if (value === undefined) return {kind: 'tombstone', deleted: ts};
     const schema = resolveRef(ctx, inputSchema);
@@ -37,12 +40,14 @@ export function buildMeta(
             schema,
             ts,
         });
-        return {
+        const meta: CrdtMeta = {
             kind: 'leaf',
             plugin: leafPlugin.plugin.id,
             created: ts,
             data: initialized.meta,
         };
+        leafValues?.set(meta, initialized.value);
+        return meta;
     }
     if (value === null || typeof value !== 'object') return {kind: 'primitive', ts, value};
     if (Array.isArray(value)) {
@@ -56,7 +61,7 @@ export function buildMeta(
             items[id] = {
                 kind: 'live',
                 order: {value: order, ts},
-                value: buildMeta(item as JsonValue, itemSchema, ctx, ts),
+                value: buildMeta(item as JsonValue, itemSchema, ctx, ts, leafValues),
             };
         });
         return {kind: 'array', created: ts, items};
@@ -67,7 +72,7 @@ export function buildMeta(
         const fields: Record<string, CrdtMeta> = {};
         for (const [key, field] of Object.entries(value)) {
             if (key === ctx.tagKey || field === undefined) continue;
-            fields[key] = buildMeta(field, propertySchema(ctx, branch, key), ctx, ts);
+            fields[key] = buildMeta(field, propertySchema(ctx, branch, key), ctx, ts, leafValues);
         }
         return {
             kind: 'tagged',
@@ -82,14 +87,15 @@ export function buildMeta(
         const entries: Record<string, CrdtMeta> = {};
         const valueSchema = recordValueSchema(schema);
         for (const [key, field] of Object.entries(value)) {
-            if (field !== undefined) entries[key] = buildMeta(field, valueSchema, ctx, ts);
+            if (field !== undefined)
+                entries[key] = buildMeta(field, valueSchema, ctx, ts, leafValues);
         }
         return {kind: 'record', created: ts, entries};
     }
     const fields: Record<string, CrdtMeta> = {};
     for (const [key, field] of Object.entries(value)) {
         if (field !== undefined)
-            fields[key] = buildMeta(field, propertySchema(ctx, schema, key), ctx, ts);
+            fields[key] = buildMeta(field, propertySchema(ctx, schema, key), ctx, ts, leafValues);
     }
     return {kind: 'object', created: ts, fields};
 }
