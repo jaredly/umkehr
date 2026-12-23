@@ -98,6 +98,7 @@ function visitArrayItem(
 ) {
     if (item.kind === 'deleted') {
         visit(item.deleted);
+        if (item.order) visit(item.order.ts);
         return;
     }
     visit(item.order.ts);

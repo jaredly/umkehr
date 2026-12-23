@@ -1,6 +1,6 @@
 import {compareTimestamps, newer} from './clock.js';
 import {materialize} from './materialize.js';
-import {buildMeta, versionOf} from './metadata.js';
+import {buildMeta, newerOrder, versionOf} from './metadata.js';
 import {getChild, getMetaAtPath, normalPathForCrdtPath} from './path.js';
 import {arrayItemSchema, resolveRef, schemaAtCrdtPath} from './schema.js';
 import {checkParent} from './traversal.js';
@@ -25,6 +25,11 @@ type ApplyResult<T> =
     | {status: 'applied'; meta: CrdtMeta; state?: T}
     | {status: 'pending'; reason: PendingUpdate['reason']}
     | {status: 'discarded'};
+
+type TargetResult =
+    | {status: 'ready'; target: CrdtMeta}
+    | {status: 'pending'; reason: PendingUpdate['reason']}
+    | {status: 'discard'};
 
 type CloneLeafResult =
     | {status: 'ready'; root: CrdtMeta; parent: CrdtMeta; target?: CrdtMeta; segment: CrdtPathSegment}
@@ -108,7 +113,9 @@ function applyOne<T>(
 
     const targetVersion = target ? versionOf(target) : undefined;
     if (targetVersion && !newer(update.ts, targetVersion)) return {status: 'discarded'};
-    if (segment.type === 'arrayItem' && (!target || target.kind === 'tombstone')) {
+    if (segment.type === 'arrayItem' && !arrayItemOrder(walked.parent, segment.id)) {
+        // Without a position there is nowhere to put the item: its insert has not arrived, or it was
+        // deleted by a version that did not keep positions.
         return pendingResult('missing-parent');
     }
     const schema = schemaAtCrdtPath(doc.schema, update.path);
@@ -153,9 +160,10 @@ function applyLeaf<T>(
     doc: CrdtDocument<T>,
     update: Extract<CrdtUpdate, {op: 'leaf'}>,
 ): ApplyResult<T> {
-    const meta = getMetaAtPath(doc.meta, update.path);
-    if (!meta) return pendingResult(pendingReason(doc, update));
-    if (meta.kind === 'tombstone') return {status: 'discarded'};
+    const resolved = resolveTarget(doc.meta, update.path, update.ts);
+    if (resolved.status === 'pending') return pendingResult(resolved.reason);
+    if (resolved.status === 'discard') return {status: 'discarded'};
+    const meta = resolved.target;
     if (meta.kind !== 'leaf') return {status: 'discarded'};
     if (meta.plugin !== update.plugin) return {status: 'discarded'};
     const plugin = doc.schema.leafPlugins[update.plugin];
@@ -187,9 +195,10 @@ function applyInsert<T>(
     doc: CrdtDocument<T>,
     update: CrdtInsertUpdate,
 ): ApplyResult<T> {
-    const meta = getMetaAtPath(doc.meta, update.arrayPath);
-    if (!meta) return pendingResult('missing-parent');
-    if (meta.kind === 'tombstone') return {status: 'discarded'};
+    const resolved = resolveTarget(doc.meta, update.arrayPath, update.ts);
+    if (resolved.status === 'pending') return pendingResult(resolved.reason);
+    if (resolved.status === 'discard') return {status: 'discarded'};
+    const meta = resolved.target;
     if (meta.kind !== 'array') return {status: 'discarded'};
 
     const existing = meta.items[update.id];
@@ -199,16 +208,23 @@ function applyInsert<T>(
             : existing
               ? versionOf(existing.value)
               : undefined;
-    if (existingVersion && !newer(update.ts, existingVersion)) return {status: 'discarded'};
+    const keepsValue = existingVersion !== undefined && !newer(update.ts, existingVersion);
+    const order = newerOrder(existing?.order, update.order) ?? update.order;
+    if (existing && keepsValue && order === existing.order) return {status: 'discarded'};
 
     const arraySchema = schemaAtCrdtPath(doc.schema, update.arrayPath);
     const cloned = clonePathToTarget(doc.meta, update.arrayPath);
     if (cloned.status === 'pending') return pendingResult(cloned.reason);
     if (cloned.status === 'discard') return {status: 'discarded'};
     if (cloned.target.kind !== 'array') return {status: 'discarded'};
+    if (existing && keepsValue) {
+        // The value is stale but the position is not: each is resolved on its own timestamp.
+        cloned.target.items[update.id] = {...existing, order};
+        return {status: 'applied', meta: cloned.root};
+    }
     cloned.target.items[update.id] = {
         kind: 'live',
-        order: update.order,
+        order,
         value: buildMeta(
             update.value,
             arrayItemSchema(resolveRef(doc.schema, arraySchema)),
@@ -238,7 +254,11 @@ function applyArrayItemDelete(
     if (cloned.status === 'pending') return pendingResult(cloned.reason);
     if (cloned.status === 'discard') return {status: 'discarded'};
     if (cloned.target.kind !== 'array') return {status: 'discarded'};
-    cloned.target.items[segment.id] = {kind: 'deleted', deleted: ts};
+    cloned.target.items[segment.id] = {
+        kind: 'deleted',
+        deleted: ts,
+        ...(item.order ? {order: item.order} : {}),
+    };
     return {status: 'applied', meta: cloned.root};
 }
 
@@ -246,37 +266,25 @@ function applySetOrder<T>(
     doc: CrdtDocument<T>,
     update: CrdtSetOrderUpdate,
 ): ApplyResult<T> {
-    const meta = getMetaAtPath(doc.meta, update.arrayPath);
-    if (!meta) return pendingResult('missing-parent');
-    if (meta.kind === 'tombstone') return {status: 'discarded'};
+    const resolved = resolveTarget(doc.meta, update.arrayPath, updateTimestamp(update));
+    if (resolved.status === 'pending') return pendingResult(resolved.reason);
+    if (resolved.status === 'discard') return {status: 'discarded'};
+    const meta = resolved.target;
     if (meta.kind !== 'array') return {status: 'discarded'};
     if (Object.keys(update.orders).some((id) => !meta.items[id])) {
         return pendingResult('missing-parent');
     }
-    let applied = false;
-    let handledDeleted = false;
-    const changedOrders: Array<[string, {value: string; ts: string}]> = [];
-    for (const [id, order] of Object.entries(update.orders)) {
-        const item = meta.items[id];
-        if (!item) continue;
-        if (item.kind === 'deleted') {
-            handledDeleted = true;
-            continue;
-        }
-        if (newer(order.ts, item.order.ts)) {
-            changedOrders.push([id, order]);
-            applied = true;
-        }
-    }
-    if (!applied && !handledDeleted) return {status: 'discarded'};
+    const changedOrders = Object.entries(update.orders).filter(([id, order]) => {
+        const current = meta.items[id]?.order;
+        return newerOrder(current, order) !== current;
+    });
+    if (!changedOrders.length) return {status: 'discarded'};
     const cloned = clonePathToTarget(doc.meta, update.arrayPath);
     if (cloned.status === 'pending') return pendingResult(cloned.reason);
     if (cloned.status === 'discard') return {status: 'discarded'};
     if (cloned.target.kind !== 'array') return {status: 'discarded'};
     for (const [id, order] of changedOrders) {
-        const item = cloned.target.items[id];
-        if (!item || item.kind !== 'live') continue;
-        cloned.target.items[id] = {...item, order};
+        cloned.target.items[id] = {...meta.items[id], order};
     }
     return {status: 'applied', meta: cloned.root};
 }
@@ -292,7 +300,6 @@ function walkToLeaf(root: CrdtMeta, path: CrdtPathSegment[]): WalkResult {
                 : {status: 'discard'};
         const child = getChild(parent, segment);
         if (!child) return {status: 'pending', reason: 'missing-parent'};
-        if (child.kind === 'tombstone') return {status: 'discard'};
         parent = child;
     }
     const segment = path[path.length - 1];
@@ -302,6 +309,32 @@ function walkToLeaf(root: CrdtMeta, path: CrdtPathSegment[]): WalkResult {
             ? {status: 'pending', reason: 'future-incarnation'}
             : {status: 'discard'};
     return {status: 'ready', parent, segment, target: getChild(parent, segment)};
+}
+
+/**
+ * Finds the array or leaf an operation applies to. Its path does not name the target's own
+ * incarnation, so compare the operation's timestamp with the target instead.
+ */
+function resolveTarget(root: CrdtMeta, path: CrdtPathSegment[], ts: HlcTimestamp): TargetResult {
+    let target: CrdtMeta | undefined = root;
+    if (path.length) {
+        const walked = walkToLeaf(root, path);
+        if (walked.status !== 'ready') return walked;
+        target = walked.target;
+    }
+    if (!target) return {status: 'pending', reason: 'missing-parent'};
+    const version = versionOf(target);
+    if (version && newer(version, ts)) return {status: 'discard'};
+    if (target.kind === 'tombstone' || target.kind === 'primitive') {
+        return version && newer(ts, version)
+            ? {status: 'pending', reason: 'future-incarnation'}
+            : {status: 'discard'};
+    }
+    return {status: 'ready', target};
+}
+
+function arrayItemOrder(parent: CrdtMeta, id: string) {
+    return parent.kind === 'array' ? parent.items[id]?.order : undefined;
 }
 
 function cloneMetaNode(meta: CrdtMeta): CrdtMeta {
@@ -338,7 +371,6 @@ function clonePathToLeaf(root: CrdtMeta, path: CrdtPathSegment[]): CloneLeafResu
         }
         const child = getChild(originalParent, segment);
         if (!child) return {status: 'pending', reason: 'missing-parent'};
-        if (child.kind === 'tombstone') return {status: 'discard'};
         const clonedChild = cloneMetaNode(child);
         setChild(clonedParent, segment, clonedChild);
         originalParent = child;
@@ -391,10 +423,10 @@ function setChild(parent: CrdtMeta, segment: CrdtPathSegment, value: CrdtMeta) {
             if (parent.kind !== 'array')
                 throw new Error('Cannot set array item on non-array metadata.');
             const item = parent.items[segment.id];
-            if (!item || item.kind === 'deleted') {
-                throw new Error('Cannot set missing or deleted array item metadata.');
+            if (!item?.order) {
+                throw new Error('Cannot set array item metadata without a position.');
             }
-            parent.items[segment.id] = {...item, value};
+            parent.items[segment.id] = {kind: 'live', order: item.order, value};
             return;
         case 'taggedField':
             if (parent.kind !== 'tagged')
@@ -427,14 +459,6 @@ function setValueAtPath(root: unknown, path: Path, value: unknown): unknown {
         value,
     );
     return clone;
-}
-
-function pendingReason<T>(doc: CrdtDocument<T>, update: CrdtUpdate): PendingUpdate['reason'] {
-    if (update.op === 'setOrder') return 'missing-parent';
-    if (update.op === 'insert') return 'missing-parent';
-    if (update.op === 'leaf') return getMetaAtPath(doc.meta, update.path) ? 'future-incarnation' : 'missing-parent';
-    const walked = walkToLeaf(doc.meta, update.path);
-    return walked.status === 'pending' ? walked.reason : 'missing-parent';
 }
 
 function updateTimestamp(update: CrdtUpdate) {

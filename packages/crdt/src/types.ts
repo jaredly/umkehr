@@ -49,15 +49,22 @@ export type ArrayMeta = {
     items: Record<ItemId, ArrayItemMeta>;
 };
 
+export type ArrayItemOrder = {value: FractionalIndex; ts: HlcTimestamp};
+
 export type ArrayItemMeta =
     | {
           kind: 'live';
-          order: {value: FractionalIndex; ts: HlcTimestamp};
+          order: ArrayItemOrder;
           value: CrdtMeta;
       }
     | {
           kind: 'deleted';
           deleted: HlcTimestamp;
+          /**
+           * Where the item goes if a newer update restores it. Moves keep updating it while the item
+           * is deleted. Missing only on items deleted by versions that did not keep it.
+           */
+          order?: ArrayItemOrder;
       };
 
 export type TaggedUnionMeta = {

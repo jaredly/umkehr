@@ -60,6 +60,8 @@ export type LocalEffect =
           path: CrdtPathSegment[];
           localTs: HlcTimestamp;
           before: CrdtMeta | undefined;
+          /** The deleted value, including leaf content that `before` does not hold. */
+          value?: JsonValue;
       }
     | {
           kind: 'setOrder';
@@ -584,6 +586,7 @@ function captureEffect<T>(
             path: update.path,
             localTs: update.ts,
             before: before as CrdtMeta | undefined,
+            value: cloneLeafValueAtCrdtPath(beforeDoc, update.path),
         };
     }
 
@@ -619,7 +622,7 @@ function createUndoUpdates<T>(
                 break;
             case 'delete':
                 if (effect.before && effect.before.kind !== 'tombstone') {
-                    updates.push(metaToUpdate(effect.path, effect.before, nextTs()));
+                    updates.push(restoreUpdate(current, effect, nextTs()));
                 }
                 break;
             case 'setOrder': {
@@ -761,6 +764,27 @@ function sameLeafEffectRun(effects: LocalEffect[], start: number) {
 
 function sameCrdtPath(a: CrdtPathSegment[], b: CrdtPathSegment[]) {
     return equal(a, b);
+}
+
+/**
+ * Array items are restored with `insert` so that replicas can place them. The position keeps its own
+ * timestamp: undoing a delete must not override a move made by someone else.
+ */
+function restoreUpdate<T>(
+    doc: CrdtDocument<T>,
+    effect: Extract<LocalEffect, {kind: 'delete'}>,
+    ts: HlcTimestamp,
+): CrdtUpdate {
+    const value = effect.value ?? (effect.before && materialize(effect.before));
+    if (value === undefined) return {op: 'delete', path: effect.path, ts};
+    const segment = effect.path.at(-1);
+    if (segment?.type === 'arrayItem') {
+        const arrayPath = effect.path.slice(0, -1);
+        const array = getMetaAtPath(doc.meta, arrayPath);
+        const order = array?.kind === 'array' ? array.items[segment.id]?.order : undefined;
+        if (order) return {op: 'insert', arrayPath, id: segment.id, order: {...order}, value, ts};
+    }
+    return {op: 'set', path: effect.path, value, ts};
 }
 
 function metaToUpdate(

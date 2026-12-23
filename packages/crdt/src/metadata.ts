@@ -1,3 +1,4 @@
+import {newer} from './clock.js';
 import {fractionalIndexBetween} from './fractionalIndex.js';
 import {
     arrayItemSchema,
@@ -11,6 +12,7 @@ import {
 } from './schema.js';
 import type {
     ArrayItemMeta,
+    ArrayItemOrder,
     CrdtMeta,
     CrdtSchemaContext,
     FractionalIndex,
@@ -131,6 +133,15 @@ export function versionOf(meta: CrdtMeta): HlcTimestamp | undefined {
         case 'tombstone':
             return meta.deleted;
     }
+}
+
+/** Picks the newer position. Order is its own last-writer-wins register, separate from the value. */
+export function newerOrder(
+    current: ArrayItemOrder | undefined,
+    incoming: ArrayItemOrder | undefined,
+): ArrayItemOrder | undefined {
+    if (!current || !incoming) return current ?? incoming;
+    return newer(incoming.ts, current.ts) ? incoming : current;
 }
 
 export function createdOf(meta: CrdtMeta): HlcTimestamp | undefined {

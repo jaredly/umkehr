@@ -1,15 +1,19 @@
 import {compareTimestamps} from './clock.js';
-import {createdOf} from './metadata.js';
+import {createdOf, versionOf} from './metadata.js';
 import type {CrdtMeta, CrdtPathSegment} from './types.js';
 
 export function checkParent(
     parent: CrdtMeta,
     segment: CrdtPathSegment,
 ): 'ready' | 'pending' | 'discard' {
-    if (parent.kind === 'tombstone') return 'discard';
-    const created = createdOf(parent);
-    if (!created) return 'discard';
     const required = segment.parentCreated;
+    const created = createdOf(parent);
+    if (!created) {
+        // A tombstone or primitive has no children. If it is older than the parent this path names,
+        // that parent has not arrived yet, so wait for it.
+        const version = versionOf(parent);
+        return version && compareTimestamps(version, required) < 0 ? 'pending' : 'discard';
+    }
     const cmp = compareTimestamps(created, required);
     if (cmp > 0) return 'discard';
     if (cmp < 0) return 'pending';

@@ -44,9 +44,8 @@ const insertAt = (doc: CrdtDocument<State>, index: number, value: string, timest
     return update;
 };
 
-// Known bugs: each `.fails` test passes only while its bug exists. Remove `.fails` when fixed.
 describe('array convergence', () => {
-    it.fails('converges for a delete concurrent with a newer whole-item replace', () => {
+    it('converges for a delete concurrent with a newer whole-item replace', () => {
         const doc = createDoc(['x', 'y']);
         const remove = updateFor(doc, $.items[0].$remove(), ts(3, 'a'));
         const replace = updateFor(doc, $.items[0]('X2'), ts(5, 'b'));
@@ -57,6 +56,7 @@ describe('array convergence', () => {
     });
 });
 
+// Known bugs: each `.fails` test passes only while its bug exists. Remove `.fails` when fixed.
 describe('array ordering', () => {
     it.fails('keeps repeated prepends in order', () => {
         let doc = createDoc([]);

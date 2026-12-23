@@ -416,8 +416,7 @@ describe('crdt local history', () => {
         expect(redone.history.doc.state.title).toBe('Local');
     });
 
-    // Known bug: remove `.fails` when fixed.
-    it.fails('undoes a local array item delete', () => {
+    it('undoes a local array item delete', () => {
         const applied = apply(blank(), $.todos[0].$remove());
         expect(applied.history.doc.state.todos.map((todo) => todo.id)).toEqual(['two']);
 

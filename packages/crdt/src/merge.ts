@@ -1,7 +1,7 @@
 import {compareTimestamps} from './clock.js';
 import {applyCrdtUpdate} from './apply.js';
 import {materialize} from './materialize.js';
-import {cloneMeta, versionOf} from './metadata.js';
+import {cloneMeta, newerOrder, versionOf} from './metadata.js';
 import {arrayItemSchema, propertySchema, recordValueSchema, resolveRef, taggedBranchSchema} from './schema.js';
 import type {
     ArrayItemMeta,
@@ -292,10 +292,8 @@ function mergeArrayItem({
     rightValue: JsonValue | undefined;
 }): {item: ArrayItemMeta; value: JsonValue | undefined} {
     if (leftItem.kind === 'deleted' && rightItem.kind === 'deleted') {
-        const item = newerOrTie(rightItem.deleted, leftItem.deleted)
-            ? structuredClone(rightItem)
-            : structuredClone(leftItem);
-        return {item, value: undefined};
+        const newest = newerOrTie(rightItem.deleted, leftItem.deleted) ? rightItem : leftItem;
+        return {item: deletedItem(newest.deleted, leftItem, rightItem), value: undefined};
     }
     if (leftItem.kind === 'deleted') {
         const item = deletedOrLive(leftItem, rightItem as Extract<ArrayItemMeta, {kind: 'live'}>);
@@ -316,9 +314,7 @@ function mergeArrayItem({
     return {
         item: {
             kind: 'live',
-            order: newerOrTie(rightItem.order.ts, leftItem.order.ts)
-                ? structuredClone(rightItem.order)
-                : structuredClone(leftItem.order),
+            order: structuredClone(newerOrder(leftItem.order, rightItem.order) ?? leftItem.order),
             value: merged.meta,
         },
         value: merged.value,
@@ -331,8 +327,13 @@ function deletedOrLive(
 ): ArrayItemMeta {
     const liveVersion = versionOf(live.value);
     return !liveVersion || newerOrTie(deleted.deleted, liveVersion)
-        ? structuredClone(deleted)
-        : structuredClone(live);
+        ? deletedItem(deleted.deleted, deleted, live)
+        : structuredClone({...live, order: newerOrder(live.order, deleted.order) ?? live.order});
+}
+
+function deletedItem(deleted: string, left: ArrayItemMeta, right: ArrayItemMeta): ArrayItemMeta {
+    const order = newerOrder(left.order, right.order);
+    return {kind: 'deleted', deleted, ...(order ? {order: structuredClone(order)} : {})};
 }
 
 function mergeTombstone(
