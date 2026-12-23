@@ -42,6 +42,14 @@ export type EphemeralStore = {
     clearActor(actor: string): void;
     clearAll(): void;
     sweep(now?: Date): void;
+    stats(): EphemeralStoreStats;
+};
+
+export type EphemeralStoreStats = {
+    records: number;
+    actorIndexEntries: number;
+    exactPathIndexEntries: number;
+    descendantPathIndexEntries: number;
 };
 
 type StoredRecord = {
@@ -65,6 +73,7 @@ export function createEphemeralStore(): EphemeralStore {
     const exactIdsByPath = new Map<string, Set<string>>();
     const descendantIdsByPath = new Map<string, Set<string>>();
     const subscriptions = new Set<Subscription>();
+    let transitionTimer: ReturnType<typeof setTimeout> | undefined;
 
     const getStoredRecords = (query?: EphemeralQuery, now = new Date()) => {
         const nowMs = now.getTime();
@@ -87,6 +96,46 @@ export function createEphemeralStore(): EphemeralStore {
             subscription.last = next;
             subscription.listener(next);
         });
+    };
+
+    const pruneExpired = (nowMs: number) => {
+        let changed = false;
+        [...byId].forEach(([id, record]) => {
+            if (!isExpired(record, nowMs)) return;
+            changed = removeRecord(id) || changed;
+        });
+        return changed;
+    };
+
+    const scheduleTransitions = () => {
+        if (transitionTimer !== undefined) clearTimeout(transitionTimer);
+        transitionTimer = undefined;
+        if (!subscriptions.size || !byId.size) return;
+        const nowMs = Date.now();
+        let nextAt = Number.POSITIVE_INFINITY;
+        byId.forEach((record) => {
+            const staleAt = record.receivedAtMs + staleAfterMs;
+            const removeAt = Math.min(
+                record.receivedAtMs + removeAfterMs,
+                record.message.expiresAt
+                    ? Date.parse(record.message.expiresAt)
+                    : Number.POSITIVE_INFINITY,
+            );
+            if (staleAt > nowMs) nextAt = Math.min(nextAt, staleAt);
+            if (removeAt > nowMs) nextAt = Math.min(nextAt, removeAt);
+        });
+        if (!Number.isFinite(nextAt)) return;
+        transitionTimer = setTimeout(
+            () => {
+                transitionTimer = undefined;
+                const now = new Date();
+                pruneExpired(now.getTime());
+                notify(now);
+                scheduleTransitions();
+            },
+            Math.max(0, nextAt - nowMs),
+        );
+        (transitionTimer as ReturnType<typeof setTimeout> & {unref?: () => void}).unref?.();
     };
 
     const removeRecord = (id: string) => {
@@ -143,21 +192,26 @@ export function createEphemeralStore(): EphemeralStore {
                 last: getStoredRecords(query),
             };
             subscriptions.add(subscription);
+            scheduleTransitions();
             return () => {
                 subscriptions.delete(subscription);
+                scheduleTransitions();
             };
         },
-        add(messages, receivedAt = new Date()) {
-            let changed = false;
+        add(messages, receivedAt) {
+            const realtime = receivedAt === undefined;
+            const addedAt = receivedAt ?? new Date();
+            let changed = pruneExpired(addedAt.getTime());
             messages.forEach((message) => {
                 if (message.clear) {
                     changed = removeRecord(message.id) || changed;
                     return;
                 }
-                addRecord(message, receivedAt);
+                addRecord(message, addedAt);
                 changed = true;
             });
-            if (changed) notify(receivedAt);
+            if (changed) notify(addedAt);
+            if (realtime) scheduleTransitions();
         },
         clear(id) {
             if (removeRecord(id)) notify();
@@ -175,16 +229,30 @@ export function createEphemeralStore(): EphemeralStore {
             exactIdsByPath.clear();
             descendantIdsByPath.clear();
             notify();
+            scheduleTransitions();
         },
         sweep(now = new Date()) {
-            const nowMs = now.getTime();
-            [...byId].forEach(([id, record]) => {
-                if (!isExpired(record, nowMs)) return;
-                removeRecord(id);
-            });
+            pruneExpired(now.getTime());
             notify(now);
+            scheduleTransitions();
+        },
+        stats() {
+            return {
+                records: byId.size,
+                actorIndexEntries: indexCardinality(idsByActor),
+                exactPathIndexEntries: indexCardinality(exactIdsByPath),
+                descendantPathIndexEntries: indexCardinality(descendantIdsByPath),
+            };
         },
     };
+}
+
+function indexCardinality(index: Map<string, Set<string>>) {
+    let size = 0;
+    index.forEach((ids) => {
+        size += ids.size;
+    });
+    return size;
 }
 
 function toEphemeralRecord(record: StoredRecord, nowMs: number): EphemeralRecord {

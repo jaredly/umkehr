@@ -1,5 +1,5 @@
-import type {PersistedServerBranch, PersistedServerReplica, ServerBranchEvent} from '../server/types';
-import {SERVER_PROTOCOL_VERSION} from '../server/protocol';
+import type {PersistedServerBranch, PersistedServerReplica, ServerBranchEvent} from '@umkehr/react-crdt-architecture-server';
+import {SERVER_PROTOCOL_VERSION} from '@umkehr/react-crdt-architecture-server';
 import type {SeedFixture} from './generate';
 
 export type ServerClientSeedScenario = 'cached' | 'pending-uploads' | 'stale-schema';

@@ -3,6 +3,7 @@ import {
     componentOuterBorderPaths,
     generateJigsawBoard,
     isJigsawSurface,
+    jigsawBoardTabCircles,
     jigsawBoardToSvg,
     svgPathForMask,
     type JigsawMonotileBoardOptions,
@@ -15,11 +16,14 @@ function squareVoronoiOptions(
     overrides: Partial<JigsawVoronoiBoardOptions> = {},
 ): JigsawVoronoiBoardOptions {
     const surface = overrides.surface ?? 'plane';
+    const imageSize = overrides.imageSize ?? {width: 720, height: 540};
+    const shapesAcross = overrides.shapesAcross ?? 4;
     const common = {
         type: 'voronoi' as const,
         fundamentalShape: 'square' as const,
-        imageSize: {width: 720, height: 540},
-        shapesAcross: 4,
+        imageSize,
+        shapesAcross,
+        shapesDown: shapesAcross * (imageSize.height / imageSize.width),
         jitterRatio: 0,
         dropAreaRatio: 0,
         tabs: false,
@@ -27,6 +31,7 @@ function squareVoronoiOptions(
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
         ...overrides,
+        tabOffset: overrides.tabOffset ?? 0,
     };
     if (surface === 'mobius') {
         return {
@@ -63,10 +68,90 @@ function monotileOptions(overrides: Partial<JigsawMonotileBoardOptions> = {}): J
         seed: 'jigsaw',
         margin: {width: 0, color: '#000000'},
         ...overrides,
+        tabOffset: overrides.tabOffset ?? 0,
     };
 }
 
 describe('jigsaw board generation', () => {
+    it('keeps legacy missing and explicit zero tab offsets centered', () => {
+        const options = squareVoronoiOptions({tabs: true, seed: 'centered-tabs'});
+        const {tabOffset: _tabOffset, ...legacyOptions} = options;
+
+        expect(generateJigsawBoard(legacyOptions as JigsawVoronoiBoardOptions)).toEqual(
+            generateJigsawBoard({...options, tabOffset: 0}),
+        );
+    });
+
+    it('uses seeded deterministic nonzero tab offsets', () => {
+        const options = squareVoronoiOptions({tabs: true, tabOffset: 1, seed: 'offset-tabs'});
+        const centered = generateJigsawBoard({...options, tabOffset: 0});
+        const first = generateJigsawBoard(options);
+        const second = generateJigsawBoard(options);
+
+        expect(first).toEqual(second);
+        expect(first.pieces.map((piece) => piece.mask)).not.toEqual(centered.pieces.map((piece) => piece.mask));
+    });
+
+    it('shrinks low-jitter tabs in proportion to tab offset', () => {
+        const options = squareVoronoiOptions({jitterRatio: 0.1, tabs: true, seed: 'tab-size'});
+        const centered = tabRadiiByEdge(generateJigsawBoard({...options, tabOffset: 0}));
+        const halfOffset = tabRadiiByEdge(generateJigsawBoard({...options, tabOffset: 0.5}));
+        const fullOffset = tabRadiiByEdge(generateJigsawBoard({...options, tabOffset: 1}));
+        const threshold = squareVoronoiOptions({jitterRatio: 0.2, tabs: true, seed: 'tab-size-threshold'});
+        const thresholdCentered = tabRadiiByEdge(generateJigsawBoard({...threshold, tabOffset: 0}));
+        const thresholdOffset = tabRadiiByEdge(generateJigsawBoard({...threshold, tabOffset: 1}));
+
+        expectTabRadiusScale(centered, halfOffset, 0.925);
+        expectTabRadiusScale(centered, fullOffset, 0.85);
+        expectTabRadiusScale(thresholdCentered, thresholdOffset, 1);
+    });
+
+    it('keeps offset tabs clear of edge endpoints and other tabs', () => {
+        const board = generateJigsawBoard(
+            squareVoronoiOptions({tabs: true, tabOffset: 1, seed: 'offset-clearance'}),
+        );
+        const tabs = jigsawBoardTabCircles(board);
+        const margin = Math.min(board.imageSize.width / board.grid.cols, board.imageSize.height / board.grid.rows) / 10;
+
+        expect(tabs.length).toBeGreaterThan(0);
+        for (const tab of tabs) {
+            expect(distancePoints(tab.center, tab.edgeStart)).toBeGreaterThanOrEqual(tab.radius - 1e-6);
+            expect(distancePoints(tab.center, tab.edgeEnd)).toBeGreaterThanOrEqual(tab.radius - 1e-6);
+        }
+        for (let first = 0; first < tabs.length; first++) {
+            for (let second = first + 1; second < tabs.length; second++) {
+                expect(distancePoints(tabs[first].center, tabs[second].center)).toBeGreaterThanOrEqual(
+                    tabs[first].radius + tabs[second].radius + margin - 1e-6,
+                );
+            }
+        }
+    });
+
+    it('defaults missing shapes down to shapes across', () => {
+        const {shapesDown: _shapesDown, ...options} = squareVoronoiOptions();
+        const board = generateJigsawBoard(options);
+
+        expect(board.pieceCount).toBe(16);
+        expect(board.pieces[0].bounds).toEqual({
+            left: -90,
+            top: -67.5,
+            width: 180,
+            height: 135,
+        });
+    });
+
+    it('generates a rectangular Voronoi grid with explicit axis densities', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({shapesAcross: 5, shapesDown: 3}));
+
+        expect(board.pieceCount).toBe(15);
+        expect(board.pieces[0].bounds).toEqual({
+            left: -72,
+            top: -90,
+            width: 144,
+            height: 180,
+        });
+    });
+
     it('generates a zero-jitter square Voronoi board', () => {
         const board = generateJigsawBoard(squareVoronoiOptions());
         expect(board.pieceCount).toBe(12);
@@ -228,17 +313,26 @@ describe('jigsaw board generation', () => {
 
     it('keeps sampled tabbed board outlines from self-intersecting', () => {
         const boards = [
-            generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, tabs: true, seed: 'tabs'})),
-            generateJigsawBoard(hexVoronoiOptions({tabs: true, seed: 'hex-tabs'})),
-            generateJigsawBoard(triangleVoronoiOptions({shapesAcross: 8, jitterRatio: 0.9, tabs: true, seed: 14})),
-            generateJigsawBoard(monotileOptions({tabs: true, seed: 'monotile-tabs'})),
-            generateJigsawBoard(squareVoronoiOptions({surface: 'torus', tabs: true, seed: 'torus-tabs'})),
+            generateJigsawBoard(squareVoronoiOptions({shapesAcross: 6, tabs: true, tabOffset: 1, seed: 'tabs'})),
+            generateJigsawBoard(hexVoronoiOptions({tabs: true, tabOffset: 1, seed: 'hex-tabs'})),
+            generateJigsawBoard(triangleVoronoiOptions({shapesAcross: 8, jitterRatio: 0.9, tabs: true, tabOffset: 1, seed: 14})),
+            generateJigsawBoard(monotileOptions({tabs: true, tabOffset: 1, seed: 'monotile-tabs'})),
+            generateJigsawBoard(squareVoronoiOptions({surface: 'torus', tabs: true, tabOffset: 1, seed: 'torus-tabs'})),
             generateJigsawBoard(squareVoronoiOptions({
                 surface: 'mobius',
                 mobiusOrientation: 'vertical',
                 jitterRatio: 0.18,
                 tabs: true,
+                tabOffset: 1,
                 seed: 'mobius-tabs',
+            })),
+            generateJigsawBoard(squareVoronoiOptions({
+                surface: 'mobius',
+                mobiusOrientation: 'horizontal',
+                jitterRatio: 0.18,
+                tabs: true,
+                tabOffset: 1,
+                seed: 'horizontal-mobius-tabs',
             })),
         ];
 
@@ -592,6 +686,21 @@ describe('jigsaw SVG serialization', () => {
         expect(svg).toContain('<rect');
     });
 
+    it('serializes optional center and tab circle debug layers', () => {
+        const board = generateJigsawBoard(squareVoronoiOptions({tabs: true, tabOffset: 1, seed: 'debug'}));
+        const tabCircles = jigsawBoardTabCircles(board);
+        const svg = jigsawBoardToSvg(board, {
+            layers: 'pieces',
+            debug: {centers: board.pieces.map((piece) => piece.center), tabCircles},
+        });
+
+        expect(tabCircles.length).toBeGreaterThan(0);
+        expect(svg).toContain('id="jigsaw-debug"');
+        expect([...svg.matchAll(/data-debug="voronoi-centers"/g)]).toHaveLength(1);
+        expect([...svg.matchAll(/data-debug="tab-circles"/g)]).toHaveLength(1);
+        expect([...svg.matchAll(/<circle /g)]).toHaveLength(board.pieceCount + tabCircles.length);
+    });
+
     it('serializes a deduplicated edge group for cutting', () => {
         const board = generateJigsawBoard(squareVoronoiOptions());
         const svg = jigsawBoardToSvg(board, {title: 'Deduplicated SVG test'});
@@ -835,15 +944,16 @@ function expectMirroredMobiusPairMasks(board: ReturnType<typeof generateJigsawBo
 }
 
 type DrawableSegment =
-    | {type: 'Line'; from: {x: number; y: number}; to: {x: number; y: number}}
+    | {type: 'Line'; from: {x: number; y: number}; to: {x: number; y: number}; edgeId?: string}
     | {
           type: 'Cubic';
           from: {x: number; y: number};
           control1: {x: number; y: number};
           control2: {x: number; y: number};
           to: {x: number; y: number};
+          edgeId?: string;
       }
-    | {type: 'Quadratic'; from: {x: number; y: number}; control: {x: number; y: number}; to: {x: number; y: number}};
+    | {type: 'Quadratic'; from: {x: number; y: number}; control: {x: number; y: number}; to: {x: number; y: number}; edgeId?: string};
 
 function drawableSegments(mask: PathSegment[], center: {x: number; y: number} = {x: 0, y: 0}): DrawableSegment[] {
     return mask.slice(1).map((segment, index) => {
@@ -860,6 +970,17 @@ function drawableSegments(mask: PathSegment[], center: {x: number; y: number} = 
               ? {...segment, from, control: addPoints(segment.control, center), to: addPoints(segment.to, center)}
               : {...segment, from, to: addPoints(segment.to, center)};
     });
+}
+
+function tabRadiiByEdge(board: ReturnType<typeof generateJigsawBoard>) {
+    return new Map(jigsawBoardTabCircles(board).map((circle) => [circle.edgeId, circle.radius]));
+}
+
+function expectTabRadiusScale(base: Map<string, number>, scaled: Map<string, number>, expectedScale: number) {
+    expect(scaled.size).toBe(base.size);
+    for (const [edgeId, radius] of scaled) {
+        expect(radius).toBeCloseTo((base.get(edgeId) ?? Number.NaN) * expectedScale, 8);
+    }
 }
 
 type SampledPathEdge = {

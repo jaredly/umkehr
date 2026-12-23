@@ -1,0 +1,1 @@
+examples/app-jigsaw-with-strangers: upon joining a game, you should see a modal asking you to give your name (unless you've given it before -- persist to local storage). That sets your presence name (chat, cursot).

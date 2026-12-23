@@ -1,0 +1,45 @@
+{
+  "name": "@umkehr/react-crdt-architecture-local-first",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "description": "Local-first persistence, migration, replay, and synchronization for React CRDT apps.",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/jaredly/umkehr.git"},
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "dependencies": {
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/crdt-app": "workspace:*",
+    "@umkehr/migration": "workspace:*",
+    "@umkehr/peerjs": "workspace:*",
+    "@umkehr/react-crdt": "workspace:*",
+    "@umkehr/react-crdt-app": "workspace:*",
+    "@umkehr/react-crdt-document": "workspace:*",
+    "idb": "^8.0.3",
+    "peerjs": "^1.5.5",
+    "typia": "^12.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  }
+}

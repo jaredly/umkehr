@@ -1,0 +1,59 @@
+{
+  "name": "@umkehr/react-jigsaw-app",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./sync-definition": {
+      "types": "./dist/syncDefinition.d.ts",
+      "import": "./dist/syncDefinition.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "sideEffects": ["**/*.css"],
+  "description": "Shared jigsaw domain, React UI, creator, artifacts, and catalog tooling.",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/jaredly/umkehr.git"},
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json --emitDeclarationOnly && vite build && cp src/styles.css dist/styles.css",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run",
+    "catalog:generate": "bun scripts/generate-wikimedia-catalog.ts",
+    "catalog:difficulty": "bun scripts/categorize-wikimedia-difficulty.ts",
+    "pack:benchmark": "bun scripts/jigsaw-pack-benchmark.ts",
+    "board:svg": "jigsaw-board-svg"
+  },
+  "devDependencies": {
+    "@typia/unplugin": "^12.1.1",
+    "@testing-library/react": "16.3.2",
+    "@types/node": "^25.9.1",
+    "@types/react": "^19.2.0",
+    "@umkehr/integration-tests": "workspace:*",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.7",
+    "vitest": "^4.1.6"
+  },
+  "dependencies": {
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/crdt-app": "workspace:*",
+    "@umkehr/jigsaw": "workspace:*",
+    "@umkehr/react": "workspace:*",
+    "@umkehr/react-crdt": "workspace:*",
+    "@umkehr/react-crdt-app": "workspace:*",
+    "tessellations-studio": "^0.2.0",
+    "typia": "^12.1.1"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  }
+}

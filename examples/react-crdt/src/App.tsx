@@ -1,17 +1,14 @@
-import {
-    apps,
-    defaultAppRouteId,
-    registeredAppForId,
-    routeIdForRegisteredApp,
-} from './lib/appRegistry';
-import {LocalSimulatorApp} from './lib/local/LocalSimulatorApp';
-import {LocalFirstApp} from './lib/local-first/LocalFirstApp';
-import {PeerJsApp} from './lib/peerjs/PeerJsApp';
-import {ServerApp} from './lib/server/ServerApp';
-import {SoloApp} from './lib/solo/SoloApp';
+import {apps, defaultAppRouteId, registeredAppForId} from './lib/appRegistry';
+import {routeIdForRegisteredApp} from '@umkehr/react-crdt-app';
+import {LocalSimulatorApp} from '@umkehr/react-crdt-architecture-local';
+import {LocalFirstApp} from '@umkehr/react-crdt-architecture-local-first';
+import {PeerJsApp} from '@umkehr/react-crdt-architecture-peerjs';
+import {ServerApp} from '@umkehr/react-crdt-architecture-server';
+import {SoloApp} from '@umkehr/react-crdt-architecture-solo';
 import {DemoTopBar, type DemoTopBarProps} from './lib/chrome/DemoTopBar';
-import './style.css';
+import type {AppShellControls} from '@umkehr/react-crdt-app';
 import {useUrlSelection, type AppMode} from './lib/useUrlSelection';
+import {demoSeedService} from './lib/seed/service';
 
 export function App() {
     const [{mode, appId}, setMode, setAppId] = useUrlSelection(defaultAppRouteId);
@@ -25,27 +22,37 @@ export function App() {
             : undefined;
     const routeId = routeIdForRegisteredApp(registered);
 
-    const topBar = {
+    const topBarProps = {
         apps,
         activeAppId: routeId,
         setAppId,
         mode,
         setMode,
     };
+    const renderTopBar = (controls?: AppShellControls) => (
+        <DemoTopBar {...topBarProps} controls={controls} />
+    );
 
     if (isUnsupportedMode(registered, mode)) {
-        return <UnsupportedModePage topBar={topBar} appTitle={app.title} mode={mode} />;
+        return <UnsupportedModePage topBar={topBarProps} appTitle={app.title} mode={mode} />;
     }
 
     return mode === 'solo' ? (
-        <SoloApp key={routeId} app={app as any} runtime={history as any} topBar={topBar} />
+        <SoloApp
+            key={routeId}
+            app={app as any}
+            runtime={history as any}
+            topBar={renderTopBar}
+            seeds={demoSeedService}
+        />
     ) : mode === 'local-first' ? (
         <LocalFirstApp
             key={routeId}
             app={app as any}
             runtime={crdt as any}
             schemaConfig={localFirstSchemaConfig as any}
-            topBar={topBar}
+            topBar={renderTopBar}
+            seeds={demoSeedService}
         />
     ) : mode === 'server' ? (
         <ServerApp
@@ -54,12 +61,25 @@ export function App() {
             runtime={crdt as any}
             schemaConfig={serverSchemaConfig as any}
             oldPendingChangesPolicy={serverOldPendingChangesPolicy}
-            topBar={topBar}
+            topBar={renderTopBar}
+            seeds={demoSeedService}
         />
     ) : mode === 'peerjs' ? (
-        <PeerJsApp key={routeId} app={app as any} runtime={crdt as any} topBar={topBar} />
+        <PeerJsApp
+            key={routeId}
+            app={app as any}
+            runtime={crdt as any}
+            topBar={renderTopBar}
+            seeds={demoSeedService}
+        />
     ) : (
-        <LocalSimulatorApp key={routeId} app={app as any} runtime={crdt as any} topBar={topBar} />
+        <LocalSimulatorApp
+            key={routeId}
+            app={app as any}
+            runtime={crdt as any}
+            topBar={renderTopBar}
+            seeds={demoSeedService}
+        />
     );
 }
 

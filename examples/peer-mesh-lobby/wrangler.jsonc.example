@@ -8,6 +8,14 @@
       {
         "name": "PEER_MESH_LOBBY",
         "class_name": "PeerMeshLobbyDurableObject"
+      },
+      {
+        "name": "PERSISTED_GAME_DIRECTORY",
+        "class_name": "PersistedGameDirectoryDurableObject"
+      },
+      {
+        "name": "PERSISTED_JIGSAW_GAMES",
+        "class_name": "PersistedJigsawGameDurableObject"
       }
     ]
   },
@@ -15,10 +23,22 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["PeerMeshLobbyDurableObject"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["PersistedGameDirectoryDurableObject", "PersistedJigsawGameDurableObject"]
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PERSISTED_GAME_ARTIFACTS",
+      "bucket_name": "jigsaw-persisted-artifacts",
+      "preview_bucket_name": "jigsaw-persisted-artifacts-preview"
     }
   ],
   "vars": {
     "PEER_MESH_LOBBY_ALLOWED_ORIGINS": "https://jigsaws.example",
+    "PERSISTED_GAME_ALLOWED_ORIGINS": "https://jigsaws.example",
     "PEER_MESH_LOBBY_CONFIG": {
       "kinds": {
         "jigsaw": {

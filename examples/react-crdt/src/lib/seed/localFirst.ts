@@ -1,5 +1,5 @@
-import type {PersistedBatch, PersistedReplica, ReplicaIdentity, VersionVector} from '../local-first/types';
-import {advanceVector, batchTimestampRange} from '../local-first/vector';
+import type {PersistedBatch, PersistedReplica, ReplicaIdentity, VersionVector} from '@umkehr/react-crdt-architecture-local-first';
+import {advanceVector, batchTimestampRange} from '@umkehr/react-crdt-architecture-local-first';
 import {assertBranchFreeSeedFixture, mainBranchHistory, type SeedFixture} from './generate';
 
 export function deterministicSeedIdentity(fixture: Pick<SeedFixture, 'docId' | 'createdAt'>): ReplicaIdentity {

@@ -1,82 +1,45 @@
-# Umkehr React CRDT Example
+# React CRDT Super-App
 
-This is a Vite app showing CRDT-backed example apps, including todos, a whiteboard, and a
-rich-text shared notes app. Use the app picker to switch examples. In the local simulator mode,
-use the center control to pause sync, make independent edits on either side, then resume sync to
-exchange queued CRDT updates.
-
-Each replica host has its own CRDT document, HLC clock, and retained CRDT update log. Local undo/redo
-is derived from command metadata on the retained updates. The center transport only routes or queues
-CRDT updates; it does not know how edits are produced or applied.
-
-From this directory:
+This Vite app composes the independently deployable `@umkehr/app-*` packages with the solo,
+local, PeerJS, local-first, and server architecture packages. It owns only app/mode selection,
+URL routing, demo chrome, and seed fixtures.
 
 ```sh
-pnpm install
-pnpm dev
+pnpm --filter @umkehr/example-react-crdt dev
+pnpm --filter @umkehr/example-react-crdt build
+pnpm --filter @umkehr/example-react-crdt test
 ```
 
-To build the standalone static PeerJS Wordsearch demo:
+Server mode expects `@umkehr/example-react-crdt-server` on its configured endpoint. The seed
+fixture command used by the server is:
 
 ```sh
-pnpm build:wordsearch-peerjs
+pnpm --filter @umkehr/example-react-crdt seed:server --date 2026-01-02 --size small
 ```
 
-The output is written to `dist-wordsearch-peerjs`. The build uses PeerJS public
-defaults unless `VITE_UMKEHR_PEERJS_*` environment variables are supplied.
+Standalone deployables live beside this package:
 
-To build the standalone static Jigsaw Board Creator:
+| Package | Standalone persistence |
+| --- | --- |
+| `@umkehr/app-todos` | Server |
+| `@umkehr/app-whiteboard` | Server |
+| `@umkehr/app-rich-notes` | Server |
+| `@umkehr/app-block-notes` | Server |
+| `@umkehr/app-wordsearch` | PeerJS |
+| `@umkehr/app-jigsaw-with-strangers` | PeerJS mesh and lobby |
+| `@umkehr/app-jigsaw-creator` | Local component tool |
 
-```sh
-pnpm build:jigsaw-board-creator
+Cross-package browser tests are owned by `@umkehr/example-react-crdt-e2e` in
+`examples/react-crdt-e2e`.
+
+## Dependency Direction
+
+```text
+@umkehr/crdt-app                         (data-only, no React)
+        |
+@umkehr/react-crdt-app                   (React contracts and shared styles)
+        |
+architecture packages + app packages
+        |
+@umkehr/example-react-crdt               (composition only)
 ```
-
-The output is written to `dist-jigsaw-board-creator`.
-
-The server-backed offline-first mode also needs the Bun server in a second
-terminal:
-
-```sh
-cd ../react-crdt-server
-bun install
-bun run dev
-```
-
-Then open the React example and choose the Server tab. The client connects to
-`ws://localhost:8787/sync`, asks for a nickname login backed by the example
-server, persists the returned user id and local changes in IndexedDB, and can
-be toggled offline from the demo controls. Logging out clears only the local
-user id; the document replica remains in browser storage.
-
-The example depends on the repository root through `file:../..`, so build the package first when
-you are running it from a fresh checkout:
-
-```sh
-cd ../..
-pnpm run build
-```
-
-## Playwright E2E
-
-From `examples/react-crdt`:
-
-```sh
-pnpm test:e2e:smoke
-pnpm test:e2e:server
-pnpm test:e2e:peerjs
-pnpm test:e2e:local-first
-pnpm test:e2e:demo
-```
-
-`test:e2e:smoke` is the critical local UI subset. The server, PeerJS, and
-local-first scripts cover heavier sync paths. `test:e2e:demo` uses
-`playwright.demo.config.ts`, records videos, and writes artifacts under
-`test-results`.
-
-Recent local runtimes on this machine:
-
-- smoke: about 1.1m
-- server: about 2.5m
-- PeerJS: about 20s
-- local-first: about 29s
-- demo: about 32s

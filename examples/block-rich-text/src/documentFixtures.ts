@@ -64,6 +64,7 @@ export const documentFixtures: DocumentFixture[] = [
             ]),
     },
     {id: 'deep-list-nesting', label: 'Deep list nesting', document: deepListNesting},
+    {id: 'many-nested-rows', label: 'Many nested rows', document: manyNestedRows},
     {id: 'many-blocks', label: 'Many blocks', document: manyBlocks},
     {id: 'mixed-table-and-text', label: 'Mixed table and text', document: mixedTableAndText},
     {id: 'mermaid-diagram', label: 'Mermaid diagram', document: mermaidDiagram},
@@ -1225,6 +1226,10 @@ function cardColumns(): ImportDocument {
 
 function deepListNesting(): ImportDocument {
     return [nestedList(5, 1)];
+}
+
+function manyNestedRows(): ImportDocument {
+    return Array.from({length: 60}, (_, index) => nestedList(5, index + 1));
 }
 
 function manyBlocks(): ImportDocument {

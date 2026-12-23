@@ -10,7 +10,19 @@ export type {
 } from '@umkehr/block-editor/types';
 export {
     BlockRichTextEditor,
+    BlockEditorControllerContext,
+    useBlockEditorController,
     coreBlockEditorPlugins,
+    setBlockEditorControllerInstrumentationForTests,
+    setBlockEditorRenderInstrumentationForTests,
+    type BlockEditorController,
+    type BlockEditorControllerInstrumentationEvent,
+    type BlockEditorHostRuntime,
+    type BlockEditorHostActions,
+    type BlockEditorLiveOverlayInputs,
+    type BlockEditorPerBlockUi,
+    type PollEditorMode,
+    type BlockEditorRenderInstrumentationEvent,
     type BlockEditorKeyPerfSampleInput,
     type BlockEditorReplica,
     type BlockRichTextEditorProps,
@@ -61,5 +73,9 @@ export * from '@umkehr/block-editor/useAnnotationPopoverController';
 export * from '@umkehr/block-editor/useBlockReorder';
 export * from '@umkehr/block-editor/virtualParents';
 export * from '@umkehr/block-editor/wordOccurrences';
+export * from '@umkehr/block-editor/useStableEvent';
+export * from '@umkehr/block-editor/connectedEditorView';
+export * from '@umkehr/block-editor/connectedEditorStore';
+export * from '@umkehr/block-editor/blockDragStore';
 export * from '@umkehr/block-editor/plugins';
 export * from '@umkehr/block-editor/defaultBlockEditorPlugins';

@@ -4,6 +4,12 @@ import {
     parseClientMessage,
     parseSessionActor,
 } from './protocol';
+import {hlc} from '@umkehr/crdt';
+import {
+    parseReplicaPollRequest,
+    type ReplicaPollResponse,
+    type ReplicaPollSuccess,
+} from '@umkehr/crdt-server-sync';
 import {ServerStore} from './store';
 import {databasePathFromArgs, migrationLockMsFromArgs, serverPortFromArgs} from './cli';
 import type {
@@ -40,6 +46,13 @@ const server = Bun.serve<ClientData>({
                     return json({error: 'Nickname is required.'}, 400);
                 }
                 return json({user: store.loginUser(body.nickname)});
+            } catch (error) {
+                return json({error: error instanceof Error ? error.message : String(error)}, 400);
+            }
+        }
+        if (url.pathname === '/documents/poll' && request.method === 'POST') {
+            try {
+                return handleReplicaPoll(await safeJsonRequest(request));
             } catch (error) {
                 return json({error: error instanceof Error ? error.message : String(error)}, 400);
             }
@@ -377,6 +390,75 @@ const server = Bun.serve<ClientData>({
         },
     },
 });
+
+function handleReplicaPoll(input: unknown) {
+    const parsed = parseReplicaPollRequest(input);
+    if (!parsed || parsed.pendingEvents.length > 1_000 || !parseSessionActor(parsed.actor)) {
+        return json({error: 'Invalid replica poll request.'}, 400);
+    }
+    const document = store.getDocument(parsed.docId);
+    if (!document) {
+        return json({
+            version: 1, kind: 'revoked', docId: parsed.docId, message: 'Document is unavailable.',
+        } satisfies ReplicaPollResponse);
+    }
+    if (document.appId !== parsed.appId || document.schemaFingerprintHash !== parsed.schemaFingerprintHash) {
+        return json({
+            version: 1, kind: 'schema-mismatch', docId: parsed.docId,
+            message: 'The local and server document schemas do not match.',
+            schemaVersion: document.schemaVersion,
+            schemaFingerprintHash: document.schemaFingerprintHash,
+        } satisfies ReplicaPollResponse);
+    }
+
+    const acknowledgements: ReplicaPollSuccess['acknowledgements'] = [];
+    for (const event of parsed.pendingEvents) {
+        if (event.docId !== parsed.docId || event.branchId.length === 0) {
+            return json({error: 'Invalid pending replica event.'}, 400);
+        }
+        if (event.kind === 'update') {
+            if (event.origin !== parsed.actor || !timestampBelongsTo(event.hlcTimestamp, parsed.actor)) {
+                return json({error: 'Pending update actor does not match the poll actor.'}, 400);
+            }
+            const appended = store.appendUpdateEvent({
+                docId: parsed.docId, branchId: event.branchId, origin: parsed.actor,
+                hlcTimestamp: event.hlcTimestamp, update: event.update,
+            });
+            acknowledgements.push({
+                branchId: event.branchId, hlcTimestamp: event.hlcTimestamp, eventIndex: appended.eventIndex,
+            });
+        } else {
+            if (event.actor !== parsed.actor) return json({error: 'Pending merge actor does not match the poll actor.'}, 400);
+            const appended = store.appendMergeEvent({
+                docId: parsed.docId, branchId: event.branchId, mergeId: event.mergeId,
+                actor: parsed.actor, sourceBranchId: event.sourceBranchId,
+                sourceThroughEventIndex: event.sourceThroughEventIndex,
+            });
+            acknowledgements.push({
+                branchId: event.branchId, mergeId: event.mergeId, eventIndex: appended.eventIndex,
+            });
+        }
+    }
+
+    const branches = store.listBranches(parsed.docId);
+    const cursors = new Map(parsed.cursors.map(cursor => [cursor.branchId, cursor.lastSeenEventIndex]));
+    const events = Object.fromEntries(branches.map(branch => [
+        branch.branchId,
+        store.listEventsAfter(parsed.docId, branch.branchId, cursors.get(branch.branchId) ?? 0),
+    ]));
+    store.touchDocumentAccess(parsed.docId);
+    return json({
+        version: 1, kind: 'success', docId: parsed.docId, branches, events, acknowledgements,
+    } satisfies ReplicaPollSuccess);
+}
+
+function timestampBelongsTo(timestamp: string, actor: string) {
+    try {
+        return hlc.unpack(timestamp).node === actor;
+    } catch {
+        return false;
+    }
+}
 
 console.log(
     `react-crdt server sync listening on http://localhost:${server.port} using ${dbPath}`,

@@ -1,0 +1,37 @@
+{
+  "name": "@umkehr/app-whiteboard",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/app.css"
+  },
+  "sideEffects": ["**/*.css"],
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src"
+  },
+  "dependencies": {
+    "@umkehr/core": "workspace:*",
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/react": "workspace:*",
+    "@umkehr/react-crdt": "workspace:*",
+    "@umkehr/react-crdt-app": "workspace:*",
+    "@umkehr/react-crdt-architecture-server": "workspace:*",
+    "@umkehr/react-crdt-presence": "workspace:*",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "typia": "^12.1.1"
+  },
+  "devDependencies": {
+    "@typia/unplugin": "^12.1.1",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.3",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.7",
+    "vitest": "^4.1.6"
+  }
+}

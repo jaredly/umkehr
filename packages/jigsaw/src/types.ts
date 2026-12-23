@@ -8,8 +8,9 @@ export type PathSegment =
     | {type: 'Cubic'; control1: Coord; control2: Coord; to: Coord; edgeId?: string}
     | {type: 'Quadratic'; control: Coord; to: Coord; edgeId?: string};
 
-export type JigsawGenerationType = 'monotile' | 'voronoi';
+export type JigsawGenerationType = 'monotile' | 'tessellated' | 'voronoi';
 export type JigsawVoronoiFundamentalShape = 'square' | 'hex' | 'triangle';
+export type JigsawTessellatedShape = 'hex' | 'square' | 'rhombus';
 export type JigsawSurface = 'plane' | 'torus' | 'mobius';
 export type JigsawMobiusOrientation = 'vertical' | 'horizontal';
 
@@ -55,12 +56,16 @@ export type JigsawBoard = {
     pieces: JigsawPiece[];
 };
 
-export type JigsawCommonBoardOptions = {
-    tabs: boolean;
+export type JigsawBaseBoardOptions = {
     seed: string | number;
     imageSize: {width: number; height: number};
     margin: {width: number; color: string};
     shapesAcross: number;
+};
+
+export type JigsawCommonBoardOptions = JigsawBaseBoardOptions & {
+    tabs: boolean;
+    tabOffset: number;
     dropAreaRatio: number;
     suppressTabsBelowEdgeLengthRatio: number;
 };
@@ -75,6 +80,7 @@ export type JigsawVoronoiCommonBoardOptions = JigsawCommonBoardOptions & {
     type: 'voronoi';
     fundamentalShape: JigsawVoronoiFundamentalShape;
     jitterRatio: number;
+    shapesDown?: number;
 };
 
 export type JigsawVoronoiBoardOptions = JigsawVoronoiCommonBoardOptions &
@@ -84,6 +90,24 @@ export type JigsawVoronoiBoardOptions = JigsawVoronoiCommonBoardOptions &
         | {surface: 'mobius'; mobiusOrientation: JigsawMobiusOrientation}
     );
 
-export type JigsawBoardOptions = JigsawMonotileBoardOptions | JigsawVoronoiBoardOptions;
+export type JigsawTessellationPaths = {
+    red: string;
+    blue?: string;
+};
+
+export type JigsawTessellatedBoardOptions = JigsawBaseBoardOptions & {
+    type: 'tessellated';
+    tileShape: JigsawTessellatedShape;
+    initialPosition: Coord;
+    rotationDegrees: number;
+    rhombusAngleDegrees: number;
+    paths: JigsawTessellationPaths;
+    preset: string;
+};
+
+export type JigsawBoardOptions =
+    | JigsawMonotileBoardOptions
+    | JigsawTessellatedBoardOptions
+    | JigsawVoronoiBoardOptions;
 
 export const JIGSAW_IMAGE_SIZE = {width: 720, height: 540} as const;

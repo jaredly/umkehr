@@ -32,6 +32,9 @@
     "test": "vitest run src",
     "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
   },
+  "dependencies": {
+    "tessellations": "^0.2.0"
+  },
   "devDependencies": {
     "@types/node": "^25.9.1",
     "typescript": "^5.9.3",

@@ -22,7 +22,15 @@ vi.mock('mermaid', () => ({
 };
 
 import {App} from './App';
-import {BLOCK_RICH_TEXT_MIME, htmlWithClipboardPayload, type RichClipboardPayload} from './editorInternals';
+import {
+    BLOCK_RICH_TEXT_MIME,
+    htmlWithClipboardPayload,
+    setBlockEditorControllerInstrumentationForTests,
+    setBlockEditorRenderInstrumentationForTests,
+    type BlockEditorController,
+    type BlockEditorRenderInstrumentationEvent,
+    type RichClipboardPayload,
+} from './editorInternals';
 
 Object.defineProperty(globalThis, 'NodeFilter', {
     value: window.NodeFilter,
@@ -720,6 +728,260 @@ describe('Block rich text example UI', () => {
         expect(within(right).getByText('Editor B')).toBeTruthy();
         expect(blocks(left)).toHaveLength(1);
         expect(blocks(right)).toHaveLength(1);
+    });
+
+    it('records editable block render instrumentation for tests', () => {
+        const events: string[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => {
+            events.push(`${event.kind}:${event.blockId}`);
+        });
+        try {
+            render(<App />);
+
+            expect(events.some((event) => event.startsWith('editable-block:'))).toBe(true);
+            expect(events.some((event) => event.startsWith('editable-surface:'))).toBe(true);
+        } finally {
+            restore();
+        }
+    });
+
+    it('bounds selection and text-edit render fanout in the many blocks fixture', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-blocks'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Many blocks.')).toBeTruthy());
+            const visibleBlocks = blocks(left);
+            const initialBlockId = visibleBlocks[0].dataset.blockId!;
+            const target = visibleBlocks[100];
+            const targetBlockId = target.dataset.blockId!;
+            const nextBlockId = visibleBlocks[101].dataset.blockId!;
+
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const selectionBlocks = events.filter((event) => event.kind === 'editable-block');
+            const selectionSurfaces = events.filter((event) => event.kind === 'editable-surface');
+            expect(new Set(selectionBlocks.map((event) => event.blockId))).toEqual(
+                new Set([initialBlockId, targetBlockId]),
+            );
+            expect(selectionBlocks.length).toBeLessThanOrEqual(2);
+            expect(selectionSurfaces.length).toBeLessThanOrEqual(2);
+
+            events.length = 0;
+            selectCaret(target, 2);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            expect(
+                new Set(
+                    events
+                        .filter((event) => event.kind === 'editable-block')
+                        .map((event) => event.blockId),
+                ),
+            ).toEqual(new Set([targetBlockId]));
+
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(target.textContent).toContain('z'));
+            const editBlocks = events.filter((event) => event.kind === 'editable-block');
+            expect(new Set(editBlocks.map((event) => event.blockId))).toEqual(
+                new Set([targetBlockId, nextBlockId]),
+            );
+            expect(editBlocks.length).toBeLessThanOrEqual(4);
+        } finally {
+            restore();
+        }
+    });
+
+    it('does not rerender unrelated siblings for a deep nested selection change', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-nested-rows'},
+            });
+            await waitFor(() =>
+                expect(view.getByText('Loaded fixture: Many nested rows.')).toBeTruthy(),
+            );
+            const visibleBlocks = blocks(left);
+            const initialBlockId = visibleBlocks[0].dataset.blockId!;
+            const target = visibleBlocks[155];
+            const targetBlockId = target.dataset.blockId!;
+
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const renderedIds = events
+                .filter((event) => event.kind === 'editable-block')
+                .map((event) => event.blockId);
+            expect(new Set(renderedIds)).toEqual(new Set([initialBlockId, targetBlockId]));
+            expect(renderedIds.length).toBeLessThanOrEqual(2);
+        } finally {
+            restore();
+        }
+    });
+
+    it('does not rerender main document surfaces when editing a sidebar annotation body', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-blocks'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Many blocks.')).toBeTruthy());
+            const mainBlockIds = new Set(blocks(left).map((block) => block.dataset.blockId!));
+            const target = blocks(left)[100];
+
+            selectRange(target, 1, 3);
+            fireEvent.click(within(left).getByRole('button', {name: 'Comment'}));
+            const body = await waitFor(() =>
+                within(left).getByRole('textbox', {name: 'Annotation body'}),
+            );
+            const bodyBlockId = body.dataset.blockId!;
+            selectRange(target, 1, 3);
+            fireEvent.click(within(left).getByRole('button', {name: 'Comment'}));
+            const siblingBody = await waitFor(() => {
+                const found = within(left).getAllByRole('textbox', {name: 'Annotation body'});
+                expect(found).toHaveLength(2);
+                return found[1];
+            });
+            const siblingBodyBlockId = siblingBody.dataset.blockId!;
+            selectCaret(body, 0);
+
+            events.length = 0;
+            beforeInputText(body, 'note');
+            await waitFor(() => expect(blockText(body)).toBe('note'));
+
+            const mainEvents = events.filter((event) => mainBlockIds.has(event.blockId));
+            const bodySurfaces = events.filter(
+                (event) => event.kind === 'editable-surface' && event.blockId === bodyBlockId,
+            );
+            const siblingBodySurfaces = events.filter(
+                (event) => event.kind === 'editable-surface' && event.blockId === siblingBodyBlockId,
+            );
+            expect(mainEvents).toEqual([]);
+            expect(siblingBodySurfaces).toEqual([]);
+            expect(bodySurfaces.length).toBeGreaterThan(0);
+            expect(bodySurfaces.length).toBeLessThanOrEqual(4);
+        } finally {
+            restore();
+        }
+    });
+
+    it('bounds table cell selection and edit render fanout in the large table fixture', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'large-table'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Large table.')).toBeTruthy());
+            const cells = tableBlocks(left);
+            const target = cells[10];
+            const targetId = target.dataset.blockId!;
+
+            selectCaret(target, 0);
+            await waitFor(() =>
+                expect(events.some((event) => event.blockId === targetId)).toBe(true),
+            );
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const selectionSurfaceIds = new Set(
+                events
+                    .filter((event) => event.kind === 'editable-surface')
+                    .map((event) => event.blockId),
+            );
+            expect(selectionSurfaceIds).toEqual(new Set([targetId]));
+
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(blockText(target)).toContain('z'));
+            const editSurfaceIds = new Set(
+                events
+                    .filter((event) => event.kind === 'editable-surface')
+                    .map((event) => event.blockId),
+            );
+            expect(editSurfaceIds.has(targetId)).toBe(true);
+            expect(editSurfaceIds.size).toBeLessThanOrEqual(2);
+        } finally {
+            restore();
+        }
+    });
+
+    it('does not rerender sibling card surfaces when editing one card title', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'card-columns'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Card columns.')).toBeTruthy());
+            const cardTitles = columnsCards(left).map((card) =>
+                card.querySelector<HTMLElement>('.columnsCardTitle[role="textbox"]')!,
+            );
+            const target = cardTitles[2];
+            const targetId = target.dataset.blockId!;
+            const siblingIds = new Set(
+                cardTitles
+                    .filter((title) => title !== target)
+                    .map((title) => title.dataset.blockId!),
+            );
+
+            selectCaret(target, 0);
+            await waitFor(() =>
+                expect(events.some((event) => event.blockId === targetId)).toBe(true),
+            );
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(blockText(target)).toContain('z'));
+
+            const surfaceIds = events
+                .filter((event) => event.kind === 'editable-surface')
+                .map((event) => event.blockId);
+            const siblingSurfaceIds = new Set(surfaceIds.filter((id) => siblingIds.has(id)));
+            expect(surfaceIds).toContain(targetId);
+            expect(siblingSurfaceIds.size).toBeLessThanOrEqual(1);
+            expect(new Set(surfaceIds).size).toBeLessThanOrEqual(2);
+        } finally {
+            restore();
+        }
+    });
+
+    it('keeps row-facing editor controllers stable across edits', async () => {
+        const controllers = new Map<string, BlockEditorController>();
+        const mismatches: string[] = [];
+        const restore = setBlockEditorControllerInstrumentationForTests(({editorId, controller}) => {
+            const previous = controllers.get(editorId);
+            if (previous && previous !== controller) mismatches.push(editorId);
+            controllers.set(editorId, controller);
+        });
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            const initialLeft = controllers.get('left');
+
+            expect(initialLeft).toBeTruthy();
+            selectCaret(blocks(left)[0], 0);
+            beforeInputText(blocks(left)[0], 'a');
+            await waitFor(() => expect(blocks(left)[0].textContent).toBe('a'));
+
+            expect(controllers.get('left')).toBe(initialLeft);
+            expect(mismatches).toEqual([]);
+        } finally {
+            restore();
+        }
     });
 
     it('sets block style controls and syncs rendered style', async () => {

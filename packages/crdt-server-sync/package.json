@@ -1,0 +1,35 @@
+{
+  "name": "@umkehr/crdt-server-sync",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "description": "Framework-independent server protocol, local replicas, persistence, and synchronization for Umkehr CRDT apps.",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/jaredly/umkehr.git"},
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "dependencies": {
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/crdt-app": "workspace:*",
+    "idb": "^8.0.3"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.5",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.6"
+  }
+}

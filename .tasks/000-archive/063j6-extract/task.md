@@ -1,0 +1,1 @@
+examples/react-crdt-server-with-auth: This package shouldn't have any client concerns; it should be a server-only library. The current `src/client` code appears to actually be just an 'example application' that would better fit in the `examples/` directory as a standalone.

@@ -65,7 +65,9 @@ VITE_PEER_MESH_LOBBY_URL=http://127.0.0.1:18888/api npm run dev:jigsaw-strangers
 
 ## Cloudflare Worker Development
 
-The same HTTP API can run as a Cloudflare Worker backed by one global SQLite Durable Object.
+The same HTTP API can run as a Cloudflare Worker. Public lobby traffic uses its existing global
+SQLite Durable Object; persisted games use an owner-directory object, one SQLite Durable Object per
+game, and a private R2 artifact bucket.
 
 From this directory:
 
@@ -78,6 +80,12 @@ Wrangler prints the local URL. Point the browser app at the Worker API base:
 
 ```bash
 VITE_PEER_MESH_LOBBY_URL=http://127.0.0.1:8787/api npm run dev:jigsaw-strangers
+```
+
+Persisted games use the Worker origin rather than its `/api` suffix:
+
+```bash
+VITE_JIGSAW_PERSISTED_URL=http://127.0.0.1:8787 npm run dev:jigsaw-strangers
 ```
 
 Useful Worker checks:
@@ -93,7 +101,19 @@ To smoke test a running Worker dev server:
 PEER_MESH_LOBBY_TEST_URL=http://127.0.0.1:8787 bun run test:live
 ```
 
-The Worker entrypoint forwards every request to `env.PEER_MESH_LOBBY.getByName("global")`. Cloudflare storage starts empty; there is no migration path from a Bun SQLite database in this version.
+The persisted-game smoke test logs in, creates a stock puzzle, reuses and revokes an anonymous
+invite, creates a replacement, and deletes the game:
+
+```bash
+PERSISTED_GAME_TEST_URL=http://127.0.0.1:8787 \
+PERSISTED_GAME_TEST_USERNAME=owner \
+PERSISTED_GAME_TEST_PASSWORD='generated-password' \
+pnpm run test:persisted-live
+```
+
+The Worker entrypoint preserves that forwarding behavior for ordinary lobby routes and intercepts
+only `/api/auth/*` and `/api/persisted-games/*`. Cloudflare storage starts empty; there is no
+migration path from a Bun SQLite database in this version.
 
 ## Environment
 
@@ -118,6 +138,42 @@ Worker vars are configured in `wrangler.jsonc` or the Cloudflare dashboard:
 - `PEER_MESH_LOBBY_ALLOWED_ORIGINS`: comma-separated exact browser origins allowed for CORS and mutating requests.
 - `PEER_MESH_LOBBY_DEV_CORS=1`: allows localhost/127.0.0.1 browser origins in local development.
 - `PEER_MESH_LOBBY_DEV_CLIENT_IP`: local fallback when `CF-Connecting-IP` is absent.
+- `PERSISTED_GAME_ALLOWED_ORIGINS`: comma-separated exact origins allowed to use login and persisted
+  game APIs.
+- `PERSISTED_GAME_ACCOUNTS`: versioned JSON preset-account configuration. Store this with `wrangler
+  secret put PERSISTED_GAME_ACCOUNTS`; do not commit it to `wrangler.jsonc`.
+- `PERSISTED_GAME_DEV=1`: permits a non-`Secure` owner cookie for local HTTP development only.
+- `PERSISTED_GAME_DEV_CLIENT_IP`: local fallback used by the login limiter.
+
+Copy `wrangler.jsonc.example` to the ignored `wrangler.jsonc`, create both R2 buckets named there,
+and keep migration tag `v2` when first deploying the two persisted-game Durable Object classes.
+Generate a preset owner and its high-entropy password with:
+
+```bash
+pnpm run account:generate -- owner
+```
+
+The JSON printed to stdout is the secret value; the generated password is printed separately to
+stderr. Merge additional users into the same version-1 `users` array. Usernames are normalized for
+login, IDs must remain stable, there is no signup or password-reset workflow, and raw passwords are
+never stored by the Worker.
+
+Persisted-game operational limits are centralized in `src/persistedLimits.ts`: ten games per owner,
+a one-hour staged-creation token, 24 MiB per artifact, 32 MiB per game, and snapshot compaction after
+250 accepted update events. The protocol package separately bounds message and update sizes. Worker
+logs contain structured lifecycle records with game/invite IDs and counts; cookies, raw invite
+capabilities, artifacts, and CRDT payloads are deliberately omitted.
+
+Owner deletion is logically immediate. R2 and object cleanup then completes in the game object; a
+directory alarm retries failed deletion and stale staged creation cleanup every five minutes. A
+failed finalize can be retried with the same client request ID while its creation record remains
+valid.
+
+This design is intended to remain economical on Cloudflare's free allocations, but it does not make
+free-tier capacity a correctness guarantee. Durable Object requests, SQLite rows, WebSocket traffic,
+Worker requests, and R2 storage/operations all depend on puzzle size and editing activity. Monitor
+Cloudflare usage and structured cleanup failures, and lower the centralized limits or disable new
+persisted creation before an allocation is exhausted; existing invite access should remain enabled.
 
 The Worker trusts `CF-Connecting-IP` for client IP and ignores `X-Forwarded-For`. Configure Cloudflare rate limiting rules for public API abuse controls. The store-level create backstop remains in SQL and still uses the resolved client IP.
 

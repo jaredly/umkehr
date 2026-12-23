@@ -1,4 +1,15 @@
 import {useCallback, useEffect, useState} from 'react';
+import {
+    readActiveDocIdFromSearch,
+    readOptionalActiveDocIdFromSearch,
+    urlWithActiveDocId,
+} from '@umkehr/react-crdt-app';
+
+export {
+    readActiveDocIdFromSearch,
+    readOptionalActiveDocIdFromSearch,
+    urlWithActiveDocId,
+};
 
 export type AppMode = 'solo' | 'local' | 'peerjs' | 'local-first' | 'server';
 
@@ -86,22 +97,6 @@ export function urlForSelection(
     if (selection.docId?.trim()) url.searchParams.set('doc', selection.docId.trim());
     else url.searchParams.delete('doc');
 
-    url.hash = '';
-    return `${url.pathname}${url.search}`;
-}
-
-export function readActiveDocIdFromSearch(search: string, fallbackDocId: string) {
-    return readOptionalActiveDocIdFromSearch(search) ?? fallbackDocId;
-}
-
-export function readOptionalActiveDocIdFromSearch(search: string) {
-    return new URLSearchParams(search).get('doc')?.trim() || undefined;
-}
-
-export function urlWithActiveDocId(href: string, docId: string) {
-    const url = new URL(href);
-    if (docId.trim()) url.searchParams.set('doc', docId.trim());
-    else url.searchParams.delete('doc');
     url.hash = '';
     return `${url.pathname}${url.search}`;
 }
