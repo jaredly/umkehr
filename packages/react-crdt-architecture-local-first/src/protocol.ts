@@ -2,10 +2,8 @@ import {
     createCrdtUpdateValidator,
     hlc,
     type CrdtDocument,
-    type CrdtMeta,
     type CrdtUpdate,
     type LeafCrdtPluginAny,
-    type PendingUpdate,
 } from '@umkehr/crdt';
 import type {IJsonSchemaCollection, IValidation} from 'typia';
 import type {
@@ -14,7 +12,7 @@ import type {
     PersistedBatch,
     VersionVector,
 } from './types.js';
-import {stableStringify} from '@umkehr/crdt-app';
+import {hydrateCrdtDocumentForApp, validateSerializableCrdtDocument} from '@umkehr/crdt-app';
 
 export const LOCAL_FIRST_PROTOCOL_VERSION = 1;
 
@@ -223,101 +221,8 @@ function validateSnapshot<TState>(
     input: unknown,
     config: LocalFirstProtocolConfig<TState>,
 ): CrdtDocument<TState> | null {
-    if (!isRecord(input)) return null;
-    if (!hasOnlyDocumentKeys(input)) return null;
-
-    const state = config.validateState(input.state);
-    if (!state.success) return null;
-    if (!validateCrdtMeta(input.meta)) return null;
-    if (
-        !Array.isArray(input.pending) ||
-        !input.pending.every((pending) => validatePendingUpdate(pending, config))
-    ) {
-        return null;
-    }
-    if (!validateSchemaContext(input.schema, config)) return null;
-
-    return input as CrdtDocument<TState>;
-}
-
-function validatePendingUpdate<TState>(
-    input: unknown,
-    config: LocalFirstProtocolConfig<TState>,
-): input is PendingUpdate {
-    if (!isRecord(input)) return false;
-    if (
-        input.reason !== 'missing-parent' &&
-        input.reason !== 'missing-tag-branch' &&
-        input.reason !== 'future-incarnation'
-    ) {
-        return false;
-    }
-    if (!isHlcTimestamp(input.queuedAt)) return false;
-    return createCrdtUpdateValidator<TState>(config.schema, {
-        leafPlugins: config.leafPlugins,
-    }).is(input.update);
-}
-
-function validateCrdtMeta(input: unknown): input is CrdtMeta {
-    if (!isRecord(input)) return false;
-    switch (input.kind) {
-        case 'primitive':
-            return isHlcTimestamp(input.ts) && isJsonPrimitive(input.value);
-        case 'object':
-            return isHlcTimestamp(input.created) && validateMetaRecord(input.fields);
-        case 'record':
-            return isHlcTimestamp(input.created) && validateMetaRecord(input.entries);
-        case 'array':
-            if (!isHlcTimestamp(input.created) || !isRecord(input.items)) return false;
-            return Object.values(input.items).every(validateArrayItemMeta);
-        case 'tagged':
-            return (
-                isHlcTimestamp(input.created) &&
-                typeof input.tagKey === 'string' &&
-                typeof input.tagValue === 'string' &&
-                isHlcTimestamp(input.tagTs) &&
-                validateMetaRecord(input.fields)
-            );
-        case 'tombstone':
-            return isHlcTimestamp(input.deleted);
-        default:
-            return false;
-    }
-}
-
-function validateArrayItemMeta(input: unknown) {
-    return (
-        isRecord(input) &&
-        isRecord(input.order) &&
-        typeof input.order.value === 'string' &&
-        isHlcTimestamp(input.order.ts) &&
-        validateCrdtMeta(input.value)
-    );
-}
-
-function validateMetaRecord(input: unknown) {
-    return isRecord(input) && Object.values(input).every(validateCrdtMeta);
-}
-
-function validateSchemaContext<TState>(
-    input: unknown,
-    config: LocalFirstProtocolConfig<TState>,
-) {
-    if (!isRecord(input)) return false;
-    if (input.tagKey !== config.tagKey) return false;
-    return (
-        stableStringify(input.root) === stableStringify(config.schema.schemas[0]) &&
-        stableStringify(input.components) === stableStringify(config.schema.components)
-    );
-}
-
-function hasOnlyDocumentKeys(input: Record<string, unknown>) {
-    const keys = Object.keys(input).sort();
-    return keys.join('\0') === ['meta', 'pending', 'schema', 'state'].join('\0');
-}
-
-function isJsonPrimitive(input: unknown) {
-    return input === null || ['string', 'number', 'boolean'].includes(typeof input);
+    const document = validateSerializableCrdtDocument(input, config, {isTimestamp: isHlcTimestamp});
+    return document && hydrateCrdtDocumentForApp(document, config);
 }
 
 function isHlcTimestamp(input: unknown): input is string {

@@ -15,7 +15,7 @@ import {
 } from '@umkehr/crdt';
 import type {SyncedTransport} from '@umkehr/react-crdt';
 import {type SerializedArtifact} from '@umkehr/crdt-app';
-import {createExternalStore, ExternalStore} from '@umkehr/crdt-app';
+import {cloneSerializableCrdtDocument, createExternalStore, ExternalStore} from '@umkehr/crdt-app';
 import {
     createPrivatePresenceProbeResponse,
     PRIVATE_PRESENCE_PROBE_LABEL,
@@ -380,7 +380,7 @@ export function usePeerJsMeshSync<TState>({
             if (!initializedRef.current || !document) return;
             sendOrQueue(record, {
                 ...createBaseMessage('snapshot'),
-                document,
+                document: cloneSerializableCrdtDocument(document),
                 artifacts: artifactManifestForSerializedArtifacts(artifactsRef.current),
                 vector: snapshotVectorRef.current,
             } as MeshPeerMessage<TState>);

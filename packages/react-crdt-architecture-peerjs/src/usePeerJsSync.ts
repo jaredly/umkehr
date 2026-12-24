@@ -10,7 +10,7 @@ import {
     type CrdtUpdate,
 } from '@umkehr/crdt';
 import type {SyncedTransport} from '@umkehr/react-crdt';
-import {createExternalStore} from '@umkehr/crdt-app';
+import {cloneSerializableCrdtDocument, createExternalStore} from '@umkehr/crdt-app';
 import {artifactsFitPeerInline, peerArtifactChunks, parsePeerMessage, PeerMessage} from './protocol.js';
 import {
     parsePeerArtifactsPayload,
@@ -178,7 +178,7 @@ export function usePeerJsSync<TState>({
                 version: PEER_PROTOCOL_VERSION,
                 actor: actorRef.current,
                 docId: protocolRef.current.docId,
-                document,
+                document: cloneSerializableCrdtDocument(document),
                 ...(inlineArtifacts ? {artifacts} : {}),
             });
         },

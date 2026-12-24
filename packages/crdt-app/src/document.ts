@@ -3,6 +3,7 @@ import {blankHistory, type History, type LeafBuilderExtensionAny} from '@umkehr/
 import {
     createCrdtDocument,
     createCrdtLocalHistory,
+    createCrdtSchemaContext,
     hlc,
     leafPluginDescriptor,
     type CrdtDocument,
@@ -48,6 +49,12 @@ export type CrdtAppDefinition<
     documentInit?: CrdtDocumentInitializer<TState, any>;
 };
 
+/** What it takes to check and hydrate a document that arrived without its leaf plugins. */
+export type CrdtDocumentConfig<TState> = Pick<
+    CrdtAppDefinition<TState>,
+    'schema' | 'tagKey' | 'leafPlugins' | 'validateState'
+>;
+
 export function createInitialCrdtHistory<TState>(
     app: CrdtAppDefinition<TState, readonly LeafBuilderExtensionAny[]>,
     initParams?: unknown,
@@ -55,6 +62,7 @@ export function createInitialCrdtHistory<TState>(
     return createCrdtLocalHistory(
         createCrdtDocument(initialStateForApp(app, initParams), app.schema, {
             timestamp: app.initialTimestamp ?? defaultInitialTimestamp,
+            tagKey: app.tagKey,
             leafPlugins: app.leafPlugins,
         }),
     );
@@ -74,7 +82,7 @@ export function hydrateCrdtLocalHistoryForApp<TState>(
     history: CrdtLocalHistory<TState>,
     app: CrdtAppDefinition<TState, readonly LeafBuilderExtensionAny[]>,
 ): CrdtLocalHistory<TState> {
-    const schema = appSchemaContext(app);
+    const schema = createCrdtSchemaContext(app.schema, app);
     return {
         base: {...history.base, schema},
         doc: {...history.doc, schema},
@@ -131,18 +139,9 @@ export function cloneSerializableCrdtDocument<TState>(doc: CrdtDocument<TState>)
 
 export function hydrateCrdtDocumentForApp<TState>(
     document: CrdtDocument<TState>,
-    app: CrdtAppDefinition<TState, readonly LeafBuilderExtensionAny[]>,
+    app: Pick<CrdtDocumentConfig<TState>, 'schema' | 'tagKey' | 'leafPlugins'>,
 ): CrdtDocument<TState> {
-    return {...document, schema: appSchemaContext(app)};
-}
-
-function appSchemaContext<TState>(
-    app: CrdtAppDefinition<TState, readonly LeafBuilderExtensionAny[]>,
-) {
-    return createCrdtDocument(initialStateForApp(app), app.schema, {
-        timestamp: app.initialTimestamp ?? defaultInitialTimestamp,
-        leafPlugins: app.leafPlugins,
-    }).schema;
+    return {...document, schema: createCrdtSchemaContext(app.schema, app)};
 }
 
 function initialStateForApp<TState>(
