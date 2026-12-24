@@ -54,12 +54,17 @@ export type LocalEffect =
           localTs: HlcTimestamp;
           before: CrdtMeta | undefined;
           after: CrdtMeta;
+          /** The values, including leaf content that `before` and `after` do not hold. */
+          beforeValue?: JsonValue;
+          afterValue?: JsonValue;
       }
     | {
           kind: 'delete';
           path: CrdtPathSegment[];
           localTs: HlcTimestamp;
           before: CrdtMeta | undefined;
+          /** The deleted value, including leaf content that `before` does not hold. */
+          value?: JsonValue;
       }
     | {
           kind: 'setOrder';
@@ -425,7 +430,33 @@ function appendUpdateToCache<T>(
             };
         }
     }
+    if (command.intent === 'redo' && effect.kind === 'delete') {
+        refreshRedoneDelete(next, command.targetCommandId, effect);
+    }
     return next;
+}
+
+/**
+ * Undo checks that a delete is still the latest one by its timestamp. A redo repeats it with a new
+ * timestamp, so the original command has to follow or it could not be undone again.
+ */
+function refreshRedoneDelete<T>(
+    cache: DerivedUndoCache<T>,
+    targetId: HlcTimestamp | undefined,
+    redone: Extract<LocalEffect, {kind: 'delete'}>,
+) {
+    cache.undoStack = cache.undoStack.map((command) =>
+        command.id !== targetId
+            ? command
+            : {
+                  ...command,
+                  effects: command.effects.map((effect) =>
+                      effect.kind === 'delete' && sameCrdtPath(effect.path, redone.path)
+                          ? {...effect, localTs: redone.localTs}
+                          : effect,
+                  ),
+              },
+    );
 }
 
 function applyCommandTransition<T>(cache: DerivedUndoCache<T>, command: DerivedCommand) {
@@ -584,6 +615,7 @@ function captureEffect<T>(
             path: update.path,
             localTs: update.ts,
             before: before as CrdtMeta | undefined,
+            value: cloneLeafValueAtCrdtPath(beforeDoc, update.path),
         };
     }
 
@@ -597,6 +629,8 @@ function captureEffect<T>(
         localTs: update.ts,
         before: before as CrdtMeta | undefined,
         after,
+        beforeValue: cloneLeafValueAtCrdtPath(beforeDoc, update.path),
+        afterValue: cloneLeafValueAtCrdtPath(afterDoc, update.path),
     };
 }
 
@@ -615,11 +649,11 @@ function createUndoUpdates<T>(
                 updates.push({op: 'delete', path: effect.path, ts: nextTs()});
                 break;
             case 'set':
-                updates.push(metaToUpdate(effect.path, effect.before, nextTs()));
+                updates.push(metaToUpdate(effect.path, effect.before, effect.beforeValue, nextTs()));
                 break;
             case 'delete':
                 if (effect.before && effect.before.kind !== 'tombstone') {
-                    updates.push(metaToUpdate(effect.path, effect.before, nextTs()));
+                    updates.push(restoreUpdate(current, effect, nextTs()));
                 }
                 break;
             case 'setOrder': {
@@ -688,7 +722,7 @@ function createRedoUpdates<T>(
                 });
                 break;
             case 'set':
-                updates.push(metaToUpdate(effect.path, effect.after, nextTs()));
+                updates.push(metaToUpdate(effect.path, effect.after, effect.afterValue, nextTs()));
                 break;
             case 'delete':
                 updates.push({op: 'delete', path: effect.path, ts: nextTs()});
@@ -763,13 +797,35 @@ function sameCrdtPath(a: CrdtPathSegment[], b: CrdtPathSegment[]) {
     return equal(a, b);
 }
 
+/**
+ * Array items are restored with `insert` so that replicas can place them. The position keeps its own
+ * timestamp: undoing a delete must not override a move made by someone else.
+ */
+function restoreUpdate<T>(
+    doc: CrdtDocument<T>,
+    effect: Extract<LocalEffect, {kind: 'delete'}>,
+    ts: HlcTimestamp,
+): CrdtUpdate {
+    const update = metaToUpdate(effect.path, effect.before, effect.value, ts);
+    if (update.op !== 'set') return update;
+    const segment = effect.path.at(-1);
+    if (segment?.type === 'arrayItem') {
+        const arrayPath = effect.path.slice(0, -1);
+        const array = getMetaAtPath(doc.meta, arrayPath);
+        const order = array?.kind === 'array' ? array.items[segment.id]?.order : undefined;
+        if (order) return {op: 'insert', arrayPath, id: segment.id, order: {...order}, value: update.value, ts};
+    }
+    return update;
+}
+
 function metaToUpdate(
     path: CrdtPathSegment[],
     meta: CrdtMeta | undefined,
+    capturedValue: JsonValue | undefined,
     ts: HlcTimestamp,
 ): CrdtUpdate {
     if (!meta || meta.kind === 'tombstone') return {op: 'delete', path, ts};
-    const value = materialize(meta);
+    const value = capturedValue ?? materialize(meta);
     if (value === undefined) return {op: 'delete', path, ts};
     return {op: 'set', path, value, ts};
 }
@@ -793,11 +849,11 @@ function checkEffect<T>(
         const array = getMetaAtPath(doc.meta, effect.arrayPath);
         if (!array) return {command, effect, reason: 'missing-target'};
         if (array.kind !== 'array') return {command, effect, reason: 'wrong-incarnation'};
-        for (const id of Object.keys(effect.after)) {
+        for (const [id, order] of Object.entries(effect.after)) {
             const item = array.items[id];
             if (!item) return {command, effect, reason: 'missing-target'};
             if (item.kind === 'deleted') return {command, effect, reason: 'deleted'};
-            if (item.order.ts !== effect.localTs) return {command, effect, reason: 'superseded'};
+            if (item.order.value !== order.value) return {command, effect, reason: 'superseded'};
         }
         return null;
     }
@@ -806,7 +862,8 @@ function checkEffect<T>(
         const target = getMetaAtPath(doc.meta, effect.path);
         if (!target) return {command, effect, reason: 'missing-target'};
         if (target.kind === 'tombstone') return {command, effect, reason: 'deleted'};
-        if (!equal(materialize(target), effect.value)) {
+        // Without leaf content, as for `set` below: text keeps traces of edits that were undone.
+        if (!equal(materialize(target), materialize(effect.after))) {
             return {command, effect, reason: 'superseded'};
         }
         return null;

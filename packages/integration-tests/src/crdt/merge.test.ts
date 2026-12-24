@@ -8,7 +8,7 @@ import {
     mergeCrdtDocuments,
     vectorDominates,
 } from '@umkehr/crdt';
-import {richText, richTextLeafPlugin} from '@umkehr/richtext';
+import {materializeRichText, richText, richTextLeafPlugin} from '@umkehr/richtext';
 import type {Patch} from '@umkehr/core';
 
 type Todo = {title: string; done: boolean};
@@ -181,10 +181,9 @@ describe('mergeCrdtDocuments', () => {
             '000000000000020:00000:right',
         );
 
-        const merged = mergeCrdtDocuments(left, right);
-
-        expect(JSON.stringify(merged.state.body)).toContain('A');
-        expect(JSON.stringify(merged.state.body)).toContain('B');
+        for (const merged of [mergeCrdtDocuments(left, right), mergeCrdtDocuments(right, left)]) {
+            expect(materializeRichText(merged, [{type: 'key', key: 'body'}]).plainText).toBe('BA');
+        }
     });
 
     it('creates document version vectors that merged documents dominate', () => {

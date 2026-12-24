@@ -1,6 +1,11 @@
 import type {Patch, Path} from '@umkehr/core';
 import {tryUnpack} from './hlc.js';
-import {fractionalIndexBetween} from './fractionalIndex.js';
+import {
+    fractionalIndexBetween,
+    fractionalIndicesBetween,
+    hasIndexBetween,
+    hasUnlimitedRoom,
+} from './fractionalIndex.js';
 import {crdtPathForExisting, getMetaAtPath, liveArrayItems} from './path.js';
 import type {
     CrdtDocument,
@@ -134,6 +139,15 @@ function createSetUpdates<T>(
     const arrayAdd = isAdd ? arrayAddTarget(doc, path, ts) : null;
     if (arrayAdd) {
         return [
+            ...(Object.keys(arrayAdd.respaced).length
+                ? [
+                      {
+                          op: 'setOrder',
+                          arrayPath: arrayAdd.parentPath,
+                          orders: arrayAdd.respaced,
+                      } satisfies CrdtSetOrderUpdate,
+                  ]
+                : []),
             {
                 op: 'insert',
                 arrayPath: arrayAdd.parentPath,
@@ -218,30 +232,47 @@ function createMoveUpdates<T>(
 
     const moved = live[fromIdx];
     if (!moved) return [];
-    const previousItem = after ? live[targetIdx] : live[toPreviousIndex(fromIdx, targetIdx)];
-    const nextItem = after ? live[toNextIndex(fromIdx, targetIdx)] : live[targetIdx];
-    const previous = previousItem?.[1].order.value;
-    const next = nextItem?.[1].order.value;
-
+    const others = live.filter((item) => item !== moved);
+    const target = targetIdx > fromIdx ? targetIdx - 1 : targetIdx;
+    const {order, respaced} = allocateOrder(others, after ? target + 1 : target, ts);
     return [
         {
             op: 'setOrder',
             arrayPath,
-            orders: {
-                [moved[0]]: {value: fractionalIndexBetween(previous, next), ts},
-            },
+            orders: {...respaced, [moved[0]]: {value: order, ts}},
         },
     ];
 }
 
-function toPreviousIndex(fromIdx: number, targetIdx: number) {
-    const previousIdx = targetIdx - 1;
-    return previousIdx === fromIdx ? previousIdx - 1 : previousIdx;
-}
-
-function toNextIndex(fromIdx: number, targetIdx: number) {
-    const nextIdx = targetIdx + 1;
-    return nextIdx === fromIdx ? nextIdx + 1 : nextIdx;
+/**
+ * Picks a key that places an item before `live[index]`. If no key fits there, also gives new keys to
+ * the fewest neighbours that make room, without changing their relative order.
+ * Concurrent edits that re-space different neighbours in the same range can still reorder those.
+ */
+function allocateOrder(
+    live: ReturnType<typeof liveArrayItems>,
+    index: number,
+    ts: HlcTimestamp,
+): {order: FractionalIndex; respaced: CrdtSetOrderUpdate['orders']} {
+    const keyAt = (at: number) => live[at]?.[1].order.value;
+    if (hasIndexBetween(keyAt(index - 1), keyAt(index))) {
+        return {order: fractionalIndexBetween(keyAt(index - 1), keyAt(index)), respaced: {}};
+    }
+    for (let count = 1; ; count++) {
+        const firstStart = Math.max(0, index - count);
+        for (let start = Math.min(index, live.length - count); start >= firstStart; start--) {
+            const before = keyAt(start - 1);
+            const after = keyAt(start + count);
+            if (!hasUnlimitedRoom(before, after)) continue;
+            const keys = fractionalIndicesBetween(before, after, count + 1);
+            const [order] = keys.splice(index - start, 1);
+            const respaced: CrdtSetOrderUpdate['orders'] = {};
+            keys.forEach((value, offset) => {
+                respaced[live[start + offset][0]] = {value, ts};
+            });
+            return {order, respaced};
+        }
+    }
 }
 
 function arrayAddTarget<T>(doc: CrdtDocument<T>, path: Path, ts: HlcTimestamp) {
@@ -252,13 +283,11 @@ function arrayAddTarget<T>(doc: CrdtDocument<T>, path: Path, ts: HlcTimestamp) {
     const parent = getMetaAtPath(doc.meta, parentCrdtPath);
     if (!parent || parent.kind !== 'array') return null;
     const live = liveArrayItems(parent);
-    const before = live[last.key - 1]?.[1].order.value;
-    const after = live[last.key]?.[1].order.value;
     const id: ItemId = ts;
     return {
         id,
         parentPath: parentCrdtPath,
         parentCreated: parent.created,
-        order: fractionalIndexBetween(before, after),
+        ...allocateOrder(live, last.key, ts),
     };
 }

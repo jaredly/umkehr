@@ -1,4 +1,4 @@
-import type {EphemeralMessage, SyncedContext} from '../src/react-crdt';
+import type {EphemeralMessage, SyncedContext} from '@umkehr/react-crdt';
 
 type State = {title: string};
 type PreviewData = {value: string};

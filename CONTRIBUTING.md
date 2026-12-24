@@ -44,7 +44,7 @@ Most of the type-level API lives in `src/types.ts`.
 
 The realized `Patch<T>` type intentionally stores payloads as `unknown`. The type safety story for trusted in-process usage comes from constructing patches through the builder, not from the serialized patch object carrying a fully precise TypeScript type.
 
-When changing builder types, update `type-tests/patch-builder.ts`. Those tests are the quickest way to confirm the intended compile-time behavior.
+When changing builder types, update `packages/umkehr/type-tests/patch-builder.ts`. Those tests are the quickest way to confirm the intended compile-time behavior.
 
 ## Patch Builders
 
@@ -138,7 +138,8 @@ Important behavior to preserve:
 - CRDT updates are timestamped and last-writer-wins at each metadata node.
 - Deletions leave tombstones so older or out-of-order updates can be discarded correctly.
 - Array inserts use a dedicated `insert` update with a stable item id and fractional order value instead of a numeric index.
-- Array item tombstones store deletion timestamps, not order values.
+- Array item tombstones store the deletion timestamp and the item's last position. A newer `insert` or whole-item `set` restores the item there, and `setOrder` updates the position even while the item is deleted.
+- An update to a recreated parent waits in `pending` until the recreate arrives; an update to an older version of the parent is discarded.
 - Array `move` translates to a narrow `setOrder` update for the moved item.
 - Remote updates apply to the CRDT document but do not enter local undo/redo history.
 - Undo and redo use optional update `command` info to group local edit/undo/redo commands, then generate fresh CRDT updates only when the recorded local effects are still applicable.
@@ -210,11 +211,18 @@ Because validation depends on typia types, `typia` is an optional peer dependenc
 Common commands:
 
 ```sh
-npm run typecheck
-npm test
-npm run typecheck:tests
-npm run typecheck:examples
+pnpm run build
+pnpm run typecheck
+pnpm run typecheck:tests
+pnpm run typecheck:examples
+pnpm test
 ```
+
+Run `build` first: packages resolve each other through `dist`. `peer-mesh-lobby` and
+`react-crdt-server` run their tests with [Bun](https://bun.sh).
+
+Wall-clock limits in the block rich text example are not enforced by `pnpm test`, because they depend
+on the machine. Run `pnpm --filter @umkehr/example-block-rich-text test:perf` to check them.
 
 Use focused tests while developing, but run `npm test` before considering a change complete. The package smoke test checks that root, React, and validation entry points stay separated.
 It also checks the separate CRDT and React CRDT entry points.

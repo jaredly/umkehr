@@ -1,5 +1,5 @@
-import {createPatchBuilder, type DraftPatch, type PatchBuilder} from '../src/core';
-import {blockRichTextBuilderExtension, type BlockRichText} from '../src/block-richtext';
+import {createPatchBuilder, type DraftPatch, type PatchBuilder} from '@umkehr/core';
+import {blockRichTextBuilderExtension, type BlockRichText} from '@umkehr/block-richtext';
 
 type Expect<T extends true> = T;
 type IsAssignable<Actual, Expected> = Actual extends Expected ? true : false;

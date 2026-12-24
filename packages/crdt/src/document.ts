@@ -1,5 +1,5 @@
 import type {IJsonSchemaCollection} from 'typia';
-import {materialize} from './materialize.js';
+import {materialize, type LeafValues} from './materialize.js';
 import {buildMeta} from './metadata.js';
 import {createLeafPluginRegistry, assertRequiredLeafPlugins} from './plugins.js';
 import {collectRequiredLeafPlugins} from './schema.js';
@@ -26,6 +26,12 @@ export function createCrdtDocument<T>(
         leafPlugins,
         requiredLeafPlugins,
     };
-    const meta = buildMeta(initial as JsonValue, root, schema, options.timestamp);
-    return {state: materialize(meta, initial, schema) as T, meta, pending: [], schema};
+    const leafValues: LeafValues = new Map();
+    const meta = buildMeta(initial as JsonValue, root, schema, options.timestamp, leafValues);
+    return {
+        state: materialize(meta, initial, schema, meta, leafValues) as T,
+        meta,
+        pending: [],
+        schema,
+    };
 }

@@ -130,17 +130,17 @@ export function sortChars(chars: RichTextCharMeta[]): RichTextCharMeta[] {
         byParent.set(char.afterId, siblings);
     }
     for (const siblings of byParent.values()) {
-        siblings.sort((a, b) => compareOpIds(b.opId, a.opId));
+        siblings.sort((a, b) => compareOpIds(a.opId, b.opId));
     }
 
     const sorted: RichTextCharMeta[] = [];
-    const visit = (parent: RichTextOpId | null) => {
-        for (const child of byParent.get(parent) ?? []) {
-            sorted.push(child);
-            visit(child.opId);
-        }
-    };
-    visit(null);
+    // Typed text is one long chain of characters, so recursion would overflow the stack.
+    const stack = [...(byParent.get(null) ?? [])];
+    while (stack.length) {
+        const char = stack.pop()!;
+        sorted.push(char);
+        for (const child of byParent.get(char.opId) ?? []) stack.push(child);
+    }
     if (sorted.length !== chars.length) {
         throw new Error('Cannot sort rich text chars: character graph contains a cycle.');
     }

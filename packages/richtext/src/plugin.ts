@@ -5,6 +5,7 @@ import {
     formatOpId,
     importRichTextSnapshot,
     insertionAfterIdForIndexPreservingBoundary,
+    sortChars,
 } from '@umkehr/peritext';
 import {applyRichTextOperation} from '@umkehr/peritext';
 import {compareOpIds, maxOpCounter, maxOpCounterAfterOperation} from '@umkehr/peritext';
@@ -16,8 +17,10 @@ import {getMetaAtPath, normalPathForCrdtPath} from '@umkehr/crdt';
 import type {
     RichTextActorId,
     RichTextAnchor,
+    RichTextCharMeta,
     RichTextImportSnapshot,
     RichTextJsonValue,
+    RichTextMarkOperation,
     RichTextOpId,
     RichTextOperation,
     RichTextState,
@@ -130,12 +133,14 @@ export const richTextLeafPlugin: LeafCrdtPlugin<
         return isRichTextState(value);
     },
     init({value}) {
-        return {
-            value: isRichTextState(value)
-                ? (value as JsonValue)
-                : ({kind: 'rich-text', version: 1, ...emptyRichTextState()} as JsonValue),
-            meta: {maxOpCounter: 0},
-        };
+        if (!isRichTextState(value)) {
+            return {
+                value: {kind: 'rich-text', version: 1, ...emptyRichTextState()} as JsonValue,
+                meta: {maxOpCounter: 0},
+            };
+        }
+        // Continue after the ids the text already uses, or new characters would collide with them.
+        return {value: value as JsonValue, meta: {maxOpCounter: maxOpCounterForState(value)}};
     },
     createOperations({value, meta, change, ts, context}) {
         return createRichTextOperations(
@@ -198,49 +203,29 @@ export const richTextLeafPlugin: LeafCrdtPlugin<
     },
 };
 
+/**
+ * Rebuilds the text from the characters and operations that either side knows. Mark operations are
+ * stored as sets that depend on the surrounding characters, so they are applied again, not combined.
+ */
 function mergeRichTextStates(left: RichTextState, right: RichTextState): RichTextState {
-    const byId = new Map(left.chars.map((char) => [char.opId, structuredClone(char)]));
-    for (const char of right.chars) {
-        const existing = byId.get(char.opId);
-        byId.set(char.opId, existing ? mergeRichTextChar(existing, char) : structuredClone(char));
+    const chars = new Map<RichTextOpId, RichTextCharMeta>();
+    const marks = new Map<RichTextOpId, RichTextMarkOperation>();
+    for (const {markOpsBefore, markOpsAfter, ...char} of [...left.chars, ...right.chars]) {
+        const deleted = char.deleted || (chars.get(char.opId)?.deleted ?? false);
+        chars.set(char.opId, {...char, deleted});
+        for (const operation of markOpsBefore ?? []) marks.set(operation.opId, operation);
+        for (const operation of markOpsAfter ?? []) marks.set(operation.opId, operation);
     }
-    return {
-        ...left,
-        chars: [...byId.values()].sort((a, b) => compareOpIds(a.opId, b.opId)),
-        pending: mergeRichTextOperations(left.pending, right.pending),
-    };
-}
-
-function mergeRichTextChar(
-    left: RichTextState['chars'][number],
-    right: RichTextState['chars'][number],
-): RichTextState['chars'][number] {
-    return {
-        ...left,
-        deleted: left.deleted || right.deleted,
-        markOpsBefore: mergeRichTextMarkOps(left.markOpsBefore, right.markOpsBefore),
-        markOpsAfter: mergeRichTextMarkOps(left.markOpsAfter, right.markOpsAfter),
-    };
-}
-
-function mergeRichTextMarkOps(
-    left: RichTextState['chars'][number]['markOpsBefore'],
-    right: RichTextState['chars'][number]['markOpsBefore'],
-) {
-    const byId = new Map((left ?? []).map((operation) => [operation.opId, structuredClone(operation)]));
-    for (const operation of right ?? []) byId.set(operation.opId, structuredClone(operation));
-    const merged = [...byId.values()].sort((a, b) => compareOpIds(a.opId, b.opId));
-    return merged.length ? merged : undefined;
-}
-
-function mergeRichTextOperations(
-    left: RichTextOperation[] | undefined,
-    right: RichTextOperation[] | undefined,
-) {
-    const byId = new Map((left ?? []).map((operation) => [operation.opId, structuredClone(operation)]));
-    for (const operation of right ?? []) byId.set(operation.opId, structuredClone(operation));
-    const merged = [...byId.values()].sort((a, b) => compareOpIds(a.opId, b.opId));
-    return merged.length ? merged : undefined;
+    const {pending: _pending, ...rest} = left;
+    let merged: RichTextState = {...rest, chars: sortChars([...chars.values()])};
+    const operations: RichTextOperation[] = [
+        ...[...marks.values()].sort((a, b) => compareOpIds(a.opId, b.opId)),
+        // Applied last: the other side may have what these were waiting for.
+        ...(left.pending ?? []),
+        ...(right.pending ?? []),
+    ];
+    for (const operation of operations) merged = applyRichTextOperation(merged, operation);
+    return structuredClone(merged);
 }
 
 function maxOpCounterForState(state: RichTextState) {

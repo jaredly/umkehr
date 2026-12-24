@@ -15,12 +15,14 @@ import {
     cancelScheduledTask,
     changedPaths,
     clearPreviewState,
+    guardListener,
     makeContextForPath,
     makePathListenerNode,
     notifyAllPaths,
     notifyPaths,
     recordPreviewPaths,
     replacePreviewState,
+    runAll,
     scheduleTask,
     useStatusesFromStore,
     useValue,
@@ -160,9 +162,10 @@ export const createHistoryContext = <T, An, Tag extends string = 'type'>(
 
                 return {
                     onHistoryChange(f: () => void) {
-                        ctx.historyListeners.push(f);
+                        const listener = guardListener(f);
+                        ctx.historyListeners.push(listener);
                         return () => {
-                            const at = ctx.historyListeners.indexOf(f);
+                            const at = ctx.historyListeners.indexOf(listener);
                             if (at !== -1) ctx.historyListeners.splice(at, 1);
                         };
                     },
@@ -189,9 +192,11 @@ export const createHistoryContext = <T, An, Tag extends string = 'type'>(
                     },
                     clearHistory() {
                         ctx.state = clearHistory(ctx.state);
-                        ctx.save(ctx.state);
-                        ctx.historyListeners.forEach((f) => f());
-                        ctx.historyUp.forEach((f) => f());
+                        runAll(
+                            () => ctx.save(ctx.state),
+                            () => ctx.historyListeners.forEach((f) => f()),
+                            () => ctx.historyUp.forEach((f) => f()),
+                        );
                     },
                     canRedo() {
                         return ctx.state.undoTrail.length > 0;
@@ -276,14 +281,17 @@ const makeDispatch = <T, Tag extends string = 'type'>(
         if (next === ctx.state) return;
         const pathTargets = changedPaths(changes);
         ctx.state = next;
-        ctx.save(ctx.state);
-
-        ctx.listeners.forEach((f) => f());
-        if (hadPreview) {
-            notifyPaths(ctx.listenersByPath, [...previewPaths, ...pathTargets]);
-        } else {
-            notifyPaths(ctx.listenersByPath, pathTargets);
-        }
+        runAll(
+            () => ctx.save(ctx.state),
+            () => {
+                ctx.listeners.forEach((f) => f());
+                if (hadPreview) {
+                    notifyPaths(ctx.listenersByPath, [...previewPaths, ...pathTargets]);
+                } else {
+                    notifyPaths(ctx.listenersByPath, pathTargets);
+                }
+            },
+        );
     };
 
     return {
@@ -354,19 +362,22 @@ const makeHistoryDispatch = <T, An, Tag extends string = 'type'>(
         if (next === ctx.state) return;
         hChanged = changedHistory;
         ctx.state = next;
-        ctx.save(ctx.state);
+        runAll(
+            () => ctx.save(ctx.state),
+            () => {
+                ctx.listeners.forEach((f) => f());
+                if (hadPreview) {
+                    notifyPaths(ctx.listenersByPath, [...previewPaths, ...pathTargets]);
+                } else {
+                    notifyPaths(ctx.listenersByPath, pathTargets);
+                }
 
-        ctx.listeners.forEach((f) => f());
-        if (hadPreview) {
-            notifyPaths(ctx.listenersByPath, [...previewPaths, ...pathTargets]);
-        } else {
-            notifyPaths(ctx.listenersByPath, pathTargets);
-        }
-
-        if (hChanged) {
-            ctx.historyListeners.forEach((f) => f());
-        }
-        ctx.historyUp.forEach((f) => f());
+                if (hChanged) {
+                    ctx.historyListeners.forEach((f) => f());
+                }
+                ctx.historyUp.forEach((f) => f());
+            },
+        );
     };
 
     const updateAnnotations = createPatchDispatcher<Annotations<An>, null, Tag>(
@@ -379,8 +390,10 @@ const makeHistoryDispatch = <T, An, Tag extends string = 'type'>(
                 equalFn,
             );
             ctx.state.annotations = next;
-            ctx.save(ctx.state);
-            ctx.historyUp.forEach((f) => f());
+            runAll(
+                () => ctx.save(ctx.state),
+                () => ctx.historyUp.forEach((f) => f()),
+            );
         },
         null,
         tag,

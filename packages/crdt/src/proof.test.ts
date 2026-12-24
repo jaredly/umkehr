@@ -641,6 +641,43 @@ describe('CRDT property invariants', () => {
     });
 });
 
+describe('CRDT concurrent replica invariants', () => {
+    it('converges, and matches the reference model, when replicas edit concurrently', () => {
+        fc.assert(
+            fc.property(
+                initialStateArb(),
+                fc.array(
+                    fc.record({
+                        replica: fc.integer({min: 0, max: 1}),
+                        sync: fc.boolean(),
+                        command: commandArb(),
+                    }),
+                    {minLength: 2, maxLength: 12},
+                ),
+                fc.integer(),
+                (initialState, steps, seed) => {
+                    const {updates} = buildConcurrentHistory(initialState, steps);
+                    const schedules = [
+                        updates,
+                        updates.toReversed(),
+                        ...[0, 1, 2, 3].map((n) => shuffleDeterministically(updates, seed + n)),
+                    ];
+                    const docs = schedules.map((schedule) =>
+                        applyAll(createDocFrom(initialState), schedule),
+                    );
+
+                    expectConverged(docs);
+                    docs.forEach((doc, i) => {
+                        expect(doc.pending).toEqual([]);
+                        expect(applyReferenceUpdates(initialState, schedules[i])).toEqual(doc.state);
+                    });
+                },
+            ),
+            {numRuns: 300, seed: 0x434f4e43},
+        );
+    });
+});
+
 describe('CRDT bounded exhaustive invariants', () => {
     it('converges for every bounded record create/child/delete/recreate delivery order', () => {
         let author = createDoc();
@@ -859,6 +896,8 @@ type GeneratedCommand =
     | {kind: 'setRecordChild'; key: string; childKey: string; value: string}
     | {kind: 'appendTodo'; value: Todo}
     | {kind: 'deleteTodo'; index: number}
+    | {kind: 'replaceTodo'; index: number; value: Todo}
+    | {kind: 'restoreTodo'; index: number; value: Todo}
     | {kind: 'editTodoDone'; index: number; value: boolean}
     | {kind: 'moveTodo'; fromIdx: number; targetIdx: number; after: boolean}
     | {kind: 'reorderTodos'}
@@ -870,9 +909,7 @@ function buildGeneratedHistory(initialState: State, commands: readonly Generated
     let doc = createDocFrom(initialState);
     const updates: CrdtUpdate[] = [];
     for (let i = 0; i < commands.length; i++) {
-        const patch = patchForCommand(doc.state, commands[i]);
-        if (!patch) continue;
-        for (const update of createCrdtUpdates(doc, patch, ts(i + 1, `gen-${i % 3}`))) {
+        for (const update of updatesForCommand(doc, commands[i], ts(i + 1, `gen-${i % 3}`))) {
             updates.push(update);
             doc = applyCrdtUpdate(doc, update);
         }
@@ -880,7 +917,61 @@ function buildGeneratedHistory(initialState: State, commands: readonly Generated
     return {doc, updates};
 }
 
-function patchForCommand(state: State, command: GeneratedCommand): Patch<State> | null {
+/** Two replicas edit without seeing each other's updates, except when `sync` is set. */
+function buildConcurrentHistory(
+    initialState: State,
+    steps: readonly {replica: number; sync: boolean; command: GeneratedCommand}[],
+) {
+    const replicas = [createDocFrom(initialState), createDocFrom(initialState)];
+    const seen = [0, 0];
+    const updates: CrdtUpdate[] = [];
+    steps.forEach(({replica, sync, command}, i) => {
+        if (sync) {
+            replicas[replica] = applyAll(replicas[replica], updates.slice(seen[replica]));
+            seen[replica] = updates.length;
+        }
+        const created = updatesForCommand(replicas[replica], command, ts(i + 1, `replica-${replica}`));
+        replicas[replica] = applyAll(replicas[replica], created);
+        updates.push(...created);
+    });
+    return {updates};
+}
+
+function updatesForCommand(doc: CrdtDocument<State>, command: GeneratedCommand, timestamp: string) {
+    if (command.kind === 'restoreTodo') {
+        const restore = restoreTodoUpdate(doc, command, timestamp);
+        return restore ? [restore] : [];
+    }
+    const patch = patchForCommand(doc.state, command);
+    return patch ? createCrdtUpdates(doc, patch, timestamp) : [];
+}
+
+/** The update that undoing an array item delete sends. */
+function restoreTodoUpdate(
+    doc: CrdtDocument<State>,
+    command: {index: number; value: Todo},
+    timestamp: string,
+): CrdtUpdate | null {
+    if (doc.meta.kind !== 'object' || doc.meta.fields.todos.kind !== 'array') return null;
+    const deleted = Object.entries(doc.meta.fields.todos.items).filter(
+        ([, item]) => item.kind === 'deleted',
+    );
+    if (!deleted.length) return null;
+    const [id, item] = deleted[command.index % deleted.length];
+    return {
+        op: 'insert',
+        arrayPath: [{type: 'objectField', key: 'todos', parentCreated: doc.meta.created}],
+        id,
+        order: item.order!,
+        value: command.value,
+        ts: timestamp,
+    };
+}
+
+function patchForCommand(
+    state: State,
+    command: Exclude<GeneratedCommand, {kind: 'restoreTodo'}>,
+): Patch<State> | null {
     switch (command.kind) {
         case 'setTitle':
             return replace([{type: 'key', key: 'title'}], command.value, state.title);
@@ -926,6 +1017,15 @@ function patchForCommand(state: State, command: GeneratedCommand): Patch<State> 
             if (!state.todos.length) return null;
             const index = command.index % state.todos.length;
             return remove([{type: 'key', key: 'todos'}, {type: 'key', key: index}], state.todos[index]);
+        }
+        case 'replaceTodo': {
+            if (!state.todos.length) return null;
+            const index = command.index % state.todos.length;
+            return replace(
+                [{type: 'key', key: 'todos'}, {type: 'key', key: index}],
+                command.value,
+                state.todos[index],
+            );
         }
         case 'editTodoDone': {
             if (!state.todos.length) return null;
@@ -1030,6 +1130,16 @@ function commandArb(): fc.Arbitrary<GeneratedCommand> {
         }),
         fc.record({kind: fc.constant('appendTodo'), value: todoArb()}),
         fc.record({kind: fc.constant('deleteTodo'), index: fc.integer({min: 0, max: 4})}),
+        fc.record({
+            kind: fc.constant('replaceTodo'),
+            index: fc.integer({min: 0, max: 4}),
+            value: todoArb(),
+        }),
+        fc.record({
+            kind: fc.constant('restoreTodo'),
+            index: fc.integer({min: 0, max: 4}),
+            value: todoArb(),
+        }),
         fc.record({
             kind: fc.constant('editTodoDone'),
             index: fc.integer({min: 0, max: 4}),
@@ -1182,7 +1292,7 @@ type RefMeta =
 
 type RefArrayItemMeta =
     | {kind: 'live'; order: {value: string; ts: string}; value: RefMeta}
-    | {kind: 'deleted'; deleted: string};
+    | {kind: 'deleted'; deleted: string; order: {value: string; ts: string}};
 
 type RefDoc = {
     meta: RefMeta;
@@ -1273,7 +1383,7 @@ function applyReferenceOne(doc: RefDoc, update: CrdtUpdate): 'applied' | 'discar
         return 'applied';
     }
     if (target && !newerRef(update.ts, versionRef(target))) return 'discarded';
-    if (segment.type === 'arrayItem' && (!target || target.kind === 'tombstone')) return 'pending';
+    if (segment.type === 'arrayItem' && !target) return 'pending';
     setReferenceChild(
         parent,
         segment,
@@ -1295,12 +1405,18 @@ function applyReferenceInsert(doc: RefDoc, update: Extract<CrdtUpdate, {op: 'ins
             : existing
               ? versionRef(existing.value)
               : undefined;
-    if (existingVersion && !newerRef(update.ts, existingVersion)) return 'discarded';
+    const order =
+        existing && !newerRef(update.order.ts, existing.order.ts) ? existing.order : update.order;
+    if (existing && existingVersion && !newerRef(update.ts, existingVersion)) {
+        if (order === existing.order) return 'discarded';
+        existing.order = {...order};
+        return 'applied';
+    }
 
     const schema = schemaAtReferencePath(update.arrayPath);
     target.items[update.id] = {
         kind: 'live',
-        order: {...update.order},
+        order: {...order},
         value: buildRefMeta(
             update.value,
             schema.kind === 'array' ? schema.item : primitiveRefSchema,
@@ -1320,7 +1436,7 @@ function applyReferenceArrayItemDelete(
     if (!item) return 'pending';
     const targetVersion = item.kind === 'deleted' ? item.deleted : versionRef(item.value);
     if (targetVersion && newerRef(targetVersion, ts)) return 'discarded';
-    parent.items[segment.id] = {kind: 'deleted', deleted: ts};
+    parent.items[segment.id] = {kind: 'deleted', deleted: ts, order: item.order};
     return 'applied';
 }
 
@@ -1331,19 +1447,14 @@ function applyReferenceSetOrder(doc: RefDoc, update: Extract<CrdtUpdate, {op: 's
     if (target.kind !== 'array') return 'discarded';
     if (Object.keys(update.orders).some((id) => !target.items[id])) return 'pending';
     let applied = false;
-    let handledDeleted = false;
     for (const [id, order] of Object.entries(update.orders)) {
         const item = target.items[id];
-        if (item?.kind === 'deleted') {
-            handledDeleted = true;
-            continue;
-        }
         if (item && newerRef(order.ts, item.order.ts)) {
             item.order = {...order};
             applied = true;
         }
     }
-    return applied || handledDeleted ? 'applied' : 'discarded';
+    return applied ? 'applied' : 'discarded';
 }
 
 function retryReferencePending(doc: RefDoc) {
@@ -1376,7 +1487,6 @@ function walkReferenceToLeaf(
         if (check !== 'ready') return {status: check};
         const child = getReferenceChild(parent, segment);
         if (!child) return {status: 'pending'};
-        if (child.kind === 'tombstone') return {status: 'discarded'};
         parent = child;
     }
     const segment = path[path.length - 1];
@@ -1389,7 +1499,9 @@ function checkReferenceParent(
     parent: RefMeta,
     segment: CrdtPathSegment,
 ): 'ready' | 'pending' | 'discarded' {
-    if (parent.kind === 'tombstone' || parent.kind === 'primitive') return 'discarded';
+    if (parent.kind === 'tombstone' || parent.kind === 'primitive') {
+        return newerRef(segment.parentCreated, versionRef(parent)) ? 'pending' : 'discarded';
+    }
     if (parent.created > segment.parentCreated) return 'discarded';
     if (parent.created < segment.parentCreated) return 'pending';
     if (segment.type === 'taggedField') {
@@ -1438,7 +1550,7 @@ function setReferenceChild(parent: RefMeta, segment: CrdtPathSegment, value: Ref
         case 'arrayItem':
             if (parent.kind === 'array') {
                 const item = parent.items[segment.id];
-                if (item?.kind === 'live') item.value = value;
+                if (item) parent.items[segment.id] = {kind: 'live', order: item.order, value};
             }
             return;
         case 'taggedField':
@@ -1446,6 +1558,9 @@ function setReferenceChild(parent: RefMeta, segment: CrdtPathSegment, value: Ref
             return;
     }
 }
+
+// The keys production gives a new array. Later moves are generated relative to them.
+const initialOrderKeys = ['U', 'k', 's', 'w', 'y', 'z'];
 
 function buildRefMeta(value: unknown, schema: RefSchema, timestamp: string): RefMeta {
     if (value === undefined) return {kind: 'tombstone', deleted: timestamp};
@@ -1457,7 +1572,7 @@ function buildRefMeta(value: unknown, schema: RefSchema, timestamp: string): Ref
         for (const [index, item] of (value as unknown[]).entries()) {
             items[`${timestamp}:${index}`] = {
                 kind: 'live',
-                order: {value: String.fromCharCode(85 + index), ts: timestamp},
+                order: {value: initialOrderKeys[index], ts: timestamp},
                 value: buildRefMeta(item, schema.item, timestamp),
             };
         }

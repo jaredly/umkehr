@@ -425,7 +425,10 @@ claim.
 Arrays are addressed internally by stable item ids, not numeric indices. A local array add becomes
 an `insert` update that creates the item id, initial fractional order, and value. Later item edits
 use `set`, moves and reorders use `setOrder`, and deletes use order-free item paths. Deleted array
-items retain their deletion timestamp but do not retain an order value.
+items retain their deletion timestamp and their last position, so undo can put them back.
+
+The latest change to an item wins. If one replica deletes an item while another replaces the whole
+item slightly later, the item comes back; editing one of its fields does not bring it back.
 
 CRDT updates may optionally include `command` info. This groups updates into local edit/undo/redo
 commands for `CrdtLocalHistory`; it is separate from CRDT document metadata (`doc.meta`) and is not

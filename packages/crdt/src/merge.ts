@@ -1,7 +1,8 @@
 import {compareTimestamps} from './clock.js';
 import {applyCrdtUpdate} from './apply.js';
-import {materialize} from './materialize.js';
-import {cloneMeta, versionOf} from './metadata.js';
+import {arrayItemValues, materialize} from './materialize.js';
+import {cloneMeta, newerOrder, versionOf} from './metadata.js';
+import {liveArrayItems} from './path.js';
 import {arrayItemSchema, propertySchema, recordValueSchema, resolveRef, taggedBranchSchema} from './schema.js';
 import type {
     ArrayItemMeta,
@@ -173,6 +174,9 @@ function mergeMeta({
             if (left.plugin !== rightLeaf.plugin) {
                 throw new CrdtDocumentMergeError('Cannot merge leaf metadata with different plugins.');
             }
+            if (left.created !== rightLeaf.created) {
+                return newerMeta(rightLeaf, left, rightValue, leftValue, ctx);
+            }
             const plugin = ctx.leafPlugins[left.plugin];
             if (!plugin) {
                 throw new CrdtDocumentMergeError(`Cannot merge leaf metadata: missing plugin "${left.plugin}".`);
@@ -240,6 +244,8 @@ function mergeArrayItems(
     rightValue: JsonValue | undefined,
 ): {items: Record<string, ArrayItemMeta>; value: JsonValue[]} {
     const items: Record<string, ArrayItemMeta> = {};
+    const leftValues = arrayItemValues(left, leftValue);
+    const rightValues = arrayItemValues(right, rightValue);
     const valuesById = new Map<string, JsonValue | undefined>();
     const ids = new Set([...Object.keys(left.items), ...Object.keys(right.items)]);
     for (const id of ids) {
@@ -247,12 +253,12 @@ function mergeArrayItems(
         const rightItem = right.items[id];
         if (!leftItem) {
             items[id] = structuredClone(rightItem);
-            valuesById.set(id, arrayItemValue(right, rightValue, id));
+            valuesById.set(id, rightValues.get(id));
             continue;
         }
         if (!rightItem) {
             items[id] = structuredClone(leftItem);
-            valuesById.set(id, arrayItemValue(left, leftValue, id));
+            valuesById.set(id, leftValues.get(id));
             continue;
         }
         const merged = mergeArrayItem({
@@ -261,17 +267,14 @@ function mergeArrayItems(
             id,
             leftItem,
             rightItem,
-            leftValue: arrayItemValue(left, leftValue, id),
-            rightValue: arrayItemValue(right, rightValue, id),
+            leftValue: leftValues.get(id),
+            rightValue: rightValues.get(id),
         });
         items[id] = merged.item;
         valuesById.set(id, merged.value);
     }
-    const value = Object.entries(items)
-        .filter((entry): entry is [string, Extract<ArrayItemMeta, {kind: 'live'}>] => entry[1].kind === 'live')
-        .sort(([aId, a], [bId, b]) => a.order.value.localeCompare(b.order.value) || aId.localeCompare(bId))
-        .map(([id]) => valuesById.get(id))
-        .filter((item): item is JsonValue => item !== undefined);
+    // Keep missing values as gaps: `materialize` pairs items with values by position.
+    const value = liveArrayItems({...left, items}).map(([id]) => valuesById.get(id) as JsonValue);
     return {items, value};
 }
 
@@ -292,10 +295,8 @@ function mergeArrayItem({
     rightValue: JsonValue | undefined;
 }): {item: ArrayItemMeta; value: JsonValue | undefined} {
     if (leftItem.kind === 'deleted' && rightItem.kind === 'deleted') {
-        const item = newerOrTie(rightItem.deleted, leftItem.deleted)
-            ? structuredClone(rightItem)
-            : structuredClone(leftItem);
-        return {item, value: undefined};
+        const newest = newerOrTie(rightItem.deleted, leftItem.deleted) ? rightItem : leftItem;
+        return {item: deletedItem(newest.deleted, leftItem, rightItem), value: undefined};
     }
     if (leftItem.kind === 'deleted') {
         const item = deletedOrLive(leftItem, rightItem as Extract<ArrayItemMeta, {kind: 'live'}>);
@@ -316,9 +317,7 @@ function mergeArrayItem({
     return {
         item: {
             kind: 'live',
-            order: newerOrTie(rightItem.order.ts, leftItem.order.ts)
-                ? structuredClone(rightItem.order)
-                : structuredClone(leftItem.order),
+            order: structuredClone(newerOrder(leftItem.order, rightItem.order) ?? leftItem.order),
             value: merged.meta,
         },
         value: merged.value,
@@ -331,8 +330,13 @@ function deletedOrLive(
 ): ArrayItemMeta {
     const liveVersion = versionOf(live.value);
     return !liveVersion || newerOrTie(deleted.deleted, liveVersion)
-        ? structuredClone(deleted)
-        : structuredClone(live);
+        ? deletedItem(deleted.deleted, deleted, live)
+        : structuredClone({...live, order: newerOrder(live.order, deleted.order) ?? live.order});
+}
+
+function deletedItem(deleted: string, left: ArrayItemMeta, right: ArrayItemMeta): ArrayItemMeta {
+    const order = newerOrder(left.order, right.order);
+    return {kind: 'deleted', deleted, ...(order ? {order: structuredClone(order)} : {})};
 }
 
 function mergeTombstone(
@@ -387,19 +391,6 @@ function mergePending(left: readonly PendingUpdate[], right: readonly PendingUpd
     return [...byUpdate.values()].sort((a, b) =>
         compareTimestamps(a.queuedAt, b.queuedAt) || JSON.stringify(a.update).localeCompare(JSON.stringify(b.update)),
     );
-}
-
-function arrayItemValue(
-    meta: Extract<CrdtMeta, {kind: 'array'}>,
-    value: JsonValue | undefined,
-    id: string,
-): JsonValue | undefined {
-    if (!Array.isArray(value)) return undefined;
-    const live = Object.entries(meta.items)
-        .filter((entry): entry is [string, Extract<ArrayItemMeta, {kind: 'live'}>] => entry[1].kind === 'live')
-        .sort(([aId, a], [bId, b]) => a.order.value.localeCompare(b.order.value) || aId.localeCompare(bId));
-    const index = live.findIndex(([itemId]) => itemId === id);
-    return index === -1 ? undefined : value[index] as JsonValue | undefined;
 }
 
 function nodeFromMeta(
