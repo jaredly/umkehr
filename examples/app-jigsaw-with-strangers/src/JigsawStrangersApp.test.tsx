@@ -970,10 +970,7 @@ describe('JigsawStrangersApp', () => {
         const before = await loadPrivateJigsawGameSession(summary!.gameId);
         const beforeUpdates = before?.history.updates.length ?? 0;
 
-        await waitFor(() =>
-            expect(view.getByRole('button', {name: 'Clue'})).toHaveProperty('disabled', false),
-        );
-        fireEvent.click(view.getByRole('button', {name: 'Clue'}));
+        fireEvent.click(await view.findByRole('button', {name: 'New sub-board'}));
 
         await waitFor(async () => {
             const after = await loadPrivateJigsawGameSession(summary!.gameId);

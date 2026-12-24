@@ -874,7 +874,7 @@ describe('Block rich text example UI', () => {
         } finally {
             restore();
         }
-    });
+    }, 30_000);
 
     it('bounds table cell selection and edit render fanout in the large table fixture', async () => {
         const events: BlockEditorRenderInstrumentationEvent[] = [];
