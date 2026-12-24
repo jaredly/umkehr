@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import type {IJsonSchemaCollection, IValidation} from 'typia';
 import {
+    applyCrdtUpdate,
     createCrdtDocument,
     createCrdtLocalHistory,
     createCrdtUpdates,
@@ -8,6 +9,7 @@ import {
     type CrdtDocument,
 } from '@umkehr/crdt';
 import {sha256Hex} from '@umkehr/migration';
+import {richText, richTextLeafPlugin} from '@umkehr/richtext';
 import {createRecentBatchCache, batchKey} from './recentBatchCache.js';
 import {
     LOCAL_FIRST_PROTOCOL_VERSION,
@@ -25,6 +27,7 @@ import {
 } from './vector.js';
 import {
     createMembersMessage,
+    createSnapshotMessage,
     planConnectionOpened,
     planIncomingMessage,
     type LocalFirstSessionState,
@@ -508,6 +511,68 @@ describe('local-first session planning', () => {
         document: doc({title: 'Local', todos: []}, ts('local', 1)),
         connections: [{peerId: 'peer-remote', open: true}],
         ...overrides,
+    });
+
+    it('sends a document with deleted items and rich text that the receiver can keep editing', () => {
+        type RichState = {todos: string[]; body: ReturnType<typeof richText>};
+        const richSchema = {
+            schemas: [
+                {
+                    type: 'object',
+                    properties: {
+                        todos: {type: 'array', items: {type: 'string'}},
+                        body: {
+                            type: 'object',
+                            'x-umkehr-leaf-crdt': richTextLeafPlugin.id,
+                            'x-umkehr-leaf-crdt-version': richTextLeafPlugin.version,
+                        },
+                    },
+                },
+            ],
+            components: {schemas: {}},
+        } as unknown as IJsonSchemaCollection<'3.1', [RichState]>;
+        const leafPlugins = [richTextLeafPlugin];
+        const initial = createCrdtDocument<RichState>(
+            {todos: ['a', 'b'], body: richText()},
+            richSchema,
+            {timestamp: ts('seed', 1), leafPlugins},
+        );
+        const document = createCrdtUpdates(
+            initial,
+            {op: 'remove', path: [{type: 'key', key: 'todos'}, {type: 'key', key: 0}], value: 'a'},
+            ts('local', 2),
+        ).reduce(applyCrdtUpdate, initial);
+        const richConfig: LocalFirstProtocolConfig<RichState> = {
+            ...config,
+            schema: richSchema,
+            leafPlugins,
+            validateState: (input) => ({success: true, data: input as RichState}),
+        };
+        const send = (sent: CrdtDocument<RichState>) =>
+            parseLocalFirstMessage(
+                JSON.parse(
+                    JSON.stringify(
+                        createSnapshotMessage({
+                            ...(session() as unknown as LocalFirstSessionState<RichState>),
+                            document: sent,
+                        }),
+                    ),
+                ),
+                richConfig,
+            );
+
+        const message = send(document);
+        if (message?.kind !== 'snapshot') throw new Error('The snapshot was rejected.');
+        expect(message.document.state).toEqual({todos: ['b'], body: richText()});
+        expect(message.document.meta).toEqual(document.meta);
+        expect(message.document.schema.leafPlugins[richTextLeafPlugin.id]).toBe(richTextLeafPlugin);
+
+        const meta = structuredClone(document.meta) as Extract<
+            typeof document.meta,
+            {kind: 'object'}
+        >;
+        meta.created = 'not a timestamp';
+        expect(send({...document, meta})).toBeNull();
     });
 
     it('plans the connection-open handshake without using a transport', () => {

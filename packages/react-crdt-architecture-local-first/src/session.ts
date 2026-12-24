@@ -1,4 +1,5 @@
 import type {CrdtDocument} from '@umkehr/crdt';
+import {cloneSerializableCrdtDocument} from '@umkehr/crdt-app';
 import {
     LOCAL_FIRST_PROTOCOL_VERSION,
     parseLocalFirstMessage,
@@ -106,7 +107,7 @@ export function createSnapshotMessage<TState>(
         schemaVersion: state.schemaVersion,
         schemaFingerprint: state.schemaFingerprint,
         schemaFingerprintHash: state.schemaFingerprintHash,
-        document: state.document,
+        document: cloneSerializableCrdtDocument(state.document),
         compactedThrough: state.vector,
     };
 }

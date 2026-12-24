@@ -1,22 +1,36 @@
 import {
+    createCrdtSchemaContext,
     createCrdtUpdateValidator,
     type CrdtDocument,
     type CrdtMeta,
     type PendingUpdate,
 } from '@umkehr/crdt';
-import {createInitialCrdtHistory, type CrdtAppDefinition} from './document.js';
+import type {CrdtDocumentConfig} from './document.js';
 import {stableStringify} from './schemaFingerprint.js';
 
+type TimestampCheck = (input: unknown) => boolean;
+
+type MetaContext = {isTimestamp: TimestampCheck; leafPluginIds: ReadonlySet<string>};
+
+/**
+ * Checks a document produced by `cloneSerializableCrdtDocument`. The result still has no leaf
+ * plugins; pass it to `hydrateCrdtDocumentForApp` before using it.
+ */
 export function validateSerializableCrdtDocument<TState>(
     input: unknown,
-    app: CrdtAppDefinition<TState>,
+    app: CrdtDocumentConfig<TState>,
+    {isTimestamp = isString}: {isTimestamp?: TimestampCheck} = {},
 ): CrdtDocument<TState> | null {
     if (!isRecord(input) || Object.keys(input).sort().join('\0') !== 'meta\0pending\0schema\0state') {
         return null;
     }
+    const ctx: MetaContext = {
+        isTimestamp,
+        leafPluginIds: new Set(app.leafPlugins?.map((plugin) => plugin.id)),
+    };
     const state = app.validateState(input.state);
-    if (!state.success || !validateMeta(input.meta)) return null;
-    if (!Array.isArray(input.pending) || !input.pending.every(item => validatePending(item, app))) {
+    if (!state.success || !validateMeta(input.meta, ctx)) return null;
+    if (!Array.isArray(input.pending) || !input.pending.every(item => validatePending(item, app, isTimestamp))) {
         return null;
     }
     if (!isRecord(input.schema) || input.schema.tagKey !== app.tagKey) return null;
@@ -25,58 +39,76 @@ export function validateSerializableCrdtDocument<TState>(
     if (!isRecord(input.schema.leafPlugins) || Object.keys(input.schema.leafPlugins).length !== 0) {
         return null;
     }
-    const requiredLeafPlugins = createInitialCrdtHistory(app).doc.schema.requiredLeafPlugins;
+    const requiredLeafPlugins = createCrdtSchemaContext(app.schema, app).requiredLeafPlugins;
     if (stableStringify(input.schema.requiredLeafPlugins) !== stableStringify(requiredLeafPlugins)) {
         return null;
     }
     return {...input, state: state.data} as unknown as CrdtDocument<TState>;
 }
 
-function validatePending<TState>(input: unknown, app: CrdtAppDefinition<TState>): input is PendingUpdate {
+function validatePending<TState>(
+    input: unknown,
+    app: CrdtDocumentConfig<TState>,
+    isTimestamp: TimestampCheck,
+): input is PendingUpdate {
     if (!isRecord(input)) return false;
     if (!['missing-parent', 'missing-tag-branch', 'future-incarnation'].includes(String(input.reason))) {
         return false;
     }
-    if (typeof input.queuedAt !== 'string' || !input.queuedAt) return false;
-    return createCrdtUpdateValidator(app.schema, {leafPlugins: app.leafPlugins}).is(input.update);
+    if (!input.queuedAt || !isTimestamp(input.queuedAt)) return false;
+    return createCrdtUpdateValidator(app.schema, {
+        tagKey: app.tagKey,
+        leafPlugins: app.leafPlugins,
+    }).is(input.update);
 }
 
-function validateMeta(input: unknown): input is CrdtMeta {
+function validateMeta(input: unknown, ctx: MetaContext): input is CrdtMeta {
     if (!isRecord(input)) return false;
+    const {isTimestamp} = ctx;
     switch (input.kind) {
         case 'primitive':
-            return typeof input.ts === 'string' && isJsonPrimitive(input.value);
+            return isTimestamp(input.ts) && isJsonPrimitive(input.value);
         case 'object':
-            return typeof input.created === 'string' && validateMetaMap(input.fields);
+            return isTimestamp(input.created) && validateMetaMap(input.fields, ctx);
         case 'record':
-            return typeof input.created === 'string' && validateMetaMap(input.entries);
+            return isTimestamp(input.created) && validateMetaMap(input.entries, ctx);
         case 'array':
-            return typeof input.created === 'string' && isRecord(input.items) &&
-                Object.values(input.items).every(validateArrayItem);
+            return isTimestamp(input.created) && isRecord(input.items) &&
+                Object.values(input.items).every((item) => validateArrayItem(item, ctx));
         case 'tagged':
-            return typeof input.created === 'string' && typeof input.tagKey === 'string' &&
-                typeof input.tagValue === 'string' && typeof input.tagTs === 'string' &&
-                validateMetaMap(input.fields);
+            return isTimestamp(input.created) && isString(input.tagKey) &&
+                isString(input.tagValue) && isTimestamp(input.tagTs) &&
+                validateMetaMap(input.fields, ctx);
         case 'tombstone':
-            return typeof input.deleted === 'string';
+            return isTimestamp(input.deleted);
         case 'leaf':
-            return typeof input.plugin === 'string' && typeof input.created === 'string' &&
-                input.data !== undefined;
+            return isString(input.plugin) && ctx.leafPluginIds.has(input.plugin) &&
+                isTimestamp(input.created) && input.data !== undefined;
         default:
             return false;
     }
 }
 
-function validateArrayItem(input: unknown) {
+function validateArrayItem(input: unknown, ctx: MetaContext) {
     if (!isRecord(input)) return false;
-    if (input.kind === 'deleted') return typeof input.deleted === 'string';
-    return input.kind === 'live' && isRecord(input.order) &&
-        typeof input.order.value === 'string' && typeof input.order.ts === 'string' &&
-        validateMeta(input.value);
+    if (input.kind === 'deleted') {
+        // Items deleted by older versions have no order.
+        return ctx.isTimestamp(input.deleted) &&
+            (input.order === undefined || validateOrder(input.order, ctx));
+    }
+    return input.kind === 'live' && validateOrder(input.order, ctx) && validateMeta(input.value, ctx);
 }
 
-function validateMetaMap(input: unknown) {
-    return isRecord(input) && Object.values(input).every(validateMeta);
+function validateOrder(input: unknown, {isTimestamp}: MetaContext) {
+    return isRecord(input) && isString(input.value) && isTimestamp(input.ts);
+}
+
+function validateMetaMap(input: unknown, ctx: MetaContext) {
+    return isRecord(input) && Object.values(input).every((meta) => validateMeta(meta, ctx));
+}
+
+function isString(input: unknown): input is string {
+    return typeof input === 'string';
 }
 
 function isJsonPrimitive(input: unknown) {

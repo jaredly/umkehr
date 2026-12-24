@@ -18,6 +18,7 @@ export {
 } from './artifacts.js';
 export type {
     CrdtAppDefinition,
+    CrdtDocumentConfig,
     CrdtDocumentInitializer,
     DocumentInitParams,
 } from './document.js';

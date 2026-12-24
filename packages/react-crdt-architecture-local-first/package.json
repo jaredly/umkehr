@@ -4,7 +4,9 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -13,8 +15,13 @@
   },
   "description": "Local-first persistence, migration, replay, and synchronization for React CRDT apps.",
   "license": "MIT",
-  "repository": {"type": "git", "url": "git+https://github.com/jaredly/umkehr.git"},
-  "engines": {"node": ">=20"},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc -p tsconfig.json",
@@ -36,6 +43,7 @@
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
+    "@umkehr/richtext": "workspace:*",
     "typescript": "^5.9.3",
     "vitest": "^4.1.6"
   },

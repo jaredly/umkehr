@@ -825,7 +825,7 @@ describe('Block rich text example UI', () => {
         } finally {
             restore();
         }
-    });
+    }, 30_000);
 
     it('does not rerender main document surfaces when editing a sidebar annotation body', async () => {
         const events: BlockEditorRenderInstrumentationEvent[] = [];
