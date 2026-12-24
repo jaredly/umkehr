@@ -1,24 +1,32 @@
 {
-  "name": "@umkehr/example-peer-mesh-lobby",
-  "version": "0.2.0",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "pnpm --filter @umkehr/peer-mesh-lobby build && bun run src/index.ts",
-    "dev:worker": "pnpm --filter @umkehr/peer-mesh-lobby build && WRANGLER_LOG_PATH=/tmp/peer-mesh-lobby-wrangler.log wrangler dev --config wrangler.jsonc",
-    "deploy:wrangler": "pnpm --filter @umkehr/peer-mesh-lobby build && wrangler deploy -c ./wrangler.jsonc",
-    "local-peerjs": "peerjs --host ${PEER_MESH_LOBBY_PEERJS_HOST:-127.0.0.1} --port ${PEER_MESH_LOBBY_PEERJS_PORT:-9000} --key peerjs --path ${PEER_MESH_LOBBY_PEERJS_PATH:-/peerjs}",
-    "start": "pnpm --filter @umkehr/peer-mesh-lobby build && bun run src/index.ts",
-    "typecheck": "pnpm --filter @umkehr/peer-mesh-lobby build && bunx tsc -p tsconfig.json --noEmit",
-    "typecheck:worker": "pnpm --filter @umkehr/peer-mesh-lobby build && tsc -p tsconfig.worker.json --noEmit"
-  },
-  "dependencies": {
-    "@umkehr/peer-mesh-lobby": "workspace:*"
-  },
-  "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260708.1",
-    "@types/bun": "^1.2.0",
-    "typescript": "^5.9.3",
-    "wrangler": "^4.107.1"
-  }
+    "name": "@umkehr/example-peer-mesh-lobby",
+    "version": "0.2.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "pnpm --filter @umkehr/peer-mesh-lobby build && bun run src/index.ts",
+        "dev:worker": "pnpm --filter @umkehr/peer-mesh-lobby build && WRANGLER_LOG_PATH=/tmp/peer-mesh-lobby-wrangler.log wrangler dev --config wrangler.jsonc",
+        "account:generate": "bun run scripts/generate-persisted-account.ts",
+        "deploy:wrangler": "pnpm --filter @umkehr/peer-mesh-lobby build && wrangler deploy -c ./wrangler.jsonc",
+        "local-peerjs": "peerjs --host ${PEER_MESH_LOBBY_PEERJS_HOST:-127.0.0.1} --port ${PEER_MESH_LOBBY_PEERJS_PORT:-9000} --key peerjs --path ${PEER_MESH_LOBBY_PEERJS_PATH:-/peerjs}",
+        "start": "pnpm --filter @umkehr/peer-mesh-lobby build && bun run src/index.ts",
+        "typecheck": "pnpm --filter @umkehr/peer-mesh-lobby build && bunx tsc -p tsconfig.json --noEmit",
+        "typecheck:worker": "pnpm --filter @umkehr/peer-mesh-lobby build && tsc -p tsconfig.worker.json --noEmit",
+        "test": "vitest run src",
+        "test:persisted-live": "bun run scripts/persisted-smoke.ts"
+    },
+    "dependencies": {
+        "@umkehr/crdt": "workspace:*",
+        "@umkehr/crdt-app": "workspace:*",
+        "@umkehr/peer-mesh-lobby": "workspace:*",
+        "@umkehr/persisted-crdt-game": "workspace:*",
+        "@umkehr/react-jigsaw-app": "workspace:*"
+    },
+    "devDependencies": {
+        "@cloudflare/workers-types": "^5.20260708.1",
+        "@types/bun": "^1.2.0",
+        "typescript": "^5.9.3",
+        "vitest": "^4.1.6",
+        "wrangler": "^4.107.1"
+    }
 }

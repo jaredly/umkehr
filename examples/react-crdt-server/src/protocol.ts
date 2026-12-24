@@ -1,5 +1,6 @@
 import typia from 'typia';
 import {hlc, latestCrdtUpdateTimestamp, type CrdtUpdate, type HlcTimestamp} from '@umkehr/crdt';
+import {SERVER_PROTOCOL_VERSION} from '@umkehr/crdt-server-sync';
 import type {
     ServerBranch,
     ServerBranchEvent,
@@ -9,7 +10,7 @@ import type {
     SerializedArtifact,
 } from './types';
 
-export const SERVER_PROTOCOL_VERSION = 3;
+export {SERVER_PROTOCOL_VERSION};
 const MAX_EPHEMERAL_BYTES = 16_384;
 
 export type EphemeralMessage<Data> = {
@@ -25,7 +26,7 @@ export type EphemeralMessage<Data> = {
 export type ClientServerMessage =
     | {
           kind: 'hello';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -36,7 +37,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'branchSubscribe';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -46,7 +47,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'createBranch';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -57,7 +58,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'renameBranch';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -66,7 +67,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'mergeBranch';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -77,7 +78,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'clientUpdate';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -91,7 +92,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'presenceHello';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           nickname: string;
@@ -101,7 +102,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'presenceSelection';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -110,7 +111,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'presenceEvent';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -119,7 +120,7 @@ export type ClientServerMessage =
       }
     | {
           kind: 'serverMigrationRequest';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
           docId: string;
@@ -130,20 +131,20 @@ export type ClientServerMessage =
       }
     | ({
           kind: 'serverMigrationUpload';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
       } & ServerMigrationUpload)
     | ({
           kind: 'serverDocumentImport';
-          version: 3;
+          version: 4;
           actor: string;
           userId: string;
       } & ServerDocumentImportUpload);
 
 export type ServerMigrationRequiredMessage = {
     kind: 'serverMigrationRequired';
-    version: 3;
+    version: 4;
     docId: string;
     sourceSchemaVersion: number;
     sourceSchemaFingerprintHash: string;
@@ -153,7 +154,7 @@ export type ServerMigrationRequiredMessage = {
 
 export type WaitForMigrationMessage = {
     kind: 'waitForMigration';
-    version: 3;
+    version: 4;
     docId: string;
     ownerActor: string;
     targetSchemaVersion: number;
@@ -162,7 +163,7 @@ export type WaitForMigrationMessage = {
 
 export type ClientMigrationRequiredMessage = {
     kind: 'clientMigrationRequired';
-    version: 3;
+    version: 4;
     docId: string;
     schemaVersion: number;
     schemaFingerprintHash: string;
@@ -170,14 +171,14 @@ export type ClientMigrationRequiredMessage = {
 
 export type MigrationCancelledMessage = {
     kind: 'migrationCancelled';
-    version: 3;
+    version: 4;
     docId: string;
     reason: string;
 };
 
 export type SchemaMismatchMessage = {
     kind: 'schemaMismatch';
-    version: 3;
+    version: 4;
     docId: string;
     schemaVersion: number;
     schemaFingerprintHash: string;
@@ -185,7 +186,7 @@ export type SchemaMismatchMessage = {
 
 export type ServerMigrationDumpMessage = {
     kind: 'serverMigrationDump';
-    version: 3;
+    version: 4;
     docId: string;
     sourceSchemaVersion: number;
     sourceSchemaFingerprint: string;
@@ -199,7 +200,7 @@ export type ServerMigrationDumpMessage = {
 
 export type ServerMigrationCompleteMessage = {
     kind: 'serverMigrationComplete';
-    version: 3;
+    version: 4;
     docId: string;
     schemaVersion: number;
     schemaFingerprintHash: string;
@@ -208,39 +209,39 @@ export type ServerMigrationCompleteMessage = {
 export type ServerClientMessage =
     | {
           kind: 'unknownDocument';
-          version: 3;
+          version: 4;
           docId: string;
       }
     | {
           kind: 'hello';
-          version: 3;
+          version: 4;
           docId: string;
           branches: ServerBranch[];
           artifacts?: SerializedArtifact[];
       }
     | {
           kind: 'branchSnapshot';
-          version: 3;
+          version: 4;
           docId: string;
           branches: ServerBranch[];
           artifacts?: SerializedArtifact[];
       }
     | {
           kind: 'branchUpdate';
-          version: 3;
+          version: 4;
           docId: string;
           branch: ServerBranch;
       }
     | {
           kind: 'branchEvents';
-          version: 3;
+          version: 4;
           docId: string;
           branchId: string;
           events: ServerBranchEvent[];
       }
     | {
           kind: 'ack';
-          version: 3;
+          version: 4;
           docId: string;
           branchId?: string;
           hlcTimestamp?: HlcTimestamp;
@@ -250,24 +251,24 @@ export type ServerClientMessage =
       }
     | {
           kind: 'error';
-          version: 3;
+          version: 4;
           message: string;
       }
     | {
           kind: 'presenceSnapshot';
-          version: 3;
+          version: 4;
           docId: string;
           users: ServerPresenceUser[];
       }
     | {
           kind: 'presenceUpdate';
-          version: 3;
+          version: 4;
           docId: string;
           user: ServerPresenceUser;
       }
     | {
           kind: 'presenceLeave';
-          version: 3;
+          version: 4;
           docId: string;
           actor: string;
           userId: string;
@@ -276,7 +277,7 @@ export type ServerClientMessage =
       }
     | {
           kind: 'presenceSelection';
-          version: 3;
+          version: 4;
           docId: string;
           actor: string;
           userId: string;
@@ -287,7 +288,7 @@ export type ServerClientMessage =
       }
     | {
           kind: 'presenceEvent';
-          version: 3;
+          version: 4;
           docId: string;
           branchId: string;
           event: EphemeralMessage<unknown>;

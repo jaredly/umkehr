@@ -23,7 +23,15 @@ vi.mock('mermaid', () => ({
 };
 
 import {App} from './App';
-import {BLOCK_RICH_TEXT_MIME, htmlWithClipboardPayload, type RichClipboardPayload} from './editorInternals';
+import {
+    BLOCK_RICH_TEXT_MIME,
+    htmlWithClipboardPayload,
+    setBlockEditorControllerInstrumentationForTests,
+    setBlockEditorRenderInstrumentationForTests,
+    type BlockEditorController,
+    type BlockEditorRenderInstrumentationEvent,
+    type RichClipboardPayload,
+} from './editorInternals';
 
 Object.defineProperty(globalThis, 'NodeFilter', {
     value: window.NodeFilter,
@@ -206,21 +214,26 @@ const setBlockType = (panel: HTMLElement, value: string) => {
 };
 
 const openCodeBlockOptions = (panel: HTMLElement) => {
-    const button = within(panel).getByLabelText('Code block options');
-    if (!button.closest('details')?.hasAttribute('open')) fireEvent.click(button);
+    return openBlockOptions(panel, 'Code block options');
 };
 
 const openBlockOptions = (panel: HTMLElement, name: string) => {
     const button = within(panel).getAllByLabelText(name)[0];
-    if (!button.closest('details')?.hasAttribute('open')) fireEvent.click(button);
-    const menu = button.closest<HTMLElement>('details')?.querySelector<HTMLElement>('.blockOptionsMenu');
+    if (button.getAttribute('aria-expanded') !== 'true') {
+        act(() => {
+            fireEvent.click(button);
+        });
+    }
+    const menuId = button.getAttribute('aria-controls');
+    const menu = menuId ? button.ownerDocument.getElementById(menuId) : null;
     if (!menu) throw new Error(`missing ${name} menu`);
+    if (!menu.classList.contains('blockOptionsMenu')) throw new Error(`missing ${name} menu`);
     return menu;
 };
 
 const codeLanguageField = (panel: HTMLElement): HTMLInputElement => {
-    openCodeBlockOptions(panel);
-    return within(panel).getByRole('textbox', {name: 'Code language'}) as HTMLInputElement;
+    const menu = openBlockOptions(panel, 'Code block options');
+    return within(menu).getByRole('textbox', {name: 'Code language'}) as HTMLInputElement;
 };
 
 const waitForBlockTexts = async (panel: HTMLElement, expected: string[]) => {
@@ -616,6 +629,37 @@ const dragElementTo = (element: HTMLElement, clientX: number, clientY: number) =
     });
 };
 
+const dragElementByDocument = (
+    element: HTMLElement,
+    start: {clientX: number; clientY: number},
+    delta: {x: number; y: number},
+) => {
+    fireEvent.pointerDown(element, {
+        button: 0,
+        buttons: 1,
+        isPrimary: true,
+        pointerId: 1,
+        clientX: start.clientX,
+        clientY: start.clientY,
+    });
+    fireEvent.pointerMove(document, {
+        button: 0,
+        buttons: 1,
+        isPrimary: true,
+        pointerId: 1,
+        clientX: start.clientX + delta.x,
+        clientY: start.clientY + delta.y,
+    });
+    fireEvent.pointerUp(document, {
+        button: 0,
+        buttons: 0,
+        isPrimary: true,
+        pointerId: 1,
+        clientX: start.clientX + delta.x,
+        clientY: start.clientY + delta.y,
+    });
+};
+
 const withCaretRangeFromPoints = (
     points: Array<{maxY: number; block: HTMLElement; offset: number}>,
     run: () => void,
@@ -687,6 +731,260 @@ describe('Block rich text example UI', () => {
         expect(blocks(right)).toHaveLength(1);
     });
 
+    it('records editable block render instrumentation for tests', () => {
+        const events: string[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => {
+            events.push(`${event.kind}:${event.blockId}`);
+        });
+        try {
+            render(<App />);
+
+            expect(events.some((event) => event.startsWith('editable-block:'))).toBe(true);
+            expect(events.some((event) => event.startsWith('editable-surface:'))).toBe(true);
+        } finally {
+            restore();
+        }
+    });
+
+    it('bounds selection and text-edit render fanout in the many blocks fixture', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-blocks'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Many blocks.')).toBeTruthy());
+            const visibleBlocks = blocks(left);
+            const initialBlockId = visibleBlocks[0].dataset.blockId!;
+            const target = visibleBlocks[100];
+            const targetBlockId = target.dataset.blockId!;
+            const nextBlockId = visibleBlocks[101].dataset.blockId!;
+
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const selectionBlocks = events.filter((event) => event.kind === 'editable-block');
+            const selectionSurfaces = events.filter((event) => event.kind === 'editable-surface');
+            expect(new Set(selectionBlocks.map((event) => event.blockId))).toEqual(
+                new Set([initialBlockId, targetBlockId]),
+            );
+            expect(selectionBlocks.length).toBeLessThanOrEqual(2);
+            expect(selectionSurfaces.length).toBeLessThanOrEqual(2);
+
+            events.length = 0;
+            selectCaret(target, 2);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            expect(
+                new Set(
+                    events
+                        .filter((event) => event.kind === 'editable-block')
+                        .map((event) => event.blockId),
+                ),
+            ).toEqual(new Set([targetBlockId]));
+
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(target.textContent).toContain('z'));
+            const editBlocks = events.filter((event) => event.kind === 'editable-block');
+            expect(new Set(editBlocks.map((event) => event.blockId))).toEqual(
+                new Set([targetBlockId, nextBlockId]),
+            );
+            expect(editBlocks.length).toBeLessThanOrEqual(4);
+        } finally {
+            restore();
+        }
+    });
+
+    it('does not rerender unrelated siblings for a deep nested selection change', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-nested-rows'},
+            });
+            await waitFor(() =>
+                expect(view.getByText('Loaded fixture: Many nested rows.')).toBeTruthy(),
+            );
+            const visibleBlocks = blocks(left);
+            const initialBlockId = visibleBlocks[0].dataset.blockId!;
+            const target = visibleBlocks[155];
+            const targetBlockId = target.dataset.blockId!;
+
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const renderedIds = events
+                .filter((event) => event.kind === 'editable-block')
+                .map((event) => event.blockId);
+            expect(new Set(renderedIds)).toEqual(new Set([initialBlockId, targetBlockId]));
+            expect(renderedIds.length).toBeLessThanOrEqual(2);
+        } finally {
+            restore();
+        }
+    });
+
+    it('does not rerender main document surfaces when editing a sidebar annotation body', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'many-blocks'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Many blocks.')).toBeTruthy());
+            const mainBlockIds = new Set(blocks(left).map((block) => block.dataset.blockId!));
+            const target = blocks(left)[100];
+
+            selectRange(target, 1, 3);
+            fireEvent.click(within(left).getByRole('button', {name: 'Comment'}));
+            const body = await waitFor(() =>
+                within(left).getByRole('textbox', {name: 'Annotation body'}),
+            );
+            const bodyBlockId = body.dataset.blockId!;
+            selectRange(target, 1, 3);
+            fireEvent.click(within(left).getByRole('button', {name: 'Comment'}));
+            const siblingBody = await waitFor(() => {
+                const found = within(left).getAllByRole('textbox', {name: 'Annotation body'});
+                expect(found).toHaveLength(2);
+                return found[1];
+            });
+            const siblingBodyBlockId = siblingBody.dataset.blockId!;
+            selectCaret(body, 0);
+
+            events.length = 0;
+            beforeInputText(body, 'note');
+            await waitFor(() => expect(blockText(body)).toBe('note'));
+
+            const mainEvents = events.filter((event) => mainBlockIds.has(event.blockId));
+            const bodySurfaces = events.filter(
+                (event) => event.kind === 'editable-surface' && event.blockId === bodyBlockId,
+            );
+            const siblingBodySurfaces = events.filter(
+                (event) => event.kind === 'editable-surface' && event.blockId === siblingBodyBlockId,
+            );
+            expect(mainEvents).toEqual([]);
+            expect(siblingBodySurfaces).toEqual([]);
+            expect(bodySurfaces.length).toBeGreaterThan(0);
+            expect(bodySurfaces.length).toBeLessThanOrEqual(4);
+        } finally {
+            restore();
+        }
+    });
+
+    it('bounds table cell selection and edit render fanout in the large table fixture', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'large-table'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Large table.')).toBeTruthy());
+            const cells = tableBlocks(left);
+            const target = cells[10];
+            const targetId = target.dataset.blockId!;
+
+            selectCaret(target, 0);
+            await waitFor(() =>
+                expect(events.some((event) => event.blockId === targetId)).toBe(true),
+            );
+            events.length = 0;
+            selectCaret(target, 1);
+            await waitFor(() => expect(events.length).toBeGreaterThan(0));
+            const selectionSurfaceIds = new Set(
+                events
+                    .filter((event) => event.kind === 'editable-surface')
+                    .map((event) => event.blockId),
+            );
+            expect(selectionSurfaceIds).toEqual(new Set([targetId]));
+
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(blockText(target)).toContain('z'));
+            const editSurfaceIds = new Set(
+                events
+                    .filter((event) => event.kind === 'editable-surface')
+                    .map((event) => event.blockId),
+            );
+            expect(editSurfaceIds.has(targetId)).toBe(true);
+            expect(editSurfaceIds.size).toBeLessThanOrEqual(2);
+        } finally {
+            restore();
+        }
+    });
+
+    it('does not rerender sibling card surfaces when editing one card title', async () => {
+        const events: BlockEditorRenderInstrumentationEvent[] = [];
+        const restore = setBlockEditorRenderInstrumentationForTests((event) => events.push(event));
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+                target: {value: 'card-columns'},
+            });
+            await waitFor(() => expect(view.getByText('Loaded fixture: Card columns.')).toBeTruthy());
+            const cardTitles = columnsCards(left).map((card) =>
+                card.querySelector<HTMLElement>('.columnsCardTitle[role="textbox"]')!,
+            );
+            const target = cardTitles[2];
+            const targetId = target.dataset.blockId!;
+            const siblingIds = new Set(
+                cardTitles
+                    .filter((title) => title !== target)
+                    .map((title) => title.dataset.blockId!),
+            );
+
+            selectCaret(target, 0);
+            await waitFor(() =>
+                expect(events.some((event) => event.blockId === targetId)).toBe(true),
+            );
+            events.length = 0;
+            beforeInputText(target, 'z');
+            await waitFor(() => expect(blockText(target)).toContain('z'));
+
+            const surfaceIds = events
+                .filter((event) => event.kind === 'editable-surface')
+                .map((event) => event.blockId);
+            const siblingSurfaceIds = new Set(surfaceIds.filter((id) => siblingIds.has(id)));
+            expect(surfaceIds).toContain(targetId);
+            expect(siblingSurfaceIds.size).toBeLessThanOrEqual(1);
+            expect(new Set(surfaceIds).size).toBeLessThanOrEqual(2);
+        } finally {
+            restore();
+        }
+    });
+
+    it('keeps row-facing editor controllers stable across edits', async () => {
+        const controllers = new Map<string, BlockEditorController>();
+        const mismatches: string[] = [];
+        const restore = setBlockEditorControllerInstrumentationForTests(({editorId, controller}) => {
+            const previous = controllers.get(editorId);
+            if (previous && previous !== controller) mismatches.push(editorId);
+            controllers.set(editorId, controller);
+        });
+        try {
+            const view = render(<App />);
+            const {left} = panels(view);
+            const initialLeft = controllers.get('left');
+
+            expect(initialLeft).toBeTruthy();
+            selectCaret(blocks(left)[0], 0);
+            beforeInputText(blocks(left)[0], 'a');
+            await waitFor(() => expect(blocks(left)[0].textContent).toBe('a'));
+
+            expect(controllers.get('left')).toBe(initialLeft);
+            expect(mismatches).toEqual([]);
+        } finally {
+            restore();
+        }
+    });
+
     it('sets block style controls and syncs rendered style', async () => {
         const view = render(<App />);
         const {left, right} = panels(view);
@@ -715,6 +1013,218 @@ describe('Block rich text example UI', () => {
             expect(rightRow.style.color).toBe('tomato');
             expect(rightRow.style.backgroundColor).toBe('gold');
         });
+    });
+
+    it('renders an eligible root block with layout dims in the positioned layer', async () => {
+        const view = render(<App />);
+        const {left, right} = panels(view);
+        const menu = openBlockOptions(left, 'Block style options');
+
+        expect(within(left).queryByRole('button', {name: 'Resize block'})).toBeNull();
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        await waitFor(() => {
+            const positioned = left.querySelector<HTMLElement>('.positionedBlockLayer .positionedBlock');
+            expect(positioned).toBeTruthy();
+            expect(positioned?.querySelector('.blockType-paragraph')).toBeTruthy();
+            expect(left.querySelector<HTMLElement>('.blockList > .renderTreeBranch')).toBeNull();
+            expect(right.querySelector<HTMLElement>('.positionedBlockLayer .positionedBlock')).toBeTruthy();
+            expect(within(left).queryByRole('button', {name: 'Position block'})).toBeNull();
+            const resizeButton = within(left).getByRole('button', {name: 'Resize block'});
+            expect(resizeButton.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+            expect(resizeButton.textContent).not.toContain('Size');
+        });
+    });
+
+    it('resizes the positioned root block wrapper during drag preview', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const blockList = left.querySelector<HTMLElement>('.blockList');
+        if (!blockList) throw new Error('missing block list');
+        pinElementRect(blockList, {left: 0, top: 0, width: 500, height: 400, right: 500, bottom: 400});
+
+        const menu = openBlockOptions(left, 'Block style options');
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        const row = await waitFor(() => {
+            const positionedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+            if (!positionedRow) throw new Error('missing positioned row');
+            return positionedRow;
+        });
+        const positioned = row.closest<HTMLElement>('.positionedBlock');
+        if (!positioned) throw new Error('missing positioned wrapper');
+        pinElementRect(row, {left: 0, top: 0, width: 160, height: 40, right: 160, bottom: 40});
+
+        const resizeButton = within(row).getByRole('button', {name: 'Resize block'});
+        fireEvent.pointerDown(resizeButton, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 10,
+            clientY: 10,
+        });
+        fireEvent.pointerMove(document, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 55,
+            clientY: 40,
+        });
+
+        expect(row.style.width).toBe('205px');
+        expect(row.style.height).toBe('70px');
+        expect(positioned.style.width).toBe('205px');
+        expect(positioned.style.height).toBe('70px');
+
+        fireEvent.pointerUp(document, {
+            button: 0,
+            buttons: 0,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 55,
+            clientY: 40,
+        });
+
+        await waitFor(() => {
+            const resized = left.querySelector<HTMLElement>('.positionedBlockLayer .positionedBlock');
+            expect(resized?.classList.contains('positionedBlockWithHeight')).toBe(true);
+        });
+    });
+
+    it('starts dragging a clamped positioned root block from its visible position', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const blockList = left.querySelector<HTMLElement>('.blockList');
+        if (!blockList) throw new Error('missing block list');
+        pinElementRect(blockList, {left: 0, top: 0, width: 500, height: 400, right: 500, bottom: 400});
+
+        const menu = openBlockOptions(left, 'Block style options');
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        const row = await waitFor(() => {
+            const positionedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+            if (!positionedRow) throw new Error('missing positioned row');
+            return positionedRow;
+        });
+        const positioned = row.closest<HTMLElement>('.positionedBlock');
+        if (!positioned) throw new Error('missing positioned wrapper');
+
+        const positionedMenu = openBlockOptions(row, 'Block style options');
+        fireEvent.change(within(positionedMenu).getByRole('spinbutton', {name: 'Block left'}), {
+            target: {value: '340'},
+        });
+        fireEvent.change(within(positionedMenu).getByRole('spinbutton', {name: 'Block width'}), {
+            target: {value: '160'},
+        });
+
+        await waitFor(() => expect(positioned.style.width).toBe('160px'));
+        pinElementRect(blockList, {left: 0, top: 0, width: 300, height: 400, right: 300, bottom: 400});
+        pinElementRect(positioned, {left: 140, top: 0, width: 160, height: 40, right: 300, bottom: 40});
+        pinElementRect(row, {left: 140, top: 0, width: 160, height: 40, right: 300, bottom: 40});
+
+        const handle = within(row).getByRole('button', {name: 'Move block'});
+        fireEvent.pointerDown(handle, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 150,
+            clientY: 10,
+        });
+        fireEvent.pointerMove(document, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 150,
+            clientY: 10,
+        });
+
+        expect(positioned.style.transform).toBe('translate(0px, 0px)');
+
+        fireEvent.pointerMove(document, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 130,
+            clientY: 10,
+        });
+
+        expect(positioned.style.transform).toBe('translate(-20px, 0px)');
+
+        fireEvent.pointerUp(document, {
+            button: 0,
+            buttons: 0,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 130,
+            clientY: 10,
+        });
+    });
+
+    it('portals positioned root block options outside clipped positioned ancestors', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const menu = openBlockOptions(left, 'Block style options');
+
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        const row = await waitFor(() => {
+            const positionedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+            if (!positionedRow) throw new Error('missing positioned row');
+            return positionedRow;
+        });
+        const positioned = row.closest<HTMLElement>('.positionedBlock');
+        if (!positioned) throw new Error('missing positioned wrapper');
+
+        const positionedMenu = openBlockOptions(row, 'Block style options');
+        const button = within(row).getByLabelText('Block style options');
+        expect(positionedMenu.parentElement).toBe(document.body);
+        expect(positionedMenu.getAttribute('role')).toBe('dialog');
+        expect(positionedMenu.getAttribute('aria-label')).toBe('Block style options');
+        expect(button.getAttribute('aria-controls')).toBe(positionedMenu.id);
+        expect(positioned.contains(positionedMenu)).toBe(false);
+        expect(positionedMenu.closest('.positionedBlockLayer')).toBeNull();
+        expect(positionedMenu.closest('.positionedBlock')).toBeNull();
+        expect(positionedMenu.closest('.blockRow')).toBeNull();
+    });
+
+    it('moves a positioned root block from the block drag handle', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const blockList = left.querySelector<HTMLElement>('.blockList');
+        if (!blockList) throw new Error('missing block list');
+        pinElementRect(blockList, {left: 0, top: 0, width: 500, height: 400, right: 500, bottom: 400});
+
+        const menu = openBlockOptions(left, 'Block style options');
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        await waitFor(() => expect(left.querySelector('.positionedBlockLayer .positionedBlock')).toBeTruthy());
+        const row = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+        if (!row) throw new Error('missing positioned block row');
+        pinElementRect(row, {left: 0, top: 0, width: 160, height: 40, right: 160, bottom: 40});
+
+        dragElementByDocument(
+            within(row).getByRole('button', {name: 'Move block'}),
+            {clientX: 10, clientY: 10},
+            {x: 45, y: 30},
+        );
+
+        await waitFor(() => expect((view.getByLabelText('History position') as HTMLInputElement).max).toBe('2'));
+        const movedRow = left.querySelector<HTMLElement>('.positionedBlockLayer .blockRow');
+        if (!movedRow) throw new Error('missing moved block row');
+        const movedMenu = openBlockOptions(movedRow, 'Block style options');
+        expect(
+            (within(movedMenu).getByRole('spinbutton', {name: 'Block left'}) as HTMLInputElement)
+                .value,
+        ).toBe('45');
+        expect(
+            (within(movedMenu).getByRole('spinbutton', {name: 'Block top'}) as HTMLInputElement)
+                .value,
+        ).toBe('30');
     });
 
     it('replaces the document from a fixture in both editors', async () => {
@@ -1467,14 +1977,14 @@ describe('Block rich text example UI', () => {
         const {left, right} = panels(view);
 
         setBlockType(left, 'code');
-        openCodeBlockOptions(left);
-        expect(within(left).queryByRole('checkbox', {name: 'Preview code'})).toBeNull();
+        const menu = openCodeBlockOptions(left);
+        expect(within(menu).queryByRole('checkbox', {name: 'Preview code'})).toBeNull();
 
-        const language = within(left).getByRole('textbox', {name: 'Code language'});
+        const language = within(menu).getByRole('textbox', {name: 'Code language'});
         fireEvent.change(language, {target: {value: 'mermaid'}});
 
         const previewToggle = await waitFor(() =>
-            within(left).getByRole('checkbox', {name: 'Preview code'}),
+            within(menu).getByRole('checkbox', {name: 'Preview code'}),
         );
         expect((previewToggle as HTMLInputElement).checked).toBe(false);
         fireEvent.click(previewToggle);
@@ -3308,9 +3818,9 @@ describe('Block rich text example UI', () => {
         });
         await waitFor(() => expect(view.getByText('Loaded fixture: Long-answer polls.')).toBeTruthy());
 
-        const menu = openBlockOptions(left, 'Poll block options');
-        const firstPollRow = menu.closest<HTMLElement>('.blockRow');
+        const firstPollRow = left.querySelectorAll<HTMLElement>('.blockType-poll')[0];
         if (!firstPollRow) throw new Error('missing long-answer poll row');
+        const menu = openBlockOptions(firstPollRow, 'Poll block options');
         const allowChanges = within(menu).getByRole('checkbox', {name: 'Allow answer changes'});
         expect((allowChanges as HTMLInputElement).checked).toBe(true);
         fireEvent.click(allowChanges);
@@ -4015,6 +4525,135 @@ describe('Block rich text example UI', () => {
         expect(Array.from(right.querySelectorAll<HTMLElement>('.slideViewport')).map((viewport) => viewport.dataset.slideId)).toEqual(
             originalSlideIds,
         );
+    });
+
+    it('renders an eligible slide child with layout dims in the slide positioned layer', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+
+        fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+            target: {value: 'slide-deck'},
+        });
+        await waitFor(() => expect(view.getByText('Loaded fixture: Slide deck.')).toBeTruthy());
+
+        const firstSlide = left.querySelector<HTMLElement>('.slideViewport');
+        if (!firstSlide) throw new Error('missing first slide');
+        const revenueBlock = blocks(left).find((block) => blockText(block) === 'Revenue grew 18%');
+        const row = revenueBlock?.closest<HTMLElement>('.blockRow');
+        if (!row) throw new Error('missing revenue block row');
+        const menu = openBlockOptions(row, 'Block style options');
+
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+
+        await waitFor(() => {
+            expect(firstSlide.querySelector('.slidePositionedLayer .slidePositionedBlock')).toBeTruthy();
+            expect(
+                Array.from(
+                    firstSlide.querySelectorAll<HTMLElement>('.slidePositionedLayer .blockRow [role="textbox"]'),
+                ).map(blockText),
+            ).toContain('Revenue grew 18%');
+            expect(
+                Array.from(firstSlide.querySelectorAll<HTMLElement>('.slideBody .blockRow [role="textbox"]')).map(blockText),
+            ).not.toContain('Revenue grew 18%');
+        });
+    });
+
+    it('previews positioned slide child drags on the positioned wrapper when overview is scaled', async () => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect() {
+            return this instanceof HTMLElement && this.classList.contains('slideViewport')
+                ? mockRect(800, 450)
+                : mockRect(0, 0);
+        });
+
+        const view = render(<App />);
+        const {left} = panels(view);
+
+        fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+            target: {value: 'simple-everything-slide-deck'},
+        });
+        await waitFor(() => expect(view.getByText('Loaded fixture: Simple everything slide deck.')).toBeTruthy());
+
+        const {positionedBlock, calloutGroup, row, slide, surface} = await waitFor(() => {
+            const calloutBlock = Array.from(left.querySelectorAll<HTMLElement>('[role="textbox"]')).find(
+                (block) => blockText(block) === 'Positioned callout in logical slide coordinates.',
+            );
+            const positionedBlock = calloutBlock?.closest<HTMLElement>('.slidePositionedBlock');
+            const calloutGroup = calloutBlock?.closest<HTMLElement>('.calloutGroup');
+            const row = calloutBlock?.closest<HTMLElement>('.blockRow');
+            const slide = positionedBlock?.closest<HTMLElement>('.slideViewport');
+            const surface = slide?.querySelector<HTMLElement>('.slideSurface');
+            if (!calloutBlock || !positionedBlock || !calloutGroup || !row || !slide || !surface) {
+                throw new Error('missing positioned callout');
+            }
+            return {positionedBlock, calloutGroup, row, slide, surface};
+        });
+        expect(positionedBlock.contains(calloutGroup)).toBe(true);
+        expect(slide.dataset.slideScale).toBe('0.5');
+        pinElementRect(surface, {left: 0, top: 0, width: 800, height: 450, right: 800, bottom: 450});
+        pinElementRect(row, {left: 20, top: 30, width: 160, height: 40, right: 180, bottom: 70});
+
+        const handle = within(row).getByRole('button', {name: 'Move block'});
+        fireEvent.pointerDown(handle, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 30,
+            clientY: 40,
+        });
+        fireEvent.pointerMove(document, {
+            button: 0,
+            buttons: 1,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 50,
+            clientY: 50,
+        });
+
+        expect(positionedBlock.style.transform).toBe('translate(40px, 20px)');
+        expect(row.style.transform).toBe('');
+
+        fireEvent.pointerUp(document, {
+            button: 0,
+            buttons: 0,
+            isPrimary: true,
+            pointerId: 1,
+            clientX: 50,
+            clientY: 50,
+        });
+    });
+
+    it('portals positioned slide child options outside clipped slide ancestors', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+
+        fireEvent.change(view.getByLabelText('Replace document from fixture'), {
+            target: {value: 'simple-everything-slide-deck'},
+        });
+        await waitFor(() => expect(view.getByText('Loaded fixture: Simple everything slide deck.')).toBeTruthy());
+
+        const row = await waitFor(() => {
+            const calloutBlock = Array.from(left.querySelectorAll<HTMLElement>('[role="textbox"]')).find(
+                (block) => blockText(block) === 'Positioned callout in logical slide coordinates.',
+            );
+            const positionedRow = calloutBlock?.closest<HTMLElement>('.blockRow');
+            if (!positionedRow) throw new Error('missing positioned slide row');
+            return positionedRow;
+        });
+        const positioned = row.closest<HTMLElement>('.slidePositionedBlock');
+        if (!positioned) throw new Error('missing slide positioned wrapper');
+
+        const menu = openBlockOptions(row, 'Callout block options');
+        const button = within(row).getByLabelText('Callout block options');
+        expect(menu.parentElement).toBe(document.body);
+        expect(menu.getAttribute('role')).toBe('dialog');
+        expect(menu.getAttribute('aria-label')).toBe('Callout block options');
+        expect(button.getAttribute('aria-controls')).toBe(menu.id);
+        expect(positioned.contains(menu)).toBe(false);
+        expect(menu.closest('.slideViewport')).toBeNull();
+        expect(menu.closest('.slidePositionedLayer')).toBeNull();
+        expect(menu.closest('.slidePositionedBlock')).toBeNull();
+        expect(menu.closest('.blockRow')).toBeNull();
     });
 
     it('clicks the rendered slide rim to block-select the slide', async () => {
@@ -5407,6 +6046,38 @@ describe('Block rich text example UI', () => {
 
         await waitFor(() => expect(blocks(left).map((block) => block.textContent)).toEqual(['ab', 'cd']));
         expect(blocks(right).map((block) => block.textContent)).toEqual(['ab', 'cd']);
+    });
+
+    it('does not copy positioning when Enter splits a positioned root block', async () => {
+        const view = render(<App />);
+        const {left} = panels(view);
+        const leftBlock = blocks(left)[0];
+
+        selectCaret(leftBlock, 0);
+        typeText(leftBlock, 'abcd');
+        await waitFor(() => expect(blocks(left)[0].textContent).toBe('abcd'));
+
+        const menu = openBlockOptions(left, 'Block style options');
+        fireEvent.click(within(menu).getByRole('button', {name: 'Enable positioning'}));
+        await waitFor(() => expect(left.querySelector('.positionedBlockLayer .blockRow')).toBeTruthy());
+
+        const positionedBlock = left.querySelector<HTMLElement>('.positionedBlockLayer [role="textbox"]');
+        if (!positionedBlock) throw new Error('missing positioned block');
+        selectCaret(positionedBlock, 2);
+        fireEvent.keyDown(positionedBlock, {key: 'Enter'});
+
+        await waitFor(() => {
+            const positionedText = left.querySelector<HTMLElement>('.positionedBlockLayer [role="textbox"]');
+            const normalText = left.querySelector<HTMLElement>('.blockList > .renderTreeBranch [role="textbox"]');
+            expect(positionedText?.textContent).toBe('ab');
+            expect(normalText?.textContent).toBe('cd');
+        });
+
+        const normalRow = left.querySelector<HTMLElement>('.blockList > .renderTreeBranch .blockRow');
+        if (!normalRow) throw new Error('missing normal split row');
+        expect(within(normalRow).queryByRole('button', {name: 'Resize block'})).toBeNull();
+        const normalMenu = openBlockOptions(normalRow, 'Block style options');
+        expect(within(normalMenu).getByRole('button', {name: 'Enable positioning'})).toBeTruthy();
     });
 
     it('places the caret at the start of the new block after Enter splits a block', async () => {

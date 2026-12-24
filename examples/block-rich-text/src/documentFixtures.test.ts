@@ -21,7 +21,11 @@ describe('document fixtures', () => {
         expect(() => importDocument(fixture.document(), ctx('fixturetest'))).not.toThrow();
     });
 
-    it.each(documentFixtures.filter((fixture) => !['marked-long-block', 'many-blocks'].includes(fixture.id)))(
+    it.each(
+        documentFixtures.filter(
+            (fixture) => !['marked-long-block', 'many-blocks', 'many-nested-rows'].includes(fixture.id),
+        ),
+    )(
         'exports $id after import',
         (fixture) => {
             const imported = importDocument(fixture.document(), ctx('fixturetest'));
@@ -86,6 +90,19 @@ describe('document fixtures', () => {
         expect(countBlocksOfType([board], 'table')).toBe(1);
     });
 
+    it('includes root positioned and non-positioned blocks', () => {
+        const document = documentFixture('positioned-root-blocks');
+        const positioned = blocksWithDims(document);
+        const rootPositioned = document.filter((block) => block.style?.dims);
+        const normalRoot = document.filter((block) => !block.style?.dims);
+
+        expect(positioned.length).toBeGreaterThanOrEqual(4);
+        expect(rootPositioned.length).toBeGreaterThanOrEqual(3);
+        expect(normalRoot.length).toBeGreaterThanOrEqual(3);
+        expect(positioned.some((block) => block.style?.zIndex !== undefined)).toBe(true);
+        expect(document.some((block) => block.children?.some((child) => child.style?.dims))).toBe(true);
+    });
+
     it('includes a slide deck fixture with slides and an orphan slide', () => {
         const [deck, orphan] = documentFixture('slide-deck');
 
@@ -132,7 +149,10 @@ describe('document fixtures', () => {
 
         expect(deck.type).toBe('slide_deck');
         expect(deck.content).toBe('Everything blocks');
-        expect(deck.children?.filter((child) => child.type === 'slide')).toHaveLength(8);
+        expect(deck.children?.filter((child) => child.type === 'slide')).toHaveLength(9);
+        const positionedSlide = deck.children?.find((child) => child.content === 'Positioned slide layout');
+        expect(positionedSlide?.children?.filter((child) => child.style?.dims)).toHaveLength(2);
+        expect(positionedSlide?.children?.filter((child) => !child.style?.dims)).toHaveLength(2);
         expect(countBlocksOfType([deck], 'slide_deck')).toBeGreaterThan(1);
         for (const type of expectedTypes) expect(types.has(type)).toBe(true);
         expect(codePreviewKinds([deck])).toEqual(expect.arrayContaining(['mermaid', 'vega-lite']));
@@ -154,6 +174,15 @@ describe('document fixtures', () => {
         const document = documentFixture('deep-list-nesting');
 
         expect(maxDepth(document)).toBe(5);
+    });
+
+    it('generates many depth-five nested rows', () => {
+        const document = documentFixture('many-nested-rows');
+
+        expect(document).toHaveLength(60);
+        expect(totalBlockCount(document)).toBe(300);
+        expect(maxDepth(document)).toBe(5);
+        expect(document.every((block) => maxDepth([block]) === 5)).toBe(true);
     });
 
     it('generates two hundred short blocks', () => {
@@ -208,6 +237,12 @@ const countBlocksOfType = (blocks: DocumentBlock[], type: DocumentBlock['type'])
         0,
     );
 
+const blocksWithDims = (blocks: DocumentBlock[]): DocumentBlock[] =>
+    blocks.flatMap((block) => [
+        ...(block.style?.dims ? [block] : []),
+        ...blocksWithDims(block.children ?? []),
+    ]);
+
 const collectBlockTypes = (blocks: DocumentBlock[]): Set<Exclude<DocumentBlock['type'], undefined>> =>
     blocks.reduce((types, block) => {
         if (block.type) types.add(block.type);
@@ -255,3 +290,6 @@ const maxDepth = (blocks: DocumentBlock[]): number => {
     if (!blocks.length) return 0;
     return Math.max(...blocks.map((block) => 1 + maxDepth(block.children ?? [])));
 };
+
+const totalBlockCount = (blocks: DocumentBlock[]): number =>
+    blocks.reduce((count, block) => count + 1 + totalBlockCount(block.children ?? []), 0);

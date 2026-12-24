@@ -1,0 +1,42 @@
+{
+    "name": "@umkehr/app-jigsaw-with-strangers",
+    "version": "0.2.0",
+    "private": true,
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "scripts": {
+        "dev": "vite",
+        "preview": "vite preview",
+        "build": "tsc -p tsconfig.json --noEmit && vite build",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run src"
+    },
+    "dependencies": {
+        "@umkehr/core": "workspace:*",
+        "@umkehr/crdt": "workspace:*",
+        "@umkehr/crdt-app": "workspace:*",
+        "@umkehr/peerjs": "workspace:*",
+        "@umkehr/persisted-crdt-game": "workspace:*",
+        "@umkehr/react-crdt": "workspace:*",
+        "@umkehr/react-crdt-app": "workspace:*",
+        "@umkehr/react-crdt-architecture-peerjs-mesh": "workspace:*",
+        "@umkehr/react-jigsaw-app": "workspace:*",
+        "idb": "^8.0.3",
+        "peerjs": "^1.5.5",
+        "react": "19.2.6",
+        "react-dom": "19.2.6"
+    },
+    "devDependencies": {
+        "@testing-library/react": "16.3.2",
+        "@types/react": "^19.2.0",
+        "@types/react-dom": "^19.2.3",
+        "@typia/unplugin": "^12.1.1",
+        "@umkehr/integration-tests": "workspace:*",
+        "fake-indexeddb": "^6.2.5",
+        "typescript": "^5.9.3",
+        "vite": "^7.2.7",
+        "vitest": "^4.1.6"
+    }
+}

@@ -1,8 +1,12 @@
 import {
     useCallback,
+    createContext,
     Fragment,
     useEffect,
+    useId,
+    useContext,
     useLayoutEffect,
+    memo,
     useMemo,
     useRef,
     useState,
@@ -13,20 +17,18 @@ import {
     type MutableRefObject,
     type PointerEvent,
     type ReactElement,
+    type SetStateAction,
 } from 'react';
+import {createPortal} from 'react-dom';
 import {
     applyMany,
-    blockContents,
     deleteBlockOps,
-    deleteRangeOps,
     formattedMarkValues,
     isDeleted,
     materializeFormattedBlocks,
     orderedCharIdsForBlock,
-    visibleBlockChildren,
     visibleRangesForMark,
 } from '@umkehr/block-crdt';
-import type {FormattedBlock} from '@umkehr/block-crdt';
 import type {BlockOrderTs, BlockStyle, CachedState, CharParentTs, HLC, Op, State} from '@umkehr/block-crdt';
 import {lamportToString, parseLamportString} from '@umkehr/block-crdt';
 import {
@@ -42,7 +44,10 @@ import {
     moveBlock,
     moveBlockToTableCellSlot,
     moveTableSelectionByArrow,
+    patchBlockLayoutDims,
+    setBlockLayoutDims,
     setBlockMeta,
+    setBlockZIndex,
     updateBlockStyle,
     slideChildren,
     slideDeckForSlide,
@@ -55,25 +60,30 @@ import {
     annotationVirtualParents,
     ANNOTATION_MARK,
     annotationMarkBehavior,
-    annotationBodyBlockIds,
     createAnnotation,
-    footnoteNumberByAnnotationId,
-    renderedAnnotations,
-    renderedAnnotationMapById,
     renderedAnnotationsByPresentation,
-    isAnnotationData,
-    popoverTextByAnnotationId,
     resolveAnnotation,
     toggleAnnotationBodyCodeMark,
     type AnnotationMarkData,
     type AnnotationPresentation,
     type RenderedAnnotation,
 } from './annotations.js';
+import {
+    BlockEditorConnectedAnnotationRuntimeContext,
+    type BlockEditorConnectedAnnotationRuntime,
+} from './plugins/annotationRenderer.js';
 import {paragraphMeta} from './blockMeta.js';
 import type {DefaultBlockEditorMeta} from './defaultBlockEditorMeta.js';
 import {
+    partitionPositionedChildren,
+    positionedBlockStyle,
+    type PositionedBlockEntry,
+} from './positionedBlocks.js';
+import {
+    blockLayoutDimsValue,
     richBlockStyleValue,
-    type RichBlockStyleAttribute,
+    type BlockLayoutDims,
+    type RichBlockTextStyleAttribute,
     type RichBlockStyleSize,
 } from './blockStyle.js';
 import type {PreviewMetadata} from './plugins/linkPreviewMeta.js';
@@ -150,7 +160,11 @@ import {
     serializedAttachmentsForClipboardPaste,
     type RichClipboardPayload,
 } from './clipboard.js';
-import {useBlockReorder, type DropTarget} from './useBlockReorder.js';
+import {
+    useBlockReorder,
+    type BlockReorderStatus,
+    type DropTarget,
+} from './useBlockReorder.js';
 import {
     appendSelection,
     appendSelectionFromRegistry,
@@ -235,7 +249,7 @@ import {
     LinkFloatingPopover,
     LinkHoverPopover,
 } from './floatingPopovers.js';
-import {activeInlineMarkTypesFromRegistry, deriveActiveInlineMarks} from './inlineRunRendering.js';
+import {activeInlineMarkTypesFromRegistry} from './inlineRunRendering.js';
 import {
     orderDraggedBlockIds,
     orderDraggedBlockIdsForCellSlot,
@@ -273,9 +287,7 @@ import {
     stopEditorControlEvent,
 } from './editorUiUtils.js';
 import {
-    blockTypeMenuValueFromRegistry,
     blockTypeMetaFromRegistry,
-    deriveOrderedListNumbers,
 } from './blockTypeHelpers.js';
 import {
     canOpenSlashMenuForSelection,
@@ -298,32 +310,101 @@ import {
     type BlockEditorCommandHostEffect,
     type BlockEditorCommandResult,
     type BlockEditorDestinationRenderContext,
+    type BlockEditorEditableBlockOptions,
     type BlockEditorInlineRenderer,
     type BlockEditorInlineRenderChunk,
     type BlockEditorInlineRenderContext,
     type BlockEditorInlineRenderDecoration,
     type BlockEditorOrphanSlideDisplayMode,
     type BlockEditorPlugin,
-    type BlockEditorRenderedBlockNode,
     type BlockEditorRegistry,
     type BlockEditorSlideDeckUiState,
 } from './plugins/index.js';
 import {blockTypeMenuItemsFromToolbarSpecs} from './plugins/blockTypeMenu.js';
 import {defaultBlockEditorPlugins} from './defaultBlockEditorPlugins.js';
-import {richTextVirtualParentsFromRegistry} from './editorCrdtConfig.js';
-import {BlockStyleControls} from './blockOptionControls.js';
+import {BlockLayoutControls, BlockStyleControls} from './blockOptionControls.js';
+import {
+    blockPlainText,
+    buildBlockDocumentView,
+    buildEditorOverlayView,
+    type BlockDocumentView,
+    type EditorOverlayView,
+    type RichFormattedBlock,
+    type RenderTreeNode,
+} from './editorView.js';
+import {useStableEvent} from './useStableEvent.js';
+import {
+    createBlockEditorDragStore,
+    useBlockEditorDragSnapshot,
+    type BlockEditorDragStore,
+} from './blockDragStore.js';
+import {
+    BlockEditorConnectedStructuralRuntimeContext,
+    type BlockEditorConnectedStructuralRuntime,
+} from './connectedStructuralRuntime.js';
+import {
+    useConnectedBlockSnapshot,
+    useConnectedRootSnapshot,
+} from './connectedEditorStore.js';
 
 import {hlc} from '@umkehr/crdt';
-type RichFormattedBlock = FormattedBlock<DefaultBlockEditorMeta>;
+import type {
+    BlockEditorConnectedStore,
+    BlockEditorDocumentBlockSnapshot,
+} from './connectedEditorView.js';
 type CommentFocusRequest = BlockEditorAnnotationFocusRequest;
-type PollEditorMode = 'view' | 'edit';
+export type PollEditorMode = 'view' | 'edit';
 type SubmitCommandOptions = {constrainFullscreenSlideSelection?: boolean};
 type SubmittedCommandResult = MultiCommandResult & {submit?: SubmitCommandOptions};
+
+export type BlockEditorLiveOverlayInputs = {
+    dragSelection: EditorSelection | null;
+    activeAnnotationBodySelection: EditorSelection | null;
+    pendingInlineMarks: PendingInlineMarks;
+    hasFocus: boolean;
+    isExtendingSelection: boolean;
+};
+
+export type BlockEditorPerBlockUi = {
+    pollModesByBlockId: Readonly<Record<string, PollEditorMode>>;
+    slideDeckUiByBlockId: Readonly<Record<string, SlideDeckUiState>>;
+    orphanSlideModesByBlockId: Readonly<Record<string, OrphanSlideDisplayMode>>;
+};
+
+export type BlockEditorHostActions = {
+    updateLiveOverlayInputs(
+        update: (current: BlockEditorLiveOverlayInputs) => BlockEditorLiveOverlayInputs,
+    ): void;
+    updatePollModesByBlockId(
+        update: (current: Readonly<Record<string, PollEditorMode>>) =>
+            Readonly<Record<string, PollEditorMode>>,
+    ): void;
+    updateSlideDeckUiByBlockId(
+        update: (current: Readonly<Record<string, SlideDeckUiState>>) =>
+            Readonly<Record<string, SlideDeckUiState>>,
+    ): void;
+    updateOrphanSlideModesByBlockId(
+        update: (current: Readonly<Record<string, OrphanSlideDisplayMode>>) =>
+            Readonly<Record<string, OrphanSlideDisplayMode>>,
+    ): void;
+    resetEditorUi(): void;
+};
+
+export type BlockEditorHostRuntime = {
+    documentView: BlockDocumentView;
+    overlayView: EditorOverlayView;
+    liveOverlayInputs: BlockEditorLiveOverlayInputs;
+    perBlockUi: BlockEditorPerBlockUi;
+    actions: BlockEditorHostActions;
+    connectedStore?: BlockEditorConnectedStore;
+};
 
 export type BlockRichTextEditorProps = {
     replica: Replica;
     attachments: AttachmentStore;
     plugins?: readonly BlockEditorPlugin<DefaultBlockEditorMeta>[];
+    registry?: BlockEditorRegistry<DefaultBlockEditorMeta>;
+    hostRuntime?: BlockEditorHostRuntime;
     resetSignal: number;
     undoState: BlockEditorUndoState;
     undoStatus: string;
@@ -391,6 +472,46 @@ export type BlockEditorKeyPerfSampleInput = {
     blockId?: string;
 };
 
+export type BlockEditorRenderInstrumentationEvent = {
+    kind: 'editable-block' | 'editable-surface';
+    blockId: string;
+};
+
+let renderInstrumentationForTests:
+    | ((event: BlockEditorRenderInstrumentationEvent) => void)
+    | null = null;
+
+export const setBlockEditorRenderInstrumentationForTests = (
+    callback: ((event: BlockEditorRenderInstrumentationEvent) => void) | null,
+): (() => void) => {
+    renderInstrumentationForTests = callback;
+    return () => {
+        if (renderInstrumentationForTests === callback) renderInstrumentationForTests = null;
+    };
+};
+
+const recordRenderInstrumentation = (event: BlockEditorRenderInstrumentationEvent) => {
+    renderInstrumentationForTests?.(event);
+};
+
+export type BlockEditorControllerInstrumentationEvent = {
+    editorId: BlockEditorId;
+    controller: BlockEditorController;
+};
+
+let controllerInstrumentationForTests:
+    | ((event: BlockEditorControllerInstrumentationEvent) => void)
+    | null = null;
+
+export const setBlockEditorControllerInstrumentationForTests = (
+    callback: ((event: BlockEditorControllerInstrumentationEvent) => void) | null,
+): (() => void) => {
+    controllerInstrumentationForTests = callback;
+    return () => {
+        if (controllerInstrumentationForTests === callback) controllerInstrumentationForTests = null;
+    };
+};
+
 const nextReplicaTs = (replica: Replica) => {
     replica.clock = hlc.inc(clockAfterReceivingState(replica), 0);
     return hlc.pack(replica.clock);
@@ -442,6 +563,8 @@ export function BlockRichTextEditor({
     replica,
     attachments,
     plugins = defaultBlockEditorPlugins,
+    registry: providedRegistry,
+    hostRuntime,
     resetSignal,
     undoState,
     undoStatus,
@@ -457,7 +580,30 @@ export function BlockRichTextEditor({
     onKeystroke,
     onKeyPerfSample,
 }: BlockRichTextEditorProps) {
-    const registry = useMemo(() => createBlockEditorRegistry(plugins), [plugins]);
+    const generatedRegistry = useMemo(() => createBlockEditorRegistry(plugins), [plugins]);
+    const registry = providedRegistry ?? generatedRegistry;
+    const latestCallbacksRef = useRef({
+        onCommand,
+        onUndo,
+        onRedo,
+        onCreateImageAttachment,
+        onMergeSerializedAttachments,
+        onKeystroke,
+        onKeyPerfSample,
+    });
+    const latestHostRuntimeRef = useRef(hostRuntime);
+    const latestReplicaRef = useRef(replica);
+    latestHostRuntimeRef.current = hostRuntime;
+    latestReplicaRef.current = replica;
+    latestCallbacksRef.current = {
+        onCommand,
+        onUndo,
+        onRedo,
+        onCreateImageAttachment,
+        onMergeSerializedAttachments,
+        onKeystroke,
+        onKeyPerfSample,
+    };
     assertBlockEditorDocumentPluginsAvailable(registry, {
         state: replica.state,
         selections: replica.selection.entries,
@@ -496,10 +642,6 @@ export function BlockRichTextEditor({
         () => Boolean(registry.destinationRenderers.get('floating')?.length),
         [registry],
     );
-    const virtualParents = useMemo(
-        () => richTextVirtualParentsFromRegistry(replica.state, registry),
-        [registry, replica.state],
-    );
     const rootRef = useRef<HTMLDivElement>(null);
     const editorContentRef = useRef<HTMLDivElement>(null);
     const pendingCaretRestoreBlockIdRef = useRef<string | null>(null);
@@ -536,9 +678,9 @@ export function BlockRichTextEditor({
     const pendingImageUploadSelectionRef = useRef<RetainedSelectionSet | null>(null);
     const linkHoverHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const codeHoverHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const [hasFocus, setHasFocus] = useState(false);
-    const [isExtendingSelection, setIsExtendingSelection] = useState(false);
-    const [dragSelection, setDragSelection] = useState<EditorSelection | null>(null);
+    const [localHasFocus, setLocalHasFocus] = useState(false);
+    const [localIsExtendingSelection, setLocalIsExtendingSelection] = useState(false);
+    const [localDragSelection, setLocalDragSelection] = useState<EditorSelection | null>(null);
     const [hasTextDragGesture, setHasTextDragGesture] = useState(false);
     const [commentsOpen, setCommentsOpen] = useState(false);
     const [commentFocusRequest, setCommentFocusRequest] = useState<CommentFocusRequest | null>(
@@ -548,7 +690,7 @@ export function BlockRichTextEditor({
         Record<string, string>
     >({});
     const [commentGutterTops, setCommentGutterTops] = useState<Record<string, number>>({});
-    const [activeAnnotationBodySelection, setActiveAnnotationBodySelection] =
+    const [localActiveAnnotationBodySelection, setLocalActiveAnnotationBodySelection] =
         useState<EditorSelection | null>(null);
     const [linkPopover, setLinkPopover] = useState<LinkPopoverState | null>(null);
     const [linkHoverPopover, setLinkHoverPopover] = useState<LinkHoverPopoverState | null>(null);
@@ -556,121 +698,219 @@ export function BlockRichTextEditor({
     const [codeHoverPopover, setCodeHoverPopover] = useState<CodeHoverPopoverState | null>(null);
     const [embedPopover, setEmbedPopover] = useState<EmbedPopoverState | null>(null);
     const [slashMenu, setSlashMenu] = useState<SlashMenuState | null>(null);
-    const [pollModesByBlockId, setPollModesByBlockId] = useState<
+    const [localPollModesByBlockId, setLocalPollModesByBlockId] = useState<
         Record<string, PollEditorMode>
     >({});
-    const [slideDeckUiByBlockId, setSlideDeckUiByBlockId] = useState<Record<string, SlideDeckUiState>>({});
-    const [orphanSlideModesByBlockId, setOrphanSlideModesByBlockId] = useState<
+    const [localSlideDeckUiByBlockId, setLocalSlideDeckUiByBlockId] = useState<Record<string, SlideDeckUiState>>({});
+    const [localOrphanSlideModesByBlockId, setLocalOrphanSlideModesByBlockId] = useState<
         Record<string, OrphanSlideDisplayMode>
     >({});
-    const [pendingInlineMarks, setPendingInlineMarks] = useState<PendingInlineMarks>({});
+    const [localPendingInlineMarks, setLocalPendingInlineMarks] = useState<PendingInlineMarks>({});
     const [retainedInlineMarks, setRetainedInlineMarks] = useState<RetainedInlineMarkSessionMap>(
         {},
     );
-    const blocksWithAnnotationBodies = materializeFormattedBlocks(
-        replica.state,
-        virtualParents,
-    );
-    const annotationBodyIds = useMemo(() => {
-        const result = new Set<string>();
-        for (const mark of Object.values(replica.state.state.marks)) {
-            if (mark.type !== ANNOTATION_MARK || mark.remove || !isAnnotationData(mark.data))
-                continue;
-            for (const bodyId of annotationBodyBlockIds(replica.state, mark.data.id, virtualParents)) {
-                result.add(bodyId);
+    const liveOverlayInputs = hostRuntime?.liveOverlayInputs;
+    const hasFocus = liveOverlayInputs?.hasFocus ?? localHasFocus;
+    const isExtendingSelection =
+        liveOverlayInputs?.isExtendingSelection ?? localIsExtendingSelection;
+    const dragSelection = liveOverlayInputs?.dragSelection ?? localDragSelection;
+    const activeAnnotationBodySelection =
+        liveOverlayInputs?.activeAnnotationBodySelection ?? localActiveAnnotationBodySelection;
+    const pendingInlineMarks =
+        liveOverlayInputs?.pendingInlineMarks ?? localPendingInlineMarks;
+    const pollModesByBlockId =
+        hostRuntime?.perBlockUi.pollModesByBlockId ?? localPollModesByBlockId;
+    const slideDeckUiByBlockId =
+        hostRuntime?.perBlockUi.slideDeckUiByBlockId ?? localSlideDeckUiByBlockId;
+    const orphanSlideModesByBlockId =
+        hostRuntime?.perBlockUi.orphanSlideModesByBlockId ?? localOrphanSlideModesByBlockId;
+    const setHasFocus = useStableEvent((value: boolean) => {
+        const runtime = latestHostRuntimeRef.current;
+        if (runtime) {
+            runtime.actions.updateLiveOverlayInputs((current) =>
+                current.hasFocus === value ? current : {...current, hasFocus: value},
+            );
+        } else {
+            setLocalHasFocus(value);
+        }
+    });
+    const setIsExtendingSelection = useStableEvent((value: boolean) => {
+        const runtime = latestHostRuntimeRef.current;
+        if (runtime) {
+            runtime.actions.updateLiveOverlayInputs((current) =>
+                current.isExtendingSelection === value
+                    ? current
+                    : {...current, isExtendingSelection: value},
+            );
+        } else {
+            setLocalIsExtendingSelection(value);
+        }
+    });
+    const setDragSelection = useStableEvent((value: EditorSelection | null) => {
+        const runtime = latestHostRuntimeRef.current;
+        if (runtime) {
+            runtime.actions.updateLiveOverlayInputs((current) =>
+                current.dragSelection === value ? current : {...current, dragSelection: value},
+            );
+        } else {
+            setLocalDragSelection(value);
+        }
+    });
+    const setActiveAnnotationBodySelection = useStableEvent((value: EditorSelection | null) => {
+        const runtime = latestHostRuntimeRef.current;
+        if (runtime) {
+            runtime.actions.updateLiveOverlayInputs((current) =>
+                current.activeAnnotationBodySelection === value
+                    ? current
+                    : {...current, activeAnnotationBodySelection: value},
+            );
+        } else {
+            setLocalActiveAnnotationBodySelection(value);
+        }
+    });
+    const setPendingInlineMarks = useStableEvent(
+        (update: PendingInlineMarks | ((current: PendingInlineMarks) => PendingInlineMarks)) => {
+            const runtime = latestHostRuntimeRef.current;
+            if (runtime) {
+                runtime.actions.updateLiveOverlayInputs((current) => {
+                    const next =
+                        typeof update === 'function' ? update(current.pendingInlineMarks) : update;
+                    return next === current.pendingInlineMarks
+                        ? current
+                        : {...current, pendingInlineMarks: next};
+                });
+            } else {
+                setLocalPendingInlineMarks(update);
             }
-        }
-        return result;
-    }, [replica.state, virtualParents]);
-    const blocks = useMemo(
-        () => blocksWithAnnotationBodies.filter((block) => !annotationBodyIds.has(block.id)),
-        [annotationBodyIds, blocksWithAnnotationBodies],
+        },
     );
-    const annotations = renderedAnnotations(replica.state, blocks, blocksWithAnnotationBodies, virtualParents);
-    const sidebarAnnotations = useMemo(
-        () => renderedAnnotationsByPresentation(annotations, 'sidebar'),
-        [annotations],
+    const setPollModesByBlockId = useStableEvent(
+        (
+            update:
+                | Record<string, PollEditorMode>
+                | ((current: Readonly<Record<string, PollEditorMode>>) =>
+                      Readonly<Record<string, PollEditorMode>>),
+        ) => {
+            const runtime = latestHostRuntimeRef.current;
+            if (runtime) {
+                runtime.actions.updatePollModesByBlockId((current) =>
+                    typeof update === 'function' ? update(current) : update,
+                );
+            } else {
+                setLocalPollModesByBlockId(update as SetStateAction<Record<string, PollEditorMode>>);
+            }
+        },
     );
-    const sidebarAnnotationKey = sidebarAnnotations.map((annotation) => annotation.id).join('\0');
-    const annotationsById = useMemo(
-        () => renderedAnnotationMapById(annotations),
-        [annotations],
+    const setSlideDeckUiByBlockId = useStableEvent(
+        (
+            update:
+                | Record<string, SlideDeckUiState>
+                | ((current: Readonly<Record<string, SlideDeckUiState>>) =>
+                      Readonly<Record<string, SlideDeckUiState>>),
+        ) => {
+            const runtime = latestHostRuntimeRef.current;
+            if (runtime) {
+                runtime.actions.updateSlideDeckUiByBlockId((current) =>
+                    typeof update === 'function' ? update(current) : update,
+                );
+            } else {
+                setLocalSlideDeckUiByBlockId(update as SetStateAction<Record<string, SlideDeckUiState>>);
+            }
+        },
     );
-    const popoverAnnotationsById = useMemo(
-        () => renderedAnnotationMapById(annotations, 'popover'),
-        [annotations],
+    const setOrphanSlideModesByBlockId = useStableEvent(
+        (
+            update:
+                | Record<string, OrphanSlideDisplayMode>
+                | ((current: Readonly<Record<string, OrphanSlideDisplayMode>>) =>
+                      Readonly<Record<string, OrphanSlideDisplayMode>>),
+        ) => {
+            const runtime = latestHostRuntimeRef.current;
+            if (runtime) {
+                runtime.actions.updateOrphanSlideModesByBlockId((current) =>
+                    typeof update === 'function' ? update(current) : update,
+                );
+            } else {
+                setLocalOrphanSlideModesByBlockId(
+                    update as SetStateAction<Record<string, OrphanSlideDisplayMode>>,
+                );
+            }
+        },
     );
-    const popoverTextById = useMemo(() => popoverTextByAnnotationId(annotations), [annotations]);
-    const footnoteNumberById = useMemo(() => footnoteNumberByAnnotationId(annotations), [annotations]);
-    const renderTree = useMemo(() => buildRenderTree(blocks), [blocks]);
-    const charIdsByBlock = useMemo(() => {
-        const result = new Map<string, string[]>();
-        for (const block of blocksWithAnnotationBodies) {
-            result.set(block.id, orderedCharIdsForBlock(replica.state, block.id, {visibleOnly: true}));
-        }
-        return result;
-    }, [blocksWithAnnotationBodies, replica.state]);
-    const visibleBlockIdSet = useMemo(
-        () => new Set(blocksWithAnnotationBodies.map((block) => block.id)),
-        [blocksWithAnnotationBodies],
-    );
-    const orderedListNumbers = useMemo(() => deriveOrderedListNumbers(blocks), [blocks]);
-    const retainedResolvedSelectionSet = resolveSelectionSetFromRegistry(registry, replica.state, replica.selection);
-    const resolvedSelectionSet: EditorSelectionSet = dragSelection
-        ? {
-              primaryId: retainedResolvedSelectionSet.primaryId,
-              entries: retainedResolvedSelectionSet.entries.length
-                  ? retainedResolvedSelectionSet.entries.map((entry) =>
-                        entry.id === retainedResolvedSelectionSet.primaryId
-                            ? {...entry, selection: dragSelection}
-                            : entry,
-                    )
-                  : [{id: retainedResolvedSelectionSet.primaryId, selection: dragSelection}],
-          }
-        : retainedResolvedSelectionSet;
-    const primaryResolvedSelection = primarySelection(resolvedSelectionSet);
-    const selectedPopoverSelection = activeAnnotationBodySelection ?? primaryResolvedSelection;
-    const selectedPopoverSelectionKey = editorSelectionKey(selectedPopoverSelection);
-    const selectedPopoverIds = useMemo(
+    const previousDocumentViewRef = useRef<BlockDocumentView | null>(null);
+    const documentView = useMemo(
         () =>
-            floatingDestinationEnabled
-                ? selectedPopoverIdsForSelection(
-                      blocksWithAnnotationBodies,
-                      selectedPopoverSelection,
-                      popoverTextById,
-                  )
-                : [],
-        [floatingDestinationEnabled, blocksWithAnnotationBodies, popoverTextById, selectedPopoverSelectionKey],
+            hostRuntime?.documentView ??
+            buildBlockDocumentView({
+                state: replica.state,
+                registry,
+                previousView: previousDocumentViewRef.current,
+            }),
+        [hostRuntime?.documentView, registry, replica.state],
     );
-    const selectedPopoverIdsKey = selectedPopoverIds.join('\0');
-    const selectedBlockType = blockTypeMenuValueFromRegistry(
-        registry,
-        replica.state.state.blocks[focusPointFromRegistry(registry, replica.state, primaryResolvedSelection).blockId]
-            ?.meta,
-    );
-    const activeInlineMarks = useMemo(
+    useEffect(() => {
+        previousDocumentViewRef.current = documentView;
+    }, [documentView]);
+    const previousOverlayViewRef = useRef<EditorOverlayView | null>(null);
+    const overlayView = useMemo(
         () =>
-            deriveActiveInlineMarks(
-                replica.state,
-                blocks,
-                primaryResolvedSelection,
+            hostRuntime?.overlayView ?? buildEditorOverlayView({
+                documentView,
+                selection: replica.selection,
+                previousView: previousOverlayViewRef.current,
+                dragSelection,
+                activeAnnotationBodySelection,
+                floatingDestinationEnabled,
                 pendingInlineMarks,
                 activeInlineMarkTypes,
-            ),
-        [activeInlineMarkTypes, blocks, pendingInlineMarks, primaryResolvedSelection, replica.state],
-    );
-    const decorationsByBlock = useMemo(
-        () =>
-            decorationsForSelectionSet(replica.state, resolvedSelectionSet, {
-                includePrimary: !hasFocus || isExtendingSelection || dragSelection !== null,
-                includePrimaryBoundaryCaret: true,
+                hasFocus,
+                isExtendingSelection,
             }),
-        [dragSelection, hasFocus, isExtendingSelection, replica.state, resolvedSelectionSet],
+        [
+            activeAnnotationBodySelection,
+            activeInlineMarkTypes,
+            dragSelection,
+            floatingDestinationEnabled,
+            hasFocus,
+            isExtendingSelection,
+            pendingInlineMarks,
+            documentView,
+            hostRuntime?.overlayView,
+            replica.selection,
+        ],
     );
-    const blockLevelDecorationsByBlock = useMemo(
-        () => blockLevelDecorationsForSelectionSetFromRegistry(registry, replica.state, resolvedSelectionSet),
-        [registry, replica.state, resolvedSelectionSet],
-    );
+    useEffect(() => {
+        previousOverlayViewRef.current = overlayView;
+    }, [overlayView]);
+    const {
+        blocksWithAnnotationBodies,
+        annotationBodyIds,
+        blocks,
+        annotations,
+        sidebarAnnotations,
+        sidebarAnnotationKey,
+        annotationsById,
+        popoverAnnotationsById,
+        popoverTextById,
+        footnoteNumberById,
+        renderTree,
+        charIdsByBlock,
+        visibleBlockIdSet,
+        orderedListNumbers,
+    } = documentView;
+    const {
+        resolvedSelectionSet,
+        primaryResolvedSelection,
+        selectedPopoverSelection,
+        selectedPopoverIds,
+        selectedPopoverIdsKey,
+        selectedBlockType,
+        activeInlineMarks,
+        decorationsByBlock,
+        blockLevelDecorationsByBlock,
+    } = overlayView;
+    const selectedPopoverSelectionKey = editorSelectionKey(selectedPopoverSelection);
+    const layoutEligibleBlockIds = useMemo(() => positionedLayoutEligibleBlockIds(renderTree), [renderTree]);
     const [cellDragBlockDropTarget, setCellDragBlockDropTarget] = useState<DropTarget | null>(null);
 
     const focusBlockSelectionTarget = useCallback((editorSelection?: EditorSelection | null) => {
@@ -720,7 +960,14 @@ export function BlockRichTextEditor({
         [blockRenderFeatures, focusBlockSelectionTarget, onCommand, slideDeckUiByBlockId],
     );
 
-    const {draggingId, draggingSubtreeIds, dropTarget, registerRow, startDrag} = useBlockReorder({
+    const {
+        draggingId,
+        draggingSubtreeIds,
+        dropTarget,
+        status: dragStatus,
+        registerRow,
+        startDrag,
+    } = useBlockReorder({
         blocks: blocks.map(({id, depth, parentId}) => ({id, depth, parentId})),
         onMove: (blockIds, target) =>
             submitCommand((current) => {
@@ -754,6 +1001,10 @@ export function BlockRichTextEditor({
                 return {state: working, ops, selection: current.selection};
             }),
     });
+    const blockDragStore = useMemo(() => createBlockEditorDragStore(), []);
+    useLayoutEffect(() => {
+        blockDragStore.update(dragStatus, cellDragBlockDropTarget);
+    }, [blockDragStore, cellDragBlockDropTarget, dragStatus]);
 
     const scheduleSelectionRestore = useCallback((selection: EditorSelection) => {
         if (selection.type === 'caret') {
@@ -798,9 +1049,8 @@ export function BlockRichTextEditor({
         );
     }, [retainedInlineMarks]);
 
-    const onInputMeasured = useCallback(
-        (label: string, ms: number) => onKeyPerfSample?.({label, ms}),
-        [onKeyPerfSample],
+    const onInputMeasured = useStableEvent((label: string, ms: number) =>
+        latestCallbacksRef.current.onKeyPerfSample?.({label, ms}),
     );
 
     const onDisplayInputRenderStarted = useCallback((label: string, started: number) => {
@@ -949,8 +1199,15 @@ export function BlockRichTextEditor({
         pendingDomSelectionTimerRef.current = null;
         handledTripleClickRef.current = false;
         handledNavigationKeyRef.current = false;
-        setIsExtendingSelection(false);
-        setDragSelection(null);
+        const externalRuntime = latestHostRuntimeRef.current;
+        if (externalRuntime) {
+            externalRuntime.actions.resetEditorUi();
+        } else {
+            setLocalIsExtendingSelection(false);
+            setLocalDragSelection(null);
+            setLocalPollModesByBlockId({});
+            setLocalPendingInlineMarks({});
+        }
         setHasTextDragGesture(false);
         setLinkPopover(null);
         setLinkHoverPopover(null);
@@ -958,8 +1215,6 @@ export function BlockRichTextEditor({
         setCodeHoverPopover(null);
         setEmbedPopover(null);
         setSlashMenu(null);
-        setPollModesByBlockId({});
-        setPendingInlineMarks({});
         setRetainedInlineMarks({});
         if (linkHoverHideTimerRef.current) clearTimeout(linkHoverHideTimerRef.current);
         linkHoverHideTimerRef.current = null;
@@ -1792,6 +2047,7 @@ export function BlockRichTextEditor({
 
     const pasteFromClipboard = useCallback(
         (event: ClipboardEvent<HTMLElement>) => {
+            if (!markClipboardEventUnhandled(event)) return;
             const imageFiles = imageFilesFromDataTransfer(event.clipboardData);
             if (imageFiles.length) {
                 event.preventDefault();
@@ -2198,7 +2454,15 @@ export function BlockRichTextEditor({
         (blockId: string, update: (current: SlideDeckUiState) => SlideDeckUiState) => {
             setSlideDeckUiByBlockId((current) => {
                 const slides = slideChildren(replica.state, blockId);
-                const previous = slideDeckUiForBlock(blockId);
+                const stored = current[blockId];
+                const previous = {
+                    mode: stored?.mode ?? 'overview',
+                    currentSlideId:
+                        stored?.currentSlideId && slides.includes(stored.currentSlideId)
+                            ? stored.currentSlideId
+                            : slides[0] ?? null,
+                    fullScreen: stored?.fullScreen ?? false,
+                };
                 const next = update(previous);
                 const currentSlideId =
                     next.currentSlideId && slides.includes(next.currentSlideId)
@@ -2214,7 +2478,7 @@ export function BlockRichTextEditor({
                 };
             });
         },
-        [replica.state, slideDeckUiForBlock],
+        [replica.state],
     );
 
     const orphanSlideModeForBlock = useCallback(
@@ -3140,9 +3404,202 @@ export function BlockRichTextEditor({
         }
     };
 
+    const controllerSetCellDragBlockDropTarget = useStableEvent(setCellDragBlockDropTarget);
+    const controllerRegisterRow = useStableEvent(registerRow);
+    const controllerStartDrag = useStableEvent(startDrag);
+    const controllerRunEditCommand = useStableEvent(runEditCommand);
+    const controllerInsertText = useStableEvent(insertTextWithPendingMarks);
+    const controllerRunInlineMarkToggle = useStableEvent((markType: BooleanInlineMark) => {
+        if (!isToolbarCommandAvailable(inlineMarkToolbarCommandId(markType))) return;
+        runInlineMarkToggle(markType);
+    });
+    const controllerRunCodeToggle = useStableEvent(() => {
+        if (isToolbarCommandAvailable('mark:code')) runCodeToggle();
+    });
+    const controllerRunBlockControlCommand = useStableEvent(runBlockControlCommand);
+    const controllerRunCommand = useStableEvent(runRegistryCommand);
+    const controllerFocusBlockSelectionTarget = useStableEvent(focusBlockSelectionTarget);
+    const controllerStartBlockDragFromHandle = useStableEvent(startBlockDragFromHandle);
+    const controllerOnCopy = useStableEvent(copyRichSelection);
+    const controllerOnCut = useStableEvent(cutRichSelection);
+    const controllerOnPaste = useStableEvent(pasteFromClipboard);
+    const controllerMoveCaretHorizontally = useStableEvent(moveCaretHorizontally);
+    const controllerMoveCaretVertically = useStableEvent(moveCaretVertically);
+    const controllerMoveTableSelectionByArrowKey = useStableEvent(moveTableSelectionByArrowKey);
+    const controllerExtendTableSelectionByArrowKey = useStableEvent(extendTableSelectionByArrowKey);
+    const controllerMoveSelectionsHorizontallyEverywhere = useStableEvent(
+        moveSelectionsHorizontallyEverywhere,
+    );
+    const controllerMoveSelectionsVerticallyEverywhere = useStableEvent(
+        moveSelectionsVerticallyEverywhere,
+    );
+    const controllerExtendSelectionsHorizontallyEverywhere = useStableEvent(
+        extendSelectionsHorizontallyEverywhere,
+    );
+    const controllerExtendSelectionsVerticallyEverywhere = useStableEvent(
+        extendSelectionsVerticallyEverywhere,
+    );
+    const controllerExtendSelectionVerticallyWithVisualIntent = useStableEvent(
+        extendSelectionVerticallyWithVisualIntent,
+    );
+    const controllerOnPopoverTriggerEnter = useStableEvent(showPopover);
+    const controllerOnPopoverTriggerLeave = useStableEvent(schedulePopoverHideFromPointer);
+    const controllerOpenLinkFromCurrentSelection = useStableEvent(() => {
+        if (isToolbarCommandAvailable('link:edit')) openLinkFromCurrentSelection();
+    });
+    const controllerShowLinkHoverFromRange = useStableEvent(showLinkHoverFromRange);
+    const controllerHideLinkHover = useStableEvent(scheduleLinkHoverHide);
+    const controllerShowCodeHoverFromRange = useStableEvent(showCodeHoverFromRange);
+    const controllerHideCodeHover = useStableEvent(scheduleCodeHoverHide);
+    const controllerOpenInlineEmbed = useStableEvent(openEmbedPopover);
+    const controllerPollModeForBlock = useStableEvent(pollModeForBlock);
+    const controllerSetPollModeForBlock = useStableEvent(setPollModeForBlock);
+    const controllerSlideDeckUiForBlock = useStableEvent(slideDeckUiForBlock);
+    const controllerSetSlideDeckUiForBlock = useStableEvent(setSlideDeckUiForBlock);
+    const controllerOrphanSlideModeForBlock = useStableEvent(orphanSlideModeForBlock);
+    const controllerSetOrphanSlideModeForBlock = useStableEvent(setOrphanSlideModeForBlock);
+    const controllerOnUndo = useStableEvent(() => latestCallbacksRef.current.onUndo());
+    const controllerOnRedo = useStableEvent(() => latestCallbacksRef.current.onRedo());
+    const controllerOnKeystroke = useStableEvent((blockId: string, event: KeyboardEvent<HTMLElement>) =>
+        latestCallbacksRef.current.onKeystroke(blockId, event),
+    );
+    const controllerOnInputMeasured = useStableEvent(onInputMeasured);
+    const controllerOnDisplayInputRenderStarted = useStableEvent(onDisplayInputRenderStarted);
+    const editorController = useMemo<BlockEditorController>(() => ({
+        setCellDragBlockDropTarget: controllerSetCellDragBlockDropTarget,
+        registerRow: controllerRegisterRow,
+        startDrag: controllerStartDrag,
+        runEditCommand: controllerRunEditCommand,
+        insertText: controllerInsertText,
+        runInlineMarkToggle: controllerRunInlineMarkToggle,
+        runCodeToggle: controllerRunCodeToggle,
+        runBlockControlCommand: controllerRunBlockControlCommand,
+        runCommand: controllerRunCommand,
+        focusBlockSelectionTarget: controllerFocusBlockSelectionTarget,
+        startBlockDragFromHandle: controllerStartBlockDragFromHandle,
+        onCopy: controllerOnCopy,
+        onCut: controllerOnCut,
+        onPaste: controllerOnPaste,
+        moveCaretHorizontally: controllerMoveCaretHorizontally,
+        moveCaretVertically: controllerMoveCaretVertically,
+        moveTableSelectionByArrowKey: controllerMoveTableSelectionByArrowKey,
+        extendTableSelectionByArrowKey: controllerExtendTableSelectionByArrowKey,
+        moveSelectionsHorizontallyEverywhere: controllerMoveSelectionsHorizontallyEverywhere,
+        moveSelectionsVerticallyEverywhere: controllerMoveSelectionsVerticallyEverywhere,
+        extendSelectionsHorizontallyEverywhere: controllerExtendSelectionsHorizontallyEverywhere,
+        extendSelectionsVerticallyEverywhere: controllerExtendSelectionsVerticallyEverywhere,
+        extendSelectionVerticallyWithVisualIntent:
+            controllerExtendSelectionVerticallyWithVisualIntent,
+        onPopoverTriggerEnter: controllerOnPopoverTriggerEnter,
+        onPopoverTriggerLeave: controllerOnPopoverTriggerLeave,
+        openLinkFromCurrentSelection: controllerOpenLinkFromCurrentSelection,
+        showLinkHoverFromRange: controllerShowLinkHoverFromRange,
+        hideLinkHover: controllerHideLinkHover,
+        showCodeHoverFromRange: controllerShowCodeHoverFromRange,
+        hideCodeHover: controllerHideCodeHover,
+        openInlineEmbed: controllerOpenInlineEmbed,
+        pollModeForBlock: controllerPollModeForBlock,
+        setPollModeForBlock: controllerSetPollModeForBlock,
+        slideDeckUiForBlock: controllerSlideDeckUiForBlock,
+        setSlideDeckUiForBlock: controllerSetSlideDeckUiForBlock,
+        orphanSlideModeForBlock: controllerOrphanSlideModeForBlock,
+        setOrphanSlideModeForBlock: controllerSetOrphanSlideModeForBlock,
+        onUndo: controllerOnUndo,
+        onRedo: controllerOnRedo,
+        onKeystroke: controllerOnKeystroke,
+        onInputMeasured: controllerOnInputMeasured,
+        onDisplayInputRenderStarted: controllerOnDisplayInputRenderStarted,
+    }), [
+        controllerExtendSelectionVerticallyWithVisualIntent,
+        controllerExtendSelectionsHorizontallyEverywhere,
+        controllerExtendSelectionsVerticallyEverywhere,
+        controllerExtendTableSelectionByArrowKey,
+        controllerFocusBlockSelectionTarget,
+        controllerHideCodeHover,
+        controllerHideLinkHover,
+        controllerInsertText,
+        controllerMoveCaretHorizontally,
+        controllerMoveCaretVertically,
+        controllerMoveSelectionsHorizontallyEverywhere,
+        controllerMoveSelectionsVerticallyEverywhere,
+        controllerMoveTableSelectionByArrowKey,
+        controllerOnCopy,
+        controllerOnCut,
+        controllerOnDisplayInputRenderStarted,
+        controllerOnInputMeasured,
+        controllerOnKeystroke,
+        controllerOnPaste,
+        controllerOnPopoverTriggerEnter,
+        controllerOnPopoverTriggerLeave,
+        controllerOnRedo,
+        controllerOnUndo,
+        controllerOpenInlineEmbed,
+        controllerOpenLinkFromCurrentSelection,
+        controllerOrphanSlideModeForBlock,
+        controllerPollModeForBlock,
+        controllerRegisterRow,
+        controllerRunBlockControlCommand,
+        controllerRunCodeToggle,
+        controllerRunCommand,
+        controllerRunEditCommand,
+        controllerRunInlineMarkToggle,
+        controllerSetCellDragBlockDropTarget,
+        controllerSetOrphanSlideModeForBlock,
+        controllerSetPollModeForBlock,
+        controllerSetSlideDeckUiForBlock,
+        controllerShowCodeHoverFromRange,
+        controllerShowLinkHoverFromRange,
+        controllerSlideDeckUiForBlock,
+        controllerStartBlockDragFromHandle,
+        controllerStartDrag,
+    ]);
+    controllerInstrumentationForTests?.({editorId: replica.id, controller: editorController});
+    const latestRenderBlockContextRef = useRef<RenderBlockContext | null>(null);
+    const connectedRenderServices = useMemo<BlockEditorConnectedRenderServices>(() => ({
+        current: () => {
+            const current = latestRenderBlockContextRef.current;
+            if (!current) throw new Error('Connected block render context is not ready.');
+            return current;
+        },
+        dragStore: blockDragStore,
+    }), [blockDragStore]);
+    const connectedStructuralRuntime = useMemo<BlockEditorConnectedStructuralRuntime | null>(
+        () => hostRuntime?.connectedStore
+            ? {
+                  store: hostRuntime.connectedStore,
+                  dragStore: blockDragStore,
+                  current: () =>
+                      pluginBlockRenderContext(connectedRenderServices.current()),
+                  renderNode: (blockId, baseDepth) => (
+                      <ConnectedBlockNode
+                          key={blockId}
+                          store={hostRuntime.connectedStore!}
+                          blockId={blockId}
+                          baseDepth={baseDepth}
+                      />
+                  ),
+                  renderEditable: (blockId, options, baseDepth) => (
+                      <ConnectedStructuralEditableBlock
+                          key={blockId}
+                          store={hostRuntime.connectedStore!}
+                          blockId={blockId}
+                          options={options}
+                          baseDepth={baseDepth}
+                      />
+                  ),
+              }
+            : null,
+        [blockDragStore, connectedRenderServices, hostRuntime?.connectedStore],
+    );
+
+    const latestAnnotationRenderServicesRef = useRef<BlockEditorAnnotationRenderServices | null>(null);
     const annotationRenderServices = useMemo<BlockEditorAnnotationRenderServices>(() => ({
         all: () => annotations,
         byPresentation: (presentation) => renderedAnnotationsByPresentation(annotations, presentation),
+        idsByPresentation: (presentation) =>
+            annotations
+                .filter((annotation) => annotation.data.presentation === presentation)
+                .map((annotation) => annotation.id),
         byId: (id) => annotationsById.get(id) ?? null,
         popoverTextById: () => popoverTextById,
         footnoteNumberById: () => footnoteNumberById,
@@ -3217,6 +3674,54 @@ export function BlockRichTextEditor({
         setPopoverFocusPinned,
         showPopover,
     ]);
+    latestAnnotationRenderServicesRef.current = annotationRenderServices;
+    const connectedAnnotationRuntime = useMemo<BlockEditorConnectedAnnotationRuntime | null>(
+        () => hostRuntime?.connectedStore
+            ? {
+                  store: hostRuntime.connectedStore,
+                  current: () => {
+                      const current = latestAnnotationRenderServicesRef.current;
+                      if (!current) throw new Error('Connected annotation services are not ready.');
+                      return current;
+                  },
+                  currentState: () => latestReplicaRef.current.state,
+              }
+            : null,
+        [hostRuntime?.connectedStore],
+    );
+
+    const renderBlockContext: RenderBlockContext = {
+        ...editorController,
+        controller: editorController,
+        dragStatus,
+        blocks,
+        state: replica.state,
+        attachments,
+        userId,
+        charIdsByBlock,
+        visibleBlockIdSet,
+        rainbowLamportIds,
+        selection: primaryResolvedSelection,
+        hasMultipleSelections: resolvedSelectionSet.entries.length > 1,
+        decorationsByBlock,
+        blockLevelDecorationsByBlock,
+        pendingCaretRestoreBlockIdRef,
+        suppressNextBlockFocusSelectionRef,
+        suppressNextBlockKeySelectionRef,
+        draggingSubtreeIds,
+        draggingId,
+        dropTarget,
+        cellDragBlockDropTarget,
+        orderedListNumbers,
+        popoverTextById,
+        footnoteNumberById,
+        inlineRenderers,
+        blockRenderFeatures,
+        registry,
+        layoutEligibleBlockIds,
+        annotations: annotationRenderServices,
+    };
+    latestRenderBlockContextRef.current = renderBlockContext;
 
     const renderDestination = (destination: 'footer' | 'sidebar' | 'floating'): ReactElement | null => {
         const renderers = registry.destinationRenderers.get(destination) ?? [];
@@ -3238,6 +3743,10 @@ export function BlockRichTextEditor({
     };
 
     return (
+        <BlockEditorControllerContext.Provider value={editorController}>
+        <BlockEditorConnectedRenderServicesContext.Provider value={connectedRenderServices}>
+        <BlockEditorConnectedAnnotationRuntimeContext.Provider value={connectedAnnotationRuntime}>
+        <BlockEditorConnectedStructuralRuntimeContext.Provider value={connectedStructuralRuntime}>
         <article className={replica.online ? 'editorPanel' : 'editorPanel offline'}>
             <header className="editorHeader">
                 <div>
@@ -3368,85 +3877,10 @@ export function BlockRichTextEditor({
                         }}
                         onKeyUp={captureSelection}
                     >
-                        {renderTree.map((node) =>
-                            renderBlockNode(node, {
-                                blocks,
-                                state: replica.state,
-                                attachments,
-                                userId,
-                                charIdsByBlock,
-                                visibleBlockIdSet,
-                                rainbowLamportIds,
-                                selection: primaryResolvedSelection,
-                                hasMultipleSelections: resolvedSelectionSet.entries.length > 1,
-                                decorationsByBlock,
-                                blockLevelDecorationsByBlock,
-                                pendingCaretRestoreBlockIdRef,
-                                suppressNextBlockFocusSelectionRef,
-                                suppressNextBlockKeySelectionRef,
-                                draggingSubtreeIds,
-                                draggingId,
-                                dropTarget,
-                                cellDragBlockDropTarget,
-                                setCellDragBlockDropTarget,
-                                registerRow,
-                                startDrag,
-                                orderedListNumbers,
-                                popoverTextById,
-                                footnoteNumberById,
-                                inlineRenderers,
-                                blockRenderFeatures,
-                                registry,
-                                annotations: annotationRenderServices,
-                                onPopoverTriggerEnter: showPopover,
-                                onPopoverTriggerLeave: schedulePopoverHideFromPointer,
-                                openLinkFromCurrentSelection: () => {
-                                    if (!isToolbarCommandAvailable('link:edit')) return;
-                                    openLinkFromCurrentSelection();
-                                },
-                                showLinkHoverFromRange,
-                                hideLinkHover: scheduleLinkHoverHide,
-                                showCodeHoverFromRange,
-                                hideCodeHover: scheduleCodeHoverHide,
-                                openInlineEmbed: openEmbedPopover,
-                                insertText: insertTextWithPendingMarks,
-                                runInlineMarkToggle: (markType) => {
-                                    if (!isToolbarCommandAvailable(inlineMarkToolbarCommandId(markType))) return;
-                                    runInlineMarkToggle(markType);
-                                },
-                                runCodeToggle: () => {
-                                    if (!isToolbarCommandAvailable('mark:code')) return;
-                                    runCodeToggle();
-                                },
-                                runCommand: runRegistryCommand,
-                                pollModeForBlock,
-                                setPollModeForBlock,
-                                slideDeckUiForBlock,
-                                setSlideDeckUiForBlock,
-                                orphanSlideModeForBlock,
-                                setOrphanSlideModeForBlock,
-                                runEditCommand,
-                                runBlockControlCommand,
-                                focusBlockSelectionTarget,
-                                startBlockDragFromHandle,
-                                onCopy: copyRichSelection,
-                                onCut: cutRichSelection,
-                                onPaste: pasteFromClipboard,
-                                moveCaretHorizontally,
-                                moveCaretVertically,
-                                moveTableSelectionByArrowKey,
-                                extendTableSelectionByArrowKey,
-                                moveSelectionsHorizontallyEverywhere,
-                                moveSelectionsVerticallyEverywhere,
-                                extendSelectionsHorizontallyEverywhere,
-                                extendSelectionsVerticallyEverywhere,
-                                extendSelectionVerticallyWithVisualIntent,
-                                onUndo,
-                                onRedo,
-                                onKeystroke,
-                                onInputMeasured,
-                                onDisplayInputRenderStarted,
-                            }),
+                        {hostRuntime?.connectedStore ? (
+                            <ConnectedBlockDocument store={hostRuntime.connectedStore} />
+                        ) : (
+                            renderRootBlockNodes(renderTree, renderBlockContext)
                         )}
                     </div>
                     {renderDestination('footer')}
@@ -3501,10 +3935,12 @@ export function BlockRichTextEditor({
                 onClose={() => setEmbedPopover(null)}
             />
         </article>
+        </BlockEditorConnectedStructuralRuntimeContext.Provider>
+        </BlockEditorConnectedAnnotationRuntimeContext.Provider>
+        </BlockEditorConnectedRenderServicesContext.Provider>
+        </BlockEditorControllerContext.Provider>
     );
 }
-
-type RenderTreeNode = BlockEditorRenderedBlockNode<DefaultBlockEditorMeta>;
 
 type SlideDeckUiState = BlockEditorSlideDeckUiState;
 type OrphanSlideDisplayMode = BlockEditorOrphanSlideDisplayMode;
@@ -3578,35 +4014,10 @@ const staticPluginCommandContext = (
     };
 };
 
-type RenderBlockContext = {
-    blocks: RichFormattedBlock[];
-    state: Replica['state'];
-    attachments: AttachmentStore;
-    userId: string;
-    charIdsByBlock: Map<string, string[]>;
-    visibleBlockIdSet: Set<string>;
-    rainbowLamportIds: boolean;
-    selection: EditorSelection;
-    hasMultipleSelections: boolean;
-    decorationsByBlock: Map<string, BlockSelectionDecorations>;
-    blockLevelDecorationsByBlock: Map<string, BlockLevelSelectionDecorations>;
-    pendingCaretRestoreBlockIdRef: MutableRefObject<string | null>;
-    suppressNextBlockFocusSelectionRef: MutableRefObject<boolean>;
-    suppressNextBlockKeySelectionRef: MutableRefObject<boolean>;
-    draggingSubtreeIds: Set<string>;
-    draggingId: string | null;
-    dropTarget: DropTarget | null;
-    cellDragBlockDropTarget: DropTarget | null;
+export type BlockEditorController = {
     setCellDragBlockDropTarget(target: DropTarget | null): void;
     registerRow(id: string, element: HTMLElement | null): void;
     startDrag: ReturnType<typeof useBlockReorder>['startDrag'];
-    orderedListNumbers: Map<string, number>;
-    popoverTextById: Map<string, string>;
-    footnoteNumberById: Map<string, number>;
-    inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
-    blockRenderFeatures: BlockRenderFeatures;
-    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
-    annotations: BlockEditorAnnotationRenderServices;
     runEditCommand(
         command: (current: Replica, selection: RetainedSelectionSet) => MultiCommandResult,
     ): void;
@@ -3670,25 +4081,265 @@ type RenderBlockContext = {
     onDisplayInputRenderStarted(label: string, started: number): void;
 };
 
-const buildRenderTree = (blocks: RichFormattedBlock[]): RenderTreeNode[] => {
-    const roots: RenderTreeNode[] = [];
-    const stack: RenderTreeNode[] = [];
-    for (const block of blocks) {
-        const node: RenderTreeNode = {id: block.id, block, children: []};
-        while (stack.length && stack[stack.length - 1].block.depth >= block.depth) stack.pop();
-        const parent = stack[stack.length - 1];
-        if (parent) {
-            parent.children.push(node);
-        } else {
-            roots.push(node);
-        }
-        stack.push(node);
-    }
-    return roots;
+export const BlockEditorControllerContext = createContext<BlockEditorController | null>(null);
+
+export const useBlockEditorController = (): BlockEditorController => {
+    const controller = useContext(BlockEditorControllerContext);
+    if (!controller) throw new Error('BlockEditorControllerContext is missing.');
+    return controller;
 };
 
-const blockPlainText = (block: RichFormattedBlock): string =>
-    block.runs.map((run) => run.text).join('');
+type RenderBlockContext = BlockEditorController & {
+    controller: BlockEditorController;
+    dragStatus: BlockReorderStatus;
+    blocks: RichFormattedBlock[];
+    state: Replica['state'];
+    attachments: AttachmentStore;
+    userId: string;
+    charIdsByBlock: Map<string, string[]>;
+    visibleBlockIdSet: Set<string>;
+    rainbowLamportIds: boolean;
+    selection: EditorSelection;
+    hasMultipleSelections: boolean;
+    decorationsByBlock: Map<string, BlockSelectionDecorations>;
+    blockLevelDecorationsByBlock: Map<string, BlockLevelSelectionDecorations>;
+    pendingCaretRestoreBlockIdRef: MutableRefObject<string | null>;
+    suppressNextBlockFocusSelectionRef: MutableRefObject<boolean>;
+    suppressNextBlockKeySelectionRef: MutableRefObject<boolean>;
+    draggingSubtreeIds: Set<string>;
+    draggingId: string | null;
+    dropTarget: DropTarget | null;
+    cellDragBlockDropTarget: DropTarget | null;
+    orderedListNumbers: Map<string, number>;
+    popoverTextById: Map<string, string>;
+    footnoteNumberById: Map<string, number>;
+    inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
+    blockRenderFeatures: BlockRenderFeatures;
+    registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
+    layoutEligibleBlockIds: Set<string>;
+    annotations: BlockEditorAnnotationRenderServices;
+};
+
+type BlockEditorConnectedRenderServices = {
+    current(): RenderBlockContext;
+    dragStore: BlockEditorDragStore;
+};
+
+const BlockEditorConnectedRenderServicesContext =
+    createContext<BlockEditorConnectedRenderServices | null>(null);
+
+const useBlockEditorConnectedRenderServices = (): BlockEditorConnectedRenderServices => {
+    const services = useContext(BlockEditorConnectedRenderServicesContext);
+    if (!services) throw new Error('BlockEditorConnectedRenderServicesContext is missing.');
+    return services;
+};
+
+const EMPTY_CONNECTED_SELECTION: EditorSelection = caret('', 0);
+
+const ConnectedBlockDocument = memo(function ConnectedBlockDocument({
+    store,
+}: {
+    store: BlockEditorConnectedStore;
+}): ReactElement {
+    const root = useConnectedRootSnapshot(store);
+    return (
+        <>
+            {root.linearRootIds.map((blockId) => (
+                <ConnectedBlockNode key={blockId} store={store} blockId={blockId} />
+            ))}
+            {root.positionedRoots.length ? (
+                <div className="positionedBlockLayer">
+                    {root.positionedRoots.map((entry) => (
+                        <div
+                            key={entry.blockId}
+                            className={[
+                                'positionedBlock',
+                                entry.dims.height === undefined ? '' : 'positionedBlockWithHeight',
+                            ].filter(Boolean).join(' ')}
+                            style={positionedBlockStyle(entry)}
+                            data-positioned-block-id={entry.blockId}
+                        >
+                            <ConnectedBlockNode store={store} blockId={entry.blockId} />
+                        </div>
+                    ))}
+                </div>
+            ) : null}
+        </>
+    );
+});
+
+const ConnectedBlockNode = memo(function ConnectedBlockNodeComponent({
+    store,
+    blockId,
+    baseDepth,
+}: {
+    store: BlockEditorConnectedStore;
+    blockId: string;
+    baseDepth?: number;
+}): ReactElement | null {
+    const snapshot = useConnectedBlockSnapshot(store, blockId);
+    const services = useBlockEditorConnectedRenderServices();
+    useBlockEditorDragSnapshot(
+        services.dragStore,
+        blockId,
+        snapshot?.kind === 'document' && Boolean(snapshot.compatibilityDocumentView),
+    );
+    if (!snapshot || snapshot.kind !== 'document') return null;
+    const current = services.current();
+    const rowContext = connectedRowContext(current, snapshot);
+
+    if (snapshot.compatibilityDocumentView) {
+        const node = findRenderTreeNode(snapshot.compatibilityDocumentView.renderTree, blockId);
+        return node ? renderBlockNode(node, current) : null;
+    }
+
+    const block = baseDepth === undefined
+        ? snapshot.block
+        : {...snapshot.block, depth: Math.max(0, snapshot.block.depth - baseDepth)};
+    const node: RenderTreeNode = {id: block.id, block, children: []};
+    const pluginRenderer = rowContext.registry.blockRenderers.get(block.block.meta.type);
+    if (pluginRenderer) {
+        const pluginRendered = pluginRenderer.render(
+            node,
+            connectedPluginBlockRenderContext(rowContext, store),
+        );
+        if (pluginRendered) {
+            return pluginRenderer.children === 'renderer' ? (
+                <Fragment>{pluginRendered}</Fragment>
+            ) : (
+                <div className="renderTreeBranch">
+                    {pluginRendered}
+                    {snapshot.childIds.map((childId) => (
+                        <ConnectedBlockNode key={childId} store={store} blockId={childId} />
+                    ))}
+                </div>
+            );
+        }
+    }
+    return (
+        <div className="renderTreeBranch">
+            {renderEditableBlock(block, rowContext)}
+            {snapshot.childIds.map((childId) => (
+                <ConnectedBlockNode key={childId} store={store} blockId={childId} />
+            ))}
+        </div>
+    );
+});
+
+const ConnectedStructuralEditableBlock = memo(function ConnectedStructuralEditableBlockComponent({
+    store,
+    blockId,
+    options,
+    baseDepth,
+}: {
+    store: BlockEditorConnectedStore;
+    blockId: string;
+    options?: BlockEditorEditableBlockOptions;
+    baseDepth?: number;
+}): ReactElement | null {
+    const snapshot = useConnectedBlockSnapshot(store, blockId);
+    const services = useBlockEditorConnectedRenderServices();
+    useBlockEditorDragSnapshot(services.dragStore, blockId, false);
+    if (!snapshot || snapshot.kind !== 'document') return null;
+    const block = baseDepth === undefined
+        ? snapshot.block
+        : {...snapshot.block, depth: Math.max(0, snapshot.block.depth - baseDepth)};
+    return renderEditableBlock(
+        block,
+        connectedRowContext(services.current(), snapshot),
+        options,
+    );
+});
+
+const connectedRowContext = (
+    context: RenderBlockContext,
+    snapshot: BlockEditorDocumentBlockSnapshot,
+): RenderBlockContext => ({
+    ...context,
+    rainbowLamportIds: snapshot.rainbowLamportIds,
+    selection: snapshot.selection ?? EMPTY_CONNECTED_SELECTION,
+    visibleBlockIdSet: snapshot.visibleBlockIdSet as Set<string>,
+    popoverTextById: snapshot.popoverTextById as Map<string, string>,
+    footnoteNumberById: snapshot.footnoteNumberById as Map<string, number>,
+});
+
+const connectedPluginBlockRenderContext = (
+    context: RenderBlockContext,
+    store: BlockEditorConnectedStore,
+): BlockEditorBlockRenderContext<DefaultBlockEditorMeta> => {
+    const compatibility = pluginBlockRenderContext(context);
+    return {
+        ...compatibility,
+        blocks: {
+            renderEditableBlock: (nodeOrBlock, options) =>
+                renderEditableBlock(
+                    'children' in nodeOrBlock ? nodeOrBlock.block : nodeOrBlock,
+                    context,
+                    options,
+                ),
+            renderChildren: (node) =>
+                (connectedDocumentSnapshot(store, node.id)?.childIds ?? []).map((childId) => (
+                    <ConnectedBlockNode key={childId} store={store} blockId={childId} />
+                )),
+            renderChildrenAtRelativeDepth: (node, baseDepth) =>
+                (connectedDocumentSnapshot(store, node.id)?.childIds ?? []).map((childId) => (
+                    <ConnectedBlockNode
+                        key={childId}
+                        store={store}
+                        blockId={childId}
+                        baseDepth={baseDepth}
+                    />
+                )),
+            renderNodeAtRelativeDepth: (node, baseDepth) => (
+                <ConnectedBlockNode
+                    key={node.id}
+                    store={store}
+                    blockId={node.id}
+                    baseDepth={baseDepth}
+                />
+            ),
+            blockText: blockPlainText,
+            nodeText: (node) => blockPlainText(node.block),
+        },
+    };
+};
+
+const connectedDocumentSnapshot = (
+    store: BlockEditorConnectedStore,
+    blockId: string,
+): BlockEditorDocumentBlockSnapshot | null => {
+    const snapshot = store.getBlockSnapshot(blockId);
+    return snapshot?.kind === 'document' ? snapshot : null;
+};
+
+const findRenderTreeNode = (
+    roots: readonly RenderTreeNode[],
+    blockId: string,
+): RenderTreeNode | null => {
+    for (const node of roots) {
+        if (node.id === blockId) return node;
+        const child = findRenderTreeNode(node.children, blockId);
+        if (child) return child;
+    }
+    return null;
+};
+
+const positionedLayoutEligibleBlockIds = (roots: RenderTreeNode[]): Set<string> => {
+    const result = new Set<string>();
+    for (const node of roots) {
+        result.add(node.id);
+        if (node.block.block.meta.type !== 'slide') continue;
+        for (const child of node.children) result.add(child.id);
+    }
+    const visit = (node: RenderTreeNode) => {
+        if (node.block.block.meta.type === 'slide') {
+            for (const child of node.children) result.add(child.id);
+        }
+        for (const child of node.children) visit(child);
+    };
+    for (const node of roots) visit(node);
+    return result;
+};
 
 const pluginBlockRenderContext = (
     context: RenderBlockContext,
@@ -3946,7 +4597,51 @@ const pluginBlockRenderContext = (
     annotations: context.annotations,
 });
 
-const renderBlockNode = (node: RenderTreeNode, context: RenderBlockContext): ReactElement => {
+const renderRootBlockNodes = (
+    nodes: RenderTreeNode[],
+    context: RenderBlockContext,
+): ReactElement => {
+    const {linear, positioned} = partitionPositionedChildren(nodes);
+    return (
+        <>
+            {linear.map((node) => renderBlockNode(node, context))}
+            {positioned.length ? (
+                <div className="positionedBlockLayer">
+                    {positioned.map((entry) => renderPositionedBlock(entry, context, 'positionedBlock'))}
+                </div>
+            ) : null}
+        </>
+    );
+};
+
+const renderPositionedBlock = (
+    entry: PositionedBlockEntry<DefaultBlockEditorMeta>,
+    context: RenderBlockContext,
+    className: string,
+): ReactElement => (
+    <div
+        key={entry.node.id}
+        className={[
+            className,
+            entry.dims.height === undefined ? '' : 'positionedBlockWithHeight',
+        ].filter(Boolean).join(' ')}
+        style={positionedBlockStyle(entry)}
+        data-positioned-block-id={entry.node.id}
+    >
+        {renderBlockNode(entry.node, context)}
+    </div>
+);
+
+const renderBlockNode = (node: RenderTreeNode, context: RenderBlockContext): ReactElement => (
+    <BlockNode key={node.id} node={node} context={context} />
+);
+
+type BlockNodeProps = {
+    node: RenderTreeNode;
+    context: RenderBlockContext;
+};
+
+function BlockNode({node, context}: BlockNodeProps): ReactElement {
     const meta = node.block.block.meta;
     const pluginRenderer = context.registry.blockRenderers.get(meta.type);
     if (pluginRenderer) {
@@ -3963,11 +4658,20 @@ const renderBlockNode = (node: RenderTreeNode, context: RenderBlockContext): Rea
         }
     }
     return (
-        <div key={node.block.id} className="renderTreeBranch">
+        <div className="renderTreeBranch">
             {renderEditableBlock(node.block, context)}
             {node.children.map((child) => renderBlockNode(child, context))}
         </div>
     );
+}
+
+const markClipboardEventUnhandled = (event: ClipboardEvent<HTMLElement>): boolean => {
+    const nativeEvent = event.nativeEvent as ClipboardEvent<HTMLElement>['nativeEvent'] & {
+        __umkehrBlockEditorClipboardHandled?: boolean;
+    };
+    if (nativeEvent.__umkehrBlockEditorClipboardHandled) return false;
+    nativeEvent.__umkehrBlockEditorClipboardHandled = true;
+    return true;
 };
 
 const eventFromEditableSurface = (target: EventTarget | null): boolean => {
@@ -4058,12 +4762,12 @@ const renderEditableBlock = (
                       : null
             }
             registerRow={context.registerRow}
-            onStartDrag={context.startDrag}
             onStartBlockDragFromHandle={context.startBlockDragFromHandle}
             popoverTextById={context.popoverTextById}
             footnoteNumberById={context.footnoteNumberById}
             inlineRenderers={context.inlineRenderers}
             blockRenderFeatures={context.blockRenderFeatures}
+            layoutEligible={context.layoutEligibleBlockIds.has(block.id)}
             registry={context.registry}
             onPopoverTriggerEnter={context.onPopoverTriggerEnter}
             onPopoverTriggerLeave={context.onPopoverTriggerLeave}
@@ -4266,6 +4970,54 @@ const renderEditableBlock = (
                     };
                 })
             }
+            onSetBlockLayoutDims={(dims) =>
+                context.runBlockControlCommand((current) => {
+                    const result = setBlockLayoutDims(
+                        current.state,
+                        block.id,
+                        dims,
+                        makeCommandContext(current),
+                    );
+                    return {
+                        state: result.state,
+                        ops: result.ops,
+                        selection: current.selection,
+                        commandLabel: 'Set block layout',
+                    };
+                })
+            }
+            onPatchBlockLayoutDims={(patch) =>
+                context.runBlockControlCommand((current) => {
+                    const result = patchBlockLayoutDims(
+                        current.state,
+                        block.id,
+                        patch,
+                        makeCommandContext(current),
+                    );
+                    return {
+                        state: result.state,
+                        ops: result.ops,
+                        selection: current.selection,
+                        commandLabel: 'Set block layout',
+                    };
+                })
+            }
+            onSetBlockZIndex={(zIndex) =>
+                context.runBlockControlCommand((current) => {
+                    const result = setBlockZIndex(
+                        current.state,
+                        block.id,
+                        zIndex,
+                        makeCommandContext(current),
+                    );
+                    return {
+                        state: result.state,
+                        ops: result.ops,
+                        selection: current.selection,
+                        commandLabel: 'Set block z-index',
+                    };
+                })
+            }
             onUpdateBlockMeta={(nextMeta) =>
                 context.runBlockControlCommand((current) => {
                     const result = setBlockMeta(current.state, block.id, nextMeta);
@@ -4349,12 +5101,12 @@ function EditableBlock({
     blockLevelDecoration,
     dropTarget,
     registerRow,
-    onStartDrag,
     onStartBlockDragFromHandle,
     popoverTextById,
     footnoteNumberById,
     inlineRenderers,
     blockRenderFeatures,
+    layoutEligible,
     registry,
     onPopoverTriggerEnter,
     onPopoverTriggerLeave,
@@ -4380,6 +5132,9 @@ function EditableBlock({
     onToggleTodo,
     onRunOptionCommand,
     onSetBlockStyle,
+    onSetBlockLayoutDims,
+    onPatchBlockLayoutDims,
+    onSetBlockZIndex,
     onUpdateBlockMeta,
     onCopy,
     onCut,
@@ -4429,12 +5184,12 @@ function EditableBlock({
     blockLevelDecoration: BlockLevelSelectionDecorations | null;
     dropTarget: DropTarget | null;
     registerRow(id: string, element: HTMLElement | null): void;
-    onStartDrag: ReturnType<typeof useBlockReorder>['startDrag'];
     onStartBlockDragFromHandle(blockId: string, event: PointerEvent<HTMLElement>): void;
     popoverTextById: Map<string, string>;
     footnoteNumberById: Map<string, number>;
     inlineRenderers: readonly BlockEditorInlineRenderer<DefaultBlockEditorMeta>[];
     blockRenderFeatures: BlockRenderFeatures;
+    layoutEligible: boolean;
     registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     onPopoverTriggerEnter(id: string, element: HTMLElement): void;
     onPopoverTriggerLeave(id?: string, transition?: PopoverPointerTransition): void;
@@ -4459,7 +5214,10 @@ function EditableBlock({
     onInlineEmbedOpen(charId: string, element: HTMLElement): void;
     onToggleTodo(): void;
     onRunOptionCommand(command: BlockEditorAnyCommand): void;
-    onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
+    onSetBlockStyle(attribute: RichBlockTextStyleAttribute, value: string | null): void;
+    onSetBlockLayoutDims(dims: BlockLayoutDims | null): void;
+    onPatchBlockLayoutDims(patch: Partial<BlockLayoutDims>): void;
+    onSetBlockZIndex(zIndex: number | null): void;
     onUpdateBlockMeta(meta: DefaultBlockEditorMeta): void;
     onCopy(event: ClipboardEvent<HTMLElement>): void;
     onCut(event: ClipboardEvent<HTMLElement>): void;
@@ -4493,6 +5251,10 @@ function EditableBlock({
     onInputMeasured(label: string, ms: number): void;
     onDisplayInputRenderStarted(label: string, started: number): void;
 }) {
+    if (renderInstrumentationForTests) {
+        recordRenderInstrumentation({kind: 'editable-block', blockId: block.id});
+    }
+
     const meta = block.block.meta;
     const hasBlockRenderFeature = blockRenderFeatures.has(meta.type);
     const tableKeyboardAvailable = registry.commands.has('table:keyboard-navigation');
@@ -4509,6 +5271,8 @@ function EditableBlock({
     const codeLanguage = isCodeBlock ? meta.language : '';
     const blockText = block.runs.map((run) => run.text).join('');
     const blockStyle = blockStyleProps(block.block.style);
+    const layoutDims = blockLayoutDimsValue(block.block.style);
+    const blockRowRef = useRef<HTMLDivElement | null>(null);
     const syntaxTokens = useMemo(
         () => (isRenderedCodeBlock ? highlightCode(codeText, codeLanguage) : undefined),
         [codeLanguage, codeText, isRenderedCodeBlock],
@@ -4820,10 +5584,126 @@ function EditableBlock({
         />
     );
     const renderedContent = renderContent ? renderContent(editableSurface) : editableSurface;
+    const enableLayout = () => {
+        const dims = initialBlockLayoutDims(blockRowRef.current);
+        if (dims) onSetBlockLayoutDims(dims);
+    };
+    const startLayoutDrag = (event: PointerEvent<HTMLElement>) => {
+        if (!layoutEligible) return;
+        const row = blockRowRef.current;
+        const storedDims = layoutDims ?? initialBlockLayoutDims(row);
+        if (!row || !storedDims) return;
+        const initialDims = layoutDims ? visibleBlockLayoutDims(row, layoutDims) : storedDims;
+        const geometry = layoutGeometryForRow(row, initialDims);
+        if (!geometry) return;
+        const previewTarget = positionedPreviewTargetForRow(row);
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        let latest = initialDims;
+        const move = (moveEvent: globalThis.PointerEvent) => {
+            moveEvent.preventDefault();
+            const left = clampLayoutValue(
+                initialDims.left + (moveEvent.clientX - startX) / geometry.scale,
+                0,
+                geometry.maxLeft,
+            );
+            const top = clampLayoutValue(
+                initialDims.top + (moveEvent.clientY - startY) / geometry.scale,
+                0,
+                geometry.maxTop,
+            );
+            latest = {...initialDims, left, top};
+            previewTarget.style.transform = `translate(${left - initialDims.left}px, ${top - initialDims.top}px)`;
+        };
+        const finish = () => {
+            cleanup();
+            previewTarget.style.transform = '';
+            onSetBlockLayoutDims(latest);
+        };
+        const cancel = () => {
+            cleanup();
+            previewTarget.style.transform = '';
+        };
+        const cleanup = () => {
+            row.ownerDocument.removeEventListener('pointermove', move);
+            row.ownerDocument.removeEventListener('pointerup', finish);
+            row.ownerDocument.removeEventListener('pointercancel', cancel);
+        };
+        row.ownerDocument.addEventListener('pointermove', move);
+        row.ownerDocument.addEventListener('pointerup', finish, {once: true});
+        row.ownerDocument.addEventListener('pointercancel', cancel, {once: true});
+    };
+    const startLayoutResize = (event: PointerEvent<HTMLButtonElement>) => {
+        if (!layoutEligible || !layoutDims) return;
+        const row = blockRowRef.current;
+        const geometry = layoutGeometryForRow(row, layoutDims);
+        if (!row || !geometry) return;
+        const previewTarget = positionedPreviewTargetForRow(row);
+        const initialRowWidth = row.style.width;
+        const initialRowHeight = row.style.height;
+        const initialPreviewWidth = previewTarget.style.width;
+        const initialPreviewHeight = previewTarget.style.height;
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const startWidth = layoutDims.width ?? geometry.rowWidth;
+        const startHeight = layoutDims.height ?? geometry.rowHeight;
+        let latest = layoutDims;
+        const move = (moveEvent: globalThis.PointerEvent) => {
+            moveEvent.preventDefault();
+            const width = clampLayoutValue(
+                startWidth + (moveEvent.clientX - startX) / geometry.scale,
+                1,
+                geometry.maxWidth,
+            );
+            const height = clampLayoutValue(
+                startHeight + (moveEvent.clientY - startY) / geometry.scale,
+                1,
+                geometry.maxHeight,
+            );
+            latest = {...layoutDims, width, height};
+            row.style.width = `${width}px`;
+            row.style.height = `${height}px`;
+            if (previewTarget !== row) {
+                previewTarget.style.width = `${width}px`;
+                previewTarget.style.height = `${height}px`;
+            }
+        };
+        const restorePreview = () => {
+            row.style.width = initialRowWidth;
+            row.style.height = initialRowHeight;
+            if (previewTarget !== row) {
+                previewTarget.style.width = initialPreviewWidth;
+                previewTarget.style.height = initialPreviewHeight;
+            }
+        };
+        const finish = () => {
+            cleanup();
+            row.style.width = initialRowWidth;
+            row.style.height = initialRowHeight;
+            onSetBlockLayoutDims(latest);
+        };
+        const cancel = () => {
+            cleanup();
+            restorePreview();
+        };
+        const cleanup = () => {
+            row.ownerDocument.removeEventListener('pointermove', move);
+            row.ownerDocument.removeEventListener('pointerup', finish);
+            row.ownerDocument.removeEventListener('pointercancel', cancel);
+        };
+        row.ownerDocument.addEventListener('pointermove', move);
+        row.ownerDocument.addEventListener('pointerup', finish, {once: true});
+        row.ownerDocument.addEventListener('pointercancel', cancel, {once: true});
+    };
 
     return (
         <div
             ref={(element) => {
+                blockRowRef.current = element;
                 if (registerBlockRow) registerRow(block.id, element);
             }}
             className={[
@@ -4858,12 +5738,24 @@ function EditableBlock({
                     meta={meta}
                     listNumber={blockRenderFeatures.has('list_item') ? listNumber : null}
                     blockRenderFeatures={blockRenderFeatures}
-                    onStartDrag={onStartDrag}
+                    onStartPositionDrag={
+                        layoutEligible && layoutDims && !hideInlineControls ? startLayoutDrag : undefined
+                    }
                     onStartBlockDragFromHandle={onStartBlockDragFromHandle}
                     onToggleTodo={onToggleTodo}
                 />
             )}
             {renderedContent}
+            {layoutEligible && layoutDims && !hideInlineControls ? (
+                <button
+                    type="button"
+                    className="blockLayoutHandle blockLayoutResizeHandle"
+                    aria-label="Resize block"
+                    onPointerDown={startLayoutResize}
+                >
+                    <BlockResizeIcon />
+                </button>
+            ) : null}
             {!hideInlineControls && (
                 <BlockOptions
                     blockId={block.id}
@@ -4871,12 +5763,32 @@ function EditableBlock({
                     state={state}
                     registry={registry}
                     style={block.block.style}
+                    layoutEligible={layoutEligible}
+                    onEnableLayout={enableLayout}
+                    onSetBlockLayoutDims={onSetBlockLayoutDims}
+                    onPatchBlockLayoutDims={onPatchBlockLayoutDims}
+                    onSetBlockZIndex={onSetBlockZIndex}
                     onRunCommand={onRunOptionCommand}
                     onSetBlockStyle={onSetBlockStyle}
                     onUpdateBlockMeta={onUpdateBlockMeta}
                 />
             )}
         </div>
+    );
+}
+
+function BlockResizeIcon() {
+    return (
+        <svg
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <path d="M9.5 3.5H12.5V6.5" />
+            <path d="M12.5 3.5L8.5 7.5" />
+            <path d="M6.5 12.5H3.5V9.5" />
+            <path d="M3.5 12.5L7.5 8.5" />
+        </svg>
     );
 }
 
@@ -4969,6 +5881,10 @@ function RichTextEditableSurfaceInner({
     mathRenderVersion: number;
     mathRenderer: MathRenderer | null;
 }) {
+    if (renderInstrumentationForTests) {
+        recordRenderInstrumentation({kind: 'editable-surface', blockId});
+    }
+
     const handledBeforeInputRef = useRef(false);
     const editableRef = useRef<HTMLDivElement>(null);
     const renderedRunsRef = useRef('');
@@ -5331,6 +6247,7 @@ function RichTextEditableSurfaceInner({
             }}
             onPaste={(event) => {
                 if (!onPaste) return;
+                event.stopPropagation();
                 measureInput(onInputMeasured, 'Paste', () => onPaste(event));
             }}
         />
@@ -5383,7 +6300,7 @@ function BlockAffordance({
     meta,
     listNumber,
     blockRenderFeatures,
-    onStartDrag,
+    onStartPositionDrag,
     onStartBlockDragFromHandle,
     onToggleTodo,
 }: {
@@ -5391,11 +6308,15 @@ function BlockAffordance({
     meta: DefaultBlockEditorMeta;
     listNumber: number | null;
     blockRenderFeatures: BlockRenderFeatures;
-    onStartDrag: ReturnType<typeof useBlockReorder>['startDrag'];
+    onStartPositionDrag?: (event: PointerEvent<HTMLElement>) => void;
     onStartBlockDragFromHandle(blockId: string, event: PointerEvent<HTMLElement>): void;
     onToggleTodo(): void;
 }) {
     const selectAndStartDrag = (event: PointerEvent<HTMLElement>) => {
+        if (onStartPositionDrag) {
+            onStartPositionDrag(event);
+            return;
+        }
         onStartBlockDragFromHandle(blockId, event);
     };
 
@@ -5475,6 +6396,11 @@ function BlockOptions({
     state,
     registry,
     style,
+    layoutEligible,
+    onEnableLayout,
+    onSetBlockLayoutDims,
+    onPatchBlockLayoutDims,
+    onSetBlockZIndex,
     onRunCommand,
     onSetBlockStyle,
     onUpdateBlockMeta,
@@ -5485,10 +6411,21 @@ function BlockOptions({
     state: CachedState<DefaultBlockEditorMeta>;
     registry: BlockEditorRegistry<DefaultBlockEditorMeta>;
     style?: BlockStyle;
+    layoutEligible: boolean;
+    onEnableLayout(): void;
+    onSetBlockLayoutDims(dims: BlockLayoutDims | null): void;
+    onPatchBlockLayoutDims(patch: Partial<BlockLayoutDims>): void;
+    onSetBlockZIndex(zIndex: number | null): void;
     onRunCommand(command: BlockEditorAnyCommand): void;
-    onSetBlockStyle(attribute: RichBlockStyleAttribute, value: string | null): void;
+    onSetBlockStyle(attribute: RichBlockTextStyleAttribute, value: string | null): void;
     onUpdateBlockMeta(meta: DefaultBlockEditorMeta): void;
 }) {
+    const [open, setOpen] = useState(false);
+    const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
+    const [menuPosition, setMenuPosition] = useState<BlockOptionsMenuPosition | null>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+    const menuId = useId();
     let label = 'Block style options';
     const pluginPanels: ReactElement[] = [];
     for (const panel of registry.optionPanels.get(block.meta.type) ?? []) {
@@ -5513,25 +6450,240 @@ function BlockOptions({
         <>
             {pluginPanels}
             <BlockStyleControls style={style} onSetBlockStyle={onSetBlockStyle} />
+            {layoutEligible ? (
+                <BlockLayoutControls
+                    style={style}
+                    onEnableLayout={onEnableLayout}
+                    onSetLayoutDims={onSetBlockLayoutDims}
+                    onPatchLayoutDims={onPatchBlockLayoutDims}
+                    onSetZIndex={onSetBlockZIndex}
+                />
+            ) : null}
         </>
     );
+    const popoverAvailable = blockOptionsPopoverAvailable(portalRoot?.ownerDocument ?? null);
+    const closeMenu = useCallback(() => {
+        const popover = blockOptionsPopoverElement(menuRef.current);
+        if (popover && blockOptionsPopoverIsOpen(popover)) {
+            try {
+                popover.hidePopover();
+            } catch {
+                // The menu is already closing or has been detached.
+            }
+        }
+        setOpen(false);
+        setMenuPosition(null);
+    }, []);
+    const openMenu = useCallback(() => {
+        const button = buttonRef.current;
+        if (!button) return;
+        setPortalRoot(button.ownerDocument.body);
+        setMenuPosition(null);
+        setOpen(true);
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!open) return;
+        const button = buttonRef.current;
+        const menu = menuRef.current;
+        if (!button || !menu) return;
+        const popover = blockOptionsPopoverElement(menu);
+        if (popover && !blockOptionsPopoverIsOpen(popover)) {
+            try {
+                popover.showPopover({source: button});
+            } catch {
+                // Fall back to the fixed-position portal behavior.
+            }
+        }
+        const next = blockOptionsMenuPosition(button, menu);
+        setMenuPosition((current) =>
+            current?.top === next.top && current.left === next.left && current.ready === next.ready
+                ? current
+                : next,
+        );
+    }, [controls, open]);
+
+    useEffect(() => {
+        if (!open) return;
+        const button = buttonRef.current;
+        const menu = menuRef.current;
+        const ownerDocument = button?.ownerDocument ?? menu?.ownerDocument;
+        const ownerWindow = ownerDocument?.defaultView;
+        if (!ownerDocument || !ownerWindow) return;
+
+        const handlePointerDown = (event: globalThis.PointerEvent) => {
+            if (
+                blockOptionsEventContains(event, buttonRef.current) ||
+                blockOptionsEventContains(event, menuRef.current)
+            ) {
+                return;
+            }
+            closeMenu();
+        };
+        const handleScroll = (event: Event) => {
+            if (blockOptionsEventTargetInside(event.target, menuRef.current)) return;
+            closeMenu();
+        };
+        const handleResize = () => closeMenu();
+
+        ownerDocument.addEventListener('pointerdown', handlePointerDown, true);
+        ownerWindow.addEventListener('scroll', handleScroll, true);
+        ownerWindow.addEventListener('resize', handleResize);
+        return () => {
+            ownerDocument.removeEventListener('pointerdown', handlePointerDown, true);
+            ownerWindow.removeEventListener('scroll', handleScroll, true);
+            ownerWindow.removeEventListener('resize', handleResize);
+        };
+    }, [closeMenu, open]);
+
+    useEffect(() => {
+        if (!open) return;
+        const menu = menuRef.current;
+        if (!menu || !blockOptionsPopoverElement(menu)) return;
+        const handleToggle = (event: Event) => {
+            const nextState = (event as Event & {newState?: string}).newState;
+            if (nextState === 'closed') {
+                setOpen(false);
+                setMenuPosition(null);
+            }
+        };
+        menu.addEventListener('toggle', handleToggle);
+        return () => menu.removeEventListener('toggle', handleToggle);
+    }, [open]);
+
+    const menu = open && portalRoot
+        ? createPortal(
+              <div
+                  id={menuId}
+                  ref={menuRef}
+                  className="blockOptionsMenu blockOptionsMenuPortal"
+                  role="dialog"
+                  aria-label={label}
+                  contentEditable={false}
+                  popover={popoverAvailable ? 'auto' : undefined}
+                  style={
+                      {
+                          top: menuPosition?.top ?? 0,
+                          left: menuPosition?.left ?? 0,
+                          visibility: menuPosition?.ready ? undefined : 'hidden',
+                      } as CSSProperties
+                  }
+                  onPointerDown={stopEditorControlEvent}
+                  onMouseDown={stopEditorControlEvent}
+                  onMouseUp={stopEditorControlEvent}
+                  onClick={stopEditorControlEvent}
+                  onKeyDown={(event) => {
+                      if (event.key !== 'Escape') return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      closeMenu();
+                  }}
+              >
+                  {controls}
+              </div>,
+              portalRoot,
+          )
+        : null;
 
     return (
-        <details
-            className={['blockOptions', className ?? ''].filter(Boolean).join(' ')}
+        <div
+            className={['blockOptions', open ? 'blockOptionsOpen' : '', className ?? ''].filter(Boolean).join(' ')}
             contentEditable={false}
             onPointerDown={stopEditorControlEvent}
             onMouseDown={stopEditorControlEvent}
             onMouseUp={stopEditorControlEvent}
             onClick={stopEditorControlEvent}
         >
-            <summary className="blockOptionsButton" aria-label={label}>
+            <button
+                ref={buttonRef}
+                type="button"
+                className="blockOptionsButton"
+                aria-label={label}
+                aria-expanded={open}
+                aria-controls={menuId}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    if (open) {
+                        closeMenu();
+                    } else {
+                        openMenu();
+                    }
+                }}
+                onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || !open) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeMenu();
+                }}
+            >
                 <span aria-hidden="true">...</span>
-            </summary>
-            <div className="blockOptionsMenu">{controls}</div>
-        </details>
+            </button>
+            {menu}
+        </div>
     );
 }
+
+type BlockOptionsMenuPosition = {
+    top: number;
+    left: number;
+    ready: boolean;
+};
+
+type BlockOptionsPopoverElement = HTMLElement & {
+    showPopover(options?: {source?: HTMLElement}): void;
+    hidePopover(): void;
+};
+
+const BLOCK_OPTIONS_MENU_MARGIN = 8;
+const BLOCK_OPTIONS_MENU_GAP = 4;
+
+const blockOptionsPopoverAvailable = (ownerDocument: Document | null): boolean => {
+    const prototype = ownerDocument?.defaultView?.HTMLElement?.prototype as Partial<BlockOptionsPopoverElement> | undefined;
+    return typeof prototype?.showPopover === 'function' && typeof prototype.hidePopover === 'function';
+};
+
+const blockOptionsPopoverElement = (element: HTMLElement | null): BlockOptionsPopoverElement | null =>
+    element && blockOptionsPopoverAvailable(element.ownerDocument)
+        ? (element as BlockOptionsPopoverElement)
+        : null;
+
+const blockOptionsPopoverIsOpen = (element: HTMLElement): boolean => {
+    try {
+        return element.matches(':popover-open');
+    } catch {
+        return false;
+    }
+};
+
+const blockOptionsMenuPosition = (
+    button: HTMLElement,
+    menu: HTMLElement,
+): BlockOptionsMenuPosition => {
+    const ownerWindow = button.ownerDocument.defaultView;
+    const viewportWidth = ownerWindow?.innerWidth ?? 0;
+    const viewportHeight = ownerWindow?.innerHeight ?? 0;
+    const buttonRect = button.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const maxLeft = Math.max(BLOCK_OPTIONS_MENU_MARGIN, viewportWidth - menuRect.width - BLOCK_OPTIONS_MENU_MARGIN);
+    const maxTop = Math.max(BLOCK_OPTIONS_MENU_MARGIN, viewportHeight - menuRect.height - BLOCK_OPTIONS_MENU_MARGIN);
+    return {
+        top: clampLayoutValue(buttonRect.bottom + BLOCK_OPTIONS_MENU_GAP, BLOCK_OPTIONS_MENU_MARGIN, maxTop),
+        left: clampLayoutValue(buttonRect.right - menuRect.width, BLOCK_OPTIONS_MENU_MARGIN, maxLeft),
+        ready: true,
+    };
+};
+
+const blockOptionsEventContains = (event: Event, element: HTMLElement | null): boolean => {
+    if (!element) return false;
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+    return path.includes(element) || blockOptionsEventTargetInside(event.target, element);
+};
+
+const blockOptionsEventTargetInside = (target: EventTarget | null, element: HTMLElement | null): boolean => {
+    if (!element || !target) return false;
+    const ownerWindow = element.ownerDocument.defaultView;
+    return Boolean(ownerWindow && target instanceof ownerWindow.Node && element.contains(target));
+};
 
 const BLOCK_STYLE_SIZE_VALUES: Record<RichBlockStyleSize, string> = {
     xsmall: '0.85em',
@@ -5561,6 +6713,82 @@ const blockStyleProps = (style: BlockStyle | undefined): CSSProperties => {
     if (padding) result.padding = BLOCK_STYLE_PADDING_VALUES[padding];
     return result;
 };
+
+const initialBlockLayoutDims = (row: HTMLElement | null): BlockLayoutDims | null => {
+    if (!row) return null;
+    const position = layoutPositionForElement(row, row);
+    return position ? {left: position.left, top: position.top} : null;
+};
+
+const visibleBlockLayoutDims = (row: HTMLElement, dims: BlockLayoutDims): BlockLayoutDims => {
+    const target = positionedPreviewTargetForRow(row);
+    const position = layoutPositionForElement(row, target);
+    return position ? {...dims, left: position.left, top: position.top} : dims;
+};
+
+const layoutPositionForElement = (
+    row: HTMLElement,
+    element: HTMLElement,
+): Pick<BlockLayoutDims, 'left' | 'top'> | null => {
+    const slideSurface = row.closest<HTMLElement>('.slideSurface');
+    const surface = slideSurface ?? row.closest<HTMLElement>('.blockList');
+    if (!surface) return null;
+    const elementRect = element.getBoundingClientRect();
+    const surfaceRect = surface.getBoundingClientRect();
+    const scale = slideSurface
+        ? Number(row.closest<HTMLElement>('[data-slide-scale]')?.dataset.slideScale) || 1
+        : 1;
+    return {
+        left: roundLayoutNumber(Math.max(0, (elementRect.left - surfaceRect.left) / scale)),
+        top: roundLayoutNumber(Math.max(0, (elementRect.top - surfaceRect.top) / scale)),
+    };
+};
+
+const positionedPreviewTargetForRow = (row: HTMLElement): HTMLElement =>
+    row.closest<HTMLElement>('.slidePositionedBlock, .positionedBlock') ?? row;
+
+const layoutGeometryForRow = (
+    row: HTMLElement | null,
+    dims: BlockLayoutDims,
+): {
+    scale: number;
+    rowWidth: number;
+    rowHeight: number;
+    maxLeft: number;
+    maxTop: number;
+    maxWidth: number;
+    maxHeight: number;
+} | null => {
+    if (!row) return null;
+    const slideSurface = row.closest<HTMLElement>('.slideSurface');
+    const surface = slideSurface ?? row.closest<HTMLElement>('.blockList');
+    if (!surface) return null;
+    const scale = slideSurface
+        ? Number(row.closest<HTMLElement>('[data-slide-scale]')?.dataset.slideScale) || 1
+        : 1;
+    const rowRect = row.getBoundingClientRect();
+    const surfaceRect = surface.getBoundingClientRect();
+    const surfaceWidth = surfaceRect.width / scale;
+    const surfaceHeight = surfaceRect.height / scale;
+    const rowWidth = rowRect.width / scale;
+    const rowHeight = rowRect.height / scale;
+    const width = dims.width ?? rowWidth;
+    const height = dims.height ?? rowHeight;
+    return {
+        scale,
+        rowWidth,
+        rowHeight,
+        maxLeft: Math.max(0, surfaceWidth - width),
+        maxTop: Math.max(0, surfaceHeight - height),
+        maxWidth: Math.max(1, surfaceWidth - dims.left),
+        maxHeight: Math.max(1, surfaceHeight - dims.top),
+    };
+};
+
+const clampLayoutValue = (value: number, min: number, max: number): number =>
+    roundLayoutNumber(Math.max(min, Math.min(max, value)));
+
+const roundLayoutNumber = (value: number): number => Math.round(value * 100) / 100;
 
 const popoverTriggerFromEvent = (
     root: HTMLElement,
@@ -5720,96 +6948,6 @@ const occurrenceSelectionSet = (
     const resolved: EditorSelectionSet = {primaryId: primaryId || entries[0].id, entries};
     return retainSelectionSet(state, resolved);
 };
-
-const selectedPopoverIdsForSelection = (
-    blocks: RichFormattedBlock[],
-    selection: EditorSelection,
-    popoverTextById: Map<string, string>,
-): string[] => {
-    const segments = selectionSegmentsForBlocks(blocks, selection);
-    if (!segments.length) return [];
-
-    const selectedByBlock = new Map(segments.map((segment) => [segment.blockId, segment] as const));
-    const popoverRanges = new Map<
-        string,
-        Array<{blockId: string; startOffset: number; endOffset: number}>
-    >();
-
-    for (const block of blocks) {
-        let offset = 0;
-        for (const run of block.runs) {
-            const length = segmentText(run.text).length;
-            const ids = popoverIdsForRun(run, popoverTextById);
-            if (length && ids.length) {
-                for (const id of ids) {
-                    const ranges = popoverRanges.get(id) ?? [];
-                    ranges.push({
-                        blockId: block.id,
-                        startOffset: offset,
-                        endOffset: offset + length,
-                    });
-                    popoverRanges.set(id, ranges);
-                }
-            }
-            offset += length;
-        }
-    }
-
-    const result: string[] = [];
-    for (const [id, ranges] of popoverRanges) {
-        if (
-            ranges.every((range) => {
-                const selected = selectedByBlock.get(range.blockId);
-                return (
-                    selected &&
-                    selected.startOffset <= range.startOffset &&
-                    selected.endOffset >= range.endOffset
-                );
-            })
-        ) {
-            result.push(id);
-        }
-    }
-    return result;
-};
-
-const selectionSegmentsForBlocks = (
-    blocks: RichFormattedBlock[],
-    selection: EditorSelection,
-): Array<{blockId: string; startOffset: number; endOffset: number}> => {
-    if (selection.type !== 'range') return [];
-    const blockIds = blocks.map((block) => block.id);
-    const anchorIndex = blockIds.indexOf(selection.anchor.blockId);
-    const focusIndex = blockIds.indexOf(selection.focus.blockId);
-    if (anchorIndex < 0 || focusIndex < 0) return [];
-
-    let start = selection.anchor;
-    let end = selection.focus;
-    if (
-        anchorIndex > focusIndex ||
-        (anchorIndex === focusIndex && selection.anchor.offset > selection.focus.offset)
-    ) {
-        start = selection.focus;
-        end = selection.anchor;
-    }
-
-    const startIndex = blockIds.indexOf(start.blockId);
-    const endIndex = blockIds.indexOf(end.blockId);
-    const segments: Array<{blockId: string; startOffset: number; endOffset: number}> = [];
-    for (let index = startIndex; index <= endIndex; index++) {
-        const block = blocks[index];
-        const length = formattedBlockTextLength(block);
-        const startOffset = index === startIndex ? Math.min(start.offset, length) : 0;
-        const endOffset = index === endIndex ? Math.min(end.offset, length) : length;
-        if (startOffset < endOffset) {
-            segments.push({blockId: block.id, startOffset, endOffset});
-        }
-    }
-    return segments;
-};
-
-const formattedBlockTextLength = (block: RichFormattedBlock): number =>
-    block.runs.reduce((length, run) => length + segmentText(run.text).length, 0);
 
 const linkRangesForSelectionSet = (
     state: Replica['state'],
@@ -6379,20 +7517,6 @@ const hasAnnotationMark = (run: RichFormattedBlock['runs'][number]) =>
 
 const annotationDataForRun = (run: RichFormattedBlock['runs'][number]): AnnotationMarkData[] => {
     return formattedMarkValues(run, ANNOTATION_MARK).filter(isActiveAnnotationMarkData);
-};
-
-const popoverIdsForRun = (
-    run: RichFormattedBlock['runs'][number],
-    popoverTextById?: Map<string, string>,
-): string[] => {
-    if (!popoverTextById) return [];
-    const result: string[] = [];
-    for (const data of annotationDataForRun(run)) {
-        if (data.presentation !== 'popover') continue;
-        const id = lamportToString(data.id);
-        if (popoverTextById.has(id) && !result.includes(id)) result.push(id);
-    }
-    return result;
 };
 
 const isAnnotationMarkData = (value: unknown): value is AnnotationMarkData =>

@@ -14,6 +14,7 @@ import {
 import {
     type SchemaMigration,
     type SchemaMigrationConfig,
+    schemaFingerprint,
     sha256Hex,
     type VersionedSchema,
 } from '@umkehr/migration';
@@ -147,13 +148,20 @@ export const todoFixtureV3Schema = {
     components: {schemas: {}},
 } as unknown as IJsonSchemaCollection<'3.1', [TodoFixtureStateV3]>;
 
-export const todoFixtureV1Fingerprint = fixtureSchemaFingerprint(todoFixtureV1Schema);
-export const todoFixtureV1FingerprintHash =
-    '5138c45a7d7f08608d1d45ebd8f036e7ae7a6af38f742e4c45f7b49ce6638522';
-export const todoFixtureV2Fingerprint = fixtureSchemaFingerprint(todoFixtureV2Schema);
-export const todoFixtureV2FingerprintHash =
-    'ce25d2ccf3aa388ac7ced90e75ae333e7853723c7040f7ba86a15efdfe546967';
-export const todoFixtureV3Fingerprint = fixtureSchemaFingerprint(todoFixtureV3Schema);
+export const todoFixtureV1Fingerprint = schemaFingerprint(
+    todoFixtureV1Schema,
+    TODO_FIXTURE_TAG_KEY,
+);
+export const todoFixtureV1FingerprintHash = sha256Hex(todoFixtureV1Fingerprint);
+export const todoFixtureV2Fingerprint = schemaFingerprint(
+    todoFixtureV2Schema,
+    TODO_FIXTURE_TAG_KEY,
+);
+export const todoFixtureV2FingerprintHash = sha256Hex(todoFixtureV2Fingerprint);
+export const todoFixtureV3Fingerprint = schemaFingerprint(
+    todoFixtureV3Schema,
+    TODO_FIXTURE_TAG_KEY,
+);
 export const todoFixtureV3FingerprintHash = sha256Hex(todoFixtureV3Fingerprint);
 
 export const todoFixtureV1Metadata: VersionedSchema<TodoFixtureStateV1> = {
@@ -687,22 +695,6 @@ function isRecord(input: unknown): input is Record<string, unknown> {
     return typeof input === 'object' && input !== null && !Array.isArray(input);
 }
 
-function fixtureSchemaFingerprint<TState>(schema: IJsonSchemaCollection<'3.1', [TState]>) {
-    return stableStringify({
-        root: schema.schemas[0],
-        components: schema.components,
-        tagKey: TODO_FIXTURE_TAG_KEY,
-    });
-}
-
-function stableStringify(value: unknown): string {
-    if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
-    if (!isRecord(value)) return JSON.stringify(value);
-    return `{${Object.keys(value)
-        .sort()
-        .map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`)
-        .join(',')}}`;
-}
 
 function patchPathHasKey(path: Patch<unknown>['path'], key: string) {
     return path.some((segment) => segment.type === 'key' && segment.key === key);

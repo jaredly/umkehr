@@ -1,8 +1,8 @@
 import {blankHistory, type History} from '@umkehr/core';
 import type {CrdtLocalHistory} from '@umkehr/crdt';
-import type {AppDefinition} from '../crdtApp';
-import type {LocalDocumentSummary, SeedModalItem} from '../documentArchive';
-import {schemaFingerprintHash} from '../local-first/schemaFingerprint';
+import type {AppDefinition} from '@umkehr/react-crdt-app';
+import type {LocalDocumentSummary, SeedModalItem} from '@umkehr/react-crdt-document';
+import {schemaFingerprintHash} from '@umkehr/crdt-app';
 import {
     assertBranchFreeSeedFixture,
     listSeedDocumentSummaries,

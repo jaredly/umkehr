@@ -1,0 +1,1 @@
+examples/block-rich-text: the `move` button should be removed. the 'drag/drop handle' should act like `move` for absolutely positioned blocks. the `size` handle should only show for absolutely positioned blocks.

@@ -1,0 +1,70 @@
+# Zustand Migration Implementation Log
+
+## 2026-07-14
+
+- Started Phase 1: dependency and example store foundation.
+- Current working tree already had unrelated changes in `.tasks/future.md` and `.tasks/05zwt-strangers-new-button/`; leaving them untouched.
+- Added `zustand` to `examples/block-rich-text` with `pnpm add zustand --filter @umkehr/example-block-rich-text`.
+- Added `examples/block-rich-text/src/editorStore.ts` with a vanilla Zustand store, replay cache, displayed selection overlay, top-level actions, attachment cleanup, and history/perf state.
+- Replaced `EditorApp.tsx` with a thin store provider and selector-backed compatibility wrapper around the existing `BlockRichTextEditor`.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text build` passed.
+- Issue: root-level `pnpm exec vitest -- ...` failed because `vitest` is not available at the workspace root. Use `pnpm --filter @umkehr/example-block-rich-text exec vitest -- ...` for example tests.
+- Issue: after moving to the external store, handled paste events could be observed twice across the editable surface and editor root, applying the same paste twice. Workaround/fix: mark native clipboard events as handled in `BlockRichTextEditor` and stop propagation from the editable surface paste handler. Because the example consumes `@umkehr/block-editor` from `dist`, package source fixes require `pnpm --filter @umkehr/block-editor build` before example tests see them.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text exec vitest -- run src/documentFixtures.test.ts src/typingPerf.test.ts src/App.test.tsx` passed with 715 tests passing and 2 existing skips.
+- Verification: `pnpm --filter @umkehr/block-editor test` passed with 95 tests passing.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text build` passed after rebuilding `@umkehr/block-editor`.
+- Phase 1 complete: state ownership is now in the example-local Zustand store, with the existing package editor still used as the compatibility render path.
+- Started Phase 2: extracted the package editor's derived view construction into `packages/block-editor/src/editorView.ts`.
+- Moved render-tree construction, annotation-derived body/sidebar/popover/footnote maps, visible block ids, char ids, ordered-list numbers, resolved selections, selected popover ids, selected block type, active inline marks, and selection decorations into `buildBlockEditorView`.
+- Updated `BlockRichTextEditor` to consume `buildBlockEditorView` and removed duplicate local render-tree/plain-text/popover-selection helpers.
+- Issue: the earlier partial refactor left an orphan `virtualParents` memo and duplicate helpers in `BlockRichTextEditor`; cleaned those up before verification.
+- Verification: `pnpm --filter @umkehr/block-editor build` passed.
+- Verification: `pnpm --filter @umkehr/block-editor test` passed with 95 tests passing.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text exec vitest -- run src/documentFixtures.test.ts src/typingPerf.test.ts src/App.test.tsx` passed with 715 tests passing and 2 existing skips.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text build` passed.
+- Added optional previous-view identity reuse to `buildBlockEditorView`.
+- Selection/local-only updates now reuse state-derived blocks, annotation maps, topology, char ids, visible ids, and ordered-list numbers when state and registry references are unchanged.
+- Broad state recomputes now reuse unchanged formatted block entries, render tree nodes, char-id arrays, annotation entries/maps, selection entries, and per-block decoration entries where structural equality is preserved.
+- Updated `BlockRichTextEditor` to pass the last committed view into the builder so current renders exercise the reuse path.
+- Verification after identity reuse: `pnpm --filter @umkehr/block-editor build`, `pnpm --filter @umkehr/block-editor test`, focused example vitest, and example build all passed.
+- Phase 2 complete at the package view-builder boundary. The example store can now subscribe against stable derived references in later phases without duplicating the package editor's view derivation logic.
+- Phase 3 audit: `EditorApp` already creates the store once, provides only the store object through context, and delegates rendering to selector-backed `KeyPerfMonitorContainer`, `HistoryControls`, `KeystrokeLog`, and `StoreBlockRichTextEditor`.
+- Phase 3 cleanup behavior is preserved: `EditorApp` calls `dispose()` on unmount, while import/reset/fixture replacement revoke prior attachments in store actions.
+- Phase 3 complete with no additional code changes beyond the existing Phase 1 shell.
+- Started Phase 4: extracted `StoreBlockRichTextEditor` into its own example-level store-connected shell.
+- Added `useEditorStoreApi()` so editor callbacks can read actions with `store.getState()` and avoid subscribing to action function fields.
+- Updated editor command, undo/redo, online toggle, attachment, keystroke, and key perf callbacks to use stable `useCallback` wrappers over `store.getState()`.
+- `EditorApp` now only composes the app shell, history controls, keystroke log, perf monitor, and two `StoreBlockRichTextEditor` instances.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text build` passed.
+- Verification: focused example vitest passed with 715 tests passing and 2 existing skips.
+- Phase 4 complete at the store shell boundary; local editor UI state remains inside the package editor for now.
+- Started Phase 5: added id-based topology fields to `BlockEditorView`: `blocksById`, `childIdsByBlockId`, and `orderedRootIds`, with identity reuse for block maps and child/root id arrays.
+- Introduced a keyed `BlockNode` component boundary around recursive render-tree rendering while keeping `EditableBlock` and `RichTextEditableSurface` unchanged.
+- Issue: this is a staged boundary, not full Zustand per-row subscription yet. The package editor still keeps command/local UI state internally, and row memoization must not skip renders while callbacks can close over local editor state. Workaround: keep the new `BlockNode` boundary conservative and verified, then use the id topology and render instrumentation to narrow row updates safely.
+- Verification: `pnpm --filter @umkehr/block-editor build` passed.
+- Verification: `pnpm --filter @umkehr/block-editor test` passed with 95 tests passing.
+- Verification: focused example vitest passed with 715 tests passing and 2 existing skips.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text build` passed.
+- Started Phase 7 fixture/instrumentation work out of order because it is useful for measuring Phase 5.
+- Added `many-nested-rows`, a 60-root-row fixture with 5-level nesting and 300 total blocks.
+- Updated `documentFixtures.test.ts` to assert the new fixture imports, has 60 root rows, has 300 total blocks, and preserves depth 5 for every row.
+- Issue: the initial 120-row/600-block version of `many-nested-rows` timed out the generic import test. Workaround: keep the fixture at 300 blocks, which still makes fanout obvious while staying under the default test timeout, and exclude it from the generic export loop like the existing scale fixtures.
+- Added test-only render instrumentation via `setBlockEditorRenderInstrumentationForTests`, recording `editable-block` and `editable-surface` render events.
+- Added an app test smoke check proving the render instrumentation fires and can be restored without leaking between tests.
+- Issue: `pnpm --filter @umkehr/example-block-rich-text exec vitest -- run ...` passes the extra `--` through to Vitest and causes the file filter to be ignored, so it runs all 21 example test files. Correct command shape is `pnpm --filter @umkehr/example-block-rich-text exec vitest run <file>`.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text exec vitest run src/documentFixtures.test.ts` passed with 63 tests passing.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text exec vitest run src/App.test.tsx` passed with 261 tests passing and 1 existing skip.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text exec vitest run src/typingPerf.test.ts` passed with 7 tests passing and 1 existing skip.
+- Verification: `pnpm --filter @umkehr/block-editor test` passed with 95 tests passing.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text build` passed.
+- Started Phase 6 annotation refinement: added `idsByPresentation` to annotation render services.
+- Updated sidebar comments and footnotes to render from annotation ids and resolve each item by id, while floating popovers already used active popover ids.
+- Verification: `pnpm --filter @umkehr/block-editor build` passed.
+- Verification: `pnpm --filter @umkehr/block-editor test` passed with 95 tests passing.
+- Verification: targeted example fixture, typing perf, and app tests passed with the corrected Vitest command shape.
+- Verification: `pnpm --filter @umkehr/example-block-rich-text build` passed.
+- Phase 8 verification started.
+- Verification: `pnpm --filter @umkehr/block-editor typecheck` passed.
+- Verification: `pnpm run typecheck:examples` passed for configured example packages.
+- Remaining gap: full Phase 5 per-row Zustand subscriptions are not complete. The safe groundwork is in place (`BlockNode`, stable view identity, id topology, render instrumentation), but true row subscriptions still require moving or stabilizing more package-local command/UI callbacks so rows can skip renders without stale event handlers.
+- Remaining gap: Phase 6 table/kanban topology rendering is not fully id-subscribed yet. Annotation destinations now render by ids; table/kanban still use the existing package renderers.

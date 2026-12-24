@@ -1,4 +1,16 @@
 import type {LobbyKindSummary} from './config.js';
+import type {
+    CreatePublicGameRequest,
+    CreatePublicGameResponse,
+    ListPublicGamesOptions,
+    PublicLobbyGame,
+    PublicLobbyMetadata,
+    PublicLobbyPeer,
+    ReportPublicGameCompletionRequest,
+    ReportPublicGameCompletionResponse,
+    ResumePublicGameResponse,
+    UpsertPublicPeerRequest,
+} from './client.js';
 
 export const PUBLIC_CREATE_RATE_LIMIT_MS = 60 * 1000;
 export const PUBLIC_ACTIVE_GAME_LIMIT = 500;
@@ -6,52 +18,13 @@ export const PUBLIC_METADATA_MAX_KEYS = 10;
 export const PUBLIC_METADATA_KEY_MAX_LENGTH = 40;
 export const PUBLIC_METADATA_VALUE_MAX_LENGTH = 160;
 
-export type PublicGameMetadata = Record<string, string>;
-
-export type PublicGameLobbyEntry = {
-    gameId: string;
-    kind: string;
-    kindTitle: string;
-    joinUrl: string;
-    createdAt: string;
-    expiresAt: string;
-    activePeerCount: number;
-    maxPlayers: number;
-    completionPercent: number;
-    metadata: PublicGameMetadata;
-};
-
-export type PublicGamePeer = {
-    peerId: string;
-    actor?: string;
-    firstSeenAt: string;
-    lastSeenAt: string;
-};
-
-export type CreatePublicGameInput = {
-    kind: string;
-    gameId: string;
-    creatorPeerId: string;
-    actor?: string;
-    metadata: PublicGameMetadata;
-};
-
-export type UpsertPublicPeerInput = {
-    peerId: string;
-    actor?: string;
-    admissionToken: string;
-    completed?: boolean;
-    completionPercent?: number;
-};
-
-export type ReportPublicGameCompletionInput = UpsertPublicPeerInput & {
-    completed: boolean;
-};
-
-export type CreatePublicGameResult = {
-    game: PublicGameLobbyEntry;
-    admissionToken: string;
-};
+export type PublicGameMetadata = PublicLobbyMetadata;
+export type PublicGameLobbyEntry = PublicLobbyGame;
+export type PublicGamePeer = PublicLobbyPeer;
+export type CreatePublicGameInput = CreatePublicGameRequest;
+export type UpsertPublicPeerInput = UpsertPublicPeerRequest;
+export type ReportPublicGameCompletionInput = ReportPublicGameCompletionRequest;
+export type CreatePublicGameResult = CreatePublicGameResponse;
 
 export type JoinPublicGameResult = {
     game: PublicGameLobbyEntry;
@@ -59,25 +32,9 @@ export type JoinPublicGameResult = {
     admissionToken: string;
 };
 
-export type ResumePublicGameResult = {
-    game: PublicGameLobbyEntry;
-    peer: PublicGamePeer;
-    bootstrapPeers: PublicGamePeer[];
-    admissionToken: string;
-};
-
-export type ReportPublicGameCompletionResult = {
-    game: PublicGameLobbyEntry;
-    completed: boolean;
-    activePeerCount: number;
-    completedPeerCount: number;
-    requiredCompletedPeerCount: number;
-    archived: boolean;
-};
-
-export type ListPublicGamesInput = {
-    kind?: string;
-};
+export type ResumePublicGameResult = ResumePublicGameResponse;
+export type ReportPublicGameCompletionResult = ReportPublicGameCompletionResponse;
+export type ListPublicGamesInput = ListPublicGamesOptions;
 
 export type PublicLobbyStore = {
     listKinds(): Promise<LobbyKindSummary[]>;

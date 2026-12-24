@@ -1,0 +1,31 @@
+{
+  "name": "@umkehr/peerjs",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "exports": {
+    ".": {"types": "./dist/index.d.ts", "import": "./dist/index.js"},
+    "./crdt-protocol": {
+      "types": "./dist/crdtProtocol.d.ts",
+      "import": "./dist/crdtProtocol.js"
+    }
+  },
+  "description": "Topology-neutral PeerJS options, connectivity helpers, and shared CRDT wire primitives.",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/jaredly/umkehr.git"},
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "clean": "rm -rf dist", "build": "npm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit", "test": "vitest run --passWithNoTests src",
+    "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "dependencies": {
+    "@umkehr/crdt": "workspace:*",
+    "@umkehr/crdt-app": "workspace:*",
+    "peerjs": "^1.5.5",
+    "typia": "^12.1.1"
+  },
+  "devDependencies": {"typescript": "^5.9.3", "vitest": "^4.1.6"}
+}

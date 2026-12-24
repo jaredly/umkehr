@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    },
     "./bun": {
       "types": "./dist/bun.d.ts",
       "import": "./dist/bun.js"
@@ -16,8 +20,7 @@
     "./cloudflare": {
       "types": "./dist/cloudflare.d.ts",
       "import": "./dist/cloudflare.js"
-    },
-    "./package.json": "./package.json"
+    }
   },
   "bin": {
     "peer-mesh-lobby": "./dist/bin.bun.js"
@@ -57,4 +60,3 @@
     "wrangler": "^4.107.1"
   }
 }
-

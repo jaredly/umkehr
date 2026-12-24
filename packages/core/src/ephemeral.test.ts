@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createEphemeralStore, type EphemeralMessage} from './ephemeral';
 import type {Path} from './types';
 
@@ -20,6 +20,7 @@ const message = (
 });
 
 describe('createEphemeralStore', () => {
+    afterEach(() => vi.useRealTimers());
     it('adds messages and replaces existing ids', () => {
         const store = createEphemeralStore();
         store.add([
@@ -142,5 +143,53 @@ describe('createEphemeralStore', () => {
 
         expect(store.get(undefined, new Date(start.getTime() + 4_999))).toHaveLength(1);
         expect(store.get(undefined, new Date(start.getTime() + 5_000))).toEqual([]);
+    });
+
+    it('physically bounds sustained unique and replacement traffic', () => {
+        const store = createEphemeralStore();
+        const start = new Date('2026-05-25T12:00:00.000Z');
+
+        for (let second = 0; second < 10 * 60; second++) {
+            const now = new Date(start.getTime() + second * 1_000);
+            store.add(
+                [
+                    message(`unique-${second}`, 'actor-a', ['elements', second]),
+                    message('cursor:actor-a', 'actor-a', undefined, 'cursor'),
+                ],
+                now,
+            );
+            expect(store.stats().records).toBeLessThanOrEqual(31);
+        }
+
+        expect(store.stats()).toMatchObject({
+            records: 31,
+            actorIndexEntries: 31,
+            exactPathIndexEntries: 30,
+        });
+        store.sweep(new Date(start.getTime() + 11 * 60_000));
+        expect(store.stats()).toEqual({
+            records: 0,
+            actorIndexEntries: 0,
+            exactPathIndexEntries: 0,
+            descendantPathIndexEntries: 0,
+        });
+    });
+
+    it('automatically notifies stale and expired transitions for live subscriptions', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-05-25T12:00:00.000Z'));
+        const store = createEphemeralStore();
+        const seen: string[] = [];
+        const unsubscribe = store.subscribe(undefined, (records) => {
+            seen.push(records.map((record) => record.state).join(','));
+        });
+
+        store.add([message('one', 'actor-a', undefined)]);
+        await vi.advanceTimersByTimeAsync(15_000);
+        await vi.advanceTimersByTimeAsync(15_000);
+
+        expect(seen).toEqual(['active', 'stale', '']);
+        expect(store.stats().records).toBe(0);
+        unsubscribe();
     });
 });

@@ -36,14 +36,14 @@ import {
     todoSchema,
     type Todo,
     type TodoState,
-} from '../../apps/todos/schema';
+} from '@umkehr/app-todos';
 import {
     initialWhiteboardTimestamp,
     initialWhiteboardState,
     whiteboardSchema,
     type WhiteboardElement,
     type WhiteboardState,
-} from '../../apps/whiteboard/schema';
+} from '@umkehr/app-whiteboard';
 import {
     todoFixtureV1Fingerprint,
     todoFixtureV1FingerprintHash,

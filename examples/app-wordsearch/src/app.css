@@ -1,0 +1,498 @@
+/* wordsearch feature styles. */
+
+.wordsearchPanel {
+    width: min(600px, 100%);
+    margin: 12px auto;
+    padding: 12px;
+    display: grid;
+    gap: 16px;
+}
+
+.wordsearchHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.wordsearchHeader h1,
+.wordsearchHeader p {
+    margin: 0;
+}
+
+.wordsearchHeader p {
+    color: #64748b;
+    font-size: 13px;
+}
+
+.wordsearchActions {
+    display: flex;
+    gap: 8px;
+}
+
+.wordsearchBoard {
+    width: min(100%, 440px);
+    aspect-ratio: 1;
+    justify-self: center;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 5px;
+    touch-action: none;
+    user-select: none;
+}
+
+.wordsearchHighlights {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.wordsearchHighlight {
+    --wordsearch-highlight-color: #0f766e;
+    --wordsearch-highlight-x: 0;
+    --wordsearch-highlight-y: 0;
+    --wordsearch-highlight-length: 1;
+    --wordsearch-highlight-angle: 0deg;
+    position: absolute;
+    left: calc(var(--wordsearch-highlight-x) * 12.5%);
+    top: calc(var(--wordsearch-highlight-y) * 12.5%);
+    width: calc(var(--wordsearch-highlight-length) * 12.5%);
+    height: calc(12.5% - 8px);
+    min-height: 30px;
+    border: 3px solid var(--wordsearch-highlight-color);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--wordsearch-highlight-color) 28%, transparent);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--wordsearch-highlight-color) 22%, transparent);
+    opacity: 0.8;
+    transform: translate(-50%, -50%) rotate(var(--wordsearch-highlight-angle));
+    transform-origin: center;
+}
+
+.wordsearchHighlight.found {
+    opacity: 0.68;
+}
+
+.wordsearchHighlight.active {
+    border-color: var(--wordsearch-highlight-color);
+    background: color-mix(in srgb, var(--wordsearch-highlight-color) 28%, transparent);
+    opacity: 0.9;
+}
+
+.wordsearchHighlight.remote {
+    border-style: dashed;
+    opacity: 0.76;
+}
+
+.wordsearchCell {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0;
+    background: rgb(255 255 255 / 78%);
+    color: #0f172a;
+    font-size: 22px;
+    font-weight: 800;
+    backdrop-filter: saturate(1.1);
+}
+
+.wordsearchCell:disabled {
+    color: #0f172a;
+    opacity: 1;
+}
+
+.wordsearchBank {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.wordsearchWord {
+    --wordsearch-found: #94a3b8;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 6px 10px;
+    color: #334155;
+    background: #fff;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.wordsearchWord.found {
+    border-color: var(--wordsearch-found);
+    color: #0f172a;
+    background:
+        linear-gradient(rgb(255 255 255 / 74%), rgb(255 255 255 / 74%)), var(--wordsearch-found);
+    text-decoration: line-through;
+}
+
+.wordsearchStatus,
+.wordsearchMissing {
+    margin: 0;
+    color: #b45309;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.wordsearchChat {
+    width: min(600px, 100%);
+    margin: -2px auto 12px;
+    border: 1px solid #d4dde7;
+    border-radius: 8px;
+    padding: 10px;
+    background: rgb(253 254 254 / 96%);
+    box-shadow: 0 10px 24px rgb(25 42 62 / 7%);
+    display: grid;
+    gap: 10px;
+}
+
+.wordsearchChat.disabled {
+    background: rgb(248 250 252 / 92%);
+}
+
+.wordsearchChatLog {
+    max-height: 150px;
+    overflow: auto;
+    display: grid;
+    gap: 8px;
+    overscroll-behavior: contain;
+}
+
+.wordsearchChatMessage {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+}
+
+.wordsearchChatMessage.local {
+    opacity: 0.96;
+}
+
+.wordsearchChatAvatar {
+    --wordsearch-chat-color: #0f766e;
+    width: 20px;
+    height: 20px;
+    border: 2px solid color-mix(in srgb, var(--wordsearch-chat-color) 72%, #fff);
+    border-radius: 999px;
+    background: var(--wordsearch-chat-color);
+    box-shadow: 0 1px 6px color-mix(in srgb, var(--wordsearch-chat-color) 26%, transparent);
+}
+
+.wordsearchChatMessage strong {
+    display: block;
+    color: #334155;
+    font-size: 12px;
+    line-height: 1.2;
+}
+
+.wordsearchChatMessage p,
+.wordsearchChatSystem p,
+.wordsearchChatEmpty {
+    margin: 2px 0 0;
+    color: #17202a;
+    font-size: 13px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.wordsearchChatSystem {
+    border-left: 3px solid #cbd5e1;
+    padding-left: 8px;
+}
+
+.wordsearchChatSystem p {
+    margin: 0;
+    color: #64748b;
+    font-weight: 700;
+}
+
+.wordsearchChatEmpty {
+    margin: 0;
+    color: #64748b;
+}
+
+.wordsearchChatComposer {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.wordsearchChatSelf {
+    max-width: 120px;
+    min-width: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 7px 9px;
+    color: #334155;
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wordsearchChatComposer input {
+    min-width: 0;
+    height: 38px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0 10px;
+    color: #17202a;
+    background: #fff;
+}
+
+.wordsearchChatComposer input:disabled {
+    color: #64748b;
+    background: #edf2f7;
+    cursor: not-allowed;
+}
+
+.wordsearchChatComposer button {
+    height: 38px;
+    white-space: nowrap;
+}
+
+.wordsearchPeerDemo {
+    width: min(1180px, calc(100vw - 32px));
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: 18px 0 32px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+    align-items: start;
+    align-content: start;
+}
+
+.wordsearchPeerControls {
+    position: sticky;
+    top: 12px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border: 1px solid #d4dde7;
+    border-radius: 8px;
+    padding: 10px;
+    background: rgb(253 254 254 / 96%);
+    box-shadow: 0 10px 24px rgb(25 42 62 / 8%);
+    backdrop-filter: blur(10px);
+}
+
+.wordsearchPeerControls .peerControls {
+    position: static;
+    flex: 1 1 auto;
+}
+
+.newGameButton {
+    width: auto;
+    border-color: #0f766e;
+    color: #0f172a;
+    background: #ccfbf1;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.newGameButton:hover {
+    border-color: #115e59;
+}
+
+@media (max-width: 820px) {
+    .wordsearchPeerDemo {
+        grid-template-columns: 1fr;
+    }
+
+    .wordsearchPeerControls {
+        position: static;
+    }
+
+    .wordsearchPeerControls {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 480px) {
+    .wordsearchPeerDemo {
+        width: min(100%, calc(100vw - 12px));
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        padding: 6px 0;
+        gap: 8px;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        align-items: stretch;
+        overflow: hidden;
+    }
+
+    .wordsearchPeerControls {
+        gap: 8px;
+        padding: 8px;
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    .wordsearchPeerControls .peerControls {
+        width: 100%;
+    }
+
+    .newGameButton {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 7px 9px;
+    }
+
+    .wordsearchPanel {
+        width: 100%;
+        min-height: 0;
+        height: 100%;
+        margin: 0 auto;
+        padding: 6px;
+        gap: 6px;
+        grid-template-rows: auto minmax(0, auto) auto auto;
+        align-content: start;
+    }
+
+    .wordsearchHeader {
+        gap: 8px;
+    }
+
+    .wordsearchHeader h1 {
+        font-size: 17px;
+        line-height: 1.1;
+    }
+
+    .wordsearchHeader p {
+        margin-top: 2px;
+        font-size: 11px;
+        line-height: 1.2;
+    }
+
+    .wordsearchActions {
+        gap: 5px;
+    }
+
+    .wordsearchActions button {
+        padding: 5px 7px;
+        font-size: 12px;
+    }
+
+    .wordsearchBoard {
+        width: min(100%, 440px, 38vh);
+        width: min(100%, 440px, 38dvh);
+        gap: 3px;
+    }
+
+    .wordsearchHighlight {
+        height: calc(12.5% - 5px);
+        min-height: 0;
+        border-width: 2px;
+        box-shadow: 0 1px 6px color-mix(in srgb, var(--wordsearch-highlight-color) 18%, transparent);
+    }
+
+    .wordsearchCell {
+        border-radius: 5px;
+        font-size: 18px;
+    }
+
+    .wordsearchBank {
+        justify-content: center;
+        gap: 5px;
+    }
+
+    .wordsearchWord {
+        border-radius: 5px;
+        padding: 4px 7px;
+        font-size: 11px;
+        line-height: 1.1;
+    }
+
+    .wordsearchStatus,
+    .wordsearchMissing {
+        font-size: 12px;
+        line-height: 1.2;
+    }
+
+    .wordsearchChat {
+        margin: 0 auto;
+        padding: 8px;
+        gap: 8px;
+    }
+
+    .wordsearchChatLog {
+        max-height: 58px;
+    }
+
+    .wordsearchChatSelf {
+        max-width: 96px;
+        padding: 7px 8px;
+    }
+}
+
+@media (max-width: 340px) {
+    .wordsearchPeerDemo {
+        width: min(100%, calc(100vw - 8px));
+        padding: 4px 0;
+        gap: 6px;
+    }
+
+    .wordsearchPeerControls {
+        padding: 6px;
+    }
+
+    .newGameButton {
+        padding: 6px 7px;
+        font-size: 13px;
+    }
+
+    .wordsearchPanel {
+        padding: 4px;
+        gap: 5px;
+    }
+
+    .wordsearchChat {
+        padding: 6px;
+    }
+
+    .wordsearchChatSelf {
+        max-width: 82px;
+        padding: 7px 6px;
+    }
+
+    .wordsearchHeader h1 {
+        font-size: 16px;
+    }
+
+    .wordsearchActions button {
+        padding: 4px 6px;
+    }
+
+    .wordsearchBoard {
+        width: min(100%, 440px, 35vh);
+        width: min(100%, 440px, 35dvh);
+        gap: 2px;
+    }
+
+    .wordsearchCell {
+        font-size: 16px;
+    }
+
+    .wordsearchBank {
+        gap: 4px;
+    }
+
+    .wordsearchWord {
+        padding: 3px 6px;
+        font-size: 10px;
+    }
+}

@@ -11,6 +11,7 @@
     "pack:check": "pnpm -r --filter './packages/*' --if-present pack:check"
   },
   "devDependencies": {
-    "dosido": "^1.1.1"
+    "dosido": "^1.1.1",
+    "oxfmt": "^0.58.0"
   }
 }

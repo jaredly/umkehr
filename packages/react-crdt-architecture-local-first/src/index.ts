@@ -1,0 +1,12 @@
+export {LocalFirstApp} from './LocalFirstApp.js';
+export {createMigratedReplica} from './migration.js';
+export {findMigrationCandidate} from './migration.js';
+export {normalizePersistedReplica} from './migration.js';
+export type {LocalFirstSchemaConfig} from './schemaConfig.js';
+export type {PersistedBatch} from './types.js';
+export type {PersistedReplica} from './types.js';
+export type {ReplicaIdentity} from './types.js';
+export type {VersionVector} from './types.js';
+export {advanceVector} from './vector.js';
+export {batchTimestampRange} from './vector.js';
+export {vectorForUpdates} from './vector.js';

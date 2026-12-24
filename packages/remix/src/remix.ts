@@ -15,7 +15,6 @@ import {
     clearPreviewState,
     makeContextForPath,
     makePathListenerNode,
-    notifyAllPaths,
     notifyPaths,
     recordPreviewPaths,
     replacePreviewState,

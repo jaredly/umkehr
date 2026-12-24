@@ -1,6 +1,9 @@
-import type {CSSProperties} from 'react';
+import {memo, type CSSProperties} from 'react';
 
 import type {RichBlockMeta} from '../blockMeta.js';
+import {useConnectedBlockSnapshot} from '../connectedEditorStore.js';
+import {useBlockEditorDragSnapshot} from '../blockDragStore.js';
+import {useBlockEditorConnectedStructuralRuntime} from '../connectedStructuralRuntime.js';
 import type {BlockEditorBlockRenderer, BlockEditorRenderedBlockNode} from './types.js';
 
 type ColumnsNode = BlockEditorRenderedBlockNode<RichBlockMeta>;
@@ -11,6 +14,20 @@ export const columnsBlockRenderer: BlockEditorBlockRenderer<RichBlockMeta> = {
     blockType: 'columns',
     children: 'renderer',
     render(node, context) {
+        const meta = node.block.block.meta;
+        if (meta.type !== 'columns') return null;
+        return <ColumnsRenderer node={node} context={context} />;
+    },
+};
+
+function ColumnsRenderer({node, context}: {node: ColumnsNode; context: ColumnsContext}) {
+    const runtime = useBlockEditorConnectedStructuralRuntime();
+    return runtime
+        ? <ConnectedColumnsBoard boardId={node.id} displayDepth={node.block.depth} />
+        : <CompatibilityColumnsBoard node={node} context={context} />;
+}
+
+function CompatibilityColumnsBoard({node, context}: {node: ColumnsNode; context: ColumnsContext}) {
         const meta = node.block.block.meta;
         if (meta.type !== 'columns') return null;
         const display = meta.display;
@@ -38,8 +55,7 @@ export const columnsBlockRenderer: BlockEditorBlockRenderer<RichBlockMeta> = {
                 </div>
             </section>
         );
-    },
-};
+}
 
 function ColumnsBlockModeColumn({
     node,
@@ -156,3 +172,168 @@ function ColumnsCard({
 
 const capitalize = (value: string): string => (value ? value[0].toUpperCase() + value.slice(1) : value);
 
+const ConnectedColumnsBoard = memo(function ConnectedColumnsBoardComponent({
+    boardId,
+    displayDepth,
+}: {
+    boardId: string;
+    displayDepth: number;
+}) {
+    const runtime = useBlockEditorConnectedStructuralRuntime();
+    const snapshot = useConnectedBlockSnapshot(runtime!.store, boardId);
+    if (!runtime || !snapshot || snapshot.kind !== 'document') return null;
+    const meta = snapshot.block.block.meta;
+    if (meta.type !== 'columns') return null;
+    const display = meta.display;
+    return (
+        <section
+            className={['columnsBlock', display === 'cards' ? 'columnsBlockCards' : 'columnsBlockBlocks'].join(' ')}
+            data-columns-board-id={boardId}
+            data-columns-display={display}
+            style={{'--block-depth': displayDepth} as CSSProperties}
+        >
+            <div className="columnsTitle">
+                {runtime.renderEditable(
+                    boardId,
+                    {surfaceClassName: 'columnsTitleText'},
+                    snapshot.block.depth - displayDepth,
+                )}
+            </div>
+            <div className="columnsColumns" data-columns-board-id={boardId} data-columns-display={display}>
+                {snapshot.childIds.map((columnId) =>
+                    display === 'cards' ? (
+                        <ConnectedColumnsCardModeColumn key={columnId} columnId={columnId} />
+                    ) : (
+                        <ConnectedColumnsBlockModeColumn
+                            key={columnId}
+                            columnId={columnId}
+                            baseDepth={snapshot.block.depth + 1}
+                        />
+                    ),
+                )}
+            </div>
+        </section>
+    );
+});
+
+const ConnectedColumnsBlockModeColumn = memo(function ConnectedColumnsBlockModeColumnComponent({
+    columnId,
+    baseDepth,
+}: {
+    columnId: string;
+    baseDepth: number;
+}) {
+    const runtime = useBlockEditorConnectedStructuralRuntime();
+    const snapshot = useConnectedBlockSnapshot(runtime!.store, columnId);
+    const drag = useBlockEditorDragSnapshot(runtime!.dragStore, columnId, false);
+    if (!runtime || !snapshot || snapshot.kind !== 'document' || typeof drag === 'number') return null;
+    return (
+        <div
+            ref={(element) => runtime.current().dragDrop.registerRow(columnId, element)}
+            className={[
+                'columnsColumn',
+                'columnsColumnBlocks',
+                drag.isDragging ? 'dragging' : '',
+                drag.isDraggingRoot ? 'draggingRoot' : '',
+                drag.dropTarget ? `drop${capitalize(drag.dropTarget.indicatorPlacement)}` : '',
+            ].filter(Boolean).join(' ')}
+            data-columns-column-id={columnId}
+            data-columns-column-display="blocks"
+        >
+            {runtime.renderNode(columnId, baseDepth)}
+        </div>
+    );
+});
+
+const ConnectedColumnsCardModeColumn = memo(function ConnectedColumnsCardModeColumnComponent({
+    columnId,
+}: {
+    columnId: string;
+}) {
+    const runtime = useBlockEditorConnectedStructuralRuntime();
+    const snapshot = useConnectedBlockSnapshot(runtime!.store, columnId);
+    const drag = useBlockEditorDragSnapshot(runtime!.dragStore, columnId, false);
+    if (!runtime || !snapshot || snapshot.kind !== 'document' || typeof drag === 'number') return null;
+    return (
+        <section
+            ref={(element) => runtime.current().dragDrop.registerRow(columnId, element)}
+            className={[
+                'columnsColumn',
+                'columnsColumnCards',
+                drag.isDragging ? 'dragging' : '',
+                drag.isDraggingRoot ? 'draggingRoot' : '',
+                drag.dropTarget ? `drop${capitalize(drag.dropTarget.indicatorPlacement)}` : '',
+            ].filter(Boolean).join(' ')}
+            data-columns-column-id={columnId}
+            data-columns-column-display="cards"
+        >
+            <div className="columnsColumnHeader">
+                <button
+                    type="button"
+                    className="columnsColumnHandle"
+                    aria-label="Move column"
+                    onPointerDown={(event) =>
+                        runtime.current().dragDrop.startBlockDragFromHandle(columnId, event)
+                    }
+                >
+                    ::
+                </button>
+                {runtime.renderEditable(columnId, {
+                    surfaceClassName: 'columnsColumnTitle',
+                    hideBlockAffordance: true,
+                    registerBlockRow: false,
+                }, snapshot.block.depth)}
+            </div>
+            <div className="columnsCards" data-columns-column-cards={columnId}>
+                {snapshot.childIds.map((cardId) => (
+                    <ConnectedColumnsCard key={cardId} cardId={cardId} />
+                ))}
+            </div>
+        </section>
+    );
+});
+
+const ConnectedColumnsCard = memo(function ConnectedColumnsCardComponent({cardId}: {cardId: string}) {
+    const runtime = useBlockEditorConnectedStructuralRuntime();
+    const snapshot = useConnectedBlockSnapshot(runtime!.store, cardId);
+    const drag = useBlockEditorDragSnapshot(runtime!.dragStore, cardId, false);
+    if (!runtime || !snapshot || snapshot.kind !== 'document' || typeof drag === 'number') return null;
+    return (
+        <article
+            ref={(element) => runtime.current().dragDrop.registerRow(cardId, element)}
+            className={[
+                'columnsCard',
+                snapshot.blockLevelDecoration?.selected ? 'blockSelected' : '',
+                snapshot.blockLevelDecoration?.focus ? 'blockSelectionFocus' : '',
+                drag.isDragging ? 'dragging' : '',
+                drag.isDraggingRoot ? 'draggingRoot' : '',
+            ].filter(Boolean).join(' ')}
+            data-columns-card-id={cardId}
+        >
+            <button
+                type="button"
+                className="columnsCardHandle"
+                aria-label="Move card"
+                onPointerDown={(event) =>
+                    runtime.current().dragDrop.startBlockDragFromHandle(cardId, event)
+                }
+            >
+                ::
+            </button>
+            <div className="columnsCardBody">
+                {runtime.renderEditable(cardId, {
+                    surfaceClassName: 'columnsCardTitle',
+                    hideBlockAffordance: true,
+                    registerBlockRow: false,
+                }, snapshot.block.depth)}
+                {snapshot.childIds.length ? (
+                    <div className="columnsCardChildren">
+                        {snapshot.childIds.map((childId) =>
+                            runtime.renderNode(childId, snapshot.block.depth + 1),
+                        )}
+                    </div>
+                ) : null}
+            </div>
+        </article>
+    );
+});

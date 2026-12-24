@@ -14,7 +14,7 @@ import {
 } from '@umkehr/block-crdt';
 import {lamportToString, parseLamportString} from '@umkehr/block-crdt';
 import type {RichBlockMeta} from './blockMeta.js';
-import type {RichBlockDocumentStyle, RichBlockStyleAttribute} from './blockStyle.js';
+import type {RichBlockDocumentStyle, RichBlockStyleAttribute, RichBlockTextStyleAttribute} from './blockStyle.js';
 import type {ImagePresentationSize} from './plugins/imagesMeta.js';
 import {
     deleteBackward,
@@ -742,7 +742,7 @@ export const setBlockStyleEverywhere = (
 export const updateBlockStyleEverywhere = (
     state: CachedState<RichBlockMeta>,
     selection: RetainedSelectionSet,
-    attribute: RichBlockStyleAttribute,
+    attribute: RichBlockTextStyleAttribute,
     value: string | null,
     context: CommandContext,
 ): MultiCommandResult =>
@@ -1125,7 +1125,7 @@ const clipboardStyleOps = (
     context: CommandContext,
 ): Array<Op<RichBlockMeta>> => {
     if (!style) return [];
-    const entries = Object.entries(style).filter((entry): entry is [RichBlockStyleAttribute, string | null] => (
+    const entries = Object.entries(style).filter((entry): entry is [RichBlockStyleAttribute, NonNullable<RichBlockDocumentStyle[RichBlockStyleAttribute]> | null] => (
         entry[1] !== undefined
     ));
     if (!entries.length) return [];

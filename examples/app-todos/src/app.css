@@ -1,0 +1,256 @@
+/* todos feature styles. */
+
+.todoPanel {
+    min-width: 0;
+    border: 1px solid #d4dde7;
+    border-radius: 8px;
+    background: #fdfefe;
+    box-shadow: 0 10px 24px rgb(25 42 62 / 8%);
+}
+
+.colorPicker {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 18px 18px 0;
+}
+
+.swatch {
+    width: 32px;
+    height: 32px;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    padding: 0;
+    box-shadow: 0 0 0 1px #bcccdc;
+}
+
+.swatch:hover,
+.swatch:focus-visible,
+.swatch.selected {
+    box-shadow:
+        0 0 0 1px #486581,
+        0 0 0 4px #d9e2ec;
+}
+
+.addForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 18px;
+}
+
+.addForm input,
+.titleInput {
+    min-width: 0;
+    width: 100%;
+    border: 1px solid #c3cfdb;
+    border-radius: 6px;
+    padding: 9px 10px;
+    color: #17202a;
+    background: #fff;
+}
+
+.todoList {
+    display: grid;
+    gap: 8px;
+    max-height: calc(100vh - 218px);
+    margin: 0;
+    padding: 0 18px 18px;
+    overflow: auto;
+    list-style: none;
+}
+
+.todoItem {
+    position: relative;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 54px;
+    border: 1px solid #dce4ed;
+    border-radius: 8px;
+    padding: 10px;
+    background: var(--task-bg, #fff);
+    touch-action: pan-y;
+    will-change: transform;
+}
+
+.todoItem.done {
+    background: #f6f8fa;
+}
+
+.todoItem.dragging {
+    border-color: #829ab1;
+    opacity: 0.62;
+}
+
+.todoItem.dropBefore::before,
+.todoItem.dropAfter::after {
+    position: absolute;
+    right: 10px;
+    left: 10px;
+    height: 3px;
+    border-radius: 999px;
+    background: #2563eb;
+    content: '';
+}
+
+.todoItem.dropBefore::before {
+    top: -6px;
+}
+
+.todoItem.dropAfter::after {
+    bottom: -6px;
+}
+
+.dragHandle,
+.dragHandleSpacer {
+    width: 28px;
+    height: 34px;
+}
+
+.dragHandle {
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    padding: 0;
+    color: #64748b;
+    background: transparent;
+    cursor: grab;
+    opacity: 0;
+    touch-action: none;
+    transition:
+        background 0.15s ease,
+        color 0.15s ease,
+        opacity 0.15s ease;
+}
+
+.dragHandle span {
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0;
+    transform: rotate(90deg);
+}
+
+.todoItem:hover .dragHandle,
+.todoItem:focus-within .dragHandle,
+.draggingList .dragHandle {
+    opacity: 1;
+}
+
+.dragHandle:hover,
+.dragHandle:focus-visible {
+    color: #17202a;
+    background: #e6eef7;
+}
+
+.dragHandle:active {
+    cursor: grabbing;
+}
+
+.todoItem label {
+    min-width: 0;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.todoContent {
+    min-width: 0;
+    display: grid;
+    gap: 6px;
+}
+
+.todoTitle {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.todoTitleMeta {
+    color: #64748b;
+    font-size: 13px;
+}
+
+.done .todoTitle {
+    color: #748094;
+    text-decoration: line-through;
+}
+
+.todoDetails {
+    min-width: 0;
+}
+
+.todoNotesInput {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid #c3cfdb;
+    border-radius: 6px;
+    padding: 6px 8px;
+    color: #17202a;
+    background: #fff;
+    font-size: 13px;
+}
+
+.itemActions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.itemActions button {
+    padding: 6px 9px;
+}
+
+.todoExtraControl {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #526070;
+    font-size: 13px;
+}
+
+.todoExtraControl input {
+    margin: 0;
+}
+
+.todoPrioritySelect {
+    min-width: 88px;
+    height: 32px;
+    border: 1px solid #c3cfdb;
+    border-radius: 6px;
+    padding: 0 8px;
+    color: #17202a;
+    background: #fff;
+    font-size: 13px;
+}
+
+.presenceCursorStack {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    padding: 0 2px;
+}
+
+.presenceCursor {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-left: -5px;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 18%);
+}
+
+@media (max-width: 820px) {
+    .todoList {
+        max-height: none;
+    }
+}

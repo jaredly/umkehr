@@ -278,7 +278,14 @@ const parseBlock = (value: unknown, path: string): ParsedDocumentBlock => {
     return {type, meta, style, content, marks, annotations, children};
 };
 
-const STYLE_ATTRIBUTES = new Set<RichBlockStyleAttribute>(['background-color', 'color', 'font-size', 'padding']);
+const STYLE_ATTRIBUTES = new Set<RichBlockStyleAttribute>([
+    'background-color',
+    'color',
+    'font-size',
+    'padding',
+    'dims',
+    'zIndex',
+]);
 
 const parseStyle = (value: unknown, path: string): RichBlockDocumentStyle => {
     if (value === undefined) return {};
@@ -295,7 +302,7 @@ const parseStyle = (value: unknown, path: string): RichBlockDocumentStyle => {
         if (normalized === undefined) {
             throw new DocumentFormatError(`${path}.${key}`, 'must be a valid block style value');
         }
-        style[attribute] = normalized;
+        (style as Record<string, unknown>)[attribute] = normalized;
     }
     return style;
 };
@@ -658,9 +665,12 @@ const styleOpsForDocumentBlock = (
     style: RichBlockDocumentStyle,
     context: CommandContext,
 ): Array<Op<RichBlockMeta>> => {
-    const entries = Object.entries(style).filter((entry): entry is [RichBlockStyleAttribute, string | null] => (
-        entry[1] !== undefined
-    ));
+    const entries = Object.entries(style).filter(
+        (entry): entry is [
+            RichBlockStyleAttribute,
+            NonNullable<RichBlockDocumentStyle[RichBlockStyleAttribute]> | null,
+        ] => entry[1] !== undefined,
+    );
     if (!entries.length) return [];
     return setBlockStyleOps(state, {
         block: state.state.blocks[blockId].id,

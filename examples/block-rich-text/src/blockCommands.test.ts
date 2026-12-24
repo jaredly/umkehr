@@ -59,6 +59,9 @@ import {
     setMathMark,
     setInlineEmbedDataByCharId,
     setBlockType,
+    setBlockLayoutDims,
+    patchBlockLayoutDims,
+    setBlockZIndex,
     updateBlockStyle,
     setLinkMark,
     setPreviewBlockData,
@@ -236,6 +239,59 @@ describe('block rich text commands', () => {
 
         expect(first.ops.map((op) => op.type)).toEqual(['block:style']);
         expect(second.ops).toEqual([]);
+    });
+
+    it('sets, patches, and clears block layout dimensions', () => {
+        const initial = init();
+        const blockId = onlyBlock(initial);
+        const context = ctx();
+        let result = setBlockLayoutDims(initial, blockId, {left: 12, top: 34}, context);
+
+        expect(result.ops.map((op) => op.type)).toEqual(['block:style']);
+        expect(result.state.state.blocks[blockId].style.dims).toEqual({
+            value: {left: 12, top: 34},
+            ts: '0001-left',
+        });
+
+        result = patchBlockLayoutDims(result.state, blockId, {width: 240}, context);
+        expect(result.state.state.blocks[blockId].style.dims).toEqual({
+            value: {left: 12, top: 34, width: 240},
+            ts: '0002-left',
+        });
+
+        result = patchBlockLayoutDims(result.state, blockId, {width: undefined, height: 80}, context);
+        expect(result.state.state.blocks[blockId].style.dims).toEqual({
+            value: {left: 12, top: 34, height: 80},
+            ts: '0003-left',
+        });
+
+        result = setBlockLayoutDims(result.state, blockId, null, context);
+        expect(result.state.state.blocks[blockId].style.dims).toEqual({
+            value: null,
+            ts: '0004-left',
+        });
+    });
+
+    it('sets z-index without disturbing layout dimensions or text styles', () => {
+        const initial = init();
+        const blockId = onlyBlock(initial);
+        const context = ctx();
+        let result = updateBlockStyle(initial, blockId, 'color', 'tomato', context);
+        result = setBlockLayoutDims(result.state, blockId, {left: 4, top: 8}, context);
+        result = setBlockZIndex(result.state, blockId, 7, context);
+
+        expect(result.ops.map((op) => op.type)).toEqual(['block:style']);
+        expect(result.state.state.blocks[blockId].style).toMatchObject({
+            color: {value: 'tomato'},
+            dims: {value: {left: 4, top: 8}},
+            zIndex: {value: 7},
+        });
+
+        result = setBlockZIndex(result.state, blockId, null, context);
+        expect(result.state.state.blocks[blockId].style).toMatchObject({
+            dims: {value: {left: 4, top: 8}},
+            zIndex: {value: null},
+        });
     });
 
     it.each([
@@ -2012,6 +2068,29 @@ describe('block rich text commands', () => {
         const [first, second] = rootBlockIds(result.state);
         expect(result.state.state.blocks[first].meta).toMatchObject({type: 'heading', level: 1});
         expect(result.state.state.blocks[second].meta).toMatchObject({type: 'paragraph'});
+        expect(lines(result.state)).toEqual(['Ti', 'tle']);
+    });
+
+    it('does not copy positioning style to the new block on split', () => {
+        const demo = createDemoState();
+        const blockId = rootBlockIds(demo.left.state)[0];
+        const context = ctx();
+        let result = insertText(demo.left.state, caret(blockId, 0), 'Title', context);
+        result = updateBlockStyle(result.state, blockId, 'color', 'tomato', context);
+        result = setBlockLayoutDims(result.state, blockId, {left: 120, top: 80, width: 320}, context);
+        result = setBlockZIndex(result.state, blockId, 4, context);
+
+        result = splitBlock(result.state, caret(blockId, 2), context);
+
+        const [first, second] = rootBlockIds(result.state);
+        expect(result.state.state.blocks[first].style).toMatchObject({
+            color: {value: 'tomato'},
+            dims: {value: {left: 120, top: 80, width: 320}},
+            zIndex: {value: 4},
+        });
+        expect(result.state.state.blocks[second].style.color).toMatchObject({value: 'tomato'});
+        expect(result.state.state.blocks[second].style.dims).toBeUndefined();
+        expect(result.state.state.blocks[second].style.zIndex).toBeUndefined();
         expect(lines(result.state)).toEqual(['Ti', 'tle']);
     });
 
