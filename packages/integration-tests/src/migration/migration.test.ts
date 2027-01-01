@@ -10,7 +10,7 @@ import {
     duplicateUpdates,
     expectConverged,
     expectNoReadyPending,
-} from '@umkehr/crdt/proofTestHelpers';
+} from '../../../crdt/dist/proofTestHelpers.js';
 import type {History} from '@umkehr/core';
 import type {Patch} from '@umkehr/core';
 import {

@@ -1,4 +1,4 @@
-import type {IJsonSchemaCollection, IValidation} from 'typia';
+import type {IJsonSchemaCollection, IValidation} from '@typia/interface';
 import {applyCrdtUpdate} from '@umkehr/crdt';
 import {createCrdtDocument} from '@umkehr/crdt';
 import type {CrdtLocalHistory} from '@umkehr/crdt';

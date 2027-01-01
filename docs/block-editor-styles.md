@@ -1,10 +1,12 @@
 # Block Editor Styles
 
+The block editor packages are not published to npm yet. Use them from this workspace.
+
 Bundled block editor CSS is loaded through static entrypoints:
 
-- `umkehr/block-editor/style.css`: core editor shell, toolbar, block rows, options, generic popovers, retained selection, and shared drag/drop affordances.
-- `umkehr/block-editor/defaultBlockEditorPlugins.css`: core CSS plus bundled plugin CSS in full preset order.
-- `umkehr/block-editor/plugins/<plugin>.css`: individual bundled plugin CSS entrypoints.
+- `@umkehr/block-editor/style.css`: core editor shell, toolbar, block rows, options, generic popovers, retained selection, and shared drag/drop affordances.
+- `@umkehr/block-editor/defaultBlockEditorPlugins.css`: core CSS plus bundled plugin CSS in full preset order.
+- `@umkehr/block-editor/plugins/<plugin>.css`: individual bundled plugin CSS entrypoints.
 
 Bundled plugins also declare `styles` metadata. `registry.styles` is deterministic and documents the
 style id, owner plugin, package CSS href, and order. Use `styleImportsFromRegistry(registry)` to

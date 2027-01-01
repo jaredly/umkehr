@@ -25,13 +25,11 @@ const blockBuilder = createPatchBuilder<State, BlockBuilderExtensions>({
 const builder = createPatchBuilder<State>();
 const customBuilder = createPatchBuilder<State, 'kind'>('kind');
 
-const rootBuilder: PatchBuilder<
-    State,
-    'type',
-    DraftPatch<State, 'type', undefined>,
-    undefined
-> = builder;
+const rootBuilder: PatchBuilder<State, 'type', DraftPatch<State>> = builder;
 const titlePatch: DraftPatch<State, 'type', undefined> = builder.title('Published');
+// Drafts from a plain builder fit the default `DraftPatch`, and any context.
+const defaultPatch: DraftPatch<State> = builder.title('Published');
+const contextPatch: DraftPatch<State, 'type', {source: string}> = defaultPatch;
 const maybePatch: DraftPatch<State, 'type', undefined> = builder.maybe.$remove();
 const maybeNestedPatch: DraftPatch<State, 'type', undefined> = builder.maybeNested.label('Label');
 const pushPatch: DraftPatch<State, 'type', undefined> = builder.items.$push({id: 'a', done: false});

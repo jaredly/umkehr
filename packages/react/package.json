@@ -1,37 +1,54 @@
 {
   "name": "@umkehr/react",
   "version": "0.2.0",
+  "description": "React contexts and hooks for Umkehr state with typed updates and undo/redo.",
+  "keywords": [
+    "history",
+    "react",
+    "redo",
+    "state",
+    "undo"
+  ],
+  "homepage": "https://github.com/jaredly/umkehr#readme",
+  "bugs": {
+    "url": "https://github.com/jaredly/umkehr/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git",
+    "directory": "packages/react"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./react": {
       "types": "./dist/react.d.ts",
-      "import": "./dist/react.js"
-    }
+      "default": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
   },
-  "description": "Typed JSON patch updates with undo/redo history and optional React bindings.",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/jaredly/umkehr.git"
-  },
-  "engines": {
-    "node": ">=20"
-  },
-  "sideEffects": [
-    "**/*.css"
-  ],
   "scripts": {
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests src",
     "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "dependencies": {
     "@umkehr/core": "workspace:*",

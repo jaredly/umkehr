@@ -1,4 +1,4 @@
-import {applyPatch, createPatchBuilder, invertPatch, resolveAndApply} from '@umkehr/core';
+import {applyPatch, createPatchBuilder, invertPatch, resolveAndApply} from 'umkehr';
 
 type Document = {
     title: string;

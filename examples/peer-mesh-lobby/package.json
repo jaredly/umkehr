@@ -10,7 +10,7 @@
         "deploy:wrangler": "pnpm --filter @umkehr/peer-mesh-lobby build && wrangler deploy -c ./wrangler.jsonc",
         "local-peerjs": "peerjs --host ${PEER_MESH_LOBBY_PEERJS_HOST:-127.0.0.1} --port ${PEER_MESH_LOBBY_PEERJS_PORT:-9000} --key peerjs --path ${PEER_MESH_LOBBY_PEERJS_PATH:-/peerjs}",
         "start": "pnpm --filter @umkehr/peer-mesh-lobby build && bun run src/index.ts",
-        "typecheck": "pnpm --filter @umkehr/peer-mesh-lobby build && bunx tsc -p tsconfig.json --noEmit",
+        "typecheck": "bunx tsc -p tsconfig.json --noEmit",
         "typecheck:worker": "pnpm --filter @umkehr/peer-mesh-lobby build && tsc -p tsconfig.worker.json --noEmit",
         "test": "vitest run src",
         "test:persisted-live": "bun run scripts/persisted-smoke.ts"

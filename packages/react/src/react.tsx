@@ -24,6 +24,7 @@ import {
     replacePreviewState,
     runAll,
     scheduleTask,
+    useInitialChange,
     useStatusesFromStore,
     useValue,
     type Context,
@@ -88,7 +89,7 @@ const makeHistoryProvider = <T, An, Tag extends string = 'type'>(
             previewPaths: {},
             statuses: createStatusStore(),
         });
-        useEffect(() => {
+        useInitialChange(initial, () => {
             if (initial !== value.current.state) {
                 value.current.state = initial;
                 value.current.previewState = null;
@@ -101,7 +102,7 @@ const makeHistoryProvider = <T, An, Tag extends string = 'type'>(
                 value.current.historyListeners.forEach((f) => f());
                 value.current.historyUp.forEach((f) => f());
             }
-        }, [initial]);
+        });
         return <Ctx.Provider value={value.current} children={children} />;
     };
 };
@@ -129,13 +130,13 @@ const makeProvider = <T, Tag extends string = 'type'>(
             previewPaths: {},
             statuses: createStatusStore(),
         });
-        useEffect(() => {
+        useInitialChange(initial, () => {
             if (initial !== value.current.state) {
                 value.current.state = initial;
                 value.current.listeners.forEach((f) => f());
                 notifyAllPaths(value.current.listenersByPath);
             }
-        }, [initial]);
+        });
         return <Ctx.Provider value={value.current} children={children} />;
     };
 };
@@ -177,9 +178,12 @@ export const createHistoryContext = <T, An, Tag extends string = 'type'>(
                     },
                     useHistory() {
                         const [tick, setTick] = useState(0);
+                        const rendered = ctx.state;
                         useEffect(() => {
                             const f = () => setTick((t) => t + 1);
                             ctx.historyUp.push(f);
+                            // It may have changed between rendering and subscribing.
+                            if (ctx.state !== rendered) f();
                             return () => {
                                 const at = ctx.historyUp.indexOf(f);
                                 if (at !== -1) ctx.historyUp.splice(at, 1);

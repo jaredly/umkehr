@@ -1,6 +1,7 @@
 {
   "name": "@umkehr/react-crdt-architecture-server",
   "version": "0.2.0",
+  "private": true,
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

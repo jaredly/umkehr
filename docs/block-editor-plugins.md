@@ -1,10 +1,12 @@
 # Block Editor Plugins
 
-The block editor root is exported from `umkehr/block-editor`. The root package surface includes the
+The block editor packages are not published to npm yet. Use them from this workspace.
+
+The block editor root is exported from `@umkehr/block-editor`. The root package surface includes the
 React editor component, registry helpers, built-in plugin objects, the full bundled preset, document
 compatibility helpers, selection plugin helpers, clipboard helpers, and style collection helpers.
 Feature-specific metadata and helpers are exported from the owning plugin module, such as
-`umkehr/block-editor/plugins/code` or `umkehr/block-editor/plugins/polls`.
+`@umkehr/block-editor/plugins/code` or `@umkehr/block-editor/plugins/polls`.
 
 ## Base Editor Usage
 
@@ -15,8 +17,8 @@ bundled feature declarations:
 import {
     BlockRichTextEditor,
     coreBlockEditorPlugins,
-} from 'umkehr/block-editor';
-import 'umkehr/block-editor/style.css';
+} from '@umkehr/block-editor';
+import '@umkehr/block-editor/style.css';
 
 <BlockRichTextEditor
     plugins={coreBlockEditorPlugins}
@@ -49,8 +51,8 @@ import {
     defaultBlockEditorPlugins,
     headingsPlugin,
     linksPlugin,
-} from 'umkehr/block-editor';
-import 'umkehr/block-editor/defaultBlockEditorPlugins.css';
+} from '@umkehr/block-editor';
+import '@umkehr/block-editor/defaultBlockEditorPlugins.css';
 
 <BlockRichTextEditor
     plugins={defaultBlockEditorPlugins}
@@ -80,7 +82,7 @@ const minimalMarksOnlyPreset = [
 
 ## Built-In Plugins
 
-Each built-in plugin object is exported individually from `umkehr/block-editor`:
+Each built-in plugin object is exported individually from `@umkehr/block-editor`:
 
 ```ts
 import {
@@ -104,15 +106,15 @@ import {
     slidesPlugin,
     tablePlugin,
     todosPlugin,
-} from 'umkehr/block-editor';
+} from '@umkehr/block-editor';
 ```
 
 The same plugin objects, plus feature-owned metadata and helpers, are available from the plugin
 aggregate or a concrete owner module:
 
 ```ts
-import {codePlugin, highlightCode, type CodeBlockMeta} from 'umkehr/block-editor/plugins/code';
-import {pollsPlugin, choiceResults, type PollMeta} from 'umkehr/block-editor/plugins/polls';
+import {codePlugin, highlightCode, type CodeBlockMeta} from '@umkehr/block-editor/plugins/code';
+import {pollsPlugin, choiceResults, type PollMeta} from '@umkehr/block-editor/plugins/polls';
 ```
 
 Code preview renderers are sub-plugins. A persisted code block with Mermaid preview metadata needs
@@ -125,7 +127,7 @@ compatibility error.
 A plugin is a `BlockEditorPlugin` with a stable `id` and one or more declarations:
 
 ```tsx
-import type {BlockEditorPlugin} from 'umkehr/block-editor';
+import type {BlockEditorPlugin} from '@umkehr/block-editor';
 
 export const asidePlugin: BlockEditorPlugin = {
     id: 'example.aside',
@@ -189,7 +191,7 @@ Use registry-aware helpers whenever selections can include plugin-owned types:
 import {
     resolveSelectionFromRegistry,
     retainSelectionFromRegistry,
-} from 'umkehr/block-editor';
+} from '@umkehr/block-editor';
 
 const retained = retainSelectionFromRegistry(registry, state, selection);
 const resolved = resolveSelectionFromRegistry(registry, state, retained);
@@ -206,9 +208,9 @@ reported by the document compatibility helpers.
 Static CSS entrypoints are the primary packaging surface:
 
 ```ts
-import 'umkehr/block-editor/style.css';
-import 'umkehr/block-editor/defaultBlockEditorPlugins.css';
-import 'umkehr/block-editor/plugins/table.css';
+import '@umkehr/block-editor/style.css';
+import '@umkehr/block-editor/defaultBlockEditorPlugins.css';
+import '@umkehr/block-editor/plugins/table.css';
 ```
 
 Plugins can also declare `styles` entries. `styleImportsFromRegistry(registry)` returns declared
@@ -222,10 +224,10 @@ helpers, render helpers, syntax helpers, media helpers, poll helpers, and featur
 feature APIs from the plugin that owns them. Examples:
 
 ```ts
-import {createAnnotation, renderedAnnotations} from 'umkehr/block-editor/plugins/annotations';
-import {BrowserMathJaxRenderer} from 'umkehr/block-editor/plugins/math';
-import {createAttachmentFromFile} from 'umkehr/block-editor/plugins/images';
-import {tableSelectionPluginBundle} from 'umkehr/block-editor/plugins/table';
+import {createAnnotation, renderedAnnotations} from '@umkehr/block-editor/plugins/annotations';
+import {BrowserMathJaxRenderer} from '@umkehr/block-editor/plugins/math';
+import {createAttachmentFromFile} from '@umkehr/block-editor/plugins/images';
+import {tableSelectionPluginBundle} from '@umkehr/block-editor/plugins/table';
 ```
 
 Central implementation files remain internal to the editor package. The package export map exposes

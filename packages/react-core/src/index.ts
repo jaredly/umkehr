@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {deepEqual as equal} from '@umkehr/core';
 import {getExtra, getPath} from '@umkehr/core';
 import {type EqualFn} from '@umkehr/core';
@@ -9,6 +9,7 @@ import type {LeafBuilderExtensionAny} from '@umkehr/core';
 import type {Status, StatusQuery, StatusStore} from '@umkehr/core';
 
 export {useLatest} from './useLatest.js';
+export {useInitialChange} from './useInitialChange.js';
 export {guardListener, makeContextForPath, runAll} from './guard.js';
 
 export {
@@ -85,28 +86,46 @@ export function useValue<
 ) {
     const path = getPath(node);
     const extra = getExtra(node);
-    const [v, setV, invalidate] = useResettingState(() => mod(extra.getForPath<Current>(path)), [path]);
+    // What we last read at the path, before `mod`.
+    const seen = useRef<unknown>(undefined);
+    const read = (mod: (v: Current) => Return) => {
+        const current = extra.getForPath<Current>(path);
+        seen.current = current;
+        return mod(current);
+    };
+    const [v, setV, invalidate] = useResettingState(() => read(mod), [path]);
     const lv = useLatest(v);
     const lmod = useLatest(mod);
-    useEffect(
-        () =>
-            extra.listenToPath(path, () => {
-                let nw: Return;
-                try {
-                    nw = lmod.current(extra.getForPath<Current>(path));
-                } catch {
-                    // The path may be gone because our parent is about to unmount us. If it
-                    // doesn't, the read throws again during render.
-                    invalidate();
-                    return;
-                }
-                if (exact ? !equalFn(lv.current, nw) : lv.current !== nw) {
-                    lv.current = nw;
-                    setV(nw);
-                }
-            }),
-        [extra, path, lv, lmod, exact, equalFn, setV, invalidate],
-    );
+    useEffect(() => {
+        const update = () => {
+            let nw: Return;
+            try {
+                nw = read(lmod.current);
+            } catch {
+                // The path may be gone because our parent is about to unmount us. If it
+                // doesn't, the read throws again during render.
+                invalidate();
+                return;
+            }
+            if (exact ? !equalFn(lv.current, nw) : lv.current !== nw) {
+                lv.current = nw;
+                setV(nw);
+            }
+        };
+        const changed = () => {
+            try {
+                return !Object.is(extra.getForPath(path), seen.current);
+            } catch {
+                return true;
+            }
+        };
+        const unsubscribe = extra.listenToPath(path, update);
+        // The value may have changed between rendering and subscribing, for example in the effect
+        // of a component that mounted with us. Compare what was read and not what `mod` returned,
+        // because `mod` may return something new every time.
+        if (changed()) update();
+        return unsubscribe;
+    }, [extra, path, lv, lmod, exact, equalFn, setV, invalidate]);
     return v;
 }
 
