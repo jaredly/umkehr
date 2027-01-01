@@ -1,4 +1,4 @@
-import {createPatchBuilder, resolveAndApply} from '@umkehr/core';
+import {createPatchBuilder, resolveAndApply} from 'umkehr';
 
 type Shape =
     | {type: 'circle'; radius: number}

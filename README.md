@@ -30,19 +30,32 @@ bun add umkehr
 | --- | --- |
 | `umkehr` | Core patch builders, patch application, and history helpers |
 | `umkehr/react` | React contexts, hooks, and updater types |
+| `umkehr/validation` | Checks for patches that come from storage or the network |
+| `umkehr/crdt` | CRDT documents, updates, validation, and local undo and redo |
+| `umkehr/react-crdt` | React contexts and hooks for a CRDT document synced through your own transport |
+| `umkehr/richtext` | Collaborative rich text fields for CRDT documents |
+| `umkehr/react-rich-text` | A small React editor for those fields |
+| `umkehr/migration` | Migrations for stored states, histories, and CRDT documents |
+| `umkehr/branches`, `umkehr/crdt/branches` | Branching and merging of CRDT histories |
 
-React is an optional peer dependency. Non-React users should import from `umkehr`.
+The CRDT entry points, and everything below them in the table, are in beta. Their APIs and stored
+formats may still change.
+
+React is an optional peer dependency, needed only for the `react` entry points. `umkehr/validation`,
+`umkehr/crdt`, and `umkehr/migration` take a JSON schema of your state type. The easiest way to get
+one is [typia](https://typia.io), which needs a compiler plugin.
 
 ## Examples
 
-Small runnable examples live in [`examples`](./examples):
+Small runnable examples live in [`examples`](https://github.com/jaredly/umkehr/tree/main/examples):
 
 | Example | Shows |
 | --- | --- |
-| [`examples/basic`](./examples/basic) | Draft patches, realized changes, applying and inverting patches |
-| [`examples/history`](./examples/history) | Dispatch, undo, redo, branching, and jump |
-| [`examples/react`](./examples/react) | React context setup, `useValue`, preview updates, undo, and redo |
-| [`examples/tagged-union`](./examples/tagged-union) | `$variant` with direct and callback forms |
+| [`examples/basic`](https://github.com/jaredly/umkehr/tree/main/examples/basic) | Draft patches, realized changes, applying and inverting patches |
+| [`examples/history`](https://github.com/jaredly/umkehr/tree/main/examples/history) | Dispatch, undo, redo, branching, and jump |
+| [`examples/react`](https://github.com/jaredly/umkehr/tree/main/examples/react) | React context setup, `useValue`, preview updates, undo, and redo |
+| [`examples/react-crdt`](https://github.com/jaredly/umkehr/tree/main/examples/react-crdt) | Collaborative apps with several ways to sync and store documents |
+| [`examples/tagged-union`](https://github.com/jaredly/umkehr/tree/main/examples/tagged-union) | `$variant` with direct and callback forms |
 
 ## Quick Start
 
@@ -230,7 +243,7 @@ const redone = dispatch(undone, {op: 'redo'});
 ```
 
 The simple `dispatch` overload uses the default `'type'` discriminant, no builder context, and
-`fast-deep-equal`. The lower-level overload accepts a context value, tag key, equality function, and
+deep equality. The lower-level overload accepts a context value, tag key, equality function, and
 ID generator.
 
 History is a tree. If you undo and then dispatch a new change, the new node becomes another child of
@@ -307,7 +320,7 @@ const parity = useValue(
 ```
 
 The default selector returns the path value itself, and the default equality function is
-`fast-deep-equal`.
+deep equality.
 
 For state without undo/redo, use `createStateContext`:
 
@@ -365,7 +378,7 @@ Umkehr is intended for plain JSON-like data:
 | Objects and arrays | Supported; changed ancestors are cloned |
 | Primitive values | Supported as leaves and root values |
 | `undefined` | Treated as absence by draft realization for add/remove decisions |
-| Equality | Defaults to `fast-deep-equal` in history and React helpers; lower-level APIs accept a custom equality function |
+| Equality | Defaults to deep equality in history and React helpers; lower-level APIs accept a custom equality function |
 | Paths | Structured `PathSegment[]`; no JSON Pointer strings |
 | Tagged unions | Supported through Umkehr-specific tag path segments |
 | CRDT behavior | Supported through `umkehr/crdt`; array inserts use stable item ids and array `move` maps to stable item order updates |
@@ -407,3 +420,7 @@ required for applying remote updates.
   realized against.
 - Persisted patch history assumes compatible application state shape. If your schema changes, you
   need to migrate stored history or start a new history root.
+
+## License
+
+[MIT](https://github.com/jaredly/umkehr/blob/main/LICENSE)

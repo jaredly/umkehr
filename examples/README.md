@@ -1,19 +1,20 @@
 # Umkehr Examples
 
-Run these examples from the repository root after building the package:
+Run these examples from the repository root after installing and building the packages. They need Node
+22.6 or later:
 
 ```sh
+pnpm install
 pnpm run build
-node --experimental-strip-types examples/basic/index.ts
-node --experimental-strip-types examples/history/index.ts
-node --experimental-strip-types examples/tagged-union/index.ts
+pnpm --filter @umkehr/example-basic start
+pnpm --filter @umkehr/example-history start
+pnpm --filter @umkehr/example-tagged-union start
 ```
 
 The React example is a small Vite app:
 
 ```sh
 cd examples/react
-pnpm install
 pnpm dev
 ```
 
@@ -21,7 +22,6 @@ The Remix 3 example is an experimental Remix beta app and currently requires Nod
 
 ```sh
 cd examples/remix3
-pnpm install
 pnpm dev
 ```
 

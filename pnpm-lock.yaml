@@ -406,6 +406,16 @@ importers:
         specifier: ^4.1.6
         version: 4.1.6(@types/node@26.1.1)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@7.3.5(@types/node@26.1.1)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
 
+  examples/basic:
+    dependencies:
+      umkehr:
+        specifier: workspace:*
+        version: link:../../packages/umkehr
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   examples/block-rich-text:
     dependencies:
       '@umkehr/block-crdt':
@@ -472,6 +482,16 @@ importers:
       vitest:
         specifier: ^4.1.6
         version: 4.1.6(@types/node@26.1.1)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@7.3.5(@types/node@26.1.1)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
+
+  examples/history:
+    dependencies:
+      umkehr:
+        specifier: workspace:*
+        version: link:../../packages/umkehr
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
   examples/migration-fixtures:
     dependencies:
@@ -889,6 +909,16 @@ importers:
       typescript:
         specifier: latest
         version: 7.0.2
+
+  examples/tagged-union:
+    dependencies:
+      umkehr:
+        specifier: workspace:*
+        version: link:../../packages/umkehr
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
   packages/block-crdt:
     dependencies:

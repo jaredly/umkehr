@@ -24,19 +24,20 @@ export type PatchBuilder<
     Extensions extends readonly LeafBuilderExtensionAny[] = [],
 > = PatchBuilderInternal<T, T, Tag, R, Context, Extensions>;
 
+// `Extra` is `unknown` because these drafts need no context, so they can be dispatched with any.
 export function createPatchBuilder<T>(): PatchBuilder<
     T,
     'type',
-    DraftPatch<T, 'type', undefined>,
-    undefined,
+    DraftPatch<T, 'type', unknown>,
+    unknown,
     []
 >;
 export function createPatchBuilder<T, Extensions extends readonly LeafBuilderExtensionAny[]>(
     options: PatchBuilderOptions<Extensions>,
-): PatchBuilder<T, 'type', DraftPatch<T, 'type', undefined, Extensions>, undefined, Extensions>;
+): PatchBuilder<T, 'type', DraftPatch<T, 'type', unknown, Extensions>, unknown, Extensions>;
 export function createPatchBuilder<T, Tag extends string>(
     tag: Tag,
-): PatchBuilder<T, Tag, DraftPatch<T, Tag, undefined>, undefined, []>;
+): PatchBuilder<T, Tag, DraftPatch<T, Tag, unknown>, unknown, []>;
 export function createPatchBuilder<
     T,
     Tag extends string,
@@ -44,7 +45,7 @@ export function createPatchBuilder<
 >(
     tag: Tag,
     options: PatchBuilderOptions<Extensions>,
-): PatchBuilder<T, Tag, DraftPatch<T, Tag, undefined, Extensions>, undefined, Extensions>;
+): PatchBuilder<T, Tag, DraftPatch<T, Tag, unknown, Extensions>, unknown, Extensions>;
 export function createPatchBuilder<T>(
     tagOrOptions?: string | PatchBuilderOptions<readonly LeafBuilderExtensionAny[]>,
     maybeOptions?: PatchBuilderOptions<readonly LeafBuilderExtensionAny[]>,

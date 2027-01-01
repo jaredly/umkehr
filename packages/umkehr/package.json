@@ -83,7 +83,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:examples": "cd ../.. && pnpm run typecheck:examples",
     "typecheck:tests": "tsc -p tsconfig.type-tests.json",
-    "prepack": "npm run build",
+    "prepack": "npm run build && cp ../../README.md README.md",
     "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
   },
   "engines": {

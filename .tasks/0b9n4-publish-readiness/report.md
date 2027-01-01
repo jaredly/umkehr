@@ -97,6 +97,11 @@ reports no licence either.
 
 ### 5. The README is missing, and its examples fail
 
+> **Fixed.** The README is at the root and is copied into `umkehr` when packing. A test compiles its
+> snippets and checks its links, and CI runs the three examples. The `DraftPatch` fix suggested below
+> was wrong: changing the type's default broke helpers that pass drafts to a React `dispatch`.
+> `createPatchBuilder` now returns drafts typed to work with any context, which fixes both uses.
+
 - There is no root `README.md`, so the GitHub page has no introduction. The real one is
   `packages/umkehr/Readme.md`.
 - Its links to `./examples/...` and `./docs/...` point at paths that do not exist beside it, so they
