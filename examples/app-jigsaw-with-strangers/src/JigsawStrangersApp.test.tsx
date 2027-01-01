@@ -776,7 +776,8 @@ describe('JigsawStrangersApp', () => {
         fireEvent.click(view.getByRole('button', {name: 'Start private game'}));
 
         expect(await view.findByTestId('jigsaw-viewport')).toBeTruthy();
-        expect(window.location.search).toMatch(/^\?game=.+/);
+        // The URL is written by an effect, which can run after the viewport appears.
+        await waitFor(() => expect(window.location.search).toMatch(/^\?game=.+/));
 
         fireEvent.click(view.getByRole('button', {name: 'Home'}));
         expect(window.location.search).toBe('');
