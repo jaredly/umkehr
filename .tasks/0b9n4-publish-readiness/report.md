@@ -142,7 +142,7 @@ reports no licence either.
 
 ### Documentation
 
-- **CRDT getting started.** This is the largest gap. The README describes CRDT *behaviour* but never
+- **CRDT getting started** (planned in `.tasks/0b9te-crdt-guide/task.md`)**.** This is the largest gap. The README describes CRDT *behaviour* but never
   shows how to create a document, make an update, or connect two replicas, and `umkehr/crdt`,
   `umkehr/react-crdt`, `umkehr/validation` and `umkehr/migration` are missing from the entry point
   table. Users also need to know that the documented schema route uses `typia`, which needs a compiler
