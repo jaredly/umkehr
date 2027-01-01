@@ -15,11 +15,11 @@ two tabs, two people, or one person with a laptop that was offline. Each copy is
 [Yjs](https://yjs.dev) and [Automerge](https://automerge.org) solve the same problem, and both have
 been used in production far more than this has.
 
-| | Umkehr | Yjs | Automerge |
-| --- | --- | --- | --- |
-| You edit | Plain typed state, through patch builders | Shared types such as `Y.Map` and `Y.Array` | A document, inside a `change` callback |
-| Undo | Your own changes, built in | Built in, through `Y.UndoManager` | You build it on the document history |
-| Network and storage | You write them | Many ready-made providers | Provided by `automerge-repo` |
+|                     | Umkehr                                    | Yjs                                        | Automerge                              |
+| ------------------- | ----------------------------------------- | ------------------------------------------ | -------------------------------------- |
+| You edit            | Plain typed state, through patch builders | Shared types such as `Y.Map` and `Y.Array` | A document, inside a `change` callback |
+| Undo                | Your own changes, built in                | Built in, through `Y.UndoManager`          | You build it on the document history   |
+| Network and storage | You write them                            | Many ready-made providers                  | Provided by `automerge-repo`           |
 
 Choose Umkehr when you want your state to stay an ordinary TypeScript type and you already use its
 patch builders. Choose one of the others for large documents, mostly collaborative text, or when you
@@ -109,9 +109,7 @@ export const initialState: State = {
 export const seedTimestamp = hlc.pack(hlc.init('seed', 0));
 
 export const createInitialHistory = () =>
-    createCrdtLocalHistory(
-        createCrdtDocument(initialState, schema, {timestamp: seedTimestamp}),
-    );
+    createCrdtLocalHistory(createCrdtDocument(initialState, schema, {timestamp: seedTimestamp}));
 ```
 
 - `createCrdtDocument` takes the initial state, the schema and a timestamp. The document holds your

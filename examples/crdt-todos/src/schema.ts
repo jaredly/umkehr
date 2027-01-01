@@ -15,6 +15,4 @@ export const initialState: State = {
 export const seedTimestamp = hlc.pack(hlc.init('seed', 0));
 
 export const createInitialHistory = () =>
-    createCrdtLocalHistory(
-        createCrdtDocument(initialState, schema, {timestamp: seedTimestamp}),
-    );
+    createCrdtLocalHistory(createCrdtDocument(initialState, schema, {timestamp: seedTimestamp}));

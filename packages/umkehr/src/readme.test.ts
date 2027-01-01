@@ -149,6 +149,8 @@ describe('CRDT getting started guide', () => {
             .filter((target) => !/^(https?:|#)/.test(target))
             .map((target) => target.split('#')[0]);
         expect(local.length).toBeGreaterThan(1);
-        expect(local.filter((path) => !existsSync(join(repo, dirname(guidePath), path)))).toEqual([]);
+        expect(local.filter((path) => !existsSync(join(repo, dirname(guidePath), path)))).toEqual(
+            [],
+        );
     });
 });
