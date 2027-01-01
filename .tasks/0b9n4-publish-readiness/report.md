@@ -35,6 +35,11 @@ Fix these before publishing anything in the affected package.
 
 ### 1. Updates dispatched while mounting are lost (React)
 
+> **Fixed** on this branch, with tests in `packages/integration-tests/src/react/mountUpdates.test.tsx`.
+> `react-crdt` did have the same provider bug: the write reached peers but was dropped locally.
+> `useHistory`, `useLocalHistory`, `useCrdtPath`, `useCrdtMeta` and `useRichText` had the same
+> subscription gap and are fixed too. The text below describes the original state.
+
 Two separate bugs, both reproduced against packed tarballs with React 19.3:
 
 - **The provider reverts the write.** A child that dispatches in its mount effect sets `n` to 5, and

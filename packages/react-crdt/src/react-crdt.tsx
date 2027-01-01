@@ -31,6 +31,7 @@ import {
     recordPreviewPaths,
     runAll,
     scheduleTask,
+    useInitialChange,
     useValue,
     useStatuses,
     type Context,
@@ -211,9 +212,12 @@ export const createSyncedContext = <
                     },
                     useLocalHistory() {
                         const [tick, setTick] = useState(0);
+                        const rendered = visibleHistory(ctx);
                         useEffect(() => {
                             const f = () => setTick((t) => t + 1);
                             ctx.localHistoryListeners.push(f);
+                            // It may have changed between rendering and subscribing.
+                            if (visibleHistory(ctx) !== rendered) f();
                             return () => {
                                 const at = ctx.localHistoryListeners.indexOf(f);
                                 if (at !== -1) ctx.localHistoryListeners.splice(at, 1);
@@ -225,14 +229,7 @@ export const createSyncedContext = <
                     useCrdtPath(node) {
                         const path = getPath(node);
                         const [tick, setTick] = useState(0);
-                        useEffect(
-                            () =>
-                                makeContextForPath(
-                                    () => visibleState(ctx),
-                                    ctx.listenersByPath,
-                                ).listenToPath(path, () => setTick((t) => t + 1)),
-                            [ctx, path],
-                        );
+                        usePathEffect(ctx, path, () => setTick((t) => t + 1));
                         tick;
                         return crdtPathForExisting(visibleHistory(ctx).doc, path);
                     },
@@ -244,21 +241,14 @@ export const createSyncedContext = <
                             return getMetaAtExistingPath(history.doc, path);
                         }, [path]);
                         const lmeta = useLatest(meta);
-                        useEffect(
-                            () =>
-                                makeContextForPath(
-                                    () => visibleState(ctx),
-                                    ctx.listenersByPath,
-                                ).listenToPath(path, () => {
-                                    const history = visibleHistory(ctx);
-                                    const newMeta = getMetaAtExistingPath(history.doc, path);
+                        usePathEffect(ctx, path, () => {
+                            const history = visibleHistory(ctx);
+                            const newMeta = getMetaAtExistingPath(history.doc, path);
 
-                                    if (!equal(newMeta, lmeta.current)) {
-                                        setMeta(newMeta);
-                                    }
-                                }),
-                            [ctx, path],
-                        );
+                            if (!equal(newMeta, lmeta.current)) {
+                                setMeta(newMeta);
+                            }
+                        });
                         // tick;
                         return meta;
                     },
@@ -268,17 +258,10 @@ export const createSyncedContext = <
                             return richTextViewAtPath(visibleHistory(ctx).doc, path);
                         }, [path]);
                         const latestView = useLatest(view);
-                        useEffect(
-                            () =>
-                                makeContextForPath(
-                                    () => visibleState(ctx),
-                                    ctx.listenersByPath,
-                                ).listenToPath(path, () => {
-                                    const next = richTextViewAtPath(visibleHistory(ctx).doc, path);
-                                    if (!equal(next, latestView.current)) setView(next);
-                                }),
-                            [ctx, path, latestView],
-                        );
+                        usePathEffect(ctx, path, () => {
+                            const next = richTextViewAtPath(visibleHistory(ctx).doc, path);
+                            if (!equal(next, latestView.current)) setView(next);
+                        });
                         return {
                             view,
                             commands: {
@@ -338,6 +321,27 @@ export const createSyncedContext = <
         },
     ] as const;
 };
+
+/**
+ * Run `onChange` when the path is notified, and once on subscribing if the history has changed
+ * since this render.
+ */
+function usePathEffect<
+    T,
+    Tag extends string,
+    Extensions extends readonly LeafBuilderExtensionAny[],
+>(ctx: SyncedContextBase<T, Tag, any, Extensions>, path: Path, onChange: () => void) {
+    const latestOnChange = useLatest(onChange);
+    const rendered = visibleHistory(ctx);
+    useEffect(() => {
+        const unsubscribe = makeContextForPath(
+            () => visibleState(ctx),
+            ctx.listenersByPath,
+        ).listenToPath(path, () => latestOnChange.current());
+        if (visibleHistory(ctx) !== rendered) latestOnChange.current();
+        return unsubscribe;
+    }, [ctx, path, latestOnChange]);
+}
 
 function getMetaAtExistingPath<T>(doc: CrdtDocument<T>, path: Path) {
     const crdtPath = tryCrdtPathForExisting(doc, path);
@@ -436,14 +440,14 @@ function makeProvider<
             value.current.transport = transport;
         }, [transport]);
 
-        useEffect(() => {
+        useInitialChange(initial, () => {
             if (initial !== value.current.history) {
                 value.current.history = initial;
                 clearSyncedPreview(value.current);
                 clearExternalPreview(value.current);
                 notifyAll(value.current);
             }
-        }, [initial]);
+        });
 
         useEffect(
             () => transport.subscribe((update) => receiveRemoteUpdate(value.current, update)),
