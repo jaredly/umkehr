@@ -144,6 +144,7 @@ function createSetUpdates<T>(
                       {
                           op: 'setOrder',
                           arrayPath: arrayAdd.parentPath,
+                          arrayCreated: arrayAdd.parentCreated,
                           orders: arrayAdd.respaced,
                       } satisfies CrdtSetOrderUpdate,
                   ]
@@ -151,6 +152,7 @@ function createSetUpdates<T>(
             {
                 op: 'insert',
                 arrayPath: arrayAdd.parentPath,
+                arrayCreated: arrayAdd.parentCreated,
                 id: arrayAdd.id,
                 order: {value: arrayAdd.order, ts},
                 value,
@@ -194,7 +196,7 @@ function createReorderUpdate<T>(
         previous = order;
         orders[id] = {value: order, ts};
     }
-    return {op: 'setOrder', arrayPath, orders};
+    return {op: 'setOrder', arrayPath, arrayCreated: meta.created, orders};
 }
 
 function createMoveUpdates<T>(
@@ -239,6 +241,7 @@ function createMoveUpdates<T>(
         {
             op: 'setOrder',
             arrayPath,
+            arrayCreated: meta.created,
             orders: {...respaced, [moved[0]]: {value: order, ts}},
         },
     ];

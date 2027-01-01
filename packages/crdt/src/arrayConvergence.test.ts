@@ -398,3 +398,70 @@ describe('array ordering', () => {
         }
     });
 });
+
+describe('replacing a whole array', () => {
+    const replaceWith = (doc: CrdtDocument<State>, items: string[], timestamp: string) =>
+        updateFor(doc, $.items(items), timestamp);
+
+    const expectEveryOrder = (
+        doc: CrdtDocument<State>,
+        updates: CrdtUpdate[],
+        items: string[],
+    ) => {
+        const docs = allPermutationsBounded(updates).map((order) => applyAll(doc, order));
+        expectConverged(docs);
+        expect(docs[0].state.items).toEqual(items);
+    };
+
+    it('drops a newer insert that was made for the replaced array', () => {
+        const doc = createDoc(['x']);
+        const replace = replaceWith(doc, ['new'], ts(1, 'a'));
+        const [insert] = insertAt(doc, 1, 'late', ts(2, 'b'));
+
+        expectEveryOrder(doc, [replace, insert], ['new']);
+    });
+
+    it('keeps an insert that was made for the new array, whichever arrives first', () => {
+        const doc = createDoc(['x']);
+        const replace = replaceWith(doc, ['new'], ts(1, 'a'));
+        const [insert] = insertAt(applyCrdtUpdate(doc, replace), 1, 'added', ts(2, 'a'));
+
+        expectEveryOrder(doc, [replace, insert], ['new', 'added']);
+        expect(applyCrdtUpdate(doc, insert).pending).toMatchObject([
+            {reason: 'future-incarnation'},
+        ]);
+    });
+
+    it('drops a newer move that was made for the replaced array', () => {
+        const doc = createDoc(['x', 'y']);
+        const replace = replaceWith(doc, ['new', 'other'], ts(1, 'a'));
+        const move = updateFor(
+            doc,
+            $.items.$move({fromIdx: 1, targetIdx: 0, after: false}),
+            ts(2, 'b'),
+        );
+
+        expectEveryOrder(doc, [replace, move], ['new', 'other']);
+        expect(applyAll(doc, [replace, move]).pending).toEqual([]);
+    });
+
+    it('drops an undone delete once the array has been replaced', () => {
+        const doc = createDoc(['x', 'y']);
+        let history = createCrdtLocalHistory(doc);
+        const removed = applyLocalCommand(history, $.items[0].$remove(), hlc.init('a', 3_000_000));
+        const undone = undoLocalCommand(removed.history, 'a', removed.clock);
+        if (!undone.ok) throw new Error('Expected the undo to work');
+        const replace = replaceWith(doc, ['new'], hlc.pack(hlc.init('b', 2_000_000)));
+
+        const updates = [...removed.updates, ...undone.updates, replace];
+        expectEveryOrder(doc, updates, ['new']);
+    });
+
+    it('still applies inserts that were stored without the array they were made for', () => {
+        const doc = createDoc(['x']);
+        const [insert] = insertAt(doc, 1, 'old', ts(2, 'b'));
+        const {arrayCreated, ...stored} = insert as Extract<CrdtUpdate, {op: 'insert'}>;
+
+        expect(applyCrdtUpdate(doc, stored).state.items).toEqual(['x', 'old']);
+    });
+});

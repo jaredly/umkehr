@@ -5,6 +5,7 @@ import type {CrdtLocalHistory} from '@umkehr/crdt';
 import {versionOf} from '@umkehr/crdt';
 import type {
     CrdtDocument,
+    CrdtMeta,
     CrdtPathSegment,
     CrdtUpdate,
     JsonValue,
@@ -318,7 +319,17 @@ export function migrateCrdtHistory<TCurrent>(
         tagKey: config.current.tagKey,
         leafPlugins: config.current.leafPlugins,
     });
-    const migratedUpdates = migrateCrdtUpdateList(config, history.updates, from, path);
+    // The rebuilt base stamps every array with one time, so updates made for the old base's arrays
+    // have to follow.
+    const baseArrays = arrayCreationTimes(settledBase.meta);
+    const migratedUpdates = migrateCrdtUpdateList(config, history.updates, from, path).map(
+        (update) =>
+            (update.op === 'insert' || update.op === 'setOrder') &&
+            update.arrayCreated !== undefined &&
+            baseArrays.has(update.arrayCreated)
+                ? {...update, arrayCreated: timestamp}
+                : update,
+    );
     let replayed = migratedBase;
     for (const update of migratedUpdates) replayed = applyCrdtUpdate(replayed, update);
 
@@ -349,6 +360,20 @@ export function migrateCrdtHistory<TCurrent>(
         fromFingerprintHash: from.schemaFingerprintHash,
         toFingerprintHash: config.current.fingerprintHash,
     };
+}
+
+function arrayCreationTimes(meta: CrdtMeta, found = new Set<string>()): Set<string> {
+    if (meta.kind === 'array') {
+        found.add(meta.created);
+        for (const item of Object.values(meta.items)) {
+            if (item.kind === 'live') arrayCreationTimes(item.value, found);
+        }
+    } else if (meta.kind === 'object' || meta.kind === 'tagged') {
+        for (const field of Object.values(meta.fields)) arrayCreationTimes(field, found);
+    } else if (meta.kind === 'record') {
+        for (const entry of Object.values(meta.entries)) arrayCreationTimes(entry, found);
+    }
+    return found;
 }
 
 export function migrateCrdtUpdates<TCurrent>(

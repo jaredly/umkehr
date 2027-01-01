@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import type {IJsonSchemaCollection, IValidation} from 'typia';
 import {applyCrdtUpdate} from '@umkehr/crdt';
+import {applyLocalCommand, createCrdtLocalHistory, createCrdtUpdates, hlc} from '@umkehr/crdt';
+import {createPatchBuilder} from '@umkehr/core';
 import {createCrdtDocument} from '@umkehr/crdt';
 import type {CrdtLocalHistory} from '@umkehr/crdt';
 import type {CrdtUpdate} from '@umkehr/crdt';
@@ -1138,3 +1140,60 @@ function expectCrdtMigrationConverges(history: CrdtLocalHistory<unknown>) {
         expect(doc.pending).toEqual([]);
     }
 }
+
+describe('CRDT history migration of a replaced array', () => {
+    type Tags = {tags: string[]};
+    const tagsSchema = {
+        version: '3.1',
+        components: {schemas: {}},
+        schemas: [
+            {
+                type: 'object',
+                properties: {tags: {type: 'array', items: {type: 'string'}}},
+                required: ['tags'],
+            },
+        ],
+    } as IJsonSchemaCollection<'3.1', [Tags]>;
+    const version = (number: number) => ({
+        ...versionedSchema<Tags>(number, `tags-${number}`, (input): input is Tags => !!input),
+        schema: tagsSchema,
+    });
+
+    it('keeps inserts made after the array was replaced', () => {
+        const ts = (count: number) => hlc.pack({ts: 2_000_000, count, node: 'a'});
+        const seeded = createCrdtDocument<Tags>({tags: []}, tagsSchema, {timestamp: ts(0)});
+        // The history starts from a document whose array is newer than the document.
+        const replaced = createCrdtUpdates(
+            seeded,
+            {op: 'replace', path: [{type: 'key', key: 'tags'}], value: ['x'], previous: []},
+            ts(1),
+        ).reduce(applyCrdtUpdate, seeded);
+        const start = createCrdtLocalHistory(replaced);
+        const {history} = applyLocalCommand(
+            start,
+            createPatchBuilder<Tags>().tags.$push('y'),
+            hlc.init('a', 3_000_000),
+        );
+
+        const result = migrateCrdtHistory(
+            {
+                current: version(2),
+                previous: [version(1)],
+                migrations: [
+                    {
+                        id: 'tags-1-to-2',
+                        fromVersion: 1,
+                        toVersion: 2,
+                        fromFingerprintHash: 'tags-1',
+                        toFingerprintHash: 'tags-2',
+                        migrateState: (state) => state,
+                    },
+                ],
+            },
+            history,
+            {schemaVersion: 1, schemaFingerprintHash: 'tags-1'},
+        );
+
+        expect(result.value.doc.state).toEqual({tags: ['x', 'y']});
+    });
+});
