@@ -120,6 +120,8 @@ function validateEnvelope(input: unknown): CrdtUpdateValidationResult<unknown> {
         case 'insert': {
             const pathIssue = validateCrdtPathEnvelope(input.arrayPath, 'arrayPath');
             if (pathIssue) return fail(input, pathIssue);
+            const createdIssue = validateArrayCreated(input.arrayCreated);
+            if (createdIssue) return fail(input, createdIssue);
             if (typeof input.id !== 'string' || input.id.length === 0) {
                 return fail(input, {path: 'id', message: '"insert" requires a non-empty id.', value: input.id});
             }
@@ -158,6 +160,8 @@ function validateEnvelope(input: unknown): CrdtUpdateValidationResult<unknown> {
         case 'setOrder': {
             const pathIssue = validateCrdtPathEnvelope(input.arrayPath, 'arrayPath');
             if (pathIssue) return fail(input, pathIssue);
+            const createdIssue = validateArrayCreated(input.arrayCreated);
+            if (createdIssue) return fail(input, createdIssue);
             if (!isRecord(input.orders)) {
                 return fail(input, {
                     path: 'orders',
@@ -243,6 +247,11 @@ function validateCommandInfo(input: unknown): CrdtUpdateValidationIssue | null {
     const targetIssue = validateTimestamp(input.targetCommandId, 'command/targetCommandId');
     if (targetIssue) return targetIssue;
     return null;
+}
+
+function validateArrayCreated(input: unknown): CrdtUpdateValidationIssue | null {
+    // Updates made by versions that did not send it are still accepted.
+    return input === undefined ? null : validateTimestamp(input, 'arrayCreated');
 }
 
 function validateCrdtPathEnvelope(input: unknown, path: string): CrdtUpdateValidationIssue | null {

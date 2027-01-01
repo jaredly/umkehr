@@ -37,7 +37,11 @@ keys, an insert or move also gives new keys to the fewest neighbours needed. If 
 different neighbours in the same range at once, they still converge, but those neighbours can change
 relative order.
 
-An `insert` or `setOrder` names its array by path, without the array's own incarnation. If a whole
-array is replaced, inserts into the new array that arrive before the replacement are applied to the
-old one and lost with it. The same goes for edits to a leaf, such as rich text, that is replaced as a
-whole: edits that arrive before the replacement are lost, and later ones apply to the new content.
+An `insert` or `setOrder` names its array by path, and by when that array was created. If the array
+has been replaced since, the update is dropped. If the replacement has not arrived yet, the update
+waits for it. Updates stored by versions that did not send the creation time are applied to whatever
+array is at the path, and replicas can differ if that array was replaced while they were made.
+
+Edits to a leaf, such as rich text, do not yet say which leaf they were made for. If a leaf is
+replaced as a whole, edits that arrive before the replacement are lost, and later ones apply to the
+new content.

@@ -5,6 +5,7 @@ import {getChild, getMetaAtPath, normalPathForCrdtPath} from './path.js';
 import {arrayItemSchema, resolveRef, schemaAtCrdtPath} from './schema.js';
 import {checkParent} from './traversal.js';
 import type {
+    ArrayMeta,
     CrdtDocument,
     CrdtMeta,
     CrdtInsertUpdate,
@@ -205,6 +206,15 @@ function applyLeaf<T>(
     return {status: 'applied', meta: cloned.root};
 }
 
+/** What to do with an update that was made for a different array than the one now at its path. */
+function otherArray(meta: ArrayMeta, created: HlcTimestamp | undefined): ApplyResult | null {
+    if (created === undefined || created === meta.created) return null;
+    // A newer array is a replacement that has not arrived yet. An older one has been replaced.
+    return newer(created, meta.created)
+        ? pendingResult('future-incarnation')
+        : {status: 'discarded'};
+}
+
 function applyInsert<T>(
     doc: CrdtDocument<T>,
     update: CrdtInsertUpdate,
@@ -215,6 +225,8 @@ function applyInsert<T>(
     if (resolved.status === 'discard') return {status: 'discarded'};
     const meta = resolved.target;
     if (meta.kind !== 'array') return {status: 'discarded'};
+    const other = otherArray(meta, update.arrayCreated);
+    if (other) return other;
 
     const existing = meta.items[update.id];
     const existingVersion =
@@ -287,6 +299,8 @@ function applySetOrder<T>(
     if (resolved.status === 'discard') return {status: 'discarded'};
     const meta = resolved.target;
     if (meta.kind !== 'array') return {status: 'discarded'};
+    const other = otherArray(meta, update.arrayCreated);
+    if (other) return other;
     if (Object.keys(update.orders).some((id) => !meta.items[id])) {
         return pendingResult('missing-parent');
     }

@@ -69,6 +69,7 @@ export type LocalEffect =
     | {
           kind: 'setOrder';
           arrayPath: CrdtPathSegment[];
+          arrayCreated?: HlcTimestamp;
           localTs: HlcTimestamp;
           before: Record<ItemId, {value: FractionalIndex; ts: HlcTimestamp} | undefined>;
           after: Record<ItemId, {value: FractionalIndex; ts: HlcTimestamp}>;
@@ -541,6 +542,7 @@ function captureEffect<T>(
         return {
             kind: 'setOrder',
             arrayPath: update.arrayPath,
+            arrayCreated: update.arrayCreated,
             localTs: latestCrdtUpdateTimestamp(update) ?? '',
             before: before as SetOrderEffect['before'],
             after,
@@ -663,7 +665,12 @@ function createUndoUpdates<T>(
                     if (order) orders[id] = {value: order.value, ts};
                 }
                 if (Object.keys(orders).length) {
-                    updates.push({op: 'setOrder', arrayPath: effect.arrayPath, orders});
+                    updates.push({
+                        op: 'setOrder',
+                        arrayPath: effect.arrayPath,
+                        arrayCreated: effect.arrayCreated,
+                        orders,
+                    });
                 }
                 break;
             }
@@ -715,6 +722,7 @@ function createRedoUpdates<T>(
                 updates.push({
                     op: 'insert',
                     arrayPath: effect.arrayPath,
+                    arrayCreated: effect.path.at(-1)?.parentCreated,
                     id: effect.id,
                     order: {...effect.order, ts: nextTs()},
                     value: effect.value,
@@ -733,7 +741,12 @@ function createRedoUpdates<T>(
                 for (const [id, order] of Object.entries(effect.after)) {
                     orders[id] = {value: order.value, ts};
                 }
-                updates.push({op: 'setOrder', arrayPath: effect.arrayPath, orders});
+                updates.push({
+                    op: 'setOrder',
+                    arrayPath: effect.arrayPath,
+                    arrayCreated: effect.arrayCreated,
+                    orders,
+                });
                 break;
             }
             case 'leaf': {
@@ -813,7 +826,17 @@ function restoreUpdate<T>(
         const arrayPath = effect.path.slice(0, -1);
         const array = getMetaAtPath(doc.meta, arrayPath);
         const order = array?.kind === 'array' ? array.items[segment.id]?.order : undefined;
-        if (order) return {op: 'insert', arrayPath, id: segment.id, order: {...order}, value: update.value, ts};
+        if (order) {
+            return {
+                op: 'insert',
+                arrayPath,
+                arrayCreated: segment.parentCreated,
+                id: segment.id,
+                order: {...order},
+                value: update.value,
+                ts,
+            };
+        }
     }
     return update;
 }

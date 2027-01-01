@@ -124,6 +124,11 @@ export type CrdtCommandInfo = {
 export type CrdtInsertUpdate = {
     op: 'insert';
     arrayPath: CrdtPathSegment[];
+    /**
+     * When the array this was made for was created. A path only names where an array is, and that
+     * array may since have been replaced. Missing on updates made by versions that did not send it.
+     */
+    arrayCreated?: HlcTimestamp;
     id: ItemId;
     order: {value: FractionalIndex; ts: HlcTimestamp};
     value: JsonValue;
@@ -149,6 +154,8 @@ export type CrdtDeleteUpdate = {
 export type CrdtSetOrderUpdate = {
     op: 'setOrder';
     arrayPath: CrdtPathSegment[];
+    /** As for `insert`. */
+    arrayCreated?: HlcTimestamp;
     orders: Record<ItemId, {value: FractionalIndex; ts: HlcTimestamp}>;
     command?: CrdtCommandInfo;
 };
