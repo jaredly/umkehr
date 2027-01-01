@@ -1847,15 +1847,6 @@ importers:
 
   packages/umkehr:
     dependencies:
-      '@umkehr/block-crdt':
-        specifier: workspace:*
-        version: link:../block-crdt
-      '@umkehr/block-editor':
-        specifier: workspace:*
-        version: link:../block-editor
-      '@umkehr/block-richtext':
-        specifier: workspace:*
-        version: link:../block-richtext
       '@umkehr/branches':
         specifier: workspace:*
         version: link:../branches
@@ -1865,9 +1856,6 @@ importers:
       '@umkehr/crdt':
         specifier: workspace:*
         version: link:../crdt
-      '@umkehr/jigsaw':
-        specifier: workspace:*
-        version: link:../jigsaw
       '@umkehr/migration':
         specifier: workspace:*
         version: link:../migration
@@ -1886,27 +1874,12 @@ importers:
       '@umkehr/react-rich-text':
         specifier: workspace:*
         version: link:../react-rich-text
-      '@umkehr/remix':
-        specifier: workspace:*
-        version: link:../remix
       '@umkehr/richtext':
         specifier: workspace:*
         version: link:../richtext
-      mermaid:
-        specifier: ^11.15.0
-        version: 11.16.0
       typia:
         specifier: ^12.1.1
         version: 12.1.1(@types/node@25.9.1)(typescript@5.9.3)
-      vega:
-        specifier: ^6.2.0
-        version: 6.2.0
-      vega-lite:
-        specifier: ^6.4.3
-        version: 6.4.3(vega@6.2.0)
-      yaml:
-        specifier: ^2.9.0
-        version: 2.9.0
     devDependencies:
       '@types/node':
         specifier: ^25.9.1
@@ -1917,6 +1890,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.2.3
         version: 19.2.3(@types/react@19.2.14)
+      '@umkehr/block-richtext':
+        specifier: workspace:*
+        version: link:../block-richtext
       react:
         specifier: ^19.2.6
         version: 19.2.6

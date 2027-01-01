@@ -381,7 +381,7 @@ The built-in plugin packages are examples of the same public system:
   - `richTextLeafPlugin`
   - `richTextBuilderExtension`
   - builder key: `$text`
-- `umkehr/block-richtext`
+- `@umkehr/block-richtext` (not published to npm yet)
   - `blockRichTextLeafPlugin`
   - `blockRichTextBuilderExtension`
   - builder key: `$block`

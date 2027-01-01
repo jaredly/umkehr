@@ -18,6 +18,13 @@ set and marking the rest private. That removes much of the work below.
 
 ## Recommended scope
 
+> **Done** on this branch. The 11 launch and beta packages are public; the other 20 in this table,
+> including the "Later" ones, are marked `private`. `umkehr` no longer depends on or exports
+> `jigsaw`, `block-crdt`, `block-editor`, `block-richtext` or `remix`, so the "Duplicate code" item
+> is also resolved. Blocker 2 remains, but only affects packages that are now private. A test in
+> `packages/umkehr/src/package-smoke.test.ts` fails if a public package depends on a private one.
+> The rest of this report describes the original state.
+
 | Tier | Packages | Why |
 | --- | --- | --- |
 | **Launch** | `umkehr`, `core`, `react-core`, `react` | Small (root 5.9 KB, `umkehr/react` 7.1 KB, min+gzip, React excluded), tested, and mostly documented already. |

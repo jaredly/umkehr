@@ -30,43 +30,8 @@ bun add umkehr
 | --- | --- |
 | `umkehr` | Core patch builders, patch application, and history helpers |
 | `umkehr/react` | React contexts, hooks, and updater types |
-| `umkehr/remix` | Remix 3 client component contexts and updater types |
-| `umkehr/block-crdt` | Block-structured rich text CRDT ops, materialization, and change helpers |
-| `umkehr/block-editor` | React block editor components, the default preset, bundled plugin objects, and plugin registries |
 
-React and Remix are optional peer dependencies. Non-React and non-Remix users should import from
-`umkehr`.
-
-### Block Editor Styles
-
-The bundled block editor uses static CSS entrypoints. Import core shell styles when you only need the
-base editor layout:
-
-```ts
-import 'umkehr/block-editor/style.css';
-```
-
-Import the full bundled rich-text preset when using `defaultBlockEditorPlugins`:
-
-```ts
-import 'umkehr/block-editor/defaultBlockEditorPlugins.css';
-```
-
-Individual bundled plugin styles are available under stable plugin entrypoints, for example:
-
-```ts
-import 'umkehr/block-editor/plugins/annotations.css';
-import 'umkehr/block-editor/plugins/table.css';
-```
-
-`registry.styles` is a deterministic declaration surface for style ids, package CSS hrefs, and
-custom CSS text. Applications can use `styleImportsFromRegistry(registry)` to inspect static package
-CSS hrefs and `styleTextFromRegistry(registry)` to collect opt-in custom CSS text. The bundled editor
-does not inject styles at runtime; applications should load the static CSS entrypoints they use.
-
-See [`docs/block-editor-plugins.md`](./docs/block-editor-plugins.md) for base editor usage, the
-full preset, writing plugins, compatibility errors, custom selection plugins, code preview renderer
-sub-plugins, and plugin style packaging.
+React is an optional peer dependency. Non-React users should import from `umkehr`.
 
 ## Examples
 
@@ -77,8 +42,6 @@ Small runnable examples live in [`examples`](./examples):
 | [`examples/basic`](./examples/basic) | Draft patches, realized changes, applying and inverting patches |
 | [`examples/history`](./examples/history) | Dispatch, undo, redo, branching, and jump |
 | [`examples/react`](./examples/react) | React context setup, `useValue`, preview updates, undo, and redo |
-| [`examples/block-rich-text`](./examples/block-rich-text) | Block CRDT editing, split/join/move, formatting, selections, and replayable history |
-| [`examples/remix3`](./examples/remix3) | Remix 3 beta client components, path watches, preview updates, undo, and redo |
 | [`examples/tagged-union`](./examples/tagged-union) | `$variant` with direct and callback forms |
 
 ## Quick Start
