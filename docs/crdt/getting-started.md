@@ -685,12 +685,11 @@ text that merges character by character, or a field with its own merge rules, se
   3 ms with 1,000 and 45 ms with 10,000.
 - **Replicas are assumed to be honest.** There is no protection against malicious updates. A valid
   looking update with a timestamp far in the future, for example, would win over every later change.
-- **Replacing a whole array is not safe while others are editing it.** Changes to it that reach a
-  replica before the replacement they were based on are lost. An item that someone else adds at about
-  the same time, without having seen the replacement, can also end up on some replicas and not on
-  others, and nothing reports it. Remove and add items one by one instead of assigning a new array.
-  The same care applies to replacing a whole leaf field, such as rich text. See the end of
-  [`proof.md`](../../packages/crdt/src/proof.md).
+- **Replacing a whole array discards what others were doing to it.** Items they added, moved or
+  edited without having seen the replacement are dropped on every replica. Add and remove items one
+  by one if their changes should survive. A leaf field replaced as a whole, such as rich text, is
+  weaker still: edits that arrive before the replacement are lost, and later ones apply to the new
+  content. See the end of [`proof.md`](../../packages/crdt/src/proof.md).
 
 The figures come from short runs in Node 22 on a cloud virtual machine, with todos of about 85 bytes.
 Measure your own data before relying on them.
