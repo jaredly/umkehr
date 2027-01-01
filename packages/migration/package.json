@@ -1,27 +1,39 @@
 {
   "name": "@umkehr/migration",
   "version": "0.2.0",
+  "description": "Schema migrations for stored Umkehr states, histories, and CRDT documents.",
+  "keywords": [
+    "crdt",
+    "migration",
+    "schema"
+  ],
+  "homepage": "https://github.com/jaredly/umkehr#readme",
+  "bugs": {
+    "url": "https://github.com/jaredly/umkehr/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaredly/umkehr.git",
+    "directory": "packages/migration"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   },
-  "description": "Typed JSON patch updates with undo/redo history and optional React bindings.",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/jaredly/umkehr.git"
-  },
-  "engines": {
-    "node": ">=20"
-  },
-  "sideEffects": [
-    "**/*.css"
-  ],
   "scripts": {
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc -p tsconfig.json",
@@ -29,7 +41,11 @@
     "test": "vitest run --passWithNoTests src",
     "pack:check": "npm --cache /tmp/umkehr-npm-cache pack --dry-run"
   },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
+    "@typia/interface": "^12.1.1",
     "@umkehr/core": "workspace:*",
     "@umkehr/crdt": "workspace:*"
   },

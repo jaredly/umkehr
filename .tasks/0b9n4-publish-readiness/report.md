@@ -78,6 +78,9 @@ it on a server needs React.
 
 ### 3. Most packages cannot be published as they stand
 
+> **Fixed** on this branch for the 11 public packages. Still to do: confirm you own the `@umkehr`
+> scope, and always publish with `pnpm publish`, after a build.
+
 - 29 of 31 lack `publishConfig.access: "public"`. Scoped packages default to restricted, so a plain
   publish fails or needs `--access public` every time.
 - None of the six `@umkehr/*` names I checked is on npm. Confirm you own the `@umkehr` scope; I
@@ -86,6 +89,8 @@ it on a server needs React.
   the package uninstallable. I confirmed this with `npm pack`.
 
 ### 4. There is no LICENSE file
+
+> **Fixed.** `LICENSE` is at the root, and `pnpm pack` copies it into every tarball.
 
 Every public manifest says MIT, but no licence text exists in the repo or in any tarball. GitHub
 reports no licence either.
@@ -106,6 +111,11 @@ reports no licence either.
 ## Should fix before announcing
 
 ### Packaging
+
+> **Done** on this branch for the public packages, except source maps. For `typia`, the types now come
+> from `@typia/interface`, a small types-only dependency, instead of an optional peer: with a peer,
+> users without `typia` would still get type errors when `skipLibCheck` is off.
+> `require()` needs Node 20.19 or later.
 
 - **Tarball contents.** 15 packages have no `files` list and ship `src/`, most of them with test
   files. `branches`, `jigsaw` and `peritext` also ship *compiled* tests that import `vitest`.

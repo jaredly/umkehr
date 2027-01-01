@@ -18,15 +18,15 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jaredly/umkehr.git"
+    "url": "git+https://github.com/jaredly/umkehr.git",
+    "directory": "packages/umkehr"
   },
   "publishConfig": {
     "access": "public"
   },
   "files": [
     "dist",
-    "CHANGELOG.md",
-    "Readme.md"
+    "CHANGELOG.md"
   ],
   "type": "module",
   "sideEffects": false,
@@ -35,44 +35,44 @@
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
-      "import": "./dist/src/index.js"
+      "default": "./dist/src/index.js"
     },
     "./branches": {
       "types": "./dist/src/compat/branches.d.ts",
-      "import": "./dist/src/compat/branches.js"
+      "default": "./dist/src/compat/branches.js"
     },
     "./crdt": {
       "types": "./dist/src/compat/crdt.d.ts",
-      "import": "./dist/src/compat/crdt.js"
+      "default": "./dist/src/compat/crdt.js"
     },
     "./crdt/branches": {
       "types": "./dist/src/compat/crdt/branches.d.ts",
-      "import": "./dist/src/compat/crdt/branches.js"
+      "default": "./dist/src/compat/crdt/branches.js"
     },
     "./migration": {
       "types": "./dist/src/compat/migration.d.ts",
-      "import": "./dist/src/compat/migration.js"
+      "default": "./dist/src/compat/migration.js"
     },
     "./package.json": "./package.json",
     "./react": {
       "types": "./dist/src/compat/react.d.ts",
-      "import": "./dist/src/compat/react.js"
+      "default": "./dist/src/compat/react.js"
     },
     "./react-crdt": {
       "types": "./dist/src/compat/react-crdt.d.ts",
-      "import": "./dist/src/compat/react-crdt.js"
+      "default": "./dist/src/compat/react-crdt.js"
     },
     "./react-rich-text": {
       "types": "./dist/src/compat/react-rich-text.d.ts",
-      "import": "./dist/src/compat/react-rich-text.js"
+      "default": "./dist/src/compat/react-rich-text.js"
     },
     "./richtext": {
       "types": "./dist/src/compat/richtext.d.ts",
-      "import": "./dist/src/compat/richtext.js"
+      "default": "./dist/src/compat/richtext.js"
     },
     "./validation": {
       "types": "./dist/src/compat/validation.d.ts",
-      "import": "./dist/src/compat/validation.js"
+      "default": "./dist/src/compat/validation.js"
     }
   },
   "scripts": {

@@ -993,6 +993,10 @@ importers:
         version: 4.1.6(@types/node@26.1.1)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@7.3.5(@types/node@26.1.1)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
 
   packages/core:
+    dependencies:
+      '@typia/interface':
+        specifier: ^12.1.1
+        version: 12.1.1
     devDependencies:
       '@types/react':
         specifier: ^19.2.0
@@ -1012,6 +1016,9 @@ importers:
 
   packages/crdt:
     dependencies:
+      '@typia/interface':
+        specifier: ^12.1.1
+        version: 12.1.1
       '@umkehr/branches':
         specifier: workspace:*
         version: link:../branches
@@ -1222,6 +1229,9 @@ importers:
 
   packages/migration:
     dependencies:
+      '@typia/interface':
+        specifier: ^12.1.1
+        version: 12.1.1
       '@umkehr/core':
         specifier: workspace:*
         version: link:../core
@@ -1822,6 +1832,9 @@ importers:
 
   packages/richtext:
     dependencies:
+      '@typia/interface':
+        specifier: ^12.1.1
+        version: 12.1.1
       '@umkehr/core':
         specifier: workspace:*
         version: link:../core

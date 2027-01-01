@@ -1,4 +1,4 @@
-import type {IJsonSchemaCollection, OpenApi} from 'typia';
+import type {IJsonSchemaCollection, OpenApi} from '@typia/interface';
 import {assertRequiredLeafPlugins, createLeafPluginRegistry} from './plugins.js';
 import {tryUnpack} from './hlc.js';
 import {collectRequiredLeafPlugins, leafPluginDescriptorForSchema} from './schema.js';

@@ -1,4 +1,4 @@
-import type {IJsonSchemaCollection} from 'typia';
+import type {IJsonSchemaCollection} from '@typia/interface';
 import {materialize, type LeafValues} from './materialize.js';
 import {buildMeta} from './metadata.js';
 import {createLeafPluginRegistry, assertRequiredLeafPlugins} from './plugins.js';

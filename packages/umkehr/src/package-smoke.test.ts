@@ -84,8 +84,15 @@ describe('package exports', () => {
         expect(typeof reactRichTextPkg.RichTextEditor).toBe('function');
     }, packageImportTimeoutMs);
 
-    it('depends only on packages that are published', () => {
-        type Manifest = {name: string; private?: boolean; dependencies?: Record<string, string>};
+    it('publishes the intended packages, ready to install', () => {
+        type Manifest = {
+            name: string;
+            private?: boolean;
+            dependencies?: Record<string, string>;
+            publishConfig?: {access?: string};
+            files?: string[];
+            exports: Record<string, string | {types: string; default: string}>;
+        };
         const manifests = readdirSync('..')
             .filter((dir) => existsSync(`../${dir}/package.json`))
             .map((dir) => JSON.parse(readFileSync(`../${dir}/package.json`, 'utf8')) as Manifest);
@@ -106,7 +113,15 @@ describe('package exports', () => {
             '@umkehr/richtext',
             'umkehr',
         ]);
-        for (const {name, dependencies = {}} of published) {
+        for (const {name, dependencies = {}, publishConfig, files, exports} of published) {
+            // Scoped packages are private on npm unless they say otherwise.
+            expect(publishConfig?.access, `${name} access`).toBe('public');
+            expect(files, `${name} files`).toContain('dist');
+            // `default` and not `import`, so that `require` can load them too.
+            for (const target of Object.values(exports)) {
+                if (typeof target === 'string') continue;
+                expect(Object.keys(target), `${name} exports`).toEqual(['types', 'default']);
+            }
             const held = Object.entries(dependencies)
                 .filter(([dep, range]) => range.startsWith('workspace:') && !names.includes(dep))
                 .map(([dep]) => dep);

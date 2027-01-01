@@ -1,4 +1,4 @@
-import type {OpenApi} from 'typia';
+import type {OpenApi} from '@typia/interface';
 import type {LeafCrdtPluginAny, LeafPluginDescriptor, LeafPluginRegistry} from './plugins.js';
 
 export type JsonPrimitive = string | number | boolean | null;

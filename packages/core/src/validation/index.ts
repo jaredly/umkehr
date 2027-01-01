@@ -1,4 +1,4 @@
-import type {IJsonSchemaCollection, OpenApi} from 'typia';
+import type {IJsonSchemaCollection, OpenApi} from '@typia/interface';
 import type {Patch, Path, PathSegment} from '../types.js';
 
 export type PatchValidationIssue = {
