@@ -31,7 +31,7 @@ bun add umkehr
 | `umkehr` | Core patch builders, patch application, and history helpers |
 | `umkehr/react` | React contexts, hooks, and updater types |
 | `umkehr/validation` | Checks for patches that come from storage or the network |
-| `umkehr/crdt` | CRDT documents, updates, validation, and local undo and redo |
+| `umkehr/crdt` | CRDT documents, updates, validation, and local undo and redo ([getting started](https://github.com/jaredly/umkehr/blob/main/docs/crdt/getting-started.md)) |
 | `umkehr/react-crdt` | React contexts and hooks for a CRDT document synced through your own transport |
 | `umkehr/richtext` | Collaborative rich text fields for CRDT documents |
 | `umkehr/react-rich-text` | A small React editor for those fields |
@@ -55,6 +55,7 @@ Small runnable examples live in [`examples`](https://github.com/jaredly/umkehr/t
 | [`examples/history`](https://github.com/jaredly/umkehr/tree/main/examples/history) | Dispatch, undo, redo, branching, and jump |
 | [`examples/react`](https://github.com/jaredly/umkehr/tree/main/examples/react) | React context setup, `useValue`, preview updates, undo, and redo |
 | [`examples/react-crdt`](https://github.com/jaredly/umkehr/tree/main/examples/react-crdt) | Collaborative apps with several ways to sync and store documents |
+| [`examples/crdt-todos`](https://github.com/jaredly/umkehr/tree/main/examples/crdt-todos) | The finished example from the CRDT getting started guide |
 | [`examples/tagged-union`](https://github.com/jaredly/umkehr/tree/main/examples/tagged-union) | `$variant` with direct and callback forms |
 
 ## Quick Start
@@ -385,6 +386,9 @@ Umkehr is intended for plain JSON-like data:
 | Arbitrary object diffing | Not supported |
 
 ## CRDT Behavior
+
+To use it, start with the [CRDT getting started guide](https://github.com/jaredly/umkehr/blob/main/docs/crdt/getting-started.md), which builds a todo list that two
+browser tabs edit at once. The rest of this section describes how it behaves.
 
 `umkehr/crdt` is an operation-based CRDT layer for valid updates produced by honest replicas from
 the same initial document and schema. Under arbitrary duplicate and reordered eventual delivery,
